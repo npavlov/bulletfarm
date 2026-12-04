@@ -22,16 +22,6 @@
   color: var(--bf-text-muted);
 }
 
-.link {
-  color: var(--bf-accent-text);
-  font-weight: 600;
-}
-
-.link:focus-visible {
-  outline: var(--bf-border-width) solid transparent;
-  box-shadow: var(--bf-focus-ring);
-}
-
 .toc {
   display: flex;
   flex-wrap: wrap;

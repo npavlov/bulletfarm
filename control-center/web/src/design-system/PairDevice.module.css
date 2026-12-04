@@ -1,0 +1,127 @@
+.pair {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  min-width: 0;
+  padding: var(--bf-space-4);
+  background: var(--bf-bg);
+  color: var(--bf-text);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+.title {
+  margin: 0;
+  font: 400 var(--bf-display-sm) / var(--bf-leading) var(--bf-font-display);
+  text-transform: uppercase;
+}
+
+.hint {
+  max-width: var(--bf-measure);
+  margin: 0;
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-text);
+}
+
+.live {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--bf-space-4);
+  min-width: 0;
+}
+
+/* The quiet zone is drawn inside the code; the outline only frames it. */
+.qr {
+  width: fit-content;
+  line-height: 0;
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+.qrCode {
+  display: block;
+}
+
+.qrLight {
+  fill: var(--bf-qr-light);
+}
+
+.qrDark {
+  fill: var(--bf-qr-dark);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  min-width: 0;
+}
+
+.codeBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-1);
+  margin: 0;
+}
+
+.codeLabel {
+  color: var(--bf-text-muted);
+  font: 500 var(--bf-text-xs) / var(--bf-leading-tight) var(--bf-font-text);
+  text-transform: uppercase;
+}
+
+.code {
+  margin: 0;
+  color: var(--bf-text);
+  font: 500 var(--bf-text-xl) / var(--bf-leading-tight) var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.timerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2);
+}
+
+.timer {
+  margin: 0;
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.timer[data-urgent] {
+  color: var(--bf-text);
+  font-weight: 500;
+}
+
+.link {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.expired {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--bf-space-3);
+  padding: var(--bf-space-4);
+  border: var(--bf-border-width) dashed var(--bf-border-control);
+}
+
+.expiredText {
+  max-width: var(--bf-measure);
+  margin: 0;
+  font: 400 var(--bf-text-md) / var(--bf-leading) var(--bf-font-text);
+}
+
+@media (max-width: 40rem) {
+  .pair {
+    padding: var(--bf-space-3);
+  }
+
+  .live {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

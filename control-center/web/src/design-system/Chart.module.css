@@ -1,0 +1,191 @@
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--bf-text);
+}
+
+.caption {
+  font: 600 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+  overflow-wrap: anywhere;
+}
+
+.unit {
+  margin-left: var(--bf-space-2);
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-xs) / var(--bf-leading-tight) var(--bf-font-data);
+}
+
+/* Heights of the plot and of the empty state that stands in for it. */
+.plot,
+.empty {
+  height: calc(var(--bf-space-7) * 5);
+}
+
+.plot[data-height="sm"],
+.empty[data-height="sm"] {
+  height: calc(var(--bf-space-7) * 3);
+}
+
+.plot[data-height="lg"],
+.empty[data-height="lg"] {
+  height: calc(var(--bf-space-7) * 7);
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  /* The axis size; the component reads it back to lay the labels out. */
+  font-size: var(--bf-text-xs);
+}
+
+.svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+}
+
+.yLabel,
+.xLabel {
+  fill: var(--bf-text-muted);
+  font-size: var(--bf-text-xs);
+}
+
+.yLabel {
+  font-family: var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.xLabel {
+  font-family: var(--bf-font-text);
+}
+
+.grid {
+  stroke: var(--bf-border);
+  stroke-width: 1px;
+  shape-rendering: crispEdges;
+}
+
+.baseline {
+  stroke: var(--bf-border-strong);
+  stroke-width: var(--bf-border-width);
+  shape-rendering: crispEdges;
+}
+
+/* Series colours, in order. Colour is never the only key: the legend names them and the table carries the data. */
+.chart [data-series="1"] {
+  color: var(--bf-chart-1);
+}
+
+.chart [data-series="2"] {
+  color: var(--bf-chart-2);
+}
+
+.chart [data-series="3"] {
+  color: var(--bf-chart-3);
+}
+
+.chart [data-series="4"] {
+  color: var(--bf-chart-4);
+}
+
+/* Bars and stacked segments: the outline is shared, so segments sit apart by one line of it. */
+.bar {
+  fill: currentColor;
+  stroke: var(--bf-border-strong);
+  stroke-width: var(--bf-border-width);
+  shape-rendering: crispEdges;
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: grow var(--bf-duration) var(--bf-ease) both;
+}
+
+.bar:hover,
+.marker:hover {
+  stroke: var(--bf-text);
+}
+
+.line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--bf-border-width);
+  stroke-linejoin: miter;
+  animation: appear var(--bf-duration) var(--bf-ease) both;
+}
+
+.marker {
+  fill: currentColor;
+  stroke: var(--bf-border-strong);
+  stroke-width: var(--bf-border-width);
+  shape-rendering: crispEdges;
+  animation: appear var(--bf-duration) var(--bf-ease) both;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-1) var(--bf-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--bf-text-xs);
+  color: var(--bf-text);
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.swatch {
+  flex: none;
+  width: var(--bf-space-3);
+  height: var(--bf-space-3);
+  background: currentColor;
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bf-space-4);
+  border: var(--bf-border-width) dashed var(--bf-border);
+  color: var(--bf-text-muted);
+  font-size: var(--bf-text-sm);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .line,
+  .marker {
+    animation: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .plot[data-height="lg"],
+  .empty[data-height="lg"] {
+    height: calc(var(--bf-space-7) * 5);
+  }
+}

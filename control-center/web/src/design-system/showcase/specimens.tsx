@@ -43,6 +43,11 @@ import {
   useToast,
   type DataTableColumn,
 } from "..";
+import { actionsMoreSpecimens } from "./specimens-actions-more";
+import { chartSpecimens } from "./specimens-chart";
+import { contentSpecimens } from "./specimens-content";
+import { feedbackMoreSpecimens } from "./specimens-feedback-more";
+import { productSpecimens } from "./specimens-product";
 
 export interface Specimen {
   name: string;
@@ -175,7 +180,7 @@ function ToastDemo() {
   );
 }
 
-export const specimens: Specimen[] = [
+const core: Specimen[] = [
   {
     name: "ThemeToggle",
     note: "Night / Day for the whole app. Sets data-theme on the root element, so it switches the page around these frames.",
@@ -647,3 +652,50 @@ export const specimens: Specimen[] = [
     render: () => <OrderDemo />,
   },
 ];
+
+const added: Specimen[] = [
+  ...actionsMoreSpecimens,
+  ...feedbackMoreSpecimens,
+  ...contentSpecimens,
+  ...chartSpecimens,
+  ...productSpecimens,
+];
+
+/** Where each added specimen sits: after the named one, so the page reads by group. */
+const placeAfter: Record<string, string> = {
+  Link: "IconButton",
+  Menu: "Link",
+  TagInput: "Select",
+  Chart: "DataTable",
+  Markdown: "Mono",
+  Diff: "Markdown",
+  LogView: "Diff",
+  Tooltip: "Banner",
+  Skeleton: "Loader",
+  PlanView: "RunCard",
+  PairDevice: "OrderCard",
+  DeviceRow: "PairDevice",
+};
+
+function arrange(base: Specimen[], extra: Specimen[]): Specimen[] {
+  const out = [...base];
+  let pending = [...extra];
+  // An anchor may itself be an added specimen, so place in passes until nothing moves.
+  while (pending.length > 0) {
+    const waiting = pending.filter((specimen) => {
+      const anchor = out.findIndex((s) => s.name === placeAfter[specimen.name]);
+      if (anchor < 0) return true;
+      out.splice(anchor + 1, 0, specimen);
+      return false;
+    });
+    if (waiting.length === pending.length) {
+      out.push(...waiting);
+      break;
+    }
+    pending = waiting;
+  }
+  return out;
+}
+
+/** Every component, in inventory order. */
+export const specimens: Specimen[] = arrange(core, added);

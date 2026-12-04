@@ -37,6 +37,9 @@
   --bf-raw-sprout: #86c24f;
   --bf-raw-sprout-lo: #4d8a36;
   --bf-raw-paper: #fff4ea;
+  --bf-raw-copper: #b8782c;      /* chart series only */
+  --bf-raw-sprout-deep: #1f3a22; /* added lines in a diff */
+  --bf-raw-rust-deep: #40221a;   /* removed lines in a diff */
 
   /* ── Type ────────────────────────────────────────────────────────────── */
   --bf-font-display: "Press Start 2P", "Courier New", monospace;
@@ -136,6 +139,16 @@
   --bf-bad-text: var(--bf-raw-rust-hi);    /* the same state as text on a dark surface */
   --bf-idle: var(--bf-raw-steel-lo);       /* not started, disabled */
   --bf-on-idle: var(--bf-raw-sand);
+
+  /* ── Content: diffs, charts, the pairing code ────────────────────────── */
+  --bf-diff-add: var(--bf-raw-sprout-deep);   /* behind an added line, under --bf-text */
+  --bf-diff-del: var(--bf-raw-rust-deep);     /* behind a removed line */
+  --bf-chart-1: var(--bf-raw-brass);          /* series colours, in order; 3:1 on surface */
+  --bf-chart-2: var(--bf-raw-steel-hi);
+  --bf-chart-3: var(--bf-raw-sand);
+  --bf-chart-4: var(--bf-raw-copper);
+  --bf-qr-dark: var(--bf-raw-ink);            /* a QR code is dark on light in both themes: scanners expect it */
+  --bf-qr-light: var(--bf-raw-paper);
 }
 
 /* ── Day theme. Only colours change; type, space and shape are shared. ──── */
@@ -171,6 +184,15 @@
   --bf-bad-text: #9c3716;
   --bf-idle: #5a6973;
   --bf-on-idle: var(--bf-raw-paper);
+
+  --bf-diff-add: #d5e6bd;
+  --bf-diff-del: #f3d2c3;
+  --bf-chart-1: #8a5a12;
+  --bf-chart-2: #4a5b67;
+  --bf-chart-3: var(--bf-raw-ink);
+  --bf-chart-4: #b0661c;
+  --bf-qr-dark: var(--bf-raw-ink);
+  --bf-qr-light: var(--bf-raw-paper);
 }
 
 /* ── Built from colours, so re-resolved inside every theme scope. ───────── */

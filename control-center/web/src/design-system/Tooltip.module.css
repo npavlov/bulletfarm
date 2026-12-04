@@ -1,0 +1,47 @@
+.anchor {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.tooltip {
+  position: absolute;
+  left: 50%;
+  z-index: var(--bf-z-menu);
+  width: max-content;
+  max-width: var(--bf-column-sm);
+  padding: var(--bf-space-1) var(--bf-space-2);
+  background: var(--bf-surface);
+  color: var(--bf-text);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+  box-shadow: var(--bf-shadow-raised);
+  font: 400 var(--bf-text-xs) / var(--bf-leading) var(--bf-font-text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  transform: translateX(-50%);
+  animation: appear var(--bf-duration) var(--bf-ease);
+}
+
+.tooltip[hidden] {
+  display: none;
+}
+
+.tooltip[data-placement="top"] {
+  bottom: calc(100% + var(--bf-space-2));
+}
+
+.tooltip[data-placement="bottom"] {
+  top: calc(100% + var(--bf-space-2));
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip {
+    animation: none;
+  }
+}

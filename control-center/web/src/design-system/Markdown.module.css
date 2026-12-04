@@ -1,0 +1,194 @@
+.markdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  min-width: 0;
+  color: var(--bf-text);
+  font: 400 var(--bf-text-md) / var(--bf-leading) var(--bf-font-text);
+  overflow-wrap: break-word;
+}
+
+/* ── Headings: the text face, sized down the scale ─────────────────────── */
+.heading {
+  max-width: var(--bf-measure);
+  margin: var(--bf-space-3) 0 0;
+  color: var(--bf-text);
+  font: 600 var(--bf-text-md) / var(--bf-leading-tight) var(--bf-font-text);
+}
+
+.heading:first-child {
+  margin-top: 0;
+}
+
+.heading[data-level="1"],
+.heading[data-level="2"] {
+  font-size: var(--bf-text-xl);
+}
+
+.heading[data-level="3"] {
+  font-size: var(--bf-text-lg);
+}
+
+.heading[data-level="5"],
+.heading[data-level="6"] {
+  font-size: var(--bf-text-sm);
+}
+
+.heading[data-level="6"] {
+  color: var(--bf-text-muted);
+}
+
+/* ── Text ──────────────────────────────────────────────────────────────── */
+.paragraph {
+  max-width: var(--bf-measure);
+  margin: 0;
+}
+
+/* A paragraph in a tight list item. */
+.line {
+  display: block;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+/* An own link style for now: becomes the design system's Link once that lands. */
+/* ── Quotes, rules ─────────────────────────────────────────────────────── */
+.quote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-2);
+  max-width: var(--bf-measure);
+  margin: 0;
+  padding: var(--bf-space-1) 0 var(--bf-space-1) var(--bf-space-4);
+  border-left: calc(var(--bf-border-width) * 2) solid var(--bf-border-control);
+  color: var(--bf-text-muted);
+}
+
+.rule {
+  width: 100%;
+  margin: var(--bf-space-2) 0;
+  border: 0;
+  border-top: var(--bf-border-width) solid var(--bf-border);
+}
+
+/* ── Lists ─────────────────────────────────────────────────────────────── */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-2);
+  max-width: var(--bf-measure);
+  margin: 0;
+  padding-left: var(--bf-space-5);
+}
+
+.list[data-tight="true"] {
+  gap: var(--bf-space-1);
+}
+
+/* Every item is a task: the boxes take the place of the bullets. */
+.list[data-tasks="true"] {
+  padding-left: 0;
+}
+
+.item {
+  min-width: 0;
+}
+
+.item::marker {
+  color: var(--bf-text-muted);
+}
+
+.itemBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-2);
+  min-width: 0;
+}
+
+.list[data-tight="true"] .itemBody {
+  gap: var(--bf-space-1);
+}
+
+.item[data-task] {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bf-space-2);
+  list-style: none;
+}
+
+.item[data-task] .itemBody {
+  flex: 1 1 auto;
+}
+
+/* A task's box: empty when open, filled with a check when done. Not a control. */
+.box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--bf-icon-sm) + var(--bf-border-width) * 2);
+  height: calc(var(--bf-icon-sm) + var(--bf-border-width) * 2);
+  margin-top: calc(var(--bf-border-width) / 2);
+  border: var(--bf-border-width) solid var(--bf-border-control);
+  background: var(--bf-bg-sunken);
+  color: var(--bf-text);
+}
+
+.box[data-done="true"] {
+  border-color: var(--bf-border-strong);
+  background: var(--bf-ok);
+  color: var(--bf-on-ok);
+}
+
+/* ── Tables: scroll sideways inside themselves ─────────────────────────── */
+.tableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--bf-bg-sunken);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.tableWrap:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+.table {
+  min-width: 100%;
+  border-collapse: collapse;
+  color: var(--bf-text);
+  font-size: var(--bf-text-sm);
+  line-height: var(--bf-leading-tight);
+}
+
+.th {
+  padding: var(--bf-space-2) var(--bf-space-3);
+  background: var(--bf-surface);
+  color: var(--bf-text-muted);
+  font: 600 var(--bf-text-xs) / var(--bf-leading-tight) var(--bf-font-text);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.td {
+  padding: var(--bf-space-2) var(--bf-space-3);
+  border-top: var(--bf-border-width) solid var(--bf-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.th[data-align="center"],
+.td[data-align="center"] {
+  text-align: center;
+}
+
+.th[data-align="right"],
+.td[data-align="right"] {
+  text-align: right;
+}
+
+.td[data-align="right"] {
+  font-variant-numeric: tabular-nums;
+}

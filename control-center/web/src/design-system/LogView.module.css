@@ -1,0 +1,127 @@
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bf-bg-sunken);
+  color: var(--bf-text);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+.scroller {
+  /* Contains the visually hidden "error:" words. */
+  position: relative;
+  /* --log-lines is set by the component from maxLines. */
+  max-height: calc(var(--log-lines) * var(--bf-text-sm) * var(--bf-leading) + var(--bf-space-2) * 2);
+  overflow: auto;
+  padding: var(--bf-space-2) 0;
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.scroller:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+.lines {
+  /* Grows to the longest line, so the well scrolls sideways when lines do not wrap. */
+  min-width: 100%;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scroller[data-wrap] .lines {
+  width: auto;
+}
+
+.line {
+  display: flex;
+  gap: var(--bf-space-3);
+  padding: 0 var(--bf-space-3);
+}
+
+.line[data-level="error"] {
+  color: var(--bf-bad-text);
+}
+
+.number {
+  flex: none;
+  color: var(--bf-text-muted);
+  text-align: right;
+  user-select: none;
+}
+
+.lines[data-digits="1"] .number,
+.lines[data-digits="2"] .number {
+  width: 2ch;
+}
+
+.lines[data-digits="3"] .number {
+  width: 3ch;
+}
+
+.lines[data-digits="4"] .number {
+  width: 4ch;
+}
+
+.lines[data-digits="5"] .number {
+  width: 5ch;
+}
+
+.lines[data-digits="6"] .number {
+  width: 6ch;
+}
+
+.lines[data-digits="7"] .number {
+  width: 7ch;
+}
+
+.text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre;
+}
+
+.scroller[data-wrap] .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The hidden "error:" word is for screen readers, not for copied text. */
+.prefix {
+  user-select: none;
+}
+
+.empty {
+  margin: 0;
+  padding: 0 var(--bf-space-3);
+  color: var(--bf-text-muted);
+  font-family: var(--bf-font-text);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bf-space-3);
+  min-height: var(--bf-control-md);
+  padding: var(--bf-space-1) var(--bf-space-2) var(--bf-space-1) var(--bf-space-3);
+  background: var(--bf-surface);
+  border-top: var(--bf-border-width) solid var(--bf-border-strong);
+  font: 400 var(--bf-text-xs) / var(--bf-leading) var(--bf-font-text);
+}
+
+.streaming {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  color: var(--bf-text-muted);
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .bar {
+    min-height: var(--bf-control-lg);
+  }
+}

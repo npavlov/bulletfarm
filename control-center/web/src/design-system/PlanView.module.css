@@ -1,0 +1,146 @@
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-4);
+  min-width: 0;
+  padding: var(--bf-space-4);
+  background: var(--bf-bg);
+  color: var(--bf-text);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+}
+
+.title {
+  margin: 0;
+  font: 400 var(--bf-display-sm) / var(--bf-leading) var(--bf-font-display);
+  text-transform: uppercase;
+}
+
+.summary {
+  max-width: var(--bf-measure);
+  margin: 0;
+  font: 400 var(--bf-text-md) / var(--bf-leading) var(--bf-font-text);
+  overflow-wrap: anywhere;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-2);
+  min-width: 0;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--bf-text-muted);
+  font: 500 var(--bf-text-xs) / var(--bf-leading-tight) var(--bf-font-text);
+  text-transform: uppercase;
+}
+
+.units {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unit {
+  display: grid;
+  grid-template-columns: minmax(var(--bf-space-6), auto) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--bf-space-3);
+  min-width: 0;
+  padding: var(--bf-space-3);
+  background: var(--bf-surface);
+}
+
+.unitId {
+  font: 500 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.unitBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-1);
+  min-width: 0;
+}
+
+.unitHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bf-space-2);
+}
+
+.unitTitle {
+  min-width: 0;
+  font: 500 var(--bf-text-md) / var(--bf-leading-tight) var(--bf-font-text);
+  overflow-wrap: anywhere;
+}
+
+.unitMeta {
+  margin: 0;
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-xs) / var(--bf-leading) var(--bf-font-data);
+  overflow-wrap: anywhere;
+}
+
+.acceptance {
+  margin: var(--bf-space-1) 0 0;
+  padding-left: var(--bf-space-4);
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-text);
+  list-style: square;
+  overflow-wrap: anywhere;
+}
+
+.skips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skip {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-left: var(--bf-space-3);
+  border-left: var(--bf-border-width) solid var(--bf-border);
+  overflow-wrap: anywhere;
+}
+
+.skipWhat {
+  font: 500 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-text);
+}
+
+.skipWhy {
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-text);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-2);
+}
+
+@media (max-width: 40rem) {
+  .plan {
+    padding: var(--bf-space-3);
+  }
+
+  .unit {
+    gap: var(--bf-space-2);
+  }
+}

@@ -31,3 +31,8 @@
 .code:focus-visible {
   box-shadow: var(--bf-focus-ring);
 }
+
+/* The copy button keeps its width; the code scrolls instead. */
+.copy {
+  flex: none;
+}

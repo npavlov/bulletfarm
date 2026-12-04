@@ -79,8 +79,8 @@ row when it lands or changes.
 |---|---|---|---|
 | `Button` | tone: primary, secondary, danger, ghost · size: sm, md, lg · loading, disabled | One primary per view. Danger asks for confirmation through `ConfirmDialog`. | done |
 | `IconButton` | same tones and sizes | Requires an accessible label. Icons come from `PixelIcon`. | done |
-| `Link` | inline, standalone | External links say where they go. | planned |
-| `Menu` | — | Actions behind a "more" button. | planned |
+| `Link` | inline, standalone | External links (explicit, or an absolute http(s) URL on another origin) open a new tab, show the host and say so. `javascript:`, `vbscript:` and `data:` URLs are refused and shown as text. Standalone is a full tap target on phones. | done |
+| `Menu` | trigger size sm, md, lg · tone ghost, secondary | Actions behind a "more" button. Arrows, Home and End move and skip disabled items; Escape and Tab close; choosing returns focus to the button. A danger item's label says what it destroys. | done |
 
 ### Input
 
@@ -93,7 +93,7 @@ row when it lands or changes.
 | `Switch` | — | For on/off that applies at once: enable a review order, auto mode. | done |
 | `SegmentedControl` | — | Two to four exclusive choices: manual / automatic, GitHub / GitLab. | done |
 | `ThemeToggle` | — | Night / Day. One instance, in the top bar. | done |
-| `TagInput` | — | Lists in filters: authors, labels, path globs. | planned |
+| `TagInput` | data face · validate | Lists in filters: authors, labels, path globs. Enter or a comma adds, Backspace on an empty input removes the last, a pasted list is split, text left on blur is added. Adds and removes are announced; a refused tag's message is the field error. | done |
 
 ### Status and data
 
@@ -106,11 +106,11 @@ row when it lands or changes.
 | `SegmentBar` | — | A run's units as coloured segments. | done |
 | `DataTable` | density: regular, compact · sortable columns | Numeric columns right-aligned in the data face. Scrolls inside itself. | done |
 | `KeyValue` | — | Label and value pairs: run details. | done |
-| `Chart` | bar, line, stacked bar | Token spend over time, by role, by model. Colours from tokens only. | planned |
+| `Chart` | kind: bar, stacked, line · height: sm, md, lg | Token spend over time, by role, by model. At most four series, coloured `--bf-chart-1…4`; drawn at its real width; a legend names the series and a hidden table carries the data. | done |
 | `Mono` | inline, block | Ids, paths, commands. Block has a copy button and scrolls inside itself. | done |
-| `Diff` | — | A file's changes. | planned |
-| `LogView` | — | Streaming text in a sunken well. | planned |
-| `Markdown` | — | A spec and the plan written into it. | planned |
+| `Diff` | status: added, modified, deleted, renamed · binary · collapsed | One file's changes. Path, status `Pill`, counts read out as "12 added, 3 removed". The sign column carries the meaning, `--bf-diff-add`/`--bf-diff-del` repeat it. Starts collapsed above 400 lines. Scrolls inside itself. | done |
+| `LogView` | line numbers, wrap, streaming, live | Streaming text in a sunken well. Follows new lines while the reader is at the bottom, else offers "Jump to latest". Line numbers are not copied. Error lines carry a hidden "error:" word as well as colour; "0 errors" is not one. Silent to screen readers unless `live`. | done |
+| `Markdown` | `headingOffset` | A spec and the plan written into it. Parsed into React elements, never set as HTML: raw HTML stays text, links go through `Link`. Headings, lists, task lists, code fences (`Mono` block), tables, quotes, rules. | done |
 
 ### Structure
 
@@ -132,9 +132,9 @@ row when it lands or changes.
 | `ConfirmDialog` | regular, danger | Names the thing and the consequence. | done |
 | `Toast` | tone: ok, bad, idle | Says what happened. Shown through `ToastProvider` and `useToast()`; failures stay until dismissed. | done |
 | `Banner` | tone: wait, bad, idle | Persistent: "connected read-only", "supervisor is not running". | done |
-| `Tooltip` | — | Never the only place information lives. | planned |
+| `Tooltip` | placement: top, bottom | Never the only place information lives. Describes its trigger through aria-describedby; shows on hover after a delay and on focus at once; Escape, blur and leaving hide it. | done |
 | `Loader` | inline, block | Pixel animation, stepped. | done |
-| `Skeleton` | — | For lists that load. | planned |
+| `Skeleton` | line, card, table | For lists that load. A busy status named by its label; the shapes are hidden from screen readers and pulse in steps, still under reduced motion. | done |
 
 ### Brand and product pieces
 
@@ -143,10 +143,10 @@ row when it lands or changes.
 | `Logo` | mark, lockup, favicon | From `brand/`, parsed from the generated SVGs. The lockup's first word takes `--bf-text`, which reproduces both brand lockups. Never redrawn in a screen. | done |
 | `PixelIcon` | size: sm, md, lg | Named icons from `brand/` (track icons and interface icons). Colour from tokens. New icons are drawn on the 8 px grid in `brand/generate.py`. | done |
 | `RunCard` | — | One run in a list: title, id, crew, tokens, `Pill`, `SegmentBar`. | done |
-| `PlanView` | — | The architect's plan: units, crew size, what was not needed. | planned |
+| `PlanView` | hands, single agent, running, empty | The architect's plan: crew ("Imperator + 3 hands" or "1 hand, whole spec"), budget, units in order with what each needs, acceptance and state, and what was not needed and why. | done |
 | `OrderCard` | — | A review order: forge, repository, filters, `Switch`. | done |
-| `PairDevice` | — | QR code, link with copy, countdown of the one-time code. | planned |
-| `DeviceRow` | — | A paired device with revoke. | planned |
+| `PairDevice` | live, last minute, expired, renewing | The QR code (matrix from the server, drawn `--bf-qr-dark` on `--bf-qr-light` with a quiet zone in both themes), the link with copy, the one-time code grouped for typing, and a countdown. Expired: a message and "New code". | done |
+| `DeviceRow` | this device, other, revoking | A paired device: name, paired and last seen, address. Revoke opens a `ConfirmDialog` naming the device and the consequence; revoking this device warns first. | done |
 
 ## Working on it
 

@@ -1,0 +1,168 @@
+.diff {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bf-surface);
+  color: var(--bf-text);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+/* ── Header: path, status, counts ──────────────────────────────────────── */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2) var(--bf-space-3);
+  padding: var(--bf-space-1) var(--bf-space-3) var(--bf-space-1) var(--bf-space-1);
+}
+
+.diff[data-open="true"] .head {
+  border-bottom: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+.toggle {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--bf-space-2);
+  min-width: 0;
+  min-height: var(--bf-control-md);
+  margin: 0;
+  padding: 0 var(--bf-space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-data);
+  text-align: left;
+  cursor: pointer;
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.toggle:hover {
+  background: var(--bf-surface-hover);
+}
+
+.toggle:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  transition: transform var(--bf-duration-fast) var(--bf-ease);
+}
+
+.toggle[aria-expanded="false"] .chevron {
+  transform: rotate(-90deg);
+}
+
+.path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.counts {
+  color: var(--bf-text);
+  font: 500 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.note {
+  margin: 0;
+  padding: var(--bf-space-3);
+  color: var(--bf-text-muted);
+  font-size: var(--bf-text-sm);
+}
+
+/* ── Body: scrolls sideways inside itself; the page never does ─────────── */
+.wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--bf-bg-sunken);
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.wrap:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+.table {
+  min-width: 100%;
+  border-collapse: collapse;
+  color: var(--bf-text);
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The column headers are for assistive technology only. */
+.columns th {
+  padding: 0;
+  border: 0;
+}
+
+.hunk td {
+  padding: var(--bf-space-1) var(--bf-space-3);
+  background: var(--bf-surface);
+  color: var(--bf-text-muted);
+  white-space: pre;
+}
+
+tbody + tbody .hunk td {
+  border-top: var(--bf-border-width) solid var(--bf-border);
+}
+
+.noteRow td {
+  padding: 0 var(--bf-space-3);
+  color: var(--bf-text-muted);
+  font-style: italic;
+  white-space: pre;
+}
+
+.num {
+  width: 1%;
+  padding: 0 var(--bf-space-2);
+  color: var(--bf-text-muted);
+  text-align: right;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.sign {
+  width: 1%;
+  padding: 0 var(--bf-space-1);
+  text-align: center;
+  white-space: pre;
+  user-select: none;
+}
+
+.code {
+  padding: 0 var(--bf-space-3) 0 var(--bf-space-1);
+  white-space: pre;
+}
+
+/* An empty line keeps its height. */
+.code:empty::before {
+  content: " ";
+}
+
+/* The sign carries the meaning; the background repeats it. */
+.line[data-kind="add"] td {
+  background: var(--bf-diff-add);
+}
+
+.line[data-kind="del"] td {
+  background: var(--bf-diff-del);
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .toggle {
+    min-height: var(--bf-control-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}
