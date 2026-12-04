@@ -19,7 +19,8 @@
 # Otherwise it prints why on stderr and returns 1. The rig is never derived
 # from the city's location.
 #
-# Worktree base: $BULLETFARM_WORKTREE_BASE, else <city>/worktrees/<rig>. Run
+# Worktree base: $BULLETFARM_WORKTREE_BASE, then the init setting for this
+# rig, then <city>/worktrees/<rig>. Run
 # worktrees live outside the rig so the rig's own checkout is never touched.
 
 [ -n "${BF_RIG_DIR_SH:-}" ] && return 0
@@ -114,6 +115,12 @@ bf_resolve_rig() {
   local city="$1"
   BF_RIG_NAME="$(bf_rig_name "$city")" || return 1
   BF_RIG_DIR="$(bf_rig_dir "$city" "$BF_RIG_NAME")" || return 1
-  BF_WORKTREE_BASE="${BULLETFARM_WORKTREE_BASE:-$city/worktrees/$BF_RIG_NAME}"
+  local settings="$city/.gc/bulletfarm.conf" base="" forge=""
+  if [ -f "$settings" ]; then
+    base="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.worktreeBase")" || [ "$?" -eq 1 ] || return 1
+    forge="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.forge")" || [ "$?" -eq 1 ] || return 1
+  fi
+  BF_WORKTREE_BASE="${BULLETFARM_WORKTREE_BASE:-${base:-$city/worktrees/$BF_RIG_NAME}}"
+  BF_RIG_FORGE="${BULLETFARM_FORGE:-$forge}"
   export BF_RIG_NAME BF_RIG_DIR BF_WORKTREE_BASE
 }

@@ -187,7 +187,7 @@ if [ "$RIG_OK" -eq 1 ]; then
   origin="$(git -C "$BF_RIG_DIR" remote get-url origin 2>/dev/null || true)"
   host=""
   [ -n "$origin" ] && host="$(forge_host "$origin")"
-  forge="${BULLETFARM_FORGE:-}"
+  forge="$BF_RIG_FORGE"
   if [ -z "$forge" ]; then
     case "$host" in
       github.com) forge=github ;;
