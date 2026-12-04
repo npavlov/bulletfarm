@@ -138,6 +138,7 @@
   --bf-on-bad: var(--bf-raw-paper);
   --bf-bad-text: var(--bf-raw-rust-hi);    /* the same state as text on a dark surface */
   --bf-idle: var(--bf-raw-steel-lo);       /* not started, disabled */
+  --bf-idle-mark: var(--bf-raw-steel);     /* idle segments on a panel or page */
   --bf-on-idle: var(--bf-raw-sand);
 
   /* ── Content: diffs, charts, the pairing code ────────────────────────── */
@@ -183,6 +184,7 @@
   --bf-on-bad: var(--bf-raw-paper);
   --bf-bad-text: #9c3716;
   --bf-idle: #5a6973;
+  --bf-idle-mark: var(--bf-idle);
   --bf-on-idle: var(--bf-raw-paper);
 
   --bf-diff-add: #d5e6bd;

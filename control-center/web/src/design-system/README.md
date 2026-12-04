@@ -103,7 +103,7 @@ row when it lands or changes.
 | `Count` | — | A small number on a tab or row. | done |
 | `Stat` | — | One big figure with a label and unit. | done |
 | `Meter` | tone follows value | Budget used against its limit: within budget, close to limit from 80 %, over budget at 100 %. | done |
-| `SegmentBar` | — | A run's units as coloured segments. | done |
+| `SegmentBar` | — | A run's units as coloured segments. Idle segments have at least 3:1 contrast against the run card and panel backgrounds in both themes. | done |
 | `DataTable` | density: regular, compact · sortable columns | Numeric columns right-aligned in the data face. Scrolls inside itself. | done |
 | `KeyValue` | — | Label and value pairs: run details. | done |
 | `Chart` | kind: bar, stacked, line · height: sm, md, lg | Token spend over time, by role, by model. At most four series, coloured `--bf-chart-1…4`; drawn at its real width; a legend names the series and a hidden table carries the data. | done |

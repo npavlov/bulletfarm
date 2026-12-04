@@ -83,6 +83,9 @@ const pairs: [string, string, number][] = [
   ["--bf-on-wait", "--bf-wait", TEXT],
   ["--bf-on-bad", "--bf-bad", TEXT],
   ["--bf-on-idle", "--bf-idle", TEXT],
+  // Idle SegmentBar units on a RunCard or a Panel
+  ["--bf-idle-mark", "--bf-bg", UI],
+  ["--bf-idle-mark", "--bf-surface", UI],
   ["--bf-bad-text", "--bf-bg", TEXT],
   ["--bf-bad-text", "--bf-bg-sunken", TEXT],
   ["--bf-bad-text", "--bf-surface", TEXT],
