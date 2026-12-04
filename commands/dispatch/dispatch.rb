@@ -48,6 +48,9 @@ begin
     attrs = {'bf.rig' => name, 'bf.flow' => flow_kind, 'bf.mode' => mode, 'bf.max_hands' => cap.to_s,
              'bf.tester' => tester.to_s, 'bf.phase' => 'preparing', 'bf.plan_generation' => (flow_kind == 'full' ? '1' : '0'),
              'bf.spec_ref' => ref, 'bf.target' => target}
+    {'bf.forge'=>'BF_DISPATCH_FORGE','bf.forge_repo'=>'BF_DISPATCH_REPO','bf.forge_host'=>'BF_DISPATCH_HOST'}.each do |key, env|
+      attrs[key] = ENV[env] unless ENV[env].to_s.empty?
+    end
     # A native owned convoy in the rig store, with dispatch settings written
     # atomically. Empty gc convoy create uses the city store even with --rig.
     title = ref.match?(/\Ahttps?:\/\//i) ? 'Linked specification' : File.basename(ref)

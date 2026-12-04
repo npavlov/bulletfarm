@@ -1,0 +1,127 @@
+require 'digest'
+require 'fileutils'
+require 'json'
+require 'open3'
+
+PACK, CITY, RIG = ARGV
+GC = ['gc', '--city', CITY, '--rig', 'fixture']
+BD = GC + ['bd']
+CLI = [File.join(PACK, 'bin/bulletfarm'), '--city', CITY, '--rig', 'fixture']
+
+def cmd(*args)
+  out, err, status = Open3.capture3(*args)
+  raise "#{args.inspect}: #{err} #{out}" unless status.success?
+  out.strip
+end
+
+def rows(*args)
+  JSON.parse(cmd(*BD, *args, '--json'))
+end
+
+def finish(step, role, content)
+  bead = step.fetch('id')
+  m = step.fetch('metadata')
+  data = {'receipt' => "bulletfarm/#{role}/v1", 'role' => role, 'run_id' => @run,
+          'bead_id' => bead, 'attempt' => Integer(m.fetch('gc.attempt')), 'status' => 'done',
+          'summary' => "Fixture #{role} completed."}.merge(content)
+  path = File.join(@receipts, "#{bead}.json")
+  File.write(path, JSON.generate(data))
+  cmd('/bin/bash', File.join(PACK, 'lib/receipt.sh'), 'finish', CITY, 'fixture', role, path, @run, bead, data['attempt'].to_s)
+end
+
+def work(step, role)
+  case role
+  when 'architect'
+    @units = %w[first second].map do |id|
+      {'id'=>id,'title'=>"Deliver #{id}",'surface'=>["src/#{id}"],'acceptance'=>["Read #{id}"],'needs'=>id == 'first' ? [] : ['first']}
+    end
+    plan = {'schema'=>1,'crew'=>2,'token_budget'=>1000,'not_needed'=>[],'units'=>@units}
+    design = File.join(@spec,'design.md')
+    File.write(design, "Implement two record fields and expose them separately.\n\n```bulletfarm-plan\n#{JSON.generate(plan)}\n```\n")
+    finish(step,role,{'mode'=>'manual','spec_dir'=>@spec,'design_path'=>design,'design_sha256'=>Digest::SHA256.file(design).hexdigest,
+                      'unit_ids'=>%w[first second],'single_agent'=>false,'replanned'=>false,'questions'=>[],'dispatch'=>nil})
+  when 'implementer', 'tester'
+    root = rows('show',step.fetch('metadata').fetch('gc.root_bead_id')).first
+    member = rows('show',root.fetch('metadata').fetch('gc.drain_member_id')).first.fetch('metadata')
+    id = member.fetch('bf.unit_id')
+    tree = member.fetch('bf.worktree')
+    git = ['git','-C',tree]
+    raise "premature #{id}" if id == 'second' && !@tested.include?('first')
+    fields = {'worktree'=>tree, 'branch'=>member.fetch('bf.branch')}
+    if role == 'implementer'
+      FileUtils.mkdir_p(File.join(tree,'src'))
+      File.write(File.join(tree,'src',id), id+"\n")
+      cmd(*git,'add','--',"src/#{id}")
+      cmd(*git,'commit','-qm',"Deliver #{id}",'-m',"Bulletfarm-Unit: #{id}")
+      sha = cmd(*git,'rev-parse','HEAD')
+      @tips[id] = sha
+      fields.merge!('unit_id'=>id,'commits'=>[{'sha'=>sha,'subject'=>"Deliver #{id}"}],
+        'files'=>[{'path'=>"src/#{id}",'status'=>'added'}],'outside_surface'=>[],'commands'=>[],
+        'acceptance'=>[{'criterion'=>"Read #{id}",'met'=>true,'evidence'=>'Read the field value.'}])
+    else
+      raise 'missing implementation' unless File.read(File.join(tree,'src',id)).strip == id
+      fields.merge!('head_sha'=>cmd(*git,'rev-parse','HEAD'),
+        'commands'=>[{'name'=>'test','command'=>'test -f specs/report/source.md','exit_code'=>0}],
+        'acceptance'=>[{'criterion'=>"Read #{id}",'test_ids'=>["read-#{id}"],'result'=>'pass','evidence'=>"Read #{id} in its checkout."}])
+      @tested << id
+    end
+    finish(step,role,fields)
+  when 'integrator'
+    raise 'integration began before every Tester passed' unless @tested.sort == %w[first second]
+    git = ['git','-C',@tree]
+    commits = []
+    @units.each do |u|
+      id = u.fetch('id')
+      cmd(*git,'merge','--no-ff', '-m',"Integrate #{id}\n\nBulletfarm-Unit: integrate", "bulletfarm/unit-#{@run}/#{id}")
+      commits << {'sha'=>cmd(*git,'rev-parse','HEAD'),'why'=>"Integrate #{id}",'paths'=>["src/#{id}"]}
+    end
+    draft = File.join(@receipts,'draft.md')
+    File.write(draft,"Both fields passed their focused checks.\n")
+    finish(step,role,{'worktree'=>@tree,'branch'=>"bulletfarm/run-#{@run}",'base_branch'=>'main','head_sha'=>cmd(*git,'rev-parse','HEAD'),
+      'units'=>@tips.map { |id,sha| {'unit_id'=>id,'commits'=>[sha]} },'integration_commits'=>commits,
+      'commands'=>[{'name'=>'test','command'=>'test -f specs/report/source.md','exit_code'=>0}],
+      'pr'=>{'title'=>'Report both fields','body_path'=>draft}})
+  end
+end
+
+settings = JSON.parse(cmd(*CLI,'dispatch','specs/report','--mode','manual','--json'))
+@run = settings.fetch('run_id')
+@tree = File.dirname(File.dirname(File.dirname(settings.fetch('design_path'))))
+@spec = File.dirname(settings.fetch('design_path'))
+@receipts = File.join(CITY,'.gc/bulletfarm/receipts',@run)
+@tips, @tested = {}, []
+deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 240
+loop do
+  raise 'timed out driving the native workflow' if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+  run = rows('show',@run).first
+  phase = run.fetch('metadata').fetch('bf.phase')
+  if phase == 'awaiting_approval'
+    raise 'manual approval created units early' unless @tips.empty?
+    cmd(*CLI,'approve',@run,'--json')
+  end
+  if run.fetch('metadata')['bf.build_workflow']
+    outcome = rows('show',run.fetch('metadata')['bf.build_workflow']).first.fetch('metadata')['gc.outcome']
+    raise 'native build workflow failed: inspect its gate verdicts' if outcome == 'fail'
+  end
+  if phase == 'draft' && run['status'] == 'closed'
+    remote = cmd('git','-C',RIG,'ls-remote','origin',"refs/heads/bulletfarm/run-#{@run}").split.first
+    raise 'published a different revision' unless remote == cmd('git','-C',@tree,'rev-parse','HEAD')
+    raise 'missing draft link' unless run.fetch('metadata').fetch('bf.pr_url').end_with?('/pull/10')
+    break
+  end
+  ready = rows('ready','--limit','0')
+  activity = false
+  ready.each do |item|
+    m = item.fetch('metadata', {})
+    target = m['gc.routed_to'].to_s
+    role = target.delete_prefix('fixture/bulletfarm.')
+    if %w[architect implementer tester integrator].include?(role) && m['gc.attempt']
+      work(item,role)
+      activity = true
+    elsif target.end_with?('core.control-dispatcher') && %w[ralph workflow-finalize drain check].include?(m['gc.kind'])
+      cmd(*GC,'convoy','control',item.fetch('id'))
+      activity = true
+    end
+  end
+  sleep 0.2 unless activity
+end

@@ -40,10 +40,14 @@ class RunGate < DesignFlow
 
   def full_checks(head)
     reject('run branch must be clean') unless command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
-    system('/bin/bash', File.join(__dir__, 'profile.sh'), 'run-checks', @city, @name, @tree)
-    status = $?
-    raise 'profile checks could not run' if [2, 75, 126, 127].include?(status.exitstatus)
-    reject('project profile checks failed') unless status.success?
+    output, status = Open3.capture2('/bin/bash', File.join(__dir__, 'profile.sh'), 'run-checks', @city, @name, @tree)
+    STDOUT.write(output)
+    unless status.success?
+      raise 'profile checks could not run' if [2, 75, 126, 127].include?(status.exitstatus)
+      checks = JSON.parse(output)
+      raise 'profile executable unavailable' if checks.any? { |c| [126, 127].include?(c['exit_code']) }
+      reject('project profile checks failed')
+    end
     reject('run changed during verification') unless command('git', '-C', @tree, 'rev-parse', 'HEAD').strip == head &&
       command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
   end
@@ -53,7 +57,9 @@ class RunGate < DesignFlow
     # Record an immutable Git object remotely. A non-fast-forward push fails
     # without replacing an existing remote branch.
     command('git', '-C', @tree, 'push', 'origin', "#{head}:refs/heads/#{@branch}")
-    out = command('/bin/bash', '-c', '
+    target_env = {'BULLETFARM_FORGE' => @meta['bf.forge'], 'BULLETFARM_FORGE_REPO' => @meta['bf.forge_repo'],
+                  'BULLETFARM_FORGE_HOST' => @meta['bf.forge_host']}.reject { |_, v| v.to_s.empty? }
+    out = command(target_env, '/bin/bash', '-c', '
       . "$1/rig-dir.sh"; . "$1/rig-origin.sh"; . "$1/forge.sh"
       export BULLETFARM_RIG="$3" BULLETFARM_RIG_DIR="$4"
       bf_resolve_rig "$2" && bf_rig_origin "$4" || exit 2
@@ -70,15 +76,17 @@ class RunGate < DesignFlow
     receipt = JSON.parse(File.read(file))
     reject('receipt checkout or branch does not match the run') unless receipt['worktree'] == @tree && receipt['branch'] == @branch
     head = command('git', '-C', @tree, 'rev-parse', 'HEAD').strip
+    verify_head(field('implementation_base'), 'run branch no longer contains its assigned base') if field('flow') == 'direct'
     if role == 'solo'
       receipt.fetch('commits').each { |c| verify_head(c.fetch('sha'), 'reported Solo commit is missing') }
       reject('Solo must implement the spec on the run branch') if head == field('implementation_base')
-      update('solo_head' => head, 'solo_receipt' => file)
       if field('tester').to_s == 'true'
         full_checks(head)
+        update('solo_head' => head, 'solo_receipt' => file)
         update('phase' => 'testing')
         return
       end
+      update('solo_head' => head, 'solo_receipt' => file)
     else
       reject('receipt head differs from run branch') unless receipt['head_sha'] == head
     end
