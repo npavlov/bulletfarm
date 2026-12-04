@@ -15,6 +15,11 @@ export BF_FIXTURE_DB="$T_SCRATCH/beads.json" GC_BIN="$T_ROOT/tests/fixtures/pipe
 printf '%s\n' '{"demo-run":{"id":"demo-run","issue_type":"convoy","status":"open","metadata":{"bf.rig":"demo","bf.flow":"full","bf.phase":"planning","bf.mode":"manual","bf.spec_dir":"specs/export","bf.max_hands":"2","bf.plan_generation":"1"}}}' > "$BF_FIXTURE_DB"
 export BULLETFARM_CITY_DIR="$city" BULLETFARM_RIG_DIR="$rig" BULLETFARM_RIG=demo
 cp -f "$BF_FIXTURE_DB" "$T_SCRATCH/original-db"
+design() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo design "$run" "$@" --json; }
+jq '."demo-run".metadata |= (del(.["bf.spec_dir"]) | .["bf.phase"]="preparing")' "$T_SCRATCH/original-db" > "$BF_FIXTURE_DB"
+t_status 'design state is readable before the run worktree is prepared' 0 design
+t_eq 'partial dispatch exposes its current phase' preparing "$(jq -r .phase <<< "$T_OUT")"
+cp -f "$T_SCRATCH/original-db" "$BF_FIXTURE_DB"
 submit() { ruby --disable-gems "$T_ROOT/lib/design-flow.rb" submit "$city" demo "$rig" "$base" "$run" "$1"; }
 approve() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo approve "$run" --json; }
 awk 'BEGIN {print "# Export records"} /^```bulletfarm-plan$/ {take=1} take {print} take && /^```$/ {exit}' "$T_ROOT/docs/design.md" > "$spec/design.md"
@@ -41,7 +46,6 @@ t_eq 'gate remains open' open "$(jq -r '."demo-approval".status' "$BF_FIXTURE_DB
 sed '1s/.*/# Edited design/' "$T_SCRATCH/valid" > "$spec/design.md"
 touch "$tree/unrelated"
 git -C "$tree" add unrelated
-design() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo design "$run" "$@" --json; }
 t_status 'read the current design' 0 design
 digest="$(jq -r .sha256 <<< "$T_OUT")"
 t_status 'conflicting edit preserved' 1 design --file "$T_SCRATCH/valid" --if-sha256 "$(printf '%064d' 0)"

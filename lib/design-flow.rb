@@ -59,6 +59,10 @@ class DesignFlow
       end
       raise 'expected an open full-flow run convoy' unless @item['issue_type'] == 'convoy' &&
         @item['status'] != 'closed' && flows.include?(field('flow')) && field('rig') == @name
+      if optional && field('phase') == 'preparing'
+        return {'run_id' => @run, 'phase' => 'preparing', 'design_path' => '',
+                'plan_generation' => field('plan_generation').to_i}
+      end
       @tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; dir="$(_bf_worktree_path "$2" "$3" "$4/run")" &&
         _bf_worktree_owned "$2" "$dir" "bulletfarm/run-$4" && printf "%s" "$dir"',
         'check-run-worktree', __dir__, @rig, @base, @run).strip
