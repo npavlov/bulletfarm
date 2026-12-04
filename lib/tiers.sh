@@ -176,3 +176,11 @@ bf_check_agent_tiers() {
   fi
   return $bad
 }
+
+# bf_city_harness CITY — the workspace provider selected at setup.
+bf_city_harness() {
+  awk '
+  /^[[:space:]]*\[/ { inws = ($0 ~ /^[[:space:]]*\[workspace\][[:space:]]*$/); next }
+  inws && /^[[:space:]]*provider[[:space:]]*=/ { v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); print v; exit }
+' "$1/city.toml"
+}

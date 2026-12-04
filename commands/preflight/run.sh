@@ -104,10 +104,7 @@ else
   fail agent-tiers "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')"
 fi
 
-HARNESS="$(awk '
-  /^[[:space:]]*\[/ { inws = ($0 ~ /^[[:space:]]*\[workspace\][[:space:]]*$/); next }
-  inws && /^[[:space:]]*provider[[:space:]]*=/ { v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); print v; exit }
-' "$CITY_DIR/city.toml")"
+HARNESS="$(bf_city_harness "$CITY_DIR")"
 if ! bf_harness_valid "$HARNESS"; then
   fail harness "city.toml [workspace] provider is '${HARNESS}', expected one of: $BF_HARNESSES"
 elif ! command -v "$HARNESS" >/dev/null 2>&1; then
