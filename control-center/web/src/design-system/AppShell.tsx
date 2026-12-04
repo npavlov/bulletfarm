@@ -12,6 +12,7 @@ export interface AppShellProps<T extends string = string> {
   onNavigate?: (id: T) => void;
   /** A standing condition, shown under the top bar. */
   banner?: ReactNode;
+  layout?: "bar" | "workspace";
   children: ReactNode;
 }
 
@@ -22,12 +23,16 @@ export function AppShell<T extends string = string>({
   defaultActive,
   onNavigate,
   banner,
+  layout = "bar",
   children,
 }: AppShellProps<T>) {
   const mainId = useId();
   return (
-    <div className={styles.shell}>
-      <a className={styles.skip} href={`#${mainId}`}>
+    <div className={styles.shell} data-layout={layout}>
+      <a className={styles.skip} href={`#${mainId}`} onClick={event => {
+        event.preventDefault();
+        document.getElementById(mainId)?.focus();
+      }}>
         Skip to content
       </a>
       <header className={styles.bar}>
@@ -40,8 +45,8 @@ export function AppShell<T extends string = string>({
         </nav>
         <ThemeToggle />
       </header>
-      {banner ?? null}
       <main id={mainId} className={styles.main} tabIndex={-1}>
+        {banner ?? null}
         {children}
       </main>
     </div>

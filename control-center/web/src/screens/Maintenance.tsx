@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { operations } from "../api/schema";
-import { Banner, Button, ConfirmDialog, DataTable, Loader, PageHeader, Panel, Row, Stack } from "../design-system";
+import { Banner, Button, ConfirmDialog, DataTable, Loader, Panel, Row, Stack } from "../design-system";
 
 type Trees = operations["listStaleWorktrees"]["responses"][200]["content"]["application/json"];
 type Backup = operations["backUpDatabase"]["responses"][201]["content"]["application/json"];
@@ -66,7 +66,6 @@ export function Maintenance() {
   }
 
   return <Stack>
-    <PageHeader title="MAINTENANCE" />
     {result && <Banner tone={result.failed ? "bad" : "idle"}>{result.message}</Banner>}
     <Panel title="Control center database">
       <Row>

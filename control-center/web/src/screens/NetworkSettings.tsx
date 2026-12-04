@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Devices } from "./Devices";
 import { Pairing } from "./Pairing";
 import type { components } from "../api/schema";
-import { Banner, KeyValue, Loader, PageHeader, Panel, Stack, Switch } from "../design-system";
+import { Banner, KeyValue, Loader, Panel, Stack, Switch } from "../design-system";
 
 type Settings = components["schemas"]["NetworkSettings"];
 
@@ -46,7 +46,6 @@ export function NetworkSettings() {
 
   return (
     <Stack>
-      <PageHeader title="NETWORK" />
       <Panel title="Listen address">
         {error && <Banner tone="bad">{error}</Banner>}
         {!settings && !error && <Loader label="Reading network settings" />}

@@ -37,7 +37,7 @@ function useBudgets(run: string, revision: number) {
 }
 
 function routeRun() {
-  return /^#\/runs\/([a-z0-9][a-z0-9-]*)$/.exec(window.location.hash)?.[1] ?? "";
+  return /^#\/runs\/(?!new(?:\/|$))([a-z0-9][a-z0-9-]*)(?:\/|$)/.exec(window.location.hash)?.[1] ?? "";
 }
 
 export function BudgetWarnings() {
@@ -51,7 +51,7 @@ export function BudgetWarnings() {
   const alerts = meters?.filter(m => m.status === "warning" || m.status === "exhausted");
   if (!alerts?.length) return null;
   return <Stack>{alerts.map(m => <Banner key={m.scope} tone={m.status === "exhausted" ? "bad" : "wait"}
-    action={<Link href="#/guzzoline">Manage budget</Link>}>
+    action={<Link href="#/guzzoline/budgets">Manage budget</Link>}>
     {labels[m.scope]}{m.run && ` ${m.run}`} has used {m.used.toLocaleString()} of {m.limit.toLocaleString()} tokens.
     {m.status === "exhausted" && " Raise the limit to release affected steps, or abort the run."}
   </Banner>)}</Stack>;

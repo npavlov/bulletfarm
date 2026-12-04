@@ -116,8 +116,8 @@ row when it lands or changes.
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `AppShell` | — | Top bar with the mark, primary tabs, content area. | done |
-| `Tabs` | primary (app), secondary (inside a view) | | done |
+| `AppShell` | — | Brand, primary tabs and content area. The workspace layout uses a desktop sidebar and a compact top bar on phones. | done |
+| `Tabs` | primary (app), secondary (inside a view) | Optional leading icons identify workspaces. | done |
 | `Panel` | plain, titled | The one container. No nested panels. | done |
 | `Stack`, `Row`, `Grid` | gap from space tokens | Layout primitives screens are allowed to use. | done |
 | `PageHeader` | — | Title in the display face, actions on the right. | done |

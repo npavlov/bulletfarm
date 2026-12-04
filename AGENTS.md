@@ -190,6 +190,7 @@ A file that fits none of these needs a new row here in the same change.
 
 The full contract is `control-center/web/src/design-system/README.md`. In short:
 
+- **The operator panel opens on Runs.** Keep workspace navigation visible, and give run progress, design and local build their own addressable views.
 - **Every visible element comes from the design system.** Screens do not write
   their own buttons, inputs, tables, dialogs or status labels.
 - **Reuse first**: an existing component, a variant of one, or a composition.

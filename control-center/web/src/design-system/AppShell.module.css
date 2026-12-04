@@ -86,3 +86,44 @@
     padding: var(--bf-space-4) var(--bf-space-3);
   }
 }
+
+/* Operators keep their bearings across list, detail and settings views. */
+@media (min-width: 56rem) {
+  .shell[data-layout="workspace"] {
+    display: grid;
+    grid-template-columns: var(--bf-column-sm) minmax(0, 1fr);
+    align-items: start;
+    min-height: 100vh;
+  }
+
+  .shell[data-layout="workspace"] .bar {
+    box-sizing: border-box;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--bf-space-6);
+    padding: var(--bf-space-5) var(--bf-space-3);
+    border-bottom: 0;
+    border-right: var(--bf-border-width) solid var(--bf-border);
+  }
+
+  .shell[data-layout="workspace"] .brand {
+    padding: 0 var(--bf-space-2);
+  }
+
+  .shell[data-layout="workspace"] .nav {
+    display: block;
+  }
+
+  .shell[data-layout="workspace"] .nav [role="tablist"] {
+    flex-direction: column;
+    gap: var(--bf-space-2);
+  }
+
+  .shell[data-layout="workspace"] .main {
+    padding: var(--bf-space-6);
+  }
+}

@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
+import { PixelIcon, type PixelIconName } from "./PixelIcon";
 import { Count } from "./Count";
 import { nextIndex, useControllable } from "./internal";
 import styles from "./Tabs.module.css";
@@ -6,6 +7,7 @@ import styles from "./Tabs.module.css";
 export interface TabItem<T extends string = string> {
   id: T;
   label: string;
+  icon?: PixelIconName;
   /** A small number beside the label. */
   count?: number;
 }
@@ -75,6 +77,7 @@ export function Tabs<T extends string = string>({
             onClick={() => setSelected(item.id)}
             onKeyDown={(event) => onKeyDown(event, index)}
           >
+            {item.icon && <PixelIcon name={item.icon} size="sm" color="inherit" />}
             {item.label}
             {item.count !== undefined ? <Count value={item.count} /> : null}
           </button>

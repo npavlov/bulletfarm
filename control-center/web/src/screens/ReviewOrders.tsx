@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { components } from "../api/schema";
-import { Banner, Button, ConfirmDialog, EmptyState, Link, Loader, OrderCard, PageHeader, Row, Stack } from "../design-system";
+import { Banner, Button, ConfirmDialog, EmptyState, Loader, OrderCard, Panel, Row, Stack } from "../design-system";
 
 import { ManualReview } from "./ManualReview";
-import { ReviewHistory } from "./ReviewHistory";
 import { ReviewOrderEditor } from "./ReviewOrderEditor";
 
 type Order = components["schemas"]["ReviewOrder"];
@@ -89,8 +88,7 @@ export function ReviewOrders() {
     }}
   />;
   return <Stack>
-    <PageHeader title="WITNESS" actions={<Button tone="primary" disabled={busy} onClick={() => { setProblem(""); setEditor("new"); }}>Create watch</Button>} />
-    <Link href="#/showcase">Control center</Link>
+    <Panel title="Review watches" actions={<Button tone="primary" disabled={busy} onClick={() => { setProblem(""); setEditor("new"); }}>Create watch</Button>}>
     {problem && <Banner tone="bad" action={<Button size="sm" onClick={() => {
       refresh().then(() => setProblem("")).catch((err: Error) => setProblem(err.message));
     }}>Refresh</Button>}>{problem}</Banner>}
@@ -111,7 +109,7 @@ export function ReviewOrders() {
       </Row>}
       onEnabledChange={(enabled) => { void change("/" + encodeURIComponent(order.name) + "/enabled", "PUT", { enabled }); }}
     />)}
-    <ReviewHistory />
+    </Panel>
     <ConfirmDialog open={!!removing} title="Remove watch?" confirmLabel="Remove watch" tone="danger" loading={busy}
       onCancel={() => { if (!busy) setRemoving(undefined); }}
       onConfirm={async () => {
