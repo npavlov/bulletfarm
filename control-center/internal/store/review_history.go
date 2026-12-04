@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
 
 type ReviewHistoryEntry struct {
@@ -15,15 +17,18 @@ type ReviewHistoryEntry struct {
 
 // ReviewHistory groups usage by the input convoy of each completed review.
 // An unpriced observation makes the total cost unknown for that review.
-func (s *Store) ReviewHistory(ctx context.Context, limit, offset int) ([]ReviewHistoryEntry, error) {
-	rows, err := s.DB.QueryContext(ctx, `WITH page AS (
+func (s *Store) ReviewHistory(ctx context.Context, limit, offset int, prices ...apigen.ModelPrice) ([]ReviewHistoryEntry, error) {
+	rates, err := json.Marshal(prices)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.QueryContext(ctx, pricedUsage+`, page AS (
 		SELECT * FROM reviews ORDER BY julianday(coalesce(nullif(reviewed_at,''),recorded_at)) DESC,id DESC LIMIT ? OFFSET ?
 	)
 	SELECT r.id,r.order_name,r.forge,r.host,r.repository,r.change_number,r.verdict,r.findings_count,r.posted,coalesce(r.reviewed_at,''),r.lanes,
-		sum(u.input_tokens+u.output_tokens+u.cache_read_tokens+u.cache_write_tokens),
-		CASE WHEN min(u.cost_microusd)>0 THEN sum(u.cost_microusd) END
-	FROM page r LEFT JOIN token_usage u ON r.convoy_id<>'' AND u.run_id=r.convoy_id
-	GROUP BY r.id ORDER BY julianday(coalesce(nullif(r.reviewed_at,''),r.recorded_at)) DESC,r.id DESC`, limit, offset)
+		sum(u.tokens), `+completeCost+`
+	FROM page r LEFT JOIN priced u ON r.convoy_id<>'' AND u.run_id=r.convoy_id
+	GROUP BY r.id ORDER BY julianday(coalesce(nullif(r.reviewed_at,''),r.recorded_at)) DESC,r.id DESC`, string(rates), limit, offset)
 	if err != nil {
 		return nil, err
 	}

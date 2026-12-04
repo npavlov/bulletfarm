@@ -24,6 +24,35 @@ tags:
   - name: orders
   - name: events
 paths:
+  /api/v1/prices:
+    get:
+      operationId: listModelPrices
+      summary: List configured USD prices per million tokens.
+      responses:
+        "200":
+          description: Prices for each configured model.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ModelPrice" } }
+    put:
+      operationId: setModelPrice
+      summary: Set rates for one model, including historical observations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelPrice" }
+      responses:
+        "200":
+          description: Saved model price.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelPrice" }
+        "400":
+          description: Invalid model or rates.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/v1/maintenance/backups:
     post:
       operationId: backUpDatabase
@@ -638,6 +667,16 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    ModelPrice:
+      type: object
+      description: USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places.
+      required: [model, input, output, cacheRead, cacheWrite]
+      properties:
+        model: { type: string, minLength: 1, maxLength: 256 }
+        input: { type: string }
+        output: { type: string }
+        cacheRead: { type: string }
+        cacheWrite: { type: string }
     RunEnvironment:
       type: object
       required: [runId, state, url, message, log]

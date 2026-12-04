@@ -1,0 +1,4 @@
+description = "List and edit model prices in USD per million tokens"
+
+[bulletfarm]
+json = true

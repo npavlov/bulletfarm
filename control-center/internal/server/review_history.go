@@ -13,7 +13,7 @@ import (
 )
 
 type ReviewHistoryReader interface {
-	ReviewHistory(context.Context, int, int) ([]store.ReviewHistoryEntry, error)
+	ReviewHistory(context.Context, int, int, ...apigen.ModelPrice) ([]store.ReviewHistoryEntry, error)
 }
 
 var reviewHost = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$`)
@@ -60,7 +60,11 @@ func (a *api) ListReviewHistory(ctx context.Context, req apigen.ListReviewHistor
 	if !ok {
 		return nil, errors.New("review history unavailable")
 	}
-	rows, err := history.ReviewHistory(ctx, limit+1, offset)
+	rates, err := a.network.Prices()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := history.ReviewHistory(ctx, limit+1, offset, rates...)
 	if err != nil {
 		return nil, err
 	}

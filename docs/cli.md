@@ -126,3 +126,12 @@ the server is stopped. A missing token total means the collector has no
 observations for that run. After cleanup, an older gate may retain only
 its verdict. Open Runs in the panel or use the `get_run` MCP tool for the
 same details.
+
+## Guzzoline model prices
+
+`bulletfarm prices list` shows rates in USD per million tokens. For example,
+`bulletfarm prices set example-model 2 8 0.2 2.5` sets input, output,
+cache-read and cache-write rates for that model. Rates also apply to earlier
+usage. A model without a price has an unknown cost unless the source recorded
+an amount. The Guzzoline panel and the `list_model_prices` and
+`set_model_price` MCP tools use the same city configuration.

@@ -64,6 +64,8 @@ type orderToggle struct {
 func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "bulletfarm", Version: version.Get().Version}, nil)
 	noArgs := func(path string) func(empty) (string, any) { return func(empty) (string, any) { return path, nil } }
+	bind(server, api, "list_model_prices", "List USD rates per million tokens for configured models.", "GET", noArgs("/api/v1/prices"))
+	bind(server, api, "set_model_price", "Set the four USD rates per million tokens for a model, including historical usage.", "PUT", func(in apigen.ModelPrice) (string, any) { return "/api/v1/prices", in })
 	bind(server, api, "get_health", "Read service health and dependency status.", "GET", noArgs("/api/v1/health"))
 	bind(server, api, "dispatch_run", "Dispatch a spec folder or link and return the new run.", "POST",
 		func(in apigen.DispatchRunJSONRequestBody) (string, any) { return "/api/v1/runs", in })

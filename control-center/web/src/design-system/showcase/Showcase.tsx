@@ -19,7 +19,7 @@ export function Showcase() {
         <p className={styles.intro}>
           The Bullet Farm design system. Each component is shown in the Night theme and the Day theme. The toggle
           switches the page around them. See also{" "}
-          <Link href="#/showcase/screen">a whole screen built from these components</Link>, <Link href="#/runs">runs</Link>, <Link href="#/terminal">run terminals</Link>, <Link href="#/witness">Witness watches</Link>, <Link href="#/settings/network">network settings</Link> and <Link href="#/settings/maintenance">maintenance</Link>
+          <Link href="#/showcase/screen">a whole screen built from these components</Link>, <Link href="#/runs">runs</Link>, <Link href="#/terminal">run terminals</Link>, <Link href="#/witness">Witness watches</Link>, <Link href="#/guzzoline">Guzzoline</Link>, <Link href="#/settings/network">network settings</Link> and <Link href="#/settings/maintenance">maintenance</Link>
           .
         </p>
         <nav aria-label="Components">

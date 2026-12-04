@@ -156,6 +156,8 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	call("get_run_design", map[string]any{"id": "bf-run-1"})
 	call("edit_run_design", map[string]any{"id": "bf-run-1", "content": "# Revised design\n", "sha256": digest})
+	call("set_model_price", map[string]any{"model": "example/model", "input": "1", "output": "2", "cacheRead": "0.1", "cacheWrite": "1.5"})
+	call("list_model_prices", map[string]any{})
 	call("dispatch_review", map[string]any{"order": "review-demo", "change": "7", "dryRun": true})
 	call("dispatch_run", map[string]any{"spec": "specs/example"})
 	call("dispatch_run", map[string]any{"spec": "specs/example", "mode": "automatic", "max_hands": 2})

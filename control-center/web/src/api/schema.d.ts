@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/v1/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List configured USD prices per million tokens. */
+        get: operations["listModelPrices"];
+        /** Set rates for one model, including historical observations. */
+        put: operations["setModelPrice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/maintenance/backups": {
         parameters: {
             query?: never;
@@ -428,6 +446,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places. */
+        ModelPrice: {
+            model: string;
+            input: string;
+            output: string;
+            cacheRead: string;
+            cacheWrite: string;
+        };
         RunEnvironment: {
             runId: string;
             /** @enum {string} */
@@ -725,6 +751,59 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listModelPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prices for each configured model. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelPrice"][];
+                };
+            };
+        };
+    };
+    setModelPrice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelPrice"];
+            };
+        };
+        responses: {
+            /** @description Saved model price. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelPrice"];
+                };
+            };
+            /** @description Invalid model or rates. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     backUpDatabase: {
         parameters: {
             query?: never;

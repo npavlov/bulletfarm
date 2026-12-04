@@ -334,6 +334,15 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// ModelPrice USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places.
+type ModelPrice struct {
+	CacheRead  string `json:"cacheRead"`
+	CacheWrite string `json:"cacheWrite"`
+	Input      string `json:"input"`
+	Model      string `json:"model"`
+	Output     string `json:"output"`
+}
+
 // NetworkSettings defines model for NetworkSettings.
 type NetworkSettings struct {
 	CurrentListen   string `json:"currentListen"`
@@ -674,6 +683,9 @@ type SetNetworkJSONRequestBody SetNetworkJSONBody
 // ExchangePairingJSONRequestBody defines body for ExchangePairing for application/json ContentType.
 type ExchangePairingJSONRequestBody ExchangePairingJSONBody
 
+// SetModelPriceJSONRequestBody defines body for SetModelPrice for application/json ContentType.
+type SetModelPriceJSONRequestBody = ModelPrice
+
 // CreateReviewOrderJSONRequestBody defines body for CreateReviewOrder for application/json ContentType.
 type CreateReviewOrderJSONRequestBody = ReviewOrderSettings
 
@@ -733,6 +745,12 @@ type ServerInterface interface {
 	// Exchange a one-time pairing code for a device session.
 	// (POST /api/v1/pairings/exchange)
 	ExchangePairing(w http.ResponseWriter, r *http.Request)
+	// List configured USD prices per million tokens.
+	// (GET /api/v1/prices)
+	ListModelPrices(w http.ResponseWriter, r *http.Request)
+	// Set rates for one model, including historical observations.
+	// (PUT /api/v1/prices)
+	SetModelPrice(w http.ResponseWriter, r *http.Request)
 	// Completed Witness reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams)
@@ -1056,6 +1074,50 @@ func (siw *ServerInterfaceWrapper) ExchangePairing(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExchangePairing(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListModelPrices operation middleware
+func (siw *ServerInterfaceWrapper) ListModelPrices(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListModelPrices(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetModelPrice operation middleware
+func (siw *ServerInterfaceWrapper) SetModelPrice(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetModelPrice(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1781,6 +1843,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/orders", wrapper.ListOrders)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings", wrapper.CreatePairing)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings/exchange", wrapper.ExchangePairing)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/prices", wrapper.ListModelPrices)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/prices", wrapper.SetModelPrice)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-history", wrapper.ListReviewHistory)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-orders", wrapper.ListReviewOrders)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.RemoveReviewOrder)
@@ -2090,6 +2154,48 @@ type ExchangePairing403JSONResponse Error
 func (response ExchangePairing403JSONResponse) VisitExchangePairingResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListModelPricesRequestObject struct {
+}
+
+type ListModelPricesResponseObject interface {
+	VisitListModelPricesResponse(w http.ResponseWriter) error
+}
+
+type ListModelPrices200JSONResponse []ModelPrice
+
+func (response ListModelPrices200JSONResponse) VisitListModelPricesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetModelPriceRequestObject struct {
+	Body *SetModelPriceJSONRequestBody
+}
+
+type SetModelPriceResponseObject interface {
+	VisitSetModelPriceResponse(w http.ResponseWriter) error
+}
+
+type SetModelPrice200JSONResponse ModelPrice
+
+func (response SetModelPrice200JSONResponse) VisitSetModelPriceResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetModelPrice400JSONResponse Error
+
+func (response SetModelPrice400JSONResponse) VisitSetModelPriceResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -2712,6 +2818,12 @@ type StrictServerInterface interface {
 	// Exchange a one-time pairing code for a device session.
 	// (POST /api/v1/pairings/exchange)
 	ExchangePairing(ctx context.Context, request ExchangePairingRequestObject) (ExchangePairingResponseObject, error)
+	// List configured USD prices per million tokens.
+	// (GET /api/v1/prices)
+	ListModelPrices(ctx context.Context, request ListModelPricesRequestObject) (ListModelPricesResponseObject, error)
+	// Set rates for one model, including historical observations.
+	// (PUT /api/v1/prices)
+	SetModelPrice(ctx context.Context, request SetModelPriceRequestObject) (SetModelPriceResponseObject, error)
 	// Completed Witness reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(ctx context.Context, request ListReviewHistoryRequestObject) (ListReviewHistoryResponseObject, error)
@@ -3094,6 +3206,61 @@ func (sh *strictHandler) ExchangePairing(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExchangePairingResponseObject); ok {
 		if err := validResponse.VisitExchangePairingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListModelPrices operation middleware
+func (sh *strictHandler) ListModelPrices(w http.ResponseWriter, r *http.Request) {
+	var request ListModelPricesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListModelPrices(ctx, request.(ListModelPricesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListModelPrices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListModelPricesResponseObject); ok {
+		if err := validResponse.VisitListModelPricesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetModelPrice operation middleware
+func (sh *strictHandler) SetModelPrice(w http.ResponseWriter, r *http.Request) {
+	var request SetModelPriceRequestObject
+
+	var body SetModelPriceJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetModelPrice(ctx, request.(SetModelPriceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetModelPrice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetModelPriceResponseObject); ok {
+		if err := validResponse.VisitSetModelPriceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
