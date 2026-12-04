@@ -45,6 +45,9 @@ func (c Config) SaveBudget(change apigen.BudgetChange) error {
 	if change.Limit == nil || *change.Limit < 0 || *change.Limit > 9_007_199_254_740_991 {
 		return fmt.Errorf("%w: supply a nonnegative, safely representable integer token limit", ErrBudget)
 	}
+	if err := c.SaveBudgetDatabase(); err != nil {
+		return err
+	}
 	return writeJSONSetting(path, *change.Limit)
 }
 
@@ -71,4 +74,41 @@ func (c Config) BudgetLimit(scope, run string) (int64, bool, error) {
 		return 0, false, fmt.Errorf("invalid token limit in %s", path)
 	}
 	return *limit, run != "", nil
+}
+
+// BudgetDatabase records the service's chosen database so the worker's local
+// completion helper can share it even when -db overrides the city default.
+func (c Config) BudgetDatabase() (string, error) {
+	path := filepath.Join(c.CityDir, ".gc", "bulletfarm", "budgets", "database.json")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		if c.DBPath != "" {
+			return c.DBPath, nil
+		}
+		return c.DefaultDBPath(), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var db string
+	if err := json.Unmarshal(data, &db); err != nil || !filepath.IsAbs(db) {
+		return "", errors.New("invalid budget database path")
+	}
+	return db, nil
+}
+
+func (c Config) SaveBudgetDatabase() error {
+	if c.DBPath == "" {
+		return nil
+	}
+	path, err := filepath.Abs(c.DBPath)
+	if err != nil {
+		return err
+	}
+	return writeJSONSetting(filepath.Join(c.CityDir, ".gc", "bulletfarm", "budgets", "database.json"), path)
+}
+
+func (c Config) HasBudgets() bool {
+	_, err := os.Stat(filepath.Join(c.CityDir, ".gc", "bulletfarm", "budgets"))
+	return !errors.Is(err, os.ErrNotExist)
 }

@@ -49,6 +49,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return serve(args, stderr)
 	case "inspect":
 		return inspect(args, stdout, stderr)
+	case "finish-budget-step":
+		return finishBudgetStep(args, stderr)
 	case "check-receipt":
 		return checkReceipt(args, stderr)
 	case "db":
@@ -150,8 +152,13 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		log.Info("gc found", "version", v)
 	}
 
-	stopHistory := startHistoryImport(ctx, st, source, log)
-	defer stopHistory()
+	budgetChanged := make(chan struct{}, 1)
+	var stopHistory func()
+	defer func() {
+		if stopHistory != nil {
+			stopHistory()
+		}
+	}()
 
 	broker := events.NewBroker(0)
 	defer broker.Close()
@@ -172,7 +179,7 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		ui = webui.Static(webui.Dist())
 	}
 
-	h := server.Handler(server.Options{Network: cfg, Source: source, Store: st, Devices: st, Broker: broker, UI: ui, Logger: log,
+	h := server.Handler(server.Options{BudgetChanged: budgetChanged, Network: cfg, Source: source, Store: st, Devices: st, Broker: broker, UI: ui, Logger: log,
 		Authorizers: []auth.Authorizer{auth.Loopback{}, auth.Device{Store: st}},
 		Pairings:    &auth.Pairings{Devices: st},
 	})
@@ -183,6 +190,12 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 	}()
 	return server.Serve(ctx, cfg.Listen, h, cfg.ShutdownTimeout, log, func(a net.Addr) {
+		if cfg.HasBudgets() {
+			if err := cfg.SaveBudgetDatabase(); err != nil {
+				log.Error("Could not publish the accounting database for budget checks", "err", err)
+			}
+		}
+		stopHistory = startHistoryImport(ctx, st, source, cfg, budgetChanged, log)
 		if err := markPreviewRestart(cfg.CityDir); err != nil {
 			log.Error("could not notify running previews of service restart", "err", err)
 		}

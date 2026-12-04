@@ -46,5 +46,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     0|1) ;; # A malformed receipt goes to the gate for a normal retry.
     *) exit 75 ;;
   esac
-  "${gc_bd[@]}" close "$bead"
+  if [ "$rc" = 3 ]; then "${gc_bd[@]}" close "$bead"; else
+    /bin/bash "$BF_RECEIPT_LIB/budget-finish.sh" "$city" "$rig" "$run" "$bead" pipeline
+  fi
 fi

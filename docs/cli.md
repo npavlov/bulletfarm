@@ -166,6 +166,6 @@ to run the check and start dependent work. The control center checks the hold
 after a limit change and once per minute. When all applicable limits allow
 work, it closes the original iteration and Gas City runs its normal gate.
 A daily limit can also clear at midnight UTC. A blocked pipeline receipt still
-stops immediately for human review. If accounting cannot be refreshed, a
-configured budget holds the assignment until a fresh measurement is available
-or the applicable limit is removed.
+stops immediately for human review. The checker imports available observations
+before comparing usage to limits. Missing transcripts are reported in the
+accounting log.

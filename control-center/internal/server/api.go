@@ -21,12 +21,13 @@ type Pinger interface {
 
 // api reads live state from the engine and completed history from SQLite.
 type api struct {
-	source   livestate.Source
-	network  config.Config
-	pairings *auth.Pairings
-	devices  DeviceDirectory
-	sessions *auth.Sessions
-	store    Pinger
+	budgetChanged chan<- struct{}
+	source        livestate.Source
+	network       config.Config
+	pairings      *auth.Pairings
+	devices       DeviceDirectory
+	sessions      *auth.Sessions
+	store         Pinger
 }
 
 var _ apigen.StrictServerInterface = (*api)(nil)

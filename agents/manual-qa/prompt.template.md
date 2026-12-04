@@ -39,5 +39,7 @@ Write the assigned JSON report using the schema at
 `{{ .ConfigDir }}/agents/manual-qa/receipt.schema.json`. Include the
 source run, QA run, current iteration, attempt and exact tested head.
 Describe the user-visible result in the summary. Leave the feature code
-and forge untouched. Close the claimed iteration and let its gate validate
+and forge untouched. Complete the claimed iteration with
+`bash "{{ .ConfigDir }}/lib/budget-finish.sh" CITY RIG RUN BEAD pipeline`, using the QA run ID and the claimed iteration ID. Let its gate validate
 the report and release the environment.
+For a blocked receipt, close the claimed iteration with `gc bd close ID` so its gate can report the blocker immediately.

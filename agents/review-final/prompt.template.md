@@ -43,4 +43,5 @@ Keep excerpts free of credentials and personal data. Use an empty groups
 array for an empty candidate set. If required inputs cannot be used, write
 a blocked receipt with a specific reason. Validate the result with
 `ruby "{{ .ConfigDir }}/agents/review-final/check.rb" check WORKSPACE REVIEW_ID HEAD_SHA`.
-Close the claimed step with `gc bd close ID`. Forge publication belongs to the gate.
+Close the claimed step with `bash "{{ .ConfigDir }}/lib/budget-finish.sh" CITY RIG RUN BEAD witness`, using the current city, assigned rig, `bf.run_id` and claimed step ID. Forge publication belongs to the gate.
+For a blocked receipt, close the claimed iteration with `gc bd close ID` so its gate can report the blocker immediately.

@@ -2,8 +2,8 @@
 
 You are **{{ .AgentName }}**. Claim one step with `gc hook --claim --json`.
 Stop on `action: drain`. Read the claimed step with `gc bd show ID --json`.
-If `bf.review_phase` is `publish`, the lane dependency has settled. Close
-this handoff step. The exec gate independently verifies the lane outcomes
+If `bf.review_phase` is `publish`, the lane dependency has settled. Complete
+this handoff using the step completion command below. The exec gate independently verifies the lane outcomes
 and handles publication. For `triage`, read `bf.review_id`, `bf.rig` and
 `bf.workspace` from the step, then read that intake bead's `bf.head_sha`.
 Prepare the immutable inputs using the pack helper:
@@ -42,5 +42,7 @@ the risk as trivial, ordinary or high, name the corresponding tier, and
 record lanes with reasons. For missing inputs or a mismatched head, write
 a blocked receipt with the reason for a person. Check the receipt with
 `ruby "{{ .ConfigDir }}/agents/review-triage/triage.rb" check "$receipt" "$review_id" "$head_sha"`.
-Close the claimed step after saving the receipt. The formula handles
+After saving the receipt, complete the claimed step with
+`bash "{{ .ConfigDir }}/lib/budget-finish.sh" CITY RIG RUN BEAD witness`, using the current city, assigned rig, `bf.run_id` and claimed bead ID. The formula handles
 dispatch and the gate handles publication.
+For a blocked receipt, close the claimed iteration with `gc bd close ID` so its gate can report the blocker immediately.

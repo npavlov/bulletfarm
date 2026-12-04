@@ -23,12 +23,13 @@ import (
 
 // Options are the parts the HTTP surface is built from.
 type Options struct {
-	Source   livestate.Source
-	Network  config.Config
-	Pairings *auth.Pairings
-	Devices  DeviceDirectory
-	Store    Pinger
-	Broker   *events.Broker
+	BudgetChanged chan<- struct{}
+	Source        livestate.Source
+	Network       config.Config
+	Pairings      *auth.Pairings
+	Devices       DeviceDirectory
+	Store         Pinger
+	Broker        *events.Broker
 	// UI serves everything outside /api/. Nil serves 404.
 	UI     http.Handler
 	Logger *slog.Logger
@@ -48,7 +49,7 @@ func Handler(o Options) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	api := &api{source: o.Source, store: o.Store, network: o.Network, pairings: o.Pairings, devices: o.Devices, sessions: &auth.Sessions{}}
+	api := &api{budgetChanged: o.BudgetChanged, source: o.Source, store: o.Store, network: o.Network, pairings: o.Pairings, devices: o.Devices, sessions: &auth.Sessions{}}
 	strict := apigen.NewStrictHandlerWithOptions(api, nil,
 		apigen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {

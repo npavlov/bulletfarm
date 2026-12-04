@@ -52,6 +52,7 @@ export function BudgetWarnings() {
   return <Stack>{alerts.map(m => <Banner key={m.scope} tone={m.status === "exhausted" ? "bad" : "wait"}
     action={<Link href="#/guzzoline">Manage budget</Link>}>
     {labels[m.scope]}{m.run && ` ${m.run}`} has used {m.used.toLocaleString()} of {m.limit.toLocaleString()} tokens.
+    {m.status === "exhausted" && " Raise the limit to release affected steps, or abort the run."}
   </Banner>)}</Stack>;
 }
 

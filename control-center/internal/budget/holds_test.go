@@ -1,0 +1,50 @@
+package budget
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/config"
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
+)
+
+type usageTotals struct{ run, day, witness int64 }
+
+func (u usageTotals) BudgetUsage(context.Context, string, time.Time) (int64, int64, int64, error) {
+	return u.run, u.day, u.witness, nil
+}
+
+func TestWitnessLimitDoesNotFreezePipelineOrRestartAbortedSteps(t *testing.T) {
+	ctx := context.Background()
+	cfg := config.Config{CityDir: t.TempDir()}
+	limit := int64(10)
+	if err := cfg.SaveBudget(apigen.BudgetChange{Scope: "witness", Limit: &limit}); err != nil {
+		t.Fatal(err)
+	}
+	st := usageTotals{0, 17, 10}
+	f := gcexec.NewFake()
+	f.Set("--rig demo bd close unit", "")
+	f.Set("--rig demo bd update review --status deferred --set-metadata bf.budget_hold=true --set-metadata bf.budget_run=w --set-metadata bf.budget_track=witness --set-metadata bf.budget_reason=witness 10/10", "")
+	if reason, err := Finish(ctx, f, st, cfg, "demo", "r", "unit", "pipeline"); err != nil || reason != "" {
+		t.Fatal(reason, err)
+	}
+	if reason, err := Finish(ctx, f, st, cfg, "demo", "w", "review", "witness"); err != nil || reason != "witness 10/10" {
+		t.Fatal(reason, err)
+	}
+	f.Set("--rig demo bd list --status deferred --include-ephemeral --limit 0 --metadata-field bf.budget_hold=true --json", `[
+ {"id":"manual","status":"deferred"},{"id":"aborted","status":"closed","metadata":{"bf.budget_hold":true,"bf.budget_run":"w","bf.budget_track":"witness"}},
+ {"id":"review","status":"deferred","metadata":{"bf.budget_hold":true,"bf.budget_run":"w","bf.budget_track":"witness"}}]`)
+	if err := Reconcile(ctx, f, st, cfg, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	limit = 12
+	if err := cfg.SaveBudget(apigen.BudgetChange{Scope: "witness", Limit: &limit}); err != nil {
+		t.Fatal(err)
+	}
+	f.Set("--rig demo bd close review --reason Token budget allows the completed step to reach its gate", "")
+	if err := Reconcile(ctx, f, st, cfg, "demo"); err != nil {
+		t.Fatal(err)
+	}
+}

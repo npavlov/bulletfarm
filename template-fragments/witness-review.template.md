@@ -31,7 +31,10 @@ Write the JSON receipt at the assigned path. Bind it to the review ID,
 exact head SHA and selected lane. A completed review can have an empty
 findings array. When required evidence or the pinned input is unavailable,
 write a blocked receipt naming the missing input for a person. Validate
-the receipt with the pack's reviewer checker, then close the claimed step.
+the receipt with the pack's reviewer checker, then complete the claimed step with
+`bash "{{ .ConfigDir }}/lib/budget-finish.sh" CITY RIG RUN BEAD witness`.
+Use the current city and the assignment’s rig, run ID and claimed bead ID.
+For a blocked receipt, close the step directly with `gc bd close ID` so its gate can report the blocker immediately.
 Only the deterministic gate posts comments or labels. Keep all findings
 in the local receipt, including in post mode.
 {{- end }}
