@@ -45,6 +45,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "serve":
 		return serve(args, stderr)
+	case "db":
+		return runDB(args, stdout, stderr)
 	case "service":
 		return runService(args, realServiceHost(), stdout, stderr)
 	case "version":
@@ -66,6 +68,7 @@ Usage:
   bulletfarm-cc [serve] [flags]   run the service (default)
   bulletfarm-cc service <cmd>     install, status, restart, logs or uninstall
                                   the per-user service (service help for more)
+  bulletfarm-cc db --db PATH      backup DESTINATION or reset derived data
   bulletfarm-cc version [-json]   print the build version
   bulletfarm-cc serve -h          list the serve flags
 `)

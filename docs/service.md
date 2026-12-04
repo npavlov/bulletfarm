@@ -159,3 +159,13 @@ A pass updates SQLite in one transaction keyed by the source bead IDs.
 Re-reading the same source leaves one historical record per ID. A failed
 read or write preserves the previous import. Device credentials and token
 usage have their own sources and are left alone by this importer.
+
+### Database maintenance
+
+`bulletfarm --city CITY db backup DESTINATION` writes a consistent SQLite
+snapshot to a new local file with owner-only permissions. The snapshot
+includes device registrations. `bulletfarm --city CITY db reset` clears
+derived history and usage rows in one transaction. The service can keep
+running during either operation. Reset preserves paired devices and the
+source records in gc, beads and harness transcripts. Only installed
+importers can recreate the corresponding derived rows.
