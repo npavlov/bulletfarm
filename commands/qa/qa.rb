@@ -223,15 +223,17 @@ class ManualQA < DesignFlow
     raw = File.binread(path)
     raise 'QA receipt exceeds 64 KiB' if raw.bytesize > 65_536
     r = JSON.parse(raw)
-    binary = ENV['BULLETFARM_CC_BIN'] || (File.executable?(File.join(@pack,'control-center/bin/bulletfarm-cc')) ? File.join(@pack,'control-center/bin/bulletfarm-cc') : 'bulletfarm-cc')
+    attempt = Integer(iteration.fetch('gc.attempt', 1))
     Tempfile.create('qa-receipt', dir) do |tmp|
-      tmp.write(raw); tmp.flush
-      _out, error, code = Open3.capture3(binary, 'check-receipt', File.join(@pack,'agents/manual-qa/receipt.schema.json'), tmp.path)
+      tmp.write(raw)
+      tmp.flush
+      _out, error, code = Open3.capture3('/bin/bash', '-c',
+        '. "$1/receipt.sh"; bf_receipt_check manual-qa "$2" "$3" "$4" "$5"',
+        'qa-receipt', File.join(@pack, 'lib'), tmp.path, qa, id, attempt.to_s)
       raise QAInfrastructureError, 'QA receipt checker is unavailable' if code.exitstatus == 75
       raise "invalid QA receipt: #{error.strip}" unless code.exitstatus == (r['status'] == 'blocked' ? 3 : 0)
     end
-    raise 'QA receipt identity differs from the assignment' unless r['source_run_id'] == @run && r['run_id'] == qa &&
-      r['bead_id'] == id && r['head_sha'] == m.fetch('bf.qa_head') && r['attempt'] == Integer(iteration.fetch('gc.attempt', 1))
+    raise 'QA receipt differs from the feature or published revision' unless r['source_run_id'] == @run && r['head_sha'] == m.fetch('bf.qa_head')
     return r if r['status'] == 'blocked'
     tree = m.fetch('bf.qa_tree')
     raise 'QA checkout moved or tracked source changed' unless command('git', '-C', tree, 'rev-parse', 'HEAD').strip == r['head_sha'] &&

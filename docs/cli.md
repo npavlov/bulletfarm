@@ -127,6 +127,14 @@ observations for that run. After cleanup, an older gate may retain only
 its verdict. Open Runs in the panel or use the `get_run` MCP tool for the
 same details.
 
+### Manual QA of a finished feature
+
+`bulletfarm qa RUN` starts hands-on QA against the published revision.
+`bulletfarm qa reports RUN` shows each attempt and the observed result for
+each criterion. Both accept `--json`. The run panel and the
+`start_manual_qa` and `list_manual_qa_reports` MCP tools use the same
+dispatch and history. See [Manual QA](manual-qa.md).
+
 ## Guzzoline model prices
 
 `bulletfarm prices list` shows rates in USD per million tokens. For example,
@@ -151,3 +159,13 @@ Zero disables a limit. `bulletfarm budget inherit RUN` restores the run
 default. Usage includes input, output and both cache categories. At 80%
 the panel shows a warning and `get_budgets` returns `warning`; at 100% it
 returns `exhausted`. The Guzzoline panel and `set_budget` change the same limits.
+
+When a completed agent assignment reaches a limit, Bullet Farm defers its
+iteration in the rig's bead store. The artifact stays in place. Gas City waits
+to run the check and start dependent work. The control center checks the hold
+after a limit change and once per minute. When all applicable limits allow
+work, it closes the original iteration and Gas City runs its normal gate.
+A daily limit can also clear at midnight UTC. A blocked pipeline receipt still
+stops immediately for human review. If accounting cannot be refreshed, a
+configured budget holds the assignment until a fresh measurement is available
+or the applicable limit is removed.
