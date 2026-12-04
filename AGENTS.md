@@ -44,7 +44,8 @@ A file that fits none of these needs a new row here in the same change.
 ## Ground rules
 
 - **Written from scratch.** The owner's earlier private project may be read for
-  ideas and pitfalls. Never copy its code, prompts, configuration or history
+  ideas, pitfalls and how a mechanism was implemented, whenever something is
+  unclear. Never copy its code, prompts, configuration or history
   into this repository.
 - **Nothing company-specific.** No employer, customer, internal host, team or
   person names anywhere: code, comments, fixtures, examples, commit messages.
@@ -58,7 +59,9 @@ A file that fits none of these needs a new row here in the same change.
   `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `.cursor/rules`,
   `GEMINI.md`, `.github/copilot-instructions.md` and the like, and given to
   every agent whichever harness runs it.
-- **Two execution harnesses in version 1:** Claude Code and Codex.
+- **Claude Code first.** The first working implementation targets Claude Code
+  only. Codex comes next through the same tier and provider seams; do not build
+  Codex-only paths now, but do not hardcode Claude where a seam already exists.
 
 ## Architecture decisions
 
@@ -73,11 +76,19 @@ A file that fits none of these needs a new row here in the same change.
   from them, never duplicated as a second authority.
 - **One worktree per run.** All work on a rig happens in worktrees; the rig's
   own checkout is never modified by a run.
+- **gc's files in the rig are gitignored.** gc writes `.gc/`, `.claude/` and
+  `.agents/` into the rig root; setup adds them to the rig's `.gitignore`. That
+  is expected, not a violation of the rule above.
 
 ## Models and agents
 
 - **Agents name a tier, never a model.** Tiers map to concrete models per
-  provider in one configuration file. The tiers are `strong`, `standard` and
+  provider in one configuration file.
+- **The model is fixed per agent role.** Each step of a formula is routed to a
+  known agent, and that agent's tier decides its model. The architect decides
+  how many hands and what they do, not which model each one uses. (gc starts a
+  pool session with its model before the session claims work, so a per-bead
+  model choice would be ignored anyway.) The tiers are `strong`, `standard` and
   `cheap`; the file is the city's `providers.toml` (template
   `city/providers.toml`). See `docs/decisions/providers.md`.
 - **Strong plans, cheap implements.** The architect (Imperator) runs on the
