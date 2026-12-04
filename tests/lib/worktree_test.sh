@@ -27,4 +27,15 @@ t_status "unsafe id" 2 bf_worktree_unit "$rig" "$base" run-a ../wrong
 ln -s "$rig" "$T_SCRATCH/link"
 t_status "no worktree under rig" 1 bf_worktree_run "$rig" "$T_SCRATCH/link/inside" x main
 t_status "no directory created inside rig" 1 test -e "$rig/inside"
+t_status "preserve unpublished unit" 1 bf_worktree_remove "$rig" "$base" run-a storage
+git -C "$unit" push -q origin HEAD:refs/heads/completed
+printf 'local note' > "$unit/note"
+t_status "preserve untracked edits" 1 bf_worktree_remove "$rig" "$base" run-a storage
+t_eq "edit survived refusal" 'local note' "$(cat "$unit/note")"
+rm -f "$unit/note"
+t_status "remove units before run" 1 bf_worktree_remove "$rig" "$base" run-a
+t_status "remove published clean unit" 0 bf_worktree_remove "$rig" "$base" run-a storage
+t_status "removal is repeatable" 0 bf_worktree_remove "$rig" "$base" run-a storage
+t_status "remove published clean run" 0 bf_worktree_remove "$rig" "$base" run-a
+t_status "run branch removed" 1 git -C "$rig" show-ref --verify --quiet refs/heads/bulletfarm/run-run-a
 t_done

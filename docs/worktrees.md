@@ -13,3 +13,10 @@ After the design has been committed on the run branch, call
 without resetting its edits or commits. Existing paths must belong to the
 expected repository and branch. Run and unit IDs use lowercase letters,
 digits and hyphens and start with a letter or digit.
+
+On abort or after harvest, call `bf_worktree_remove RIG BASE RUN UNIT` for
+each unit, then `bf_worktree_remove RIG BASE RUN`. Cleanup checks ownership,
+all working-tree changes (including untracked and ignored files) and whether
+an origin tracking ref contains the current tip. If anything needs saving,
+it leaves the checkout in place with a diagnostic. A successful cleanup
+removes the assigned worktree and its local branch.

@@ -74,3 +74,48 @@ bf_worktree_unit() {
   commit="$(git -C "$parent" rev-parse --verify 'HEAD^{commit}')" || return 1
   _bf_worktree_add "$rig" "$target" "$branch" "$commit"
 }
+
+# bf_worktree_remove RIG BASE RUN [UNIT]
+# Shared by abort, harvest and stale-assignment cleanup. Operators may first
+# archive or publish retained work, then retry the same cleanup.
+bf_worktree_remove() {
+  if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then bf_err 'usage: bf_worktree_remove RIG BASE RUN [UNIT]'; return 2; fi
+  local rig="$1" base="$2" run="$3" unit="${4:-}" rel branch target changes tip saved
+  _bf_worktree_id "$run" || return 2
+  if [ "$#" -eq 4 ]; then
+    _bf_worktree_id "$unit" || return 2
+    rel="$run/units/$unit"; branch="bulletfarm/unit-$run/$unit"
+  else
+    rel="$run/run"; branch="bulletfarm/run-$run"
+  fi
+  target="$(_bf_worktree_path "$rig" "$base" "$rel")" || return 1
+  if [ ! -e "$target" ]; then
+    if git -C "$rig" show-ref --verify --quiet "refs/heads/$branch"; then
+      bf_err "worktree: assignment path is missing; preserved branch $branch"
+      return 1
+    fi
+    return 0
+  fi
+  _bf_worktree_owned "$rig" "$target" "$branch" || { bf_err "worktree: unexpected checkout at $target"; return 1; }
+  if [ -z "$unit" ]; then
+    local child
+    for child in "$(dirname "$target")"/units/*; do
+      [ ! -e "$child" ] || { bf_err "worktree: remove the assigned units before run $run"; return 1; }
+    done
+  fi
+  changes="$(git -C "$target" status --porcelain --untracked-files=all --ignored=matching --ignore-submodules=none)" || return 1
+  if [ -n "$changes" ]; then
+    bf_err "worktree: local files remain at $target; archive or commit them and retry"
+    return 1
+  fi
+  tip="$(git -C "$target" rev-parse HEAD)" || return 1
+  saved="$(git -C "$rig" for-each-ref --count=1 --format='%(refname)' --contains "$tip" refs/remotes/origin/)" || return 1
+  if [ -z "$saved" ]; then
+    bf_err "worktree: the tip of $branch has no recorded remote copy; publish or archive your work before cleanup"
+    return 1
+  fi
+  git -C "$rig" worktree remove "$target" || return 1
+  # Delete only the ref at the commit just verified on the remote-tracking
+  # branch. A concurrent advance retains the branch.
+  git -C "$rig" update-ref -d "refs/heads/$branch" "$tip"
+}
