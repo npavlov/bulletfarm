@@ -75,6 +75,11 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_devices", "List active paired devices and identify the calling device.", "GET", noArgs("/api/v1/devices"))
 	bind(server, api, "revoke_device", "Revoke a paired device and disconnect its active requests.", "DELETE", func(in deviceID) (string, any) { return "/api/v1/devices/" + url.PathEscape(in.ID), nil })
 
+	bind(server, api, "back_up_database", "Write a private snapshot on the host and return its filename.", "POST", noArgs("/api/v1/maintenance/backups"))
+	bind(server, api, "reset_derived_history", "Delete derived run, unit, review and usage history; keep paired devices.", "DELETE", noArgs("/api/v1/maintenance/history"))
+	bind(server, api, "list_stale_worktrees", "List owned worktrees for closed convoys in the configured rig.", "GET", noArgs("/api/v1/maintenance/stale-worktrees"))
+	bind(server, api, "clean_stale_worktrees", "Clean eligible worktrees, retaining local changes and unpushed commits.", "DELETE", noArgs("/api/v1/maintenance/stale-worktrees"))
+
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: log, PropagateRequestCancellation: true})
 }

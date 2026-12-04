@@ -52,3 +52,18 @@ func TestBackupAndResetPreserveDeviceRegistrations(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateBackupRejectsDirectorySymlink(t *testing.T) {
+	s := openTemp(t)
+	elsewhere := t.TempDir()
+	if err := os.Symlink(elsewhere, filepath.Join(filepath.Dir(s.Path), "backups")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.BackupPrivate(context.Background()); err == nil {
+		t.Fatal("accepted a redirected backup directory")
+	}
+	files, err := os.ReadDir(elsewhere)
+	if err != nil || len(files) != 0 {
+		t.Fatalf("unexpected external files: %v %v", files, err)
+	}
+}

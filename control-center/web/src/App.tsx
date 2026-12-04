@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ExampleScreen } from "./design-system/showcase/ExampleScreen";
 import { RunTerminal } from "./screens/RunTerminal";
 import { ReviewOrders } from "./screens/ReviewOrders";
+import { Maintenance } from "./screens/Maintenance";
 import { NetworkSettings } from "./screens/NetworkSettings";
 import { Showcase } from "./design-system/showcase/Showcase";
 
@@ -25,6 +26,7 @@ export function App() {
   const hash = useHash();
   if (hash === "#/terminal") return <RunTerminal />;
   if (hash === "#/witness") return <ReviewOrders />;
+  if (hash === "#/settings/maintenance") return <Maintenance />;
   if (hash === "#/settings/network") return <NetworkSettings />;
   if (hash === "#/showcase/screen") return <ExampleScreen />;
   return <Showcase />;

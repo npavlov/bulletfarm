@@ -9,7 +9,9 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +22,7 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/store"
 )
 
-func TestMCPDeviceAndReviewOperations(t *testing.T) {
+func TestMCPOperatorActions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "cc.db"))
@@ -41,6 +43,8 @@ func TestMCPDeviceAndReviewOperations(t *testing.T) {
 	for _, act := range []string{"enable", "disable", "remove"} {
 		f.Set("bulletfarm order "+act+" review-demo", "")
 	}
+	f.Set("bulletfarm worktree list-stale --json", `{"worktrees":[]}`)
+	f.Set("bulletfarm worktree clean-stale", "")
 	f.Set("bulletfarm order list --json", `{"orders":[]}`)
 	h := Handler(Options{
 		Source: &livestate.Client{Runner: f}, Store: s, Devices: s,
@@ -69,7 +73,7 @@ func TestMCPDeviceAndReviewOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range tools.Tools {
-		if tool.Name == "open_terminal" {
+		if strings.Contains(tool.Name, "terminal") {
 			t.Fatal("terminal exposed")
 		}
 	}
@@ -101,6 +105,20 @@ func TestMCPDeviceAndReviewOperations(t *testing.T) {
 	call("set_review_order_enabled", map[string]any{"name": "review-demo", "enabled": true})
 	call("set_review_order_enabled", map[string]any{"name": "review-demo", "enabled": false})
 	call("remove_review_order", map[string]any{"name": "review-demo"})
+	call("list_stale_worktrees", map[string]any{})
+	call("clean_stale_worktrees", map[string]any{})
+	backup := call("back_up_database", map[string]any{})
+	meta, ok := backup.StructuredContent.(map[string]any)
+	name, valid := meta["filename"].(string)
+	if !ok || !valid || len(meta) != 1 || !filepath.IsLocal(name) || filepath.Base(name) != name {
+		t.Fatalf("backup must return only its host filename: %v", meta)
+	}
+	dir := filepath.Join(filepath.Dir(s.Path), "backups")
+	info, err := os.Stat(filepath.Join(dir, name))
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("backup permissions: %v %v", info, err)
+	}
+	call("reset_derived_history", map[string]any{})
 	devices := call("list_devices", map[string]any{})
 	var list struct {
 		Devices []struct {

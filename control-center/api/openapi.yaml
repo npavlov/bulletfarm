@@ -24,6 +24,55 @@ tags:
   - name: orders
   - name: events
 paths:
+  /api/v1/maintenance/backups:
+    post:
+      operationId: backUpDatabase
+      tags: [system]
+      summary: Write a private snapshot to the host backup directory.
+      responses:
+        "201":
+          description: Name of the completed snapshot on the host.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [filename]
+                properties:
+                  filename: { type: string }
+  /api/v1/maintenance/history:
+    delete:
+      operationId: resetDerivedHistory
+      tags: [system]
+      summary: Clear derived history and usage. Paired devices are preserved.
+      responses:
+        "204":
+          description: Derived data cleared.
+  /api/v1/maintenance/stale-worktrees:
+    get:
+      operationId: listStaleWorktrees
+      tags: [system]
+      summary: List owned run and unit worktrees whose convoy has closed.
+      responses:
+        "200":
+          description: Stale assignments for the configured rig.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [worktrees]
+                properties:
+                  worktrees: { type: array, items: { $ref: "#/components/schemas/StaleWorktree" } }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    delete:
+      operationId: cleanStaleWorktrees
+      tags: [system]
+      summary: Recheck closed convoys and clean eligible worktrees of the configured rig.
+      responses:
+        "204":
+          description: Cleanup complete.
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/devices:
     get:
       operationId: listDevices
@@ -410,6 +459,14 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    StaleWorktree:
+      type: object
+      required: [run_id, unit_id, path, branch]
+      properties:
+        run_id: { type: string }
+        unit_id: { type: string }
+        path: { type: string }
+        branch: { type: string }
     PairedDevice:
       type: object
       required: [id, name, pairedAt, current]

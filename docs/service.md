@@ -224,6 +224,12 @@ running during either operation. Reset preserves paired devices and the
 source records in gc, beads and harness transcripts. Only installed
 importers can recreate the corresponding derived rows.
 
+The panel's **Maintenance** page at `/#/settings/maintenance` and MCP
+tools `back_up_database` and `reset_derived_history` use the same store.
+Panel and MCP backups go into an owner-private `backups/` directory
+beside the active database. The response names the completed host file.
+Resetting history from the panel requires confirmation.
+
 ### Claude usage
 
 The importer selects Claude sessions whose gc template belongs to the

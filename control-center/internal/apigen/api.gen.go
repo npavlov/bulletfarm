@@ -399,6 +399,14 @@ type RunList struct {
 	Runs []Run `json:"runs"`
 }
 
+// StaleWorktree defines model for StaleWorktree.
+type StaleWorktree struct {
+	Branch string `json:"branch"`
+	Path   string `json:"path"`
+	RunId  string `json:"run_id"`
+	UnitId string `json:"unit_id"`
+}
+
 // StateEvent defines model for StateEvent.
 type StateEvent struct {
 	At time.Time `json:"at"`
@@ -485,6 +493,18 @@ type ServerInterface interface {
 	// Service health, including whether gc is reachable.
 	// (GET /api/v1/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+	// Write a private snapshot to the host backup directory.
+	// (POST /api/v1/maintenance/backups)
+	BackUpDatabase(w http.ResponseWriter, r *http.Request)
+	// Clear derived history and usage. Paired devices are preserved.
+	// (DELETE /api/v1/maintenance/history)
+	ResetDerivedHistory(w http.ResponseWriter, r *http.Request)
+	// Recheck closed convoys and clean eligible worktrees of the configured rig.
+	// (DELETE /api/v1/maintenance/stale-worktrees)
+	CleanStaleWorktrees(w http.ResponseWriter, r *http.Request)
+	// List owned run and unit worktrees whose convoy has closed.
+	// (GET /api/v1/maintenance/stale-worktrees)
+	ListStaleWorktrees(w http.ResponseWriter, r *http.Request)
 	// Current listen address and the setting for the next service start.
 	// (GET /api/v1/network)
 	GetNetwork(w http.ResponseWriter, r *http.Request)
@@ -606,6 +626,94 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BackUpDatabase operation middleware
+func (siw *ServerInterfaceWrapper) BackUpDatabase(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BackUpDatabase(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResetDerivedHistory operation middleware
+func (siw *ServerInterfaceWrapper) ResetDerivedHistory(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetDerivedHistory(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CleanStaleWorktrees operation middleware
+func (siw *ServerInterfaceWrapper) CleanStaleWorktrees(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CleanStaleWorktrees(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListStaleWorktrees operation middleware
+func (siw *ServerInterfaceWrapper) ListStaleWorktrees(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStaleWorktrees(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1125,6 +1233,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/devices", wrapper.ListDevices)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/devices/{deviceId}", wrapper.RevokeDevice)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/health", wrapper.GetHealth)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/maintenance/backups", wrapper.BackUpDatabase)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/maintenance/history", wrapper.ResetDerivedHistory)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/maintenance/stale-worktrees", wrapper.CleanStaleWorktrees)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/maintenance/stale-worktrees", wrapper.ListStaleWorktrees)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/network", wrapper.GetNetwork)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/network", wrapper.SetNetwork)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/orders", wrapper.ListOrders)
@@ -1205,6 +1317,90 @@ type GetHealth200JSONResponse Health
 func (response GetHealth200JSONResponse) VisitGetHealthResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type BackUpDatabaseRequestObject struct {
+}
+
+type BackUpDatabaseResponseObject interface {
+	VisitBackUpDatabaseResponse(w http.ResponseWriter) error
+}
+
+type BackUpDatabase201JSONResponse struct {
+	Filename string `json:"filename"`
+}
+
+func (response BackUpDatabase201JSONResponse) VisitBackUpDatabaseResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ResetDerivedHistoryRequestObject struct {
+}
+
+type ResetDerivedHistoryResponseObject interface {
+	VisitResetDerivedHistoryResponse(w http.ResponseWriter) error
+}
+
+type ResetDerivedHistory204Response struct {
+}
+
+func (response ResetDerivedHistory204Response) VisitResetDerivedHistoryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CleanStaleWorktreesRequestObject struct {
+}
+
+type CleanStaleWorktreesResponseObject interface {
+	VisitCleanStaleWorktreesResponse(w http.ResponseWriter) error
+}
+
+type CleanStaleWorktrees204Response struct {
+}
+
+func (response CleanStaleWorktrees204Response) VisitCleanStaleWorktreesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CleanStaleWorktrees502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response CleanStaleWorktrees502JSONResponse) VisitCleanStaleWorktreesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListStaleWorktreesRequestObject struct {
+}
+
+type ListStaleWorktreesResponseObject interface {
+	VisitListStaleWorktreesResponse(w http.ResponseWriter) error
+}
+
+type ListStaleWorktrees200JSONResponse struct {
+	Worktrees []StaleWorktree `json:"worktrees"`
+}
+
+func (response ListStaleWorktrees200JSONResponse) VisitListStaleWorktreesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListStaleWorktrees502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListStaleWorktrees502JSONResponse) VisitListStaleWorktreesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -1650,6 +1846,18 @@ type StrictServerInterface interface {
 	// Service health, including whether gc is reachable.
 	// (GET /api/v1/health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+	// Write a private snapshot to the host backup directory.
+	// (POST /api/v1/maintenance/backups)
+	BackUpDatabase(ctx context.Context, request BackUpDatabaseRequestObject) (BackUpDatabaseResponseObject, error)
+	// Clear derived history and usage. Paired devices are preserved.
+	// (DELETE /api/v1/maintenance/history)
+	ResetDerivedHistory(ctx context.Context, request ResetDerivedHistoryRequestObject) (ResetDerivedHistoryResponseObject, error)
+	// Recheck closed convoys and clean eligible worktrees of the configured rig.
+	// (DELETE /api/v1/maintenance/stale-worktrees)
+	CleanStaleWorktrees(ctx context.Context, request CleanStaleWorktreesRequestObject) (CleanStaleWorktreesResponseObject, error)
+	// List owned run and unit worktrees whose convoy has closed.
+	// (GET /api/v1/maintenance/stale-worktrees)
+	ListStaleWorktrees(ctx context.Context, request ListStaleWorktreesRequestObject) (ListStaleWorktreesResponseObject, error)
 	// Current listen address and the setting for the next service start.
 	// (GET /api/v1/network)
 	GetNetwork(ctx context.Context, request GetNetworkRequestObject) (GetNetworkResponseObject, error)
@@ -1790,6 +1998,102 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetHealthResponseObject); ok {
 		if err := validResponse.VisitGetHealthResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// BackUpDatabase operation middleware
+func (sh *strictHandler) BackUpDatabase(w http.ResponseWriter, r *http.Request) {
+	var request BackUpDatabaseRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.BackUpDatabase(ctx, request.(BackUpDatabaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BackUpDatabase")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BackUpDatabaseResponseObject); ok {
+		if err := validResponse.VisitBackUpDatabaseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResetDerivedHistory operation middleware
+func (sh *strictHandler) ResetDerivedHistory(w http.ResponseWriter, r *http.Request) {
+	var request ResetDerivedHistoryRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetDerivedHistory(ctx, request.(ResetDerivedHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetDerivedHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResetDerivedHistoryResponseObject); ok {
+		if err := validResponse.VisitResetDerivedHistoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CleanStaleWorktrees operation middleware
+func (sh *strictHandler) CleanStaleWorktrees(w http.ResponseWriter, r *http.Request) {
+	var request CleanStaleWorktreesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CleanStaleWorktrees(ctx, request.(CleanStaleWorktreesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CleanStaleWorktrees")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CleanStaleWorktreesResponseObject); ok {
+		if err := validResponse.VisitCleanStaleWorktreesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListStaleWorktrees operation middleware
+func (sh *strictHandler) ListStaleWorktrees(w http.ResponseWriter, r *http.Request) {
+	var request ListStaleWorktreesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListStaleWorktrees(ctx, request.(ListStaleWorktreesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListStaleWorktrees")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListStaleWorktreesResponseObject); ok {
+		if err := validResponse.VisitListStaleWorktreesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

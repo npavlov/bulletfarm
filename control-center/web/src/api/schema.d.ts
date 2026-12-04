@@ -4,6 +4,58 @@
  */
 
 export interface paths {
+    "/api/v1/maintenance/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write a private snapshot to the host backup directory. */
+        post: operations["backUpDatabase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Clear derived history and usage. Paired devices are preserved. */
+        delete: operations["resetDerivedHistory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance/stale-worktrees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List owned run and unit worktrees whose convoy has closed. */
+        get: operations["listStaleWorktrees"];
+        put?: never;
+        post?: never;
+        /** Recheck closed convoys and clean eligible worktrees of the configured rig. */
+        delete: operations["cleanStaleWorktrees"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices": {
         parameters: {
             query?: never;
@@ -279,6 +331,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        StaleWorktree: {
+            run_id: string;
+            unit_id: string;
+            path: string;
+            branch: string;
+        };
         PairedDevice: {
             id: string;
             name: string;
@@ -476,6 +534,88 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    backUpDatabase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Name of the completed snapshot on the host. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        filename: string;
+                    };
+                };
+            };
+        };
+    };
+    resetDerivedHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Derived data cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listStaleWorktrees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stale assignments for the configured rig. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        worktrees: components["schemas"]["StaleWorktree"][];
+                    };
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    cleanStaleWorktrees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleanup complete. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
     listDevices: {
         parameters: {
             query?: never;
