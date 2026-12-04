@@ -1128,7 +1128,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Limit the native session list to this state. Omit to list all states. */
-                state?: "active" | "suspended" | "closed" | "all";
+                state?: "active" | "asleep" | "suspended" | "start-pending" | "creating" | "draining" | "failed-create" | "archived" | "quarantined" | "closed" | "all";
             };
             header?: never;
             path?: never;

@@ -34,7 +34,7 @@ paths:
         - name: state
           in: query
           description: Limit the native session list to this state. Omit to list all states.
-          schema: { type: string, enum: [active, suspended, closed, all] }
+          schema: { type: string, enum: [active, asleep, suspended, start-pending, creating, draining, failed-create, archived, quarantined, closed, all] }
       responses:
         "400":
           description: Unsupported session state.

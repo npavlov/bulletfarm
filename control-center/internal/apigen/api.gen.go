@@ -398,10 +398,17 @@ func (e StateEventType) Valid() bool {
 
 // Defines values for ListAgentsParamsState.
 const (
-	Active    ListAgentsParamsState = "active"
-	All       ListAgentsParamsState = "all"
-	Closed    ListAgentsParamsState = "closed"
-	Suspended ListAgentsParamsState = "suspended"
+	Active       ListAgentsParamsState = "active"
+	All          ListAgentsParamsState = "all"
+	Archived     ListAgentsParamsState = "archived"
+	Asleep       ListAgentsParamsState = "asleep"
+	Closed       ListAgentsParamsState = "closed"
+	Creating     ListAgentsParamsState = "creating"
+	Draining     ListAgentsParamsState = "draining"
+	FailedCreate ListAgentsParamsState = "failed-create"
+	Quarantined  ListAgentsParamsState = "quarantined"
+	StartPending ListAgentsParamsState = "start-pending"
+	Suspended    ListAgentsParamsState = "suspended"
 )
 
 // Valid indicates whether the value is a known member of the ListAgentsParamsState enum.
@@ -411,7 +418,21 @@ func (e ListAgentsParamsState) Valid() bool {
 		return true
 	case All:
 		return true
+	case Archived:
+		return true
+	case Asleep:
+		return true
 	case Closed:
+		return true
+	case Creating:
+		return true
+	case Draining:
+		return true
+	case FailedCreate:
+		return true
+	case Quarantined:
+		return true
+	case StartPending:
 		return true
 	case Suspended:
 		return true
