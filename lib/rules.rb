@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'json'
+require_relative 'path-glob'
 require 'yaml'
 require 'set'
 require 'digest'
@@ -431,14 +432,6 @@ class RuleCollector
   end
 end
 
-# Ruby's fnmatch treats a trailing ** like a single star. A final **/*
-# expresses every descendant, including dotfiles, in the canonical dialect.
-def rule_glob_matches?(glob, path)
-  return true if glob == '**'
-  glob = "#{glob}/*" if glob.end_with?('/**')
-  File.fnmatch?(glob, path, File::FNM_PATHNAME | File::FNM_DOTMATCH)
-end
-
 def select_rules(bundle, tree, audience, surface)
   raise ArgumentError, 'expected implement or review audience' unless %w[implement review].include?(audience)
   paths = Set.new
@@ -453,7 +446,7 @@ def select_rules(bundle, tree, audience, surface)
       paths.add(entry)
     elsif entry.match?(/[?*\[{]/)
       patterns = expand_braces(entry)
-      paths.merge(tree.paths.select { |p| patterns.any? { |glob| rule_glob_matches?(glob, p) } })
+      paths.merge(tree.paths.select { |p| patterns.any? { |glob| bf_path_matches?(glob, p) } })
     else
       # A named file may be new. A directory covers its tracked descendants.
       paths.add(entry)
@@ -465,7 +458,7 @@ def select_rules(bundle, tree, audience, surface)
     next false unless ['all', audience].include?(rule[:audience])
     scope = rule[:scope]
     scope == 'always' || scope == ['**'] ||
-      scope.any? { |glob| paths.any? { |p| rule_glob_matches?(glob, p) } }
+      scope.any? { |glob| paths.any? { |p| bf_path_matches?(glob, p) } }
   end
 end
 

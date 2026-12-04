@@ -56,15 +56,7 @@
     "evidence": {
       "type": "object",
       "propertyNames": {
-        "enum": [
-          "build",
-          "test",
-          "lint",
-          "typecheck",
-          "format",
-          "start",
-          "stop"
-        ]
+        "pattern": "^(build|test|lint|typecheck|format|start|stop|surface_commands\\.[A-Za-z0-9_-]+\\.(build|test|lint|typecheck|format))$"
       },
       "additionalProperties": {
         "type": "object",

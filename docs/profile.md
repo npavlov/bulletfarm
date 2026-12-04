@@ -109,3 +109,34 @@ in the assigned worktree to the hash confirmed by the operator and parses
 those bytes. Missing or changed profiles require review. Schema validation,
 scout checks and explicit verification can read a proposed profile during
 setup.
+
+## Checks for a single surface
+
+A rig may specify a complete set of checks for one area:
+
+```toml
+[surface_commands.service]
+test = "./scripts/check-service"
+lint = "./scripts/inspect-service"
+```
+
+The table name must match an area in `[surfaces]`. Its optional keys are
+`build`, `test`, `lint`, `typecheck` and `format`. The scout's evidence and
+verification report identify them by their full names, for example
+`surface_commands.service.test`. Setup verifies the scoped commands too.
+
+For unit checks, pass **all changed paths**, including both ends of a rename:
+
+```bash
+bash lib/profile.sh checks CITY RIG_NAME WORKTREE service/one checks/service/two
+bash lib/profile.sh run-checks CITY RIG_NAME WORKTREE service/one checks/service/two
+```
+
+When every path belongs to exactly one common surface with its own table,
+only that table supplies checks. A change spanning several surfaces, a path
+with overlapping or missing ownership, or a full-branch check with no paths
+uses the global verification commands. For a check kind without a global
+command, the full check uses the available surface commands of that kind.
+Identical command strings run once. Both commands require the confirmed
+profile from the worktree. The check set includes build, lint, typecheck and
+test. Formatting and environment start/stop remain separate operations.

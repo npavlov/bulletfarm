@@ -1,6 +1,6 @@
 # Run the draft's commands in a disposable worktree and publish one report.
 require 'digest'
-require 'json'
+require_relative 'profile-commands'
 require 'open3'
 require 'tempfile'
 require 'tmpdir'
@@ -80,10 +80,7 @@ begin
     File.binwrite(snapshot, bytes)
     json, parsed = Open3.capture2('/bin/bash', File.join(__dir__, 'profile.sh'), 'json', snapshot)
     exit parsed.exitstatus unless parsed.success?
-    commands = JSON.parse(json).fetch('commands')
-    # The environment lifecycle comes last, with start before stop even if a
-    # person wrote the keys in the opposite order.
-    ordered = %w[build test lint typecheck format start stop].select { |k| commands.key?(k) }.map { |k| [k, commands[k]] }
+    ordered = profile_commands(JSON.parse(json))
     revision, found = Open3.capture2('git', '-C', rig, 'rev-parse', '--verify', 'HEAD^{commit}')
     abort 'profile verification needs a committed rig revision' unless found.success?
     checkout = File.join(scratch, 'worktree')

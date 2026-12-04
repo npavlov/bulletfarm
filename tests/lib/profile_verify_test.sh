@@ -17,10 +17,12 @@ stop = "test -f started"
 start = "touch started && sleep 30"
 test = "test -f source"
 format = "echo changed > source"
+[surface_commands.all]
+lint = "test -f source"
 PROFILE
 verify() { /bin/bash "$T_ROOT/lib/profile.sh" verify "$p" "$r" "$report"; }
 t_status "successful verification" 0 verify
-t_eq "success and command order" 'true test,format,start,stop' "$(jq -r '(.passed|tostring)+" "+([.commands[].name]|join(","))' "$report")"
+t_eq "success and command order" 'true test,format,surface_commands.all.lint,start,stop' "$(jq -r '(.passed|tostring)+" "+([.commands[].name]|join(","))' "$report")"
 t_eq "start recorded alive" 'running' "$(jq -r '.commands[]|select(.name=="start")|.outcome' "$report")"
 t_eq "commands run in separate checkout" original "$(cat "$r/source")"
 t_eq "report binds revision" "$(git -C "$r" rev-parse HEAD)" "$(jq -r .revision "$report")"

@@ -124,7 +124,7 @@ bf_worktree_remove() {
 # after resolving a conflict. Only verification commands from the profile run.
 BF_WORKTREE_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 bf_worktree_check_merge() (
-  local city="$1" rig_name="$2" rig="$3" dir="$4" branch="$5" ours="$6" theirs="$7" profile key cmd
+  local city="$1" rig_name="$2" rig="$3" dir="$4" branch="$5" ours="$6" theirs="$7"
   _bf_worktree_owned "$rig" "$dir" "$branch" || return 1
   cd "$dir" || return 1
   if git rev-parse --verify -q MERGE_HEAD >/dev/null || ! git diff --quiet || ! git diff --cached --quiet; then
@@ -132,11 +132,7 @@ bf_worktree_check_merge() (
   fi
   git merge-base --is-ancestor "$ours" HEAD && git merge-base --is-ancestor "$theirs" HEAD || return 1
   . "$BF_WORKTREE_LIB/profile.sh"
-  profile="$(bf_profile_confirmed_json "$city" "$rig_name" "$dir")" || return 1
-  for key in build lint typecheck test; do
-    cmd="$(printf '%s' "$profile" | jq -r --arg k "$key" '.commands[$k] // empty')" || return 1
-    [ -z "$cmd" ] || /bin/bash -c "$cmd" || return 1
-  done
+  bf_profile_checks run-checks "$city" "$rig_name" "$dir" >/dev/null
 )
 
 # bf_worktree_update CITY RIG_NAME RIG BASE RUN DEFAULT_BRANCH STEP_BEAD FLOW

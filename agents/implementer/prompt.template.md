@@ -28,7 +28,10 @@ blocking dependency for a person. If an unavoidable change falls outside all
 assigned surfaces, explain the path and reason in the receipt.
 
 Preserve the spec, design, rules, profile and gate scripts. Run the applicable
-commands from the profile in the unit worktree. Fix failures in your unit
+commands from the confirmed profile in the unit worktree. Use
+`bash "{{ .ConfigDir }}/lib/profile.sh" run-checks CITY RIG_NAME WORKTREE [PATH ...]`
+with all changed repository-relative paths (including both paths of a rename).
+It selects the unit's checks and prints their command and exit code. Fix failures in your unit
 and rerun the checks. Keep test assertions and coverage intact when fixing
 failures. Record the result of each command on the final pass and concrete
 evidence for every acceptance criterion.

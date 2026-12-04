@@ -22,6 +22,8 @@ bf_profile_json() {
       | if $r[0] == "E" then fail($line; $key)
         elif $r[0] == "T" then
           if ($key | IN("commands", "surfaces")) then .[$key] = {}
+          elif ($key | test("^surface_commands\\.[a-zA-Z0-9_-]+$"))
+          then .surface_commands[$key | split(".")[1]] = {}
           else fail($line; "unknown table [\($key)]") end
         else ($r[4] | fromjson) as $v
         | if $key == "schema" then
@@ -35,12 +37,16 @@ bf_profile_json() {
           elif ($key | startswith("commands.")) and ($key | ltrimstr("commands.") | command_name) then
             if ($v | text) then .commands[$key | ltrimstr("commands.")] = $v
             else fail($line; "\($key) needs a nonempty command string") end
+          elif ($key | test("^surface_commands\\.[a-zA-Z0-9_-]+\\.(build|test|lint|typecheck|format)$")) then
+            if ($v | text) then setpath($key | split("."); $v)
+            else fail($line; "\($key) needs a nonempty command string") end
           else fail($line; "unknown key \($key)") end
         end)
     | if .schema != 1 then fail(1; "missing schema = 1")
       elif .languages == null then fail(1; "missing languages")
       elif (.surfaces | length) == 0 then fail(1; "define at least one area in [surfaces]")
       elif .commands == null then fail(1; "missing [commands] table")
+      elif ((.surface_commands // {} | keys) - (.surfaces | keys) | length) > 0 then fail(1; "surface_commands refers to an undefined surface")
       else . end' || return 1
 }
 
@@ -59,6 +65,15 @@ bf_profile_confirmed_json() (
   bf_profile_json "$snapshot"
 )
 
+# Whole-rig checks when no paths are given, or the checks for changed paths.
+bf_profile_checks() {
+  [ "$#" -ge 4 ] || { bf_err "expected checks|run-checks CITY RIG_NAME WORKTREE [PATH ...]"; return 2; }
+  local mode="$1" city="$2" name="$3" tree="$4" profile
+  shift 4
+  profile="$(bf_profile_confirmed_json "$city" "$name" "$tree")" || return
+  printf '%s\n' "$profile" | ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-commands.rb" "$mode" "$tree" "$@"
+}
+
 bf_profile_validate() { bf_profile_json "$@" >/dev/null; }
 
 # bf_profile_check_tools PROFILE WORKTREE RECEIPT
@@ -70,6 +85,7 @@ bf_profile_check_tools() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  case "${1:-}" in checks|run-checks) bf_profile_checks "$@"; exit $? ;; esac
   if [ "${1:-}" = confirmed ]; then shift; bf_profile_confirmed_json "$@"; exit $?; fi
   if [ "${1:-}" = verify ]; then
     [ "$#" -eq 4 ] || { bf_err "expected verify PROFILE WORKTREE REPORT"; exit 2; }
