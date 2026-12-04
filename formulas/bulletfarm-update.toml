@@ -1,0 +1,33 @@
+formula = "bulletfarm-update"
+description = "Finish a run's interrupted merge from its target branch."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars]
+[vars.worktree]
+required = true
+[vars.run_id]
+required = true
+[vars.target]
+required = true
+[vars.resolver]
+required = true
+[vars.gate]
+required = true
+
+[[steps]]
+id = "resolve"
+title = "Resolve the target branch merge in {{run_id}}"
+description = """Resolve only the active merge in {{worktree}}. Preserve the run's feature and the incoming changes.
+Read the spec, project rules, profile and the conflicting changes first. If the intended behavior is unclear, leave the merge for a person.
+Commit the resolved merge on the assigned branch, run the profile checks and close this step. Leave the forge alone."""
+metadata = { "gc.run_target" = "{{resolver}}", "bf.action" = "resolve_merge", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.merge_target" = "{{target}}" }
+
+[steps.check]
+max_attempts = 1
+
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "30m"

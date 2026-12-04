@@ -20,3 +20,12 @@ all working-tree changes (including untracked and ignored files) and whether
 an origin tracking ref contains the current tip. If anything needs saving,
 it leaves the checkout in place with a diagnostic. A successful cleanup
 removes the assigned worktree and its local branch.
+
+To bring in the latest changes from origin, call
+`bf_worktree_update CITY RIG_NAME RIG BASE RUN DEFAULT_BRANCH STEP_BEAD FLOW`
+with a stable source bead for that update. A clean merge runs the profile's
+build, lint, typecheck and test commands. A conflict attaches the
+`bulletfarm-update` formula to the source bead, routing resolution to the
+Integrator in a full run or Solo in a direct run. The caller waits for the
+workflow verdict. The check requires both original commits in the resolved
+history, a clean index and working tree, and passing project checks.

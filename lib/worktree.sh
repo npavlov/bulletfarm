@@ -119,3 +119,69 @@ bf_worktree_remove() {
   # branch. A concurrent advance retains the branch.
   git -C "$rig" update-ref -d "refs/heads/$branch" "$tip"
 }
+
+# Internal verification used both after a clean merge and by the gc gate
+# after resolving a conflict. Only verification commands from the profile run.
+BF_WORKTREE_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+bf_worktree_check_merge() (
+  local rig="$1" dir="$2" branch="$3" ours="$4" theirs="$5" profile key cmd
+  _bf_worktree_owned "$rig" "$dir" "$branch" || return 1
+  cd "$dir" || return 1
+  if git rev-parse --verify -q MERGE_HEAD >/dev/null || ! git diff --quiet || ! git diff --cached --quiet; then
+    bf_err 'worktree: unfinished merge or uncommitted changes'; return 1
+  fi
+  git merge-base --is-ancestor "$ours" HEAD && git merge-base --is-ancestor "$theirs" HEAD || return 1
+  . "$BF_WORKTREE_LIB/profile.sh"
+  profile="$(bf_profile_json "$dir/.bulletfarm/profile.toml")" || return 1
+  for key in build lint typecheck test; do
+    cmd="$(printf '%s' "$profile" | jq -r --arg k "$key" '.commands[$k] // empty')" || return 1
+    [ -z "$cmd" ] || /bin/bash -c "$cmd" || return 1
+  done
+)
+
+# bf_worktree_update CITY RIG_NAME RIG BASE RUN DEFAULT_BRANCH STEP_BEAD FLOW
+# STEP_BEAD is the caller's stable gc work item for this update. gc owns the
+# conflict step and gates. An interrupted dispatch can reuse the attachment.
+bf_worktree_update() (
+  [ "$#" -eq 8 ] || { bf_err 'usage: bf_worktree_update CITY RIG_NAME RIG BASE RUN DEFAULT_BRANCH STEP_BEAD FLOW'; return 2; }
+  local city="$1" rig_name="$2" rig="$3" base="$4" run="$5" default="$6" step="$7" flow="$8"
+  local dir branch ours theirs resolver gate_dir gate tmp changes
+  _bf_worktree_id "$run" || return 2
+  [[ "$step" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { bf_err "worktree: invalid step bead"; return 2; }
+  city="$(cd "$city" && pwd -P)" || return 1
+  git check-ref-format "refs/heads/$default" || return 2
+  case "$flow" in full) resolver=integrator ;; direct) resolver=solo ;; *) bf_err 'worktree: expected full or direct'; return 2 ;; esac
+  dir="$(_bf_worktree_path "$rig" "$base" "$run/run")" || return 1
+  branch="bulletfarm/run-$run"
+  _bf_worktree_owned "$rig" "$dir" "$branch" || return 1
+  ours="$(git -C "$dir" rev-parse HEAD)" || return 1
+  if ! theirs="$(git -C "$dir" rev-parse -q --verify MERGE_HEAD)"; then
+    changes="$(git -C "$dir" status --porcelain)" || return 1
+    [ -z "$changes" ] || { bf_err 'worktree: commit or archive local changes before updating'; return 1; }
+    git -C "$dir" fetch --no-tags --no-write-fetch-head origin \
+      "+refs/heads/$default:refs/remotes/origin/$default" >&2 || return 1
+    theirs="$(git -C "$dir" rev-parse --verify "refs/remotes/origin/$default^{commit}")" || return 1
+    if git -C "$dir" merge --no-edit "$theirs" >&2; then
+      bf_worktree_check_merge "$rig" "$dir" "$branch" "$ours" "$theirs"
+      return
+    fi
+    git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
+  elif [ "$theirs" != "$(git -C "$dir" rev-parse --verify "refs/remotes/origin/$default^{commit}")" ]; then
+    bf_err "worktree: a different merge is already in progress"
+    return 1
+  fi
+  # gc exec checks must reside inside the city. Each step gets its own
+  # script with fixed, shell-quoted arguments, safe even for paths with spaces.
+  gate_dir="$city/.gc/bulletfarm/merge-gates"
+  mkdir -p "$gate_dir" || return 1
+  gate="$gate_dir/$step-$theirs.sh"
+  tmp="$(mktemp "$gate_dir/.check.XXXXXX")" || return 1
+  trap 'rm -f "$tmp"' EXIT
+  {
+    printf '#!/bin/bash\n. %q\n' "$BF_WORKTREE_LIB/worktree.sh"
+    printf 'bf_worktree_check_merge %q %q %q %q %q\n' "$rig" "$dir" "$branch" "$ours" "$theirs"
+  } > "$tmp" && chmod 700 "$tmp" && mv -f "$tmp" "$gate" || return 1
+  "${GC_BIN:-gc}" --city "$city" --rig "$rig_name" formula cook bulletfarm-update --attach "$step" \
+    --var "worktree=$dir" --var "run_id=$run" --var "target=$theirs" \
+    --var "resolver=$rig_name/bulletfarm.$resolver" --var "gate=$gate" --json
+)

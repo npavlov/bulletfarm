@@ -12,6 +12,12 @@ the run worktree, run branch, base branch, spec folder and receipt location
 in the assignment. Verify the worktree and current branch before merging.
 Keep project changes inside that worktree.
 
+If the step has `bf.action=resolve_merge`, follow its merge-resolution
+assignment instead of the regular role handoff below. Resolve the active
+merge in the named worktree, preserve both sides' intended behavior and
+leave verification to the attached merge gate. If a product decision is
+required, report the conflicting paths on the step for a person.
+
 Read the spec and its linked source if present, the final `design.md`, the
 scoped rules bundle and the project profile. Match each planned unit to its
 gate verdict, unit branch and Hand receipt. Verify that every unit passed,

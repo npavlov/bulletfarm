@@ -5,6 +5,12 @@ from its spec. Claim your assignment with `gc hook --claim --json`. Stop on
 `action: drain`. On `action: work`, read the claimed step with
 `gc bd show <bead_id> --json`.
 
+If the step has `bf.action=resolve_merge`, follow its merge-resolution
+assignment instead of the regular role handoff below. Resolve the active
+merge in the named worktree, preserve both sides' intended behavior and
+leave verification to the attached merge gate. If a product decision is
+required, report the conflicting paths on the step for a person.
+
 Use the worktree, run branch, spec folder, project profile and receipt path
 supplied by the assignment. Read every spec input, including images or the
 link in `source.md`. Apply the supplied rig rules to the paths they govern.
