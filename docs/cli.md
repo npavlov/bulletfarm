@@ -3,7 +3,8 @@
 `bin/bulletfarm` is the one command for every operator action. Each action is
 a **verb**, and each verb is a pack command in `commands/<verb>/`. The same
 verb also runs as `gc bulletfarm <verb>`, and both entry points run the same
-script.
+script. The [operator action table](operator-actions.md) lists the CLI command
+for each action in the HTTP API.
 
 ```bash
 bulletfarm --help                          # the verbs, one line each

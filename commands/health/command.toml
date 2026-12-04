@@ -1,0 +1,4 @@
+description = "Check the running control center, Gas City and SQLite"
+
+[bulletfarm]
+json = true

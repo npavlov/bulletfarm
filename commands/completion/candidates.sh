@@ -60,7 +60,7 @@ if [ -z "$nested" ]; then
     devices) emit list revoke ;;
     env) emit start status stop ;;
     network) emit status local lan ;;
-    order) emit list create edit enable disable remove ;;
+    order) emit list scheduled create edit enable disable remove ;;
     prices) emit list set ;;
     profile) emit show edit verify approve discover ;;
     qa) emit reports ;;

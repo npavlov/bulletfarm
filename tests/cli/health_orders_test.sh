@@ -1,0 +1,36 @@
+. "$(dirname "$0")/../helpers.sh"
+t_scratch
+bf="$T_ROOT/bin/bulletfarm"
+city="$T_SCRATCH/city"
+mkdir -p "$city"
+touch "$city/city.toml"
+export GC_BIN="$T_SCRATCH/gc"
+export BF_TEST_ORDER_FIXTURE="$T_ROOT/control-center/internal/livestate/testdata/order_list.json"
+export BF_TEST_CITY="$city"
+cat > "$GC_BIN" <<'GC'
+#!/bin/bash
+case "$*" in
+  *'version --json')
+    if [ -f "$BF_TEST_CITY/old" ]; then version=1.0.0; else version=1.5.1; fi
+    printf '{"ok":true,"schema_version":"1","version":"%s"}\n' "$version" ;;
+  "--city $BF_TEST_CITY order list --json") cat "$BF_TEST_ORDER_FIXTURE" ;;
+  *) exit 1 ;;
+esac
+GC
+chmod +x "$GC_BIN"
+trap 't_stop_control_center; t_cleanup' EXIT
+t_start_control_center "$city" demo || exit 1
+t_status 'read healthy service over HTTP' 0 "$bf" health --json
+t_eq 'healthy dependencies' true "$(jq -r '.status == "ok" and .gc.ok and .store.ok' <<< "$T_OUT")"
+t_status 'health text' 0 "$bf" health
+t_contains 'Gas City version visible' 'Gas City  ok  1.5.1' "$T_OUT"
+touch "$city/old"
+t_status 'degraded service is a negative result' 1 "$bf" health --json
+t_eq 'degraded dependency retained' true "$(jq -r '.status == "degraded" and (.gc.ok | not) and .store.ok' <<< "$T_OUT")"
+t_status 'health rejects arguments' 2 "$bf" health extra
+t_status 'list native orders in selected city' 0 "$bf" --city "$city" order scheduled --json
+t_eq 'ordered rig appears in native listing' 'app/nightly-cleanup' "$(jq -r '.orders[1].scoped_name' <<< "$T_OUT")"
+t_status 'native order schedule in text' 0 "$bf" --city "$city" order scheduled
+t_contains 'preserve disabled cron schedule' $'app/nightly-cleanup\tfalse\tcron\t0 3 * * *' "$T_OUT"
+t_status 'native order list rejects extra argument' 2 "$bf" --city "$city" order scheduled extra
+t_done

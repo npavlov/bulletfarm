@@ -7,4 +7,16 @@ bf_cli_parse "$@" || exit 2
 set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 if [ "$BF_HELP" = 1 ]; then cat "$dir/help.md"; exit 0; fi
 city="$(bf_city_dir)" || exit 2
+if [ "${1:-}" = scheduled ]; then
+  [ "$#" -eq 1 ] || { cat "$dir/help.md" >&2; exit 2; }
+  result="$("${GC_BIN:-gc}" --city "$city" order list --json)" || exit 2
+  if [ "$BF_JSON" = 1 ]; then
+    printf '%s\n' "$result"
+  else
+    jq -r 'if (.orders|length)==0 then "No scheduled orders." else
+      (["ORDER","ENABLED","TRIGGER","SCHEDULE"], (.orders[] |
+      [.scoped_name // .name, .enabled, .trigger, (.interval // .schedule // .on // "")])) | @tsv end' <<< "$result"
+  fi
+  exit $?
+fi
 exec ruby --disable-gems "$dir/manage.rb" "$city/orders" "$BF_JSON" "$@"

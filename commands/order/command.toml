@@ -1,4 +1,4 @@
-description = "List and manage Witness review orders"
+description = "Manage Witness watches and inspect scheduled city orders"
 
 [bulletfarm]
 json = true
