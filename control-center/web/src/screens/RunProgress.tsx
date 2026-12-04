@@ -45,6 +45,6 @@ export function RunProgress({ run }: { run: string }) {
       </>}
     </Stack>
   </Panel>
-    {detail?.run.status === "closed" && detail.proposalUrl && <ManualQA run={run} />}
+    {detail?.run.status === "closed" && detail.proposalUrl && <ManualQA run={run} onRework={() => setRevision(v => v + 1)} />}
   </Stack>;
 }
