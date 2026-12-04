@@ -42,6 +42,7 @@ with both.
 | Step | Locally |
 |---|---|
 | `pnpm install --frozen-lockfile` | same |
+| `pnpm generate:api --check` — check that the web client's types match the HTTP contract | `pnpm generate:api` to regenerate `src/api/schema.d.ts` |
 | `pnpm typecheck` | same |
 | `pnpm lint` — includes the design-system rules for screens | same |
 | `pnpm guard` — the design-system guard tests alone, so a bypass shows as its own failed step | same |
