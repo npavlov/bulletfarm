@@ -1,0 +1,7 @@
+description = "Witness triage: selects reviewer lanes from the change and the rig's confirmed surfaces."
+scope = "rig"
+option_defaults = { model = "cheap" }
+min_active_sessions = 0
+max_active_sessions = 2
+wake_mode = "fresh"
+idle_timeout = "30m"

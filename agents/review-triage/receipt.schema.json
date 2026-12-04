@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/review-triage/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["receipt", "review_id", "head_sha", "status"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/review-triage/v1" },
+    "review_id": { "type": "string", "minLength": 1 },
+    "head_sha": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+    "status": { "enum": ["done", "blocked"] },
+    "blocked_reason": { "type": "string", "pattern": "\\S" },
+    "risk": { "enum": ["trivial", "ordinary", "high"] },
+    "tier": { "enum": ["cheap", "standard", "strong"] },
+    "lanes": {
+      "type": "array", "minItems": 1, "maxItems": 7,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["lane", "reason"],
+        "properties": {
+          "lane": { "enum": ["correctness", "tests", "security", "concurrency-data", "migrations-schema", "docs", "dependencies"] },
+          "reason": { "type": "string", "pattern": "\\S" }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    { "properties": { "status": { "const": "done" } }, "required": ["risk", "tier", "lanes"], "not": { "required": ["blocked_reason"] } },
+    { "properties": { "status": { "const": "blocked" } }, "required": ["blocked_reason"], "not": { "anyOf": [{ "required": ["risk"] }, { "required": ["tier"] }, { "required": ["lanes"] }] } }
+  ],
+  "allOf": [
+    { "if": { "properties": { "risk": { "const": "trivial" } }, "required": ["risk"] }, "then": { "properties": { "tier": { "const": "cheap" }, "lanes": { "maxItems": 1 } } } },
+    { "if": { "properties": { "risk": { "const": "ordinary" } }, "required": ["risk"] }, "then": { "properties": { "tier": { "const": "standard" } } } },
+    { "if": { "properties": { "risk": { "const": "high" } }, "required": ["risk"] }, "then": { "properties": { "tier": { "const": "strong" } } } }
+  ]
+}

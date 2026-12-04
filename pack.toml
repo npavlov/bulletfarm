@@ -45,5 +45,9 @@ agent = "tester"
 scope = "rig"
 agent = "scout"
 
+[[pack.requires]]
+scope = "rig"
+agent = "review-triage"
+
 [agent_defaults]
 append_fragments = ["bulletfarm-rig-rules"]
