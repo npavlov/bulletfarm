@@ -144,7 +144,8 @@ usage. A model without a price has an unknown cost unless the source recorded
 an amount. The Guzzoline panel and the `list_model_prices` and
 `set_model_price` MCP tools use the same city configuration.
 
-`bulletfarm usage --group day|track|role|model` groups the four token
+`bulletfarm tokens --group day|track|role|model` (also available as
+`bulletfarm usage`) groups the four token
 categories and the current estimated cost. Days use UTC. Use `--group run`
 to rank pipeline runs and Witness reviews, then `--group unit --run ID` to
 inspect the assignments. The Guzzoline spend chart and `get_usage` MCP tool
