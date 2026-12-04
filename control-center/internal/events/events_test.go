@@ -247,6 +247,10 @@ func (f *fakeSource) ListReviewOrders(context.Context) ([]apigen.ReviewOrder, er
 	return nil, nil
 }
 
+func (f *fakeSource) ChangeReviewOrder(context.Context, string, string, *apigen.ReviewOrderSettings) error {
+	return nil
+}
+
 func drain(sub *Subscription) []apigen.StateEvent {
 	var out []apigen.StateEvent
 	for {

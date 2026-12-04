@@ -57,6 +57,78 @@ func (e OrderType) Valid() bool {
 	}
 }
 
+// Defines values for ReviewOrderForge.
+const (
+	ReviewOrderForgeGithub ReviewOrderForge = "github"
+	ReviewOrderForgeGitlab ReviewOrderForge = "gitlab"
+)
+
+// Valid indicates whether the value is a known member of the ReviewOrderForge enum.
+func (e ReviewOrderForge) Valid() bool {
+	switch e {
+	case ReviewOrderForgeGithub:
+		return true
+	case ReviewOrderForgeGitlab:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewOrderMode.
+const (
+	ReviewOrderModePost   ReviewOrderMode = "post"
+	ReviewOrderModeReport ReviewOrderMode = "report"
+)
+
+// Valid indicates whether the value is a known member of the ReviewOrderMode enum.
+func (e ReviewOrderMode) Valid() bool {
+	switch e {
+	case ReviewOrderModePost:
+		return true
+	case ReviewOrderModeReport:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewOrderSettingsForge.
+const (
+	ReviewOrderSettingsForgeGithub ReviewOrderSettingsForge = "github"
+	ReviewOrderSettingsForgeGitlab ReviewOrderSettingsForge = "gitlab"
+)
+
+// Valid indicates whether the value is a known member of the ReviewOrderSettingsForge enum.
+func (e ReviewOrderSettingsForge) Valid() bool {
+	switch e {
+	case ReviewOrderSettingsForgeGithub:
+		return true
+	case ReviewOrderSettingsForgeGitlab:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewOrderSettingsMode.
+const (
+	ReviewOrderSettingsModePost   ReviewOrderSettingsMode = "post"
+	ReviewOrderSettingsModeReport ReviewOrderSettingsMode = "report"
+)
+
+// Valid indicates whether the value is a known member of the ReviewOrderSettingsMode enum.
+func (e ReviewOrderSettingsMode) Valid() bool {
+	switch e {
+	case ReviewOrderSettingsModePost:
+		return true
+	case ReviewOrderSettingsModeReport:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StateEventType.
 const (
 	OrderAdded      StateEventType = "order.added"
@@ -205,13 +277,67 @@ type Progress struct {
 
 // ReviewOrder defines model for ReviewOrder.
 type ReviewOrder struct {
-	Enabled     bool   `json:"enabled"`
-	Forge       string `json:"forge"`
-	Host        string `json:"host"`
-	Name        string `json:"name"`
-	PauseReason string `json:"pauseReason,omitempty"`
-	Repository  string `json:"repository"`
+	Caps          ReviewOrderCaps    `json:"caps,omitempty"`
+	Description   string             `json:"description,omitempty"`
+	Enabled       bool               `json:"enabled"`
+	Filters       ReviewOrderFilters `json:"filters,omitempty"`
+	Forge         ReviewOrderForge   `json:"forge"`
+	Host          string             `json:"host,omitempty"`
+	Interval      string             `json:"interval,omitempty"`
+	Mode          ReviewOrderMode    `json:"mode,omitempty"`
+	Name          string             `json:"name"`
+	PauseReason   string             `json:"pauseReason,omitempty"`
+	Repository    string             `json:"repository"`
+	ReviewedLabel string             `json:"reviewed_label,omitempty"`
+	Rig           string             `json:"rig,omitempty"`
+	Timeout       string             `json:"timeout,omitempty"`
 }
+
+// ReviewOrderForge defines model for ReviewOrder.Forge.
+type ReviewOrderForge string
+
+// ReviewOrderMode defines model for ReviewOrder.Mode.
+type ReviewOrderMode string
+
+// ReviewOrderCaps defines model for ReviewOrderCaps.
+type ReviewOrderCaps struct {
+	MaxInlineComments  *int `json:"max_inline_comments,omitempty"`
+	MaxParallelReviews *int `json:"max_parallel_reviews,omitempty"`
+	MaxReviewsPerSweep *int `json:"max_reviews_per_sweep,omitempty"`
+	PauseAfterFailures *int `json:"pause_after_failures,omitempty"`
+}
+
+// ReviewOrderFilters defines model for ReviewOrderFilters.
+type ReviewOrderFilters struct {
+	Authors         []string `json:"authors,omitempty"`
+	LabelsExclude   []string `json:"labels_exclude,omitempty"`
+	LabelsInclude   []string `json:"labels_include,omitempty"`
+	MaxChangedLines *int     `json:"max_changed_lines,omitempty"`
+	Paths           []string `json:"paths,omitempty"`
+	SkipDrafts      *bool    `json:"skip_drafts,omitempty"`
+	TargetBranches  []string `json:"target_branches,omitempty"`
+}
+
+// ReviewOrderSettings defines model for ReviewOrderSettings.
+type ReviewOrderSettings struct {
+	Caps          ReviewOrderCaps          `json:"caps,omitempty"`
+	Description   string                   `json:"description,omitempty"`
+	Filters       ReviewOrderFilters       `json:"filters,omitempty"`
+	Forge         ReviewOrderSettingsForge `json:"forge"`
+	Host          string                   `json:"host,omitempty"`
+	Interval      string                   `json:"interval,omitempty"`
+	Mode          ReviewOrderSettingsMode  `json:"mode,omitempty"`
+	Repository    string                   `json:"repository"`
+	ReviewedLabel string                   `json:"reviewed_label,omitempty"`
+	Rig           string                   `json:"rig,omitempty"`
+	Timeout       string                   `json:"timeout,omitempty"`
+}
+
+// ReviewOrderSettingsForge defines model for ReviewOrderSettings.Forge.
+type ReviewOrderSettingsForge string
+
+// ReviewOrderSettingsMode defines model for ReviewOrderSettings.Mode.
+type ReviewOrderSettingsMode string
 
 // Run A run is a Gas City convoy; `id` is the convoy bead id.
 type Run struct {
@@ -288,11 +414,25 @@ type ExchangePairingJSONBody struct {
 	Name string `json:"name,omitempty"`
 }
 
+// SetReviewOrderEnabledJSONBody defines parameters for SetReviewOrderEnabled.
+type SetReviewOrderEnabledJSONBody struct {
+	Enabled *bool `json:"enabled"`
+}
+
 // SetNetworkJSONRequestBody defines body for SetNetwork for application/json ContentType.
 type SetNetworkJSONRequestBody SetNetworkJSONBody
 
 // ExchangePairingJSONRequestBody defines body for ExchangePairing for application/json ContentType.
 type ExchangePairingJSONRequestBody ExchangePairingJSONBody
+
+// CreateReviewOrderJSONRequestBody defines body for CreateReviewOrder for application/json ContentType.
+type CreateReviewOrderJSONRequestBody = ReviewOrderSettings
+
+// EditReviewOrderJSONRequestBody defines body for EditReviewOrder for application/json ContentType.
+type EditReviewOrderJSONRequestBody = ReviewOrderSettings
+
+// SetReviewOrderEnabledJSONRequestBody defines body for SetReviewOrderEnabled for application/json ContentType.
+type SetReviewOrderEnabledJSONRequestBody SetReviewOrderEnabledJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -317,6 +457,18 @@ type ServerInterface interface {
 	// Review watches, including disabled and automatically paused orders.
 	// (GET /api/v1/review-orders)
 	ListReviewOrders(w http.ResponseWriter, r *http.Request)
+	// Remove a Witness order.
+	// (DELETE /api/v1/review-orders/{name})
+	RemoveReviewOrder(w http.ResponseWriter, r *http.Request, name string)
+	// Create a disabled Witness order.
+	// (POST /api/v1/review-orders/{name})
+	CreateReviewOrder(w http.ResponseWriter, r *http.Request, name string)
+	// Replace settings and preserve the enabled state.
+	// (PUT /api/v1/review-orders/{name})
+	EditReviewOrder(w http.ResponseWriter, r *http.Request, name string)
+	// Enable or disable the watch.
+	// (PUT /api/v1/review-orders/{name}/enabled)
+	SetReviewOrderEnabled(w http.ResponseWriter, r *http.Request, name string)
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(w http.ResponseWriter, r *http.Request)
@@ -471,6 +623,138 @@ func (siw *ServerInterfaceWrapper) ListReviewOrders(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListReviewOrders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveReviewOrder operation middleware
+func (siw *ServerInterfaceWrapper) RemoveReviewOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveReviewOrder(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateReviewOrder operation middleware
+func (siw *ServerInterfaceWrapper) CreateReviewOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateReviewOrder(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EditReviewOrder operation middleware
+func (siw *ServerInterfaceWrapper) EditReviewOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EditReviewOrder(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetReviewOrderEnabled operation middleware
+func (siw *ServerInterfaceWrapper) SetReviewOrderEnabled(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetReviewOrderEnabled(w, r, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -662,6 +946,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings", wrapper.CreatePairing)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings/exchange", wrapper.ExchangePairing)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-orders", wrapper.ListReviewOrders)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.RemoveReviewOrder)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.CreateReviewOrder)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.EditReviewOrder)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}/enabled", wrapper.SetReviewOrderEnabled)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
 
@@ -856,6 +1144,145 @@ func (response ListReviewOrders502JSONResponse) VisitListReviewOrdersResponse(w 
 	return json.NewEncoder(w).Encode(response)
 }
 
+type RemoveReviewOrderRequestObject struct {
+	Name string `json:"name"`
+}
+
+type RemoveReviewOrderResponseObject interface {
+	VisitRemoveReviewOrderResponse(w http.ResponseWriter) error
+}
+
+type RemoveReviewOrder204Response struct {
+}
+
+func (response RemoveReviewOrder204Response) VisitRemoveReviewOrderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveReviewOrder400JSONResponse Error
+
+func (response RemoveReviewOrder400JSONResponse) VisitRemoveReviewOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RemoveReviewOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response RemoveReviewOrder502JSONResponse) VisitRemoveReviewOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateReviewOrderRequestObject struct {
+	Name string `json:"name"`
+	Body *CreateReviewOrderJSONRequestBody
+}
+
+type CreateReviewOrderResponseObject interface {
+	VisitCreateReviewOrderResponse(w http.ResponseWriter) error
+}
+
+type CreateReviewOrder204Response struct {
+}
+
+func (response CreateReviewOrder204Response) VisitCreateReviewOrderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CreateReviewOrder400JSONResponse Error
+
+func (response CreateReviewOrder400JSONResponse) VisitCreateReviewOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateReviewOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response CreateReviewOrder502JSONResponse) VisitCreateReviewOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditReviewOrderRequestObject struct {
+	Name string `json:"name"`
+	Body *EditReviewOrderJSONRequestBody
+}
+
+type EditReviewOrderResponseObject interface {
+	VisitEditReviewOrderResponse(w http.ResponseWriter) error
+}
+
+type EditReviewOrder204Response struct {
+}
+
+func (response EditReviewOrder204Response) VisitEditReviewOrderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EditReviewOrder400JSONResponse Error
+
+func (response EditReviewOrder400JSONResponse) VisitEditReviewOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditReviewOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response EditReviewOrder502JSONResponse) VisitEditReviewOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetReviewOrderEnabledRequestObject struct {
+	Name string `json:"name"`
+	Body *SetReviewOrderEnabledJSONRequestBody
+}
+
+type SetReviewOrderEnabledResponseObject interface {
+	VisitSetReviewOrderEnabledResponse(w http.ResponseWriter) error
+}
+
+type SetReviewOrderEnabled204Response struct {
+}
+
+func (response SetReviewOrderEnabled204Response) VisitSetReviewOrderEnabledResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetReviewOrderEnabled400JSONResponse Error
+
+func (response SetReviewOrderEnabled400JSONResponse) VisitSetReviewOrderEnabledResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetReviewOrderEnabled502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response SetReviewOrderEnabled502JSONResponse) VisitSetReviewOrderEnabledResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListRunsRequestObject struct {
 }
 
@@ -939,6 +1366,18 @@ type StrictServerInterface interface {
 	// Review watches, including disabled and automatically paused orders.
 	// (GET /api/v1/review-orders)
 	ListReviewOrders(ctx context.Context, request ListReviewOrdersRequestObject) (ListReviewOrdersResponseObject, error)
+	// Remove a Witness order.
+	// (DELETE /api/v1/review-orders/{name})
+	RemoveReviewOrder(ctx context.Context, request RemoveReviewOrderRequestObject) (RemoveReviewOrderResponseObject, error)
+	// Create a disabled Witness order.
+	// (POST /api/v1/review-orders/{name})
+	CreateReviewOrder(ctx context.Context, request CreateReviewOrderRequestObject) (CreateReviewOrderResponseObject, error)
+	// Replace settings and preserve the enabled state.
+	// (PUT /api/v1/review-orders/{name})
+	EditReviewOrder(ctx context.Context, request EditReviewOrderRequestObject) (EditReviewOrderResponseObject, error)
+	// Enable or disable the watch.
+	// (PUT /api/v1/review-orders/{name}/enabled)
+	SetReviewOrderEnabled(ctx context.Context, request SetReviewOrderEnabledRequestObject) (SetReviewOrderEnabledResponseObject, error)
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
@@ -1151,6 +1590,131 @@ func (sh *strictHandler) ListReviewOrders(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListReviewOrdersResponseObject); ok {
 		if err := validResponse.VisitListReviewOrdersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveReviewOrder operation middleware
+func (sh *strictHandler) RemoveReviewOrder(w http.ResponseWriter, r *http.Request, name string) {
+	var request RemoveReviewOrderRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveReviewOrder(ctx, request.(RemoveReviewOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveReviewOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveReviewOrderResponseObject); ok {
+		if err := validResponse.VisitRemoveReviewOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateReviewOrder operation middleware
+func (sh *strictHandler) CreateReviewOrder(w http.ResponseWriter, r *http.Request, name string) {
+	var request CreateReviewOrderRequestObject
+
+	request.Name = name
+
+	var body CreateReviewOrderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateReviewOrder(ctx, request.(CreateReviewOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateReviewOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateReviewOrderResponseObject); ok {
+		if err := validResponse.VisitCreateReviewOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EditReviewOrder operation middleware
+func (sh *strictHandler) EditReviewOrder(w http.ResponseWriter, r *http.Request, name string) {
+	var request EditReviewOrderRequestObject
+
+	request.Name = name
+
+	var body EditReviewOrderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EditReviewOrder(ctx, request.(EditReviewOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EditReviewOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EditReviewOrderResponseObject); ok {
+		if err := validResponse.VisitEditReviewOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetReviewOrderEnabled operation middleware
+func (sh *strictHandler) SetReviewOrderEnabled(w http.ResponseWriter, r *http.Request, name string) {
+	var request SetReviewOrderEnabledRequestObject
+
+	request.Name = name
+
+	var body SetReviewOrderEnabledJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetReviewOrderEnabled(ctx, request.(SetReviewOrderEnabledRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetReviewOrderEnabled")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetReviewOrderEnabledResponseObject); ok {
+		if err := validResponse.VisitSetReviewOrderEnabledResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

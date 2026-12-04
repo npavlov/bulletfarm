@@ -36,6 +36,7 @@ type Source interface {
 	GetRun(ctx context.Context, id string) (apigen.RunDetail, error)
 	ListOrders(ctx context.Context) ([]apigen.Order, error)
 	ListReviewOrders(ctx context.Context) ([]apigen.ReviewOrder, error)
+	ChangeReviewOrder(ctx context.Context, action, name string, settings *apigen.ReviewOrderSettings) error
 }
 
 // Client implements Source on top of a gcexec.Runner.

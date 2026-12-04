@@ -174,6 +174,93 @@ paths:
                     items: { $ref: "#/components/schemas/ReviewOrder" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/review-orders/{name}:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^review-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
+    post:
+      operationId: createReviewOrder
+      tags: [orders]
+      summary: Create a disabled Witness order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewOrderSettings" }
+      responses:
+        "204":
+          description: Order created.
+        "400":
+          description: The watch or requested change is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    put:
+      operationId: editReviewOrder
+      tags: [orders]
+      summary: Replace settings and preserve the enabled state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewOrderSettings" }
+      responses:
+        "204":
+          description: Order edited.
+        "400":
+          description: The watch or requested change is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    delete:
+      operationId: removeReviewOrder
+      tags: [orders]
+      summary: Remove a Witness order.
+      responses:
+        "204":
+          description: Order removed.
+        "400":
+          description: The watch or requested change is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/review-orders/{name}/enabled:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^review-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
+    put:
+      operationId: setReviewOrderEnabled
+      tags: [orders]
+      summary: Enable or disable the watch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean, x-go-type: "*bool" }
+      responses:
+        "204":
+          description: Order updated.
+        "400":
+          description: The watch or requested change is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/orders:
     get:
       operationId: listOrders
@@ -339,16 +426,47 @@ components:
         units:
           type: array
           items: { $ref: "#/components/schemas/Unit" }
-    ReviewOrder:
+    ReviewOrderFilters:
       type: object
-      required: [name, forge, host, repository, enabled]
       properties:
-        name: { type: string }
-        forge: { type: string }
-        host: { type: string }
+        authors: { type: array, items: { type: string } }
+        labels_include: { type: array, items: { type: string } }
+        labels_exclude: { type: array, items: { type: string } }
+        target_branches: { type: array, items: { type: string } }
+        paths: { type: array, items: { type: string } }
+        skip_drafts: { type: boolean, x-go-type-skip-optional-pointer: false }
+        max_changed_lines: { type: integer, x-go-type-skip-optional-pointer: false }
+    ReviewOrderCaps:
+      type: object
+      properties:
+        max_reviews_per_sweep: { type: integer, x-go-type-skip-optional-pointer: false }
+        max_parallel_reviews: { type: integer, x-go-type-skip-optional-pointer: false }
+        max_inline_comments: { type: integer, x-go-type-skip-optional-pointer: false }
+        pause_after_failures: { type: integer, x-go-type-skip-optional-pointer: false }
+    ReviewOrderSettings:
+      type: object
+      required: [forge, repository]
+      properties:
+        forge: { type: string, enum: [github, gitlab] }
         repository: { type: string }
-        enabled: { type: boolean }
-        pauseReason: { type: string }
+        host: { type: string }
+        mode: { type: string, enum: [report, post] }
+        rig: { type: string }
+        reviewed_label: { type: string }
+        interval: { type: string }
+        timeout: { type: string }
+        description: { type: string }
+        filters: { $ref: "#/components/schemas/ReviewOrderFilters" }
+        caps: { $ref: "#/components/schemas/ReviewOrderCaps" }
+    ReviewOrder:
+      allOf:
+        - $ref: "#/components/schemas/ReviewOrderSettings"
+        - type: object
+          required: [name, enabled]
+          properties:
+            name: { type: string }
+            enabled: { type: boolean }
+            pauseReason: { type: string }
     Order:
       type: object
       required: [name, scopedName, type, trigger, enabled]

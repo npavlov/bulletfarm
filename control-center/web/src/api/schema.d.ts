@@ -124,6 +124,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review-orders/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace settings and preserve the enabled state. */
+        put: operations["editReviewOrder"];
+        /** Create a disabled Witness order. */
+        post: operations["createReviewOrder"];
+        /** Remove a Witness order. */
+        delete: operations["removeReviewOrder"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/review-orders/{name}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Enable or disable the watch. */
+        put: operations["setReviewOrderEnabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders": {
         parameters: {
             query?: never;
@@ -236,11 +276,38 @@ export interface components {
             run: components["schemas"]["Run"];
             units: components["schemas"]["Unit"][];
         };
-        ReviewOrder: {
-            name: string;
-            forge: string;
-            host: string;
+        ReviewOrderFilters: {
+            authors?: string[];
+            labels_include?: string[];
+            labels_exclude?: string[];
+            target_branches?: string[];
+            paths?: string[];
+            skip_drafts?: boolean;
+            max_changed_lines?: number;
+        };
+        ReviewOrderCaps: {
+            max_reviews_per_sweep?: number;
+            max_parallel_reviews?: number;
+            max_inline_comments?: number;
+            pause_after_failures?: number;
+        };
+        ReviewOrderSettings: {
+            /** @enum {string} */
+            forge: "github" | "gitlab";
             repository: string;
+            host?: string;
+            /** @enum {string} */
+            mode?: "report" | "post";
+            rig?: string;
+            reviewed_label?: string;
+            interval?: string;
+            timeout?: string;
+            description?: string;
+            filters?: components["schemas"]["ReviewOrderFilters"];
+            caps?: components["schemas"]["ReviewOrderCaps"];
+        };
+        ReviewOrder: components["schemas"]["ReviewOrderSettings"] & {
+            name: string;
             enabled: boolean;
             pauseReason?: string;
         };
@@ -523,6 +590,140 @@ export interface operations {
                     "application/json": {
                         orders: components["schemas"]["ReviewOrder"][];
                     };
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    editReviewOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewOrderSettings"];
+            };
+        };
+        responses: {
+            /** @description Order edited. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The watch or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    createReviewOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewOrderSettings"];
+            };
+        };
+        responses: {
+            /** @description Order created. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The watch or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    removeReviewOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Order removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The watch or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    setReviewOrderEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Order updated. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The watch or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             502: components["responses"]["UpstreamError"];

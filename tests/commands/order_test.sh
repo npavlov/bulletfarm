@@ -36,4 +36,12 @@ second=$!
 wait "$first"; rc_first=$?
 wait "$second"; rc_second=$?
 t_eq "only one writer succeeds" 1 "$((rc_first + rc_second))"
+# HTTP and MCP callers can pass settings as one JSON argument. The pack still
+# builds the exec line and runs normal staged order validation.
+spec='{"forge":"github","repository":"demo/typed","mode":"post","filters":{"skip_drafts":false,"paths":["docs/*"]},"caps":{"max_inline_comments":0}}'
+t_status "create from typed settings" 0 order create review-typed --settings "$spec"
+t_eq "false and zero are retained" 'false/0' "$(order list --json | jq -r '.orders[] | select(.name=="review-typed") | "\(.filters.skip_drafts)/\(.caps.max_inline_comments)"')"
+t_status "malformed settings rejected" 2 order edit review-typed --settings '{'
+t_status "settings cannot set an exec command" 1 order edit review-typed --settings '{"forge":"github","repository":"demo/typed","exec":"echo invalid"}'
+t_status "same validator enforces caps" 1 order edit review-typed --settings '{"forge":"github","repository":"demo/typed","caps":{"max_parallel_reviews":0}}'
 t_done

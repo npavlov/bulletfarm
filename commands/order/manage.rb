@@ -62,8 +62,8 @@ class ReviewOrders
       options[key] = value
     end
     allowed = case action
-              when 'create' then [%w[--file], %w[--forge --repository]]
-              when 'edit' then [%w[--file]]
+              when 'create' then [%w[--file], %w[--settings], %w[--forge --repository]]
+              when 'edit' then [%w[--file], %w[--settings]]
               when 'enable', 'disable', 'remove' then [[]]
               else raise UsageError, "unknown action #{action.inspect}"
               end
@@ -91,8 +91,10 @@ class ReviewOrders
                 end
       content = if options['--file']
                   File.read(options['--file'])
+                elsif options['--settings']
+                  settings_order(name, JSON.parse(options['--settings']))
                 elsif action == 'create'
-                  basic_order(name, options)
+                  settings_order(name, { 'forge' => options.fetch('--forge'), 'repository' => options.fetch('--repository') })
                 else
                   current
                 end
@@ -132,18 +134,27 @@ class ReviewOrders
     prefix + clean
   end
 
-  def basic_order(name, options)
-    <<~TOML
-      [order]
-      trigger = "cooldown"
-      interval = "5m"
-      exec = "gc bulletfarm review-sweep #{name}"
-      enabled = false
-
-      [review]
-      forge = #{JSON.generate(options.fetch('--forge'))}
-      repository = #{JSON.generate(options.fetch('--repository'))}
-    TOML
+  # Only the server-owned order header can supply a command. All caller
+  # values are TOML literals; the same checker validates file and JSON input.
+  def settings_order(name, settings)
+    raise UsageError, 'settings must be an object' unless settings.is_a?(Hash)
+    order = { 'trigger' => 'cooldown', 'interval' => '5m', 'exec' => "gc bulletfarm review-sweep #{name}", 'enabled' => false }
+    %w[description interval timeout].each do |key|
+      order[key] = settings.delete(key) if settings.key?(key)
+    end
+    filters = settings.delete('filters') || {}
+    caps = settings.delete('caps') || {}
+    sections = { 'order' => order, 'review' => settings, 'review.filters' => filters, 'review.caps' => caps }
+    sections.map do |table, fields|
+      raise UsageError, "#{table} must be an object" unless fields.is_a?(Hash)
+      values = fields.map do |key, value|
+        raise UsageError, "invalid key in #{table}" unless key.match?(/\A[a-z_]+\z/)
+        "#{key} = #{JSON.generate(value)}"
+      end
+      (["[#{table}]"] + values).join("\n")
+    end.join("\n\n") + "\n"
+  rescue JSON::GeneratorError => e
+    raise UsageError, e.message
   end
 
   def set_enabled(content, value)
@@ -171,7 +182,7 @@ if $PROGRAM_NAME == __FILE__
       raise UsageError, '--json is supported only by order list' if json == '1'
       manager.change(action, args.shift, args)
     end
-  rescue UsageError, SystemCallError => e
+  rescue UsageError, JSON::ParserError, SystemCallError => e
     warn "order: #{e.message}"
     exit 2
   rescue OrderError => e
