@@ -1,0 +1,41 @@
+. "$(dirname "$0")/../helpers.sh"
+t_scratch
+rig="$T_SCRATCH/rig"; city="$T_SCRATCH/city"; base="$city/worktrees/demo"
+tree="$base/demo-run/run"; spec="$tree/specs/export"; run=demo-run
+mkdir -p "$rig/.bulletfarm" "$rig/specs/export" "$rig/commands/download" "$city/.gc/bulletfarm/profiles/demo"
+touch "$city/city.toml"
+printf '[[rig]]\nname="demo"\npath="%s"\n' "$rig" > "$city/.gc/site.toml"
+git init -q "$rig"
+touch "$rig/commands/download/existing" "$rig/specs/export/spec.md"
+printf 'schema=1\nlanguages=[]\n[surfaces]\nsource=["commands/**","tests/**","export/**"]\n[commands]\n' > "$rig/.bulletfarm/profile.toml"
+ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$rig/.bulletfarm/profile.toml" > "$city/.gc/bulletfarm/profiles/demo/confirmed.sha256"
+git -C "$rig" add . && git -C "$rig" -c user.name=Example -c user.email=fixture@example.invalid commit -qm "Seed"
+git -C "$rig" worktree add -qb bulletfarm/run-demo-run "$tree"
+export BF_FIXTURE_DB="$T_SCRATCH/beads.json" GC_BIN="$T_ROOT/tests/fixtures/pipeline/gc"
+printf '%s\n' '{"demo-run":{"id":"demo-run","issue_type":"convoy","status":"open","metadata":{"bf.rig":"demo","bf.flow":"full","bf.phase":"planning","bf.mode":"manual","bf.spec_dir":"specs/export","bf.max_hands":"2","bf.plan_generation":"1"}}}' > "$BF_FIXTURE_DB"
+export BULLETFARM_CITY_DIR="$city" BULLETFARM_RIG_DIR="$rig" BULLETFARM_RIG=demo
+submit() { ruby --disable-gems "$T_ROOT/lib/design-flow.rb" submit "$city" demo "$rig" "$base" "$run" "$1"; }
+approve() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo approve "$run" --json; }
+awk 'BEGIN {print "# Export records"} /^```bulletfarm-plan$/ {take=1} take {print} take && /^```$/ {exit}' "$T_ROOT/docs/design.md" > "$spec/design.md"
+t_status 'cannot approve before submission' 1 approve
+t_status 'stale planning generation cannot submit' 1 submit 0
+t_status 'manual stops at human gate' 0 submit 1
+t_eq 'waiting phase' awaiting_approval "$(jq -r .phase <<< "$T_OUT")"
+t_status 'submission retry reuses same gate' 0 submit 1
+cp -f "$spec/design.md" "$T_SCRATCH/valid"
+printf 'Broken design.\n' > "$spec/design.md"
+t_status 'reject invalid operator edit' 1 approve
+t_eq 'gate remains open' open "$(jq -r '."demo-approval".status' "$BF_FIXTURE_DB")"
+sed '1s/.*/# Edited design/' "$T_SCRATCH/valid" > "$spec/design.md"
+touch "$tree/unrelated"
+git -C "$tree" add unrelated
+t_status 'approve edited plan' 0 approve
+rev="$(git -C "$tree" rev-parse HEAD)"
+t_eq 'accept exact revision' "$rev" "$(jq -r .design_commit <<< "$T_OUT")"
+t_eq 'edit in commit' '# Edited design' "$(git -C "$tree" show HEAD:specs/export/design.md | head -1)"
+t_eq 'only design committed' specs/export/design.md "$(git -C "$tree" diff --name-only HEAD^ HEAD)"
+t_eq 'other staged changes survive' unrelated "$(git -C "$tree" diff --cached --name-only)"
+t_eq 'gate resolved' closed "$(jq -r '."demo-approval".status' "$BF_FIXTURE_DB")"
+t_status 'retry accepted gate' 0 approve
+t_eq 'no duplicate commit' "$rev" "$(git -C "$tree" rev-parse HEAD)"
+t_done

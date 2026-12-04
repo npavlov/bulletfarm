@@ -1,3 +1,4 @@
+require 'digest'
 require 'json'
 require 'open3'
 require 'set'
@@ -24,10 +25,8 @@ def strings(value, label, allow_empty: false)
     value.is_a?(Array) && (allow_empty || !value.empty?) && value.all? { |v| text?(v) } && value.uniq == value
 end
 
-def read_plan(spec)
-  path = File.join(spec, 'design.md')
-  raise ArgumentError, 'design.md must be a regular file in the spec folder' if File.symlink?(path) || !File.file?(path)
-  lines = File.read(path).lines.map(&:chomp)
+def read_plan(bytes)
+  lines = bytes.lines.map(&:chomp)
   fences = lines.each_index.select { |i| lines[i] == '```bulletfarm-plan' }
   raise ArgumentError, 'expected exactly one bulletfarm-plan fence' unless fences.length == 1
   opening = fences.first
@@ -133,10 +132,19 @@ begin
   spec = File.realpath(File.expand_path(folder, root))
   raise ArgumentError, 'spec folder is outside the worktree' unless spec == root || spec.start_with?(root + '/')
   raise ArgumentError, 'MAX_HANDS must be a positive integer' unless max.match?(/\A[1-9][0-9]*\z/)
-  plan = read_plan(spec)
+  path = File.join(spec, 'design.md')
+  raise ArgumentError, 'design.md must be a regular file in the spec folder' if File.symlink?(path) || !File.file?(path)
+  bytes = File.read(path)
+  plan = read_plan(bytes)
   validate(plan, max.to_i)
   ownership = owned_files(plan['units'], root, JSON.parse(STDIN.read))
-  puts JSON.generate(mode == 'json' ? plan : ownership)
+  result = case mode
+           when 'json' then plan
+           when 'files' then ownership
+           when 'inspect'
+             {'sha256' => Digest::SHA256.hexdigest(bytes), 'plan' => plan, 'files' => ownership}
+           end
+  puts JSON.generate(result)
 rescue ArgumentError, SystemCallError, RuntimeError, JSON::ParserError => e
   warn "plan: #{e.message}"
   exit 1

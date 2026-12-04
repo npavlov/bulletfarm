@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+require 'json'
+
+db = ENV.fetch('BF_FIXTURE_DB')
+items = JSON.parse(File.read(db))
+args = ARGV.dup
+args.shift(4) # --city PATH --rig NAME
+case args.shift(2)
+when ['bd', 'show']
+  puts JSON.generate([items.fetch(args.first)])
+when ['bd', 'update']
+  row = items.fetch(args.shift)
+  args.each_slice(2) do |flag, arg|
+    abort "unexpected flag #{flag}" unless flag == '--set-metadata'
+    key, value = arg.split('=', 2)
+    row.fetch('metadata')[key] = value
+  end
+when ['bd', 'gate']
+  verb = args.shift
+  if verb == 'create'
+    run = items.fetch(args.fetch(args.index('--blocks') + 1))
+    title = args.fetch(args.index('--title') + 1)
+    gate = {'id' => 'demo-approval', 'issue_type' => 'gate', 'title' => title, 'status' => 'open'}
+    abort 'duplicate gate' if items.key?(gate['id'])
+    items[gate['id']] = gate
+    run['dependencies'] = [gate]
+  elsif verb == 'resolve'
+    items.fetch(args.first)['status'] = 'closed'
+  else
+    abort "unexpected gate operation #{verb}"
+  end
+else
+  abort "unexpected gc invocation #{ARGV.inspect}"
+end
+File.write(db, JSON.generate(items))

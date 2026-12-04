@@ -1,0 +1,4 @@
+description = "Approve the current design for a manual run"
+
+[bulletfarm]
+json = true
