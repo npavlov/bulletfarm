@@ -158,6 +158,11 @@ A file that fits none of these needs a new row here in the same change.
   `glab` and fixture-based contract tests. Live GitLab verification is deferred.
 - Reviewers only record findings. **The gate is the only thing that writes to
   the forge.**
+- Select specialist reviewers for the scenarios a change affects. A final
+  reviewer checks their evidence against the reviewed revision, merges
+  findings about the same defect and records confidence separately from
+  severity. The publication gate uses that confidence to keep unsupported
+  or duplicate comments out of the review.
 - An order can run report-only (nothing posted).
 - **A review order is a gc exec order file in the city's `orders/`**, one per
   forge + repository: gc's `[order]` holds `enabled` and `interval`,
