@@ -1,0 +1,163 @@
+/*
+ * Bullet Farm design tokens — the only place a raw colour, size or font may
+ * be written. Everything else in the control center reads these variables.
+ * The contract and the component list are in ./README.md.
+ *
+ * Two themes: Night (dark, the default) and Day (light). The app sets
+ * data-theme="dark" | "light" on the root element; ThemeToggle switches it and
+ * remembers the choice. Every semantic colour has a value in both themes.
+ *
+ * Two layers:
+ *   --bf-raw-*   the palette, straight from brand/BRAND.md. Components never use these.
+ *   --bf-*       semantic roles. Components use only these.
+ */
+:root {
+  color-scheme: dark;
+
+  /* ── Raw palette ─────────────────────────────────────────────────────── */
+  --bf-raw-ink: #16212b;
+  --bf-raw-ink-deep: #0f1820;
+  --bf-raw-panel: #22313d;
+  --bf-raw-panel-hi: #2c3e4c;
+  --bf-raw-line: #0b1116;
+  --bf-raw-sand: #ecdcae;
+  --bf-raw-steel: #7d93a1;
+  --bf-raw-steel-hi: #8fa5b3;
+  --bf-raw-steel-lo: #465a68;
+  --bf-raw-brass: #dba23c;
+  --bf-raw-brass-hi: #f8dc8c;
+  --bf-raw-brass-lo: #96611a;
+  --bf-raw-rust: #c4532b;
+  --bf-raw-rust-hi: #e8805a;
+  --bf-raw-rust-fill: #b0431f;
+  --bf-raw-sprout: #86c24f;
+  --bf-raw-sprout-lo: #4d8a36;
+  --bf-raw-paper: #fff4ea;
+
+  /* ── Surfaces ────────────────────────────────────────────────────────── */
+  --bf-bg: var(--bf-raw-ink);              /* the page */
+  --bf-bg-sunken: var(--bf-raw-ink-deep);  /* wells: logs, code, table bodies */
+  --bf-surface: var(--bf-raw-panel);       /* panels, cards, bars */
+  --bf-surface-hover: var(--bf-raw-panel-hi);
+  --bf-border: var(--bf-raw-steel-lo);          /* dividers inside a surface only */
+  --bf-border-control: var(--bf-raw-steel);     /* edges of inputs and switches: 3:1 or better */
+  --bf-border-strong: var(--bf-raw-line);  /* the pixel outline */
+
+  /* ── Text ────────────────────────────────────────────────────────────── */
+  --bf-text: var(--bf-raw-sand);
+  --bf-text-muted: var(--bf-raw-steel-hi);  /* 4.5:1 on bg and surface */
+  --bf-text-disabled: var(--bf-raw-steel-lo);
+
+  /* ── Accent: brass. The only decorative colour in the chrome. ────────── */
+  --bf-accent: var(--bf-raw-brass);
+  --bf-accent-hover: var(--bf-raw-brass-hi);
+  --bf-accent-pressed: var(--bf-raw-brass-lo);
+  --bf-on-accent: var(--bf-raw-ink);
+  --bf-accent-text: var(--bf-raw-brass);   /* the accent as text; darker in Day */
+  --bf-focus: var(--bf-raw-brass-hi);
+
+  /* ── State. Never used as decoration. ────────────────────────────────── */
+  --bf-ok: var(--bf-raw-sprout);           /* passed, merged, enabled */
+  --bf-on-ok: var(--bf-raw-ink);
+  --bf-wait: var(--bf-raw-brass);          /* running, awaiting approval */
+  --bf-on-wait: var(--bf-raw-ink);
+  --bf-bad: var(--bf-raw-rust-fill);       /* failed, over budget — as a fill */
+  --bf-on-bad: var(--bf-raw-paper);
+  --bf-bad-text: var(--bf-raw-rust-hi);    /* the same state as text on a dark surface */
+  --bf-idle: var(--bf-raw-steel-lo);       /* not started, disabled */
+  --bf-on-idle: var(--bf-raw-sand);
+
+  /* ── Type ────────────────────────────────────────────────────────────── */
+  --bf-font-display: "Press Start 2P", "Courier New", monospace;
+  --bf-font-text: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bf-font-data: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --bf-text-xs: 12px;    /* captions, pills */
+  --bf-text-sm: 13px;    /* dense tables, secondary */
+  --bf-text-md: 15px;    /* body — the default */
+  --bf-text-lg: 18px;    /* panel titles in the text face */
+  --bf-text-xl: 24px;    /* big numbers */
+  --bf-display-sm: 10px; /* Press Start 2P runs wide: keep it small */
+  --bf-display-md: 13px;
+  --bf-display-lg: 18px;
+  --bf-leading-tight: 1.25;
+  --bf-leading: 1.5;
+
+  /* ── Space: a 4 px grid, because the art is pixels ───────────────────── */
+  --bf-space-1: 4px;
+  --bf-space-2: 8px;
+  --bf-space-3: 12px;
+  --bf-space-4: 16px;
+  --bf-space-5: 24px;
+  --bf-space-6: 32px;
+  --bf-space-7: 48px;
+
+  /* ── Shape: square corners, hard edges, no blur ──────────────────────── */
+  --bf-radius: 0;
+  --bf-border-width: 2px;
+  --bf-shadow-raised: 4px 4px 0 var(--bf-border-strong);   /* dialogs, menus, toasts */
+  --bf-shadow-pressable: 0 2px 0 var(--bf-border-strong);  /* buttons at rest */
+  --bf-focus-ring: 0 0 0 2px var(--bf-bg), 0 0 0 4px var(--bf-focus);
+
+  /* ── Sizes ───────────────────────────────────────────────────────────── */
+  --bf-control-sm: 28px;
+  --bf-control-md: 36px;
+  --bf-control-lg: 44px;   /* touch targets: the panel is opened from phones */
+  --bf-icon-sm: 16px;      /* pixel icons only at whole multiples of 8 */
+  --bf-icon-md: 24px;
+  --bf-icon-lg: 32px;
+  --bf-content-max: 1280px;
+  --bf-measure: 65ch;
+
+  /* ── Motion: short and stepped, never eased slides ───────────────────── */
+  --bf-duration-fast: 80ms;
+  --bf-duration: 160ms;
+  --bf-ease: steps(3, end);
+
+  /* ── Layers ──────────────────────────────────────────────────────────── */
+  --bf-z-sticky: 10;
+  --bf-z-menu: 20;
+  --bf-z-dialog: 30;
+  --bf-z-toast: 40;
+}
+
+/* ── Day theme. Only colours change; type, space and shape are shared. ──── */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bf-bg: #f3ead0;
+  --bf-bg-sunken: #e6dab8;
+  --bf-surface: #fbf5e2;
+  --bf-surface-hover: #efe4c4;
+  --bf-border: #c9bb94;
+  --bf-border-control: #6b7a84;
+  --bf-border-strong: var(--bf-raw-ink);
+
+  --bf-text: var(--bf-raw-ink);
+  --bf-text-muted: #4a5b67;
+  --bf-text-disabled: #a39a7c;
+
+  --bf-accent: var(--bf-raw-brass);
+  --bf-accent-hover: #c98f28;
+  --bf-accent-pressed: var(--bf-raw-brass-lo);
+  --bf-on-accent: var(--bf-raw-ink);
+  --bf-accent-text: #8a5a12;
+  --bf-focus: var(--bf-raw-ink);
+
+  --bf-ok: #3c7428;
+  --bf-on-ok: var(--bf-raw-paper);
+  --bf-wait: var(--bf-raw-brass);
+  --bf-on-wait: var(--bf-raw-ink);
+  --bf-bad: var(--bf-raw-rust-fill);
+  --bf-on-bad: var(--bf-raw-paper);
+  --bf-bad-text: #9c3716;
+  --bf-idle: #5a6973;
+  --bf-on-idle: var(--bf-raw-paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --bf-duration-fast: 0ms;
+    --bf-duration: 0ms;
+  }
+}

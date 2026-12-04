@@ -1,51 +1,154 @@
-# Agent Instructions
+# Agent Instructions — Bullet Farm
 
-This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
+Bullet Farm is a production line for software: a spec goes in, a reviewed
+merge request comes out. It is a **Gas City (`gc`) pack** plus a **control
+center** (Go binary with an embedded web UI). The repository is public.
 
-> **Architecture in one line:** Issues live in a local Dolt database
-> (`.beads/dolt/`); cross-machine sync uses `bd dolt push/pull` (a
-> git-compatible protocol), stored under `refs/dolt/data` on your git
-> remote — separate from `refs/heads/*` where your code lives.
-> `.beads/issues.jsonl` is a passive export, not the wire protocol.
->
-> See [sync-concepts](https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md)
-> for the one-screen overview and anti-patterns (don't treat JSONL as the
-> source of truth; don't `bd import` during normal operation; don't
-> reach for third-party Dolt hosting before trying the default).
+These rules are decisions the owner has made. Follow them; if one seems wrong
+for the task in hand, say so and ask — do not work around it.
 
-## Quick Reference
+## What we are building
 
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --claim  # Claim work atomically
-bd close <id>         # Complete work
-bd dolt push          # Push beads data to remote
-```
+Version 1 is three things:
 
-## Non-Interactive Shell Commands
+1. **The pipeline** — spec → architect plan → implementers → draft PR/MR.
+2. **Witness** — automatic code review of new PRs/MRs.
+3. **The control center** — progress, control, token analytics, MCP.
 
-**ALWAYS use non-interactive flags** with file operations to avoid hanging on confirmation prompts.
+Plus on-demand AI QA of one finished feature, and running a feature's local
+build in an isolated environment from the panel.
 
-Shell commands like `cp`, `mv`, and `rm` may be aliased to include `-i` (interactive) mode on some systems, causing the agent to hang indefinitely waiting for y/n input.
+Not in version 1, do not build: interactive development or chat with an agent;
+Jira, Slack, Confluence; bug triage; epic readiness; mutation testing;
+automatic (unrequested) QA; multi-user management.
 
-**Use these forms instead:**
-```bash
-# Force overwrite without prompting
-cp -f source dest           # NOT: cp source dest
-mv -f source dest           # NOT: mv source dest
-rm -f file                  # NOT: rm file
+## Ground rules
 
-# For recursive operations
-rm -rf directory            # NOT: rm -r directory
-cp -rf source dest          # NOT: cp -r source dest
-```
+- **Written from scratch.** The owner's earlier private project may be read for
+  ideas and pitfalls. Never copy its code, prompts, configuration or history
+  into this repository.
+- **Nothing company-specific.** No employer, customer, internal host, team or
+  person names anywhere: code, comments, fixtures, examples, commit messages.
+  Examples use invented, generic projects.
+- **Everything in the repository is in English.**
+- **Stack-agnostic.** Bullet Farm knows nothing about the language or framework
+  of the project it works on. Build, test, lint, start and stop commands come
+  from the rig's project profile, discovered at setup and editable by a person.
+  Never hardcode a stack's command or path.
+- **Reads every harness's rules.** A rig's instructions are collected from
+  `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `.cursor/rules`,
+  `GEMINI.md`, `.github/copilot-instructions.md` and the like, and given to
+  every agent whichever harness runs it.
+- **Two execution harnesses in version 1:** Claude Code and Codex.
 
-**Other commands that may prompt:**
-- `scp` - use `-o BatchMode=yes` for non-interactive
-- `ssh` - use `-o BatchMode=yes` to fail instead of prompting
-- `apt-get` - use `-y` flag
-- `brew` - use `HOMEBREW_NO_AUTO_UPDATE=1` env var
+## Architecture decisions
+
+- **Engine: `gc`.** Orchestration is formulas, orders and check gates in the
+  pack. We do not write our own orchestrator.
+- **Control center: one native Go binary** with the web UI embedded and
+  **SQLite** inside (no cgo, no separate database server, no container
+  required). It runs on the host next to `gc`, because it needs tmux,
+  worktrees and the harness logins.
+- **SQLite holds derived data only** — run history, token usage, review
+  history, paired devices. Live state belongs to `gc` and beads and is read
+  from them, never duplicated as a second authority.
+- **One worktree per run.** All work on a rig happens in worktrees; the rig's
+  own checkout is never modified by a run.
+
+## Models and agents
+
+- **Agents name a tier, never a model.** Tiers map to concrete models per
+  provider in one configuration file.
+- **Strong plans, cheap implements.** The architect (Imperator) runs on the
+  strong tier. It decides how many cheap-tier implementers the spec needs and
+  engages only those — or decides that a single model implements the whole spec.
+- **No automatic escalation.** A failed gate re-engages the same agent on the
+  same tier. Nothing moves to a stronger model on its own.
+- **Every token is attributed** to run → unit → role → model, for both
+  harnesses.
+
+## Pipeline
+
+- **The plan is written into the spec file itself**, as a section of that same
+  file. There is no separate plan artifact.
+- **Two modes per run.** Manual: stop after the plan and wait for a person to
+  read, edit and approve. Automatic: plan and continue.
+- **Gates run the project profile's commands.**
+
+## Witness (code review)
+
+- Review is switched on per **forge + repository** as an **order** with
+  filters (authors, labels, target branch, paths, drafts). Orders can be
+  created, edited, enabled, disabled and removed.
+- GitHub and GitLab sit behind one forge interface.
+- Reviewers only record findings. **The gate is the only thing that writes to
+  the forge.**
+- An order can run report-only (nothing posted).
+
+## Control center, network and MCP
+
+- **Feature parity.** Every operator action exists in the CLI, the panel and
+  MCP. A feature is not done until all three have it. The one exception is the
+  terminal.
+- **The terminal is local only.** The only hands-on surface is a plain tmux
+  window in a run's worktree. It is never served to another device and has no
+  MCP tool.
+- **Network access.** From the same machine: no authentication. From any other
+  device: a device token, obtained by pairing — the panel or CLI shows a QR
+  code and a link carrying a short-lived one-time code. Paired devices can be
+  listed and revoked.
+- **One administrator.** Keep an identity seam so users can be added later;
+  build no user management now.
+
+## Control center UI: the design system
+
+The full contract is `control-center/web/src/design-system/README.md`. In short:
+
+- **Every visible element comes from the design system.** Screens do not write
+  their own buttons, inputs, tables, dialogs or status labels.
+- **Reuse first**: an existing component, a variant of one, or a composition.
+- **If something is missing, add it to the design system in the same change**
+  and use it from there. Never a one-off inside a screen. Prefer a new variant
+  to a new component.
+- **Tokens only.** No raw colours, sizes or font names outside
+  `design-system/tokens.css`.
+- **Screens own layout only**, and never restyle a component from outside.
+- **Two themes, Night and Day**, switched by one toggle. Components contain no
+  theme-specific code; a new colour gets a value in both themes and is checked
+  for contrast in both.
+- Update the inventory in the design system README whenever a component is
+  added or changed.
+
+## Brand
+
+`brand/` is the reference for the logo, palette, type and names. The SVGs are
+generated: edit `brand/generate.py` and run it, never edit an SVG by hand.
+
+| Name | Meaning |
+|---|---|
+| Bullet Farm | The product. |
+| Rig | The repository being worked on. |
+| Imperator | The architect: the strong model that plans. |
+| Hands | The implementers the Imperator engages. |
+| Witness | The code review track. |
+| Guzzoline | Token spend and budgets. |
+| Harvest | A finished run. |
+
+Use these names in the product. In code, a plain word is fine where it is
+clearer (`architect`, `review`).
+
+## Working in this repository
+
+- **Tasks live in `bd`.** No markdown TODO lists, no other tracker. When the
+  owner makes a decision, record it on the affected task.
+- **Commit and push to `origin` (github.com/npavlov/bulletfarm) as work is
+  finished.** The owner has asked for everything to be published there. Never
+  force-push, and never push anything that breaks the "nothing
+  company-specific" rule.
+- **Use non-interactive flags** for file operations (`cp -f`, `mv -f`,
+  `rm -f`): an aliased `-i` prompt hangs an agent forever.
+- **Decisions here are the owner's.** When a new one is made, add it to this
+  file in the same change.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
 ## Beads Issue Tracker
