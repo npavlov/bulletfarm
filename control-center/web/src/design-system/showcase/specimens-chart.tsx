@@ -3,7 +3,7 @@ import { Stack } from "..";
 import { Chart } from "../Chart";
 import type { Specimen } from "./specimens";
 
-const roles = ["Imperator", "Hands", "Witness", "QA"];
+const roles = ["Architect", "Hands", "Witness", "QA"];
 const week = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const fortnight = Array.from({ length: 14 }, (_, i) => `Nov ${i + 17}`);
 

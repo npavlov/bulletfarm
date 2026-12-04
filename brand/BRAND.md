@@ -18,7 +18,7 @@ All SVGs are generated — edit `generate.py` (bullet positions, sizes, colours)
 | `favicon.svg` | One bullet with its trail, 16 × 16, on the ink ground. For sizes under 32 px. |
 | `lockup-on-dark.svg` | Mark + wordmark for dark surfaces. README header. |
 | `lockup-on-light.svg` | Mark + wordmark for light surfaces. |
-| `icon-imperator.svg` | Architect (the planning agent). |
+| `icon-architect.svg` | The architect (the planning agent). |
 | `icon-witness.svg` | Code review track. |
 | `icon-guzzoline.svg` | Token spend. |
 | `icon-close.svg`, `icon-check.svg`, `icon-chevron-down.svg`, `icon-sort-up.svg`, `icon-sort-down.svg`, `icon-copy.svg`, `icon-more.svg`, `icon-alert.svg`, `icon-plus.svg` | Interface icons. The control center draws them in the current text colour, so they read in both themes. |
@@ -71,8 +71,8 @@ typeset.
 |---|---|
 | Bullet Farm | The product. CLI: `bulletfarm`. |
 | Rig | The repository the farm works on. |
-| Imperator | The architect: the strong model that reads a spec and plans the crew. |
-| Hands | The implementers the Imperator assigns. |
+| Architect | The strong model that reads a spec, writes its technical design and plans the crew. |
+| Hands | The implementers the architect assigns. |
 | Witness | The automatic code review track. |
 | Guzzoline | Token spend and budgets. |
 | Harvest | A finished run: the merge request it produced. |

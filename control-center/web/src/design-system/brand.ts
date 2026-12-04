@@ -8,7 +8,7 @@ import markSvg from "../../../../brand/mark.svg?raw";
 import faviconSvg from "../../../../brand/favicon.svg?raw";
 import lockupDarkSvg from "../../../../brand/lockup-on-dark.svg?raw";
 import lockupLightSvg from "../../../../brand/lockup-on-light.svg?raw";
-import imperatorSvg from "../../../../brand/icon-imperator.svg?raw";
+import architectSvg from "../../../../brand/icon-architect.svg?raw";
 import witnessSvg from "../../../../brand/icon-witness.svg?raw";
 import guzzolineSvg from "../../../../brand/icon-guzzoline.svg?raw";
 import closeSvg from "../../../../brand/icon-close.svg?raw";
@@ -112,7 +112,7 @@ export const logoArt = {
 } as const;
 
 export const iconArt = {
-  imperator: inked(imperatorSvg),
+  architect: inked(architectSvg),
   witness: inked(witnessSvg),
   guzzoline: inked(guzzolineSvg),
   close: inked(closeSvg),

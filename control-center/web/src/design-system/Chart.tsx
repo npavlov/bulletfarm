@@ -7,7 +7,7 @@ import { VisuallyHidden } from "./VisuallyHidden";
 export type ChartKind = "bar" | "line" | "stacked";
 
 export interface ChartSeries {
-  /** Shown in the legend, the hover text and the table: "Imperator", "strong". */
+  /** Shown in the legend, the hover text and the table: "Architect", "strong". */
   name: string;
   /** One value per category, in category order. Missing, negative or non-finite values count as 0. */
   values: readonly number[];

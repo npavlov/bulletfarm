@@ -33,7 +33,7 @@ interface Unit {
 }
 
 const units: Unit[] = [
-  { id: "imperator", role: "Imperator", tier: "strong", state: "ok", word: "planned", tokens: 21904 },
+  { id: "architect", role: "Architect", tier: "strong", state: "ok", word: "planned", tokens: 21904 },
   { id: "hand-1", role: "Hand 1 · api", tier: "cheap", state: "idle", word: "queued", tokens: 0 },
   { id: "hand-2", role: "Hand 2 · web", tier: "cheap", state: "idle", word: "queued", tokens: 0 },
   { id: "hand-3", role: "Hand 3 · tests", tier: "cheap", state: "idle", word: "queued", tokens: 0 },
@@ -90,7 +90,7 @@ export function ExampleScreen() {
             <RunCard
               title="Export invoices as CSV"
               runId="run 0412"
-              crew="Imperator + 3 hands"
+              crew="Architect + 3 hands"
               tokens={184220}
               tone="ok"
               status="harvested"

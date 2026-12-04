@@ -143,7 +143,7 @@ row when it lands or changes.
 | `Logo` | mark, lockup, favicon | From `brand/`, parsed from the generated SVGs. The lockup's first word takes `--bf-text`, which reproduces both brand lockups. Never redrawn in a screen. | done |
 | `PixelIcon` | size: sm, md, lg | Named icons from `brand/` (track icons and interface icons). Colour from tokens. New icons are drawn on the 8 px grid in `brand/generate.py`. | done |
 | `RunCard` | — | One run in a list: title, id, crew, tokens, `Pill`, `SegmentBar`. | done |
-| `PlanView` | hands, single agent, running, empty | The architect's plan: crew ("Imperator + 3 hands" or "1 hand, whole spec"), budget, units in order with what each needs, acceptance and state, and what was not needed and why. | done |
+| `PlanView` | hands, single agent, running, empty | The architect's plan: crew ("Architect + 3 hands" or "1 hand, whole spec"), budget, units in order with what each needs, acceptance and state, and what was not needed and why. | done |
 | `OrderCard` | — | A review order: forge, repository, filters, `Switch`. | done |
 | `PairDevice` | live, last minute, expired, renewing | The QR code (matrix from the server, drawn `--bf-qr-dark` on `--bf-qr-light` with a quiet zone in both themes), the link with copy, the one-time code grouped for typing, and a countdown. Expired: a message and "New code". | done |
 | `DeviceRow` | this device, other, revoking | A paired device: name, paired and last seen, address. Revoke opens a `ConfirmDialog` naming the device and the consequence; revoking this device warns first. | done |

@@ -10,7 +10,7 @@ export interface RunCardProps {
   title: string;
   /** "run 0413". */
   runId: string;
-  /** "Imperator + 3 hands". */
+  /** "Architect + 3 hands". */
   crew?: string;
   tokens?: number;
   tone: StateTone;

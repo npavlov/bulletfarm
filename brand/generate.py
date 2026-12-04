@@ -110,8 +110,8 @@ def scene(size, bullets, ground_rows=0, far=()):
 
 # Track icons, 8 x 8, single colour.
 ICONS = {
-    # Imperator — the architect: a command crown.
-    "imperator": (
+    # Architect — the planning agent: a command crown.
+    "architect": (
         "brass",
         ["........", "X..XX..X", "XX.XX.XX", "XXXXXXXX",
          "XXXXXXXX", ".XXXXXX.", "........", "........"],

@@ -5,7 +5,7 @@ import { Chart, type ChartSeries } from "../Chart";
 import { formatCompact, labelStep, niceTicks, truncate } from "../chartScale";
 import { chartSpecimens } from "../showcase/specimens-chart";
 
-const roles = ["Imperator", "Hands", "Witness", "QA"];
+const roles = ["Architect", "Hands", "Witness", "QA"];
 const byRole: ChartSeries[] = [{ name: "Spend", values: [120400, 488200, 96100, 31800] }];
 
 const days = ["Mon", "Tue", "Wed"];
@@ -58,9 +58,9 @@ describe("chart scale", () => {
     expect(labelStep(50, 40)).toBe(2);
     expect(labelStep(130, 40)).toBe(4);
     expect(labelStep(30, 0)).toBe(1);
-    expect(truncate("Imperator", 20)).toBe("Imperator");
-    expect(truncate("Imperator", 5)).toBe("Impe…");
-    expect(truncate("Imperator", 1)).toBe("…");
+    expect(truncate("Architect", 20)).toBe("Architect");
+    expect(truncate("Architect", 5)).toBe("Arch…");
+    expect(truncate("Architect", 1)).toBe("…");
   });
 });
 
@@ -75,11 +75,11 @@ describe("Chart", () => {
     expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     const bars = container.querySelectorAll("rect[data-series='1']");
     expect(bars).toHaveLength(4);
-    expect(bars[0]?.querySelector("title")).toHaveTextContent("Spend · Imperator: 120,400 tok");
+    expect(bars[0]?.querySelector("title")).toHaveTextContent("Spend · Architect: 120,400 tok");
     expect(within(figure).getByRole("table", { name: "Spend by role tok" })).toBeInTheDocument();
     expect(tableRows()).toEqual([
       ["Category", "Spend"],
-      ["Imperator", "120,400 tok"],
+      ["Architect", "120,400 tok"],
       ["Hands", "488,200 tok"],
       ["Witness", "96,100 tok"],
       ["QA", "31,800 tok"],
@@ -90,7 +90,7 @@ describe("Chart", () => {
   it("draws an axis from 0 with compact labels", () => {
     const { container } = render(<Chart kind="bar" title="Spend by role" categories={roles} series={byRole} />);
     const labels = [...container.querySelectorAll("svg text")].map((t) => t.textContent);
-    expect(labels).toEqual(expect.arrayContaining(["0", "100K", "500K", "Imperator", "QA"]));
+    expect(labels).toEqual(expect.arrayContaining(["0", "100K", "500K", "Architect", "QA"]));
   });
 
   it("stacks series per category, skips zero segments and adds a total column", () => {

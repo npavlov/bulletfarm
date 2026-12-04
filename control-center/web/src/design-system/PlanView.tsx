@@ -7,7 +7,7 @@ import { PixelIcon } from "./PixelIcon";
 import styles from "./PlanView.module.css";
 import { toneWords, type StateTone } from "./types";
 
-/** How many hands the Imperator engages, or one agent for the whole spec. */
+/** How many hands the architect engages, or one agent for the whole spec. */
 export type PlanCrew = { kind: "hands"; count: number } | { kind: "single" };
 
 export interface PlanUnit {
@@ -28,7 +28,7 @@ export interface PlanUnit {
 }
 
 export interface PlanSkip {
-  /** What the Imperator judged unnecessary: "Database migration". */
+  /** What the architect judged unnecessary: "Database migration". */
   what: string;
   /** Why: "The token table already has an expiry column." */
   why: string;
@@ -38,7 +38,7 @@ export interface PlanViewProps {
   crew: PlanCrew;
   /** The token budget for the run. */
   budget?: number;
-  /** The Imperator's summary of the approach, a sentence or two. */
+  /** The architect's summary of the approach, a sentence or two. */
   summary?: string;
   /** In plan order. Units that can run side by side show it through `needs`. */
   units: readonly PlanUnit[];
@@ -48,13 +48,13 @@ export interface PlanViewProps {
   actions?: ReactNode;
 }
 
-/** "Imperator + 3 hands" or "1 hand, whole spec". */
+/** "Architect + 3 hands" or "1 hand, whole spec". */
 function crewWords(crew: PlanCrew): string {
   if (crew.kind === "single") return "1 hand, whole spec";
-  return `Imperator + ${crew.count} ${crew.count === 1 ? "hand" : "hands"}`;
+  return `Architect + ${crew.count} ${crew.count === 1 ? "hand" : "hands"}`;
 }
 
-/** The Imperator's plan, written into the spec file: crew, budget, units in order, and what was not needed. */
+/** The plan at the end of the architect's design.md: crew, budget, units in order, and what was not needed. */
 export function PlanView({ crew, budget, summary, units, notNeeded, actions }: PlanViewProps) {
   const titleId = useId();
   const unitsId = useId();
@@ -63,8 +63,8 @@ export function PlanView({ crew, budget, summary, units, notNeeded, actions }: P
   if (units.length === 0) {
     return (
       <section aria-label="Plan">
-        <EmptyState title="NO PLAN YET" icon="imperator" headingLevel={3} action={actions}>
-          The Imperator has not written a plan yet.
+        <EmptyState title="NO PLAN YET" icon="architect" headingLevel={3} action={actions}>
+          The architect has not written the design yet.
         </EmptyState>
       </section>
     );
@@ -77,7 +77,7 @@ export function PlanView({ crew, budget, summary, units, notNeeded, actions }: P
   return (
     <section className={styles.plan} aria-labelledby={titleId}>
       <header className={styles.head}>
-        <PixelIcon name="imperator" size="md" />
+        <PixelIcon name="architect" size="md" />
         <h3 id={titleId} className={styles.title}>
           Plan
         </h3>

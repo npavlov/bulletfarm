@@ -92,9 +92,10 @@ A file that fits none of these needs a new row here in the same change.
   model choice would be ignored anyway.) The tiers are `strong`, `standard` and
   `cheap`; the file is the city's `providers.toml` (template
   `city/providers.toml`). See `docs/decisions/providers.md`.
-- **Strong plans, cheap implements.** The architect (Imperator) runs on the
-  strong tier. It decides how many cheap-tier implementers the spec needs and
-  engages only those — or decides that a single model implements the whole spec.
+- **Strong plans, cheap implements.** The architect runs on the strong tier. It
+  writes a detailed technical design, decides how many cheap-tier implementers
+  the spec needs and engages only those — or decides that a single model
+  implements the whole spec.
 - **No automatic escalation.** A failed gate re-engages the same agent on the
   same tier. Nothing moves to a stronger model on its own.
 - **Every token is attributed** to run → unit → role → model, for both
@@ -107,10 +108,12 @@ A file that fits none of these needs a new row here in the same change.
   system (an issue tracker, a wiki); the harness is assumed to have access to
   it, and Bullet Farm makes a local spec folder holding the link in
   `source.md`. By default specs are folders.
-- **The plan is `plan.md` in the spec folder**, written by the Imperator.
+- **The architect writes `design.md` in the spec folder**: a detailed technical
+  design that ends in the work plan (units, crew, what is not needed, budget).
   Re-planning replaces that file; there is no other plan artifact.
-- **Two modes per run.** Manual: stop after the plan and wait for a person to
-  read, edit and approve. Automatic: plan and continue.
+- **Two modes per run.** Manual: the architect writes `design.md` and the run
+  stops for a person to read, edit and approve it. Automatic: once
+  `design.md` is written, the architect engages the implementers itself.
 - **Gates run the project profile's commands.**
 
 ## Witness (code review)
@@ -166,8 +169,8 @@ generated: edit `brand/generate.py` and run it, never edit an SVG by hand.
 |---|---|
 | Bullet Farm | The product. |
 | Rig | The repository being worked on. |
-| Imperator | The architect: the strong model that plans. |
-| Hands | The implementers the Imperator engages. |
+| Architect | The strong model that writes the technical design and plans the crew. |
+| Hands | The implementers the architect engages. |
 | Witness | The code review track. |
 | Guzzoline | Token spend and budgets. |
 | Harvest | A finished run. |

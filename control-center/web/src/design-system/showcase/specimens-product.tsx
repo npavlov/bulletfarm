@@ -185,7 +185,7 @@ function DeviceSpecimen() {
 export const productSpecimens: Specimen[] = [
   {
     name: "PlanView",
-    note: "The Imperator's plan from the spec: crew, budget, units in order with what each needs, and what was not needed. Approving, running with statuses, single agent, and not written yet.",
+    note: "The plan from the architect's design.md: crew, budget, units in order with what each needs, and what was not needed. Approving, running with statuses, single agent, and not written yet.",
     render: () => <PlanSpecimen />,
   },
   {

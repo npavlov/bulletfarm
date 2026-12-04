@@ -7,6 +7,12 @@
 | Engine | Gas City `gc` **1.5.1** (commit 4f698fe), `bd` 1.3.4, `dolt` 2.3.5 |
 | Toy | [`dynamic-roster/`](dynamic-roster/README.md) — `run-demo.sh` reproduces it |
 
+> **Later owner decisions (2026-12-04).** The planning role is called the
+> **architect** (this record says Imperator). A spec is a folder, and the
+> architect writes a detailed technical design to `design.md` in it instead of
+> a plan section in the spec file. The mechanism recorded here is unchanged:
+> the work plan in `design.md` is what becomes unit beads.
+
 `gc` was upgraded from 1.4.2 to 1.5.1 during the spike. Every result below was
 produced or re-run on 1.5.1; the option (a) compile matrix gave identical output
 on both versions.

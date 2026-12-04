@@ -65,7 +65,7 @@ interface UnitRow {
 }
 
 const unitRows: UnitRow[] = [
-  { id: "u0", role: "Imperator", tier: "strong", state: "ok", word: "planned", tokens: 21904 },
+  { id: "u0", role: "Architect", tier: "strong", state: "ok", word: "planned", tokens: 21904 },
   { id: "u1", role: "Hand 1 · api", tier: "cheap", state: "ok", word: "passed", tokens: 58310 },
   { id: "u2", role: "Hand 2 · web", tier: "cheap", state: "wait", word: "running", tokens: 44102 },
   { id: "u3", role: "Hand 3 · tests", tier: "cheap", state: "idle", word: "queued", tokens: 0 },
@@ -264,7 +264,7 @@ const core: Specimen[] = [
         <TextField label="Daily budget" defaultValue="two million" error="Enter a number of tokens, for example 2000000." />
         <TextField label="Hands" type="number" defaultValue="3" required />
         <TextField label="Search runs" type="search" placeholder="Search runs" labelHidden />
-        <TextField label="Notes for the Imperator" type="multiline" rows={3} placeholder="Anything the plan should know" />
+        <TextField label="Notes for the architect" type="multiline" rows={3} placeholder="Anything the plan should know" />
         <TextField label="Worktree" data defaultValue="~/farm/worktrees/run-0413" disabled />
       </Stack>
     ),
@@ -603,9 +603,9 @@ const core: Specimen[] = [
           ))}
         </Row>
         <Row>
-          <PixelIcon name="imperator" size="sm" />
-          <PixelIcon name="imperator" size="md" />
-          <PixelIcon name="imperator" size="lg" />
+          <PixelIcon name="architect" size="sm" />
+          <PixelIcon name="architect" size="md" />
+          <PixelIcon name="architect" size="lg" />
         </Row>
       </Stack>
     ),
@@ -618,7 +618,7 @@ const core: Specimen[] = [
         <RunCard
           title="Export invoices as CSV"
           runId="run 0412"
-          crew="Imperator + 3 hands"
+          crew="Architect + 3 hands"
           tokens={184220}
           tone="ok"
           status="harvested"

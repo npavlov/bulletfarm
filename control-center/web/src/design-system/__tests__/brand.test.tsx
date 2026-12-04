@@ -43,25 +43,25 @@ describe("Logo", () => {
 describe("PixelIcon", () => {
   it("has the track and interface icons from brand/", () => {
     expect(pixelIconNames).toEqual(
-      expect.arrayContaining(["imperator", "witness", "guzzoline", "close", "check", "chevron-down", "copy", "alert"]),
+      expect.arrayContaining(["architect", "witness", "guzzoline", "close", "check", "chevron-down", "copy", "alert"]),
     );
   });
 
   it("takes every colour from currentColor, and track icons from their token", () => {
     const { container } = render(
       <>
-        <PixelIcon name="imperator" size="lg" label="Imperator" />
+        <PixelIcon name="architect" size="lg" label="Architect" />
         <PixelIcon name="close" />
         <PixelIcon name="witness" color="inherit" />
       </>,
     );
-    const [imperator, close, witness] = [...container.querySelectorAll("svg")];
-    expect(imperator).toHaveAttribute("data-color", "imperator");
-    expect(imperator).toHaveAttribute("data-size", "lg");
+    const [architect, close, witness] = [...container.querySelectorAll("svg")];
+    expect(architect).toHaveAttribute("data-color", "architect");
+    expect(architect).toHaveAttribute("data-size", "lg");
     expect(close).not.toHaveAttribute("data-color");
     expect(witness).not.toHaveAttribute("data-color");
     for (const path of container.querySelectorAll("path")) expect(path).toHaveAttribute("fill", "currentColor");
-    expect(screen.getByRole("img", { name: "Imperator" })).toBe(imperator);
+    expect(screen.getByRole("img", { name: "Architect" })).toBe(architect);
     expect(close).toHaveAttribute("aria-hidden", "true");
   });
 
@@ -83,7 +83,7 @@ describe("RunCard", () => {
       <RunCard
         title="Passwordless sign-in"
         runId="run 0413"
-        crew="Imperator + 3 hands"
+        crew="Architect + 3 hands"
         tokens={21904}
         tone="wait"
         status="awaiting approval"
@@ -92,7 +92,7 @@ describe("RunCard", () => {
       />,
     );
     const card = screen.getByRole("article", { name: "Passwordless sign-in, awaiting approval" });
-    expect(card).toHaveTextContent("run 0413 · Imperator + 3 hands · 21,904 tok");
+    expect(card).toHaveTextContent("run 0413 · Architect + 3 hands · 21,904 tok");
     expect(screen.getByText("awaiting approval")).toHaveAttribute("data-tone", "wait");
     expect(screen.getByRole("img", { name: "Units: 1 done, 1 in motion, 1 not started" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review plan" })).toBeInTheDocument();

@@ -30,7 +30,7 @@ describe("PlanView", () => {
       />,
     );
     const plan = screen.getByRole("region", { name: "Plan" });
-    expect(plan).toHaveTextContent("Imperator + 3 hands");
+    expect(plan).toHaveTextContent("Architect + 3 hands");
     expect(plan).toHaveTextContent("240,000 tok");
     expect(plan).toHaveTextContent("Replace passwords with an email link.");
 
@@ -62,7 +62,7 @@ describe("PlanView", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("region", { name: "Plan" })).toHaveTextContent("Imperator + 1 hand");
+    expect(screen.getByRole("region", { name: "Plan" })).toHaveTextContent("Architect + 1 hand");
     expect(screen.getByText("passed")).toHaveAttribute("data-tone", "ok");
     expect(screen.getByText("in motion")).toHaveAttribute("data-tone", "wait");
     expect(screen.getByText("queued")).toHaveAttribute("data-tone", "idle");
@@ -78,7 +78,7 @@ describe("PlanView", () => {
 
   it("says when there is no plan yet", async () => {
     const { container } = render(<PlanView crew={{ kind: "single" }} units={[]} />);
-    expect(screen.getByText("The Imperator has not written a plan yet.")).toBeInTheDocument();
+    expect(screen.getByText("The architect has not written the design yet.")).toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
     await expectNoA11yViolations(container);
   });

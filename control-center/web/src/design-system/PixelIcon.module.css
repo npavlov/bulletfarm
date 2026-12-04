@@ -18,7 +18,7 @@
 }
 
 /* Track icons carry their brand meaning in colour, from tokens of both themes. */
-.icon[data-color="imperator"] {
+.icon[data-color="architect"] {
   color: var(--bf-accent-text);
 }
 

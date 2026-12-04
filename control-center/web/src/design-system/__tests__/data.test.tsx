@@ -167,7 +167,7 @@ describe("DataTable", () => {
   }
   const rows: Row[] = [
     { id: "a", role: "Hand 2", tokens: 44102 },
-    { id: "b", role: "Imperator", tokens: 21904 },
+    { id: "b", role: "Architect", tokens: 21904 },
     { id: "c", role: "Hand 10", tokens: 58310 },
   ];
   const columns: DataTableColumn<Row>[] = [
@@ -204,7 +204,7 @@ describe("DataTable", () => {
 
   it("sorts text in natural order", async () => {
     render(<DataTable label="Units" columns={columns} rows={rows} defaultSort={{ key: "role", direction: "ascending" }} />);
-    expect(bodyColumn(0)).toEqual(["Hand 2", "Hand 10", "Imperator"]);
+    expect(bodyColumn(0)).toEqual(["Architect", "Hand 2", "Hand 10"]);
   });
 
   it("says what will appear when empty, in compact density", () => {

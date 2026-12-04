@@ -30,7 +30,7 @@ See the [payments guide](https://example.com/payments) and the
 
 ## Plan
 
-Written by the Imperator. Three units, three hands, on the cheap tier.
+Written by the architect. Three units, three hands, on the cheap tier.
 
 | Unit | Scope | Hands | Est. tokens |
 |:-----|:------|:-----:|------------:|
