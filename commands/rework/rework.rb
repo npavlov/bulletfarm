@@ -57,7 +57,9 @@ class Rework < DesignFlow
       # record. This also makes a retry after partial setup recoverable.
       audit = "#{@run}-rework-#{epoch}"
       old = JSON.parse(command(*@bd,'list','--all','--id',audit,'--json'))
+      previous = %w[unit_convoy build_workflow solo_head solo_receipt tester_receipt plan_workflow plan_assignment approval_id blocked_unit]
       evidence = attrs.merge('bf.kind'=>'rework_request','bf.run_id'=>@run)
+      previous.each { |key| evidence["bf.previous_#{key}"] = @meta["bf.#{key}"] if @meta.key?("bf.#{key}") }
       if old.empty?
         command(*@bd,'create',"Rework #{@run}, round #{epoch}",'--id',audit,'--status','closed','--silent',
                 '--metadata',JSON.generate(evidence))
@@ -66,6 +68,8 @@ class Rework < DesignFlow
       elsif old.first.fetch('metadata')['bf.rework_note'] != note || old.first.fetch('metadata')['bf.rework_units'] != JSON.generate(units)
         raise 'resume the existing rework request with its recorded note and units'
       end
+      obsolete = previous.map { |key| "bf.#{key}" }.select { |key| @meta.key?(key) }
+      obsolete.each { |key| attrs[key] = nil }
       command(*@bd, 'update', @run, '--status','open','--metadata',JSON.generate(attrs))
       @meta.merge!(attrs)
       resume_work
@@ -78,10 +82,11 @@ class Rework < DesignFlow
       @spec = File.realpath(File.expand_path(field('spec_dir'), @tree))
       @design = File.join(@spec, 'design.md')
     end
-    return state unless %w[rework_queuing approved].include?(field('phase'))
+    selected = JSON.parse(field('rework_units'))
+    return state unless field('phase') == 'rework_queuing' || (field('phase') == 'approved' && !selected.empty?)
     if field('flow') == 'direct'
       queue_direct
-    elsif JSON.parse(field('rework_units')).empty?
+    elsif selected.empty?
       queue_architect
     else
       update('phase'=>'approved')

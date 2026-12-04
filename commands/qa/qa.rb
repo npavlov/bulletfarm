@@ -71,8 +71,11 @@ class ManualQA < DesignFlow
         Digest::SHA256.file(design).hexdigest == m.fetch('bf.design_sha256')
       plan = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/plan.sh'), 'json', @city, @name, tree, spec, m.fetch('bf.max_hands').to_s))
       expected = plan.fetch('units').flat_map { |unit| unit.fetch('acceptance') }
-      files = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json')).map do |row|
-        row.fetch('metadata', {})['bf.tester_receipt']
+      members = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json'))
+      unit_ids = plan.fetch('units').map { |unit| unit.fetch('id') }
+      assignments = members.map { |row| row.fetch('metadata', {}) }.select { |meta| unit_ids.include?(meta['bf.unit_id']) && meta['bf.unit_paths'] }
+      files = assignments.group_by { |meta| meta.fetch('bf.unit_id') }.values.map do |rounds|
+        rounds.max_by { |meta| meta.fetch('bf.rework_generation', 0).to_i }['bf.tester_receipt']
       end.compact
     else
       solo = handoff(m.fetch('bf.solo_receipt'), 'solo')

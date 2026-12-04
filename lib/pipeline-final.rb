@@ -85,6 +85,10 @@ class RunGate < DesignFlow
 
   def finish(role, file)
     receipt = JSON.parse(File.read(file))
+    if @meta['bf.rework_generation']
+      root = record(receipt.fetch('bead_id')).fetch('metadata').fetch('gc.root_bead_id')
+      reject('receipt belongs to an earlier workflow') unless root == field('build_workflow')
+    end
     reject('receipt checkout or branch does not match the run') unless receipt['worktree'] == @tree && receipt['branch'] == @branch
     head = command('git', '-C', @tree, 'rev-parse', 'HEAD').strip
     verify_head(field('implementation_base'), 'run branch no longer contains its assigned base') if field('flow') == 'direct'

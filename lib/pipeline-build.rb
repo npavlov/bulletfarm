@@ -26,13 +26,15 @@ module PipelineBuild
     units.each do |u|
       unit = u.fetch('id')
       id = "#{scope}-unit-#{unit}"
+      rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
       tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; bf_worktree_unit "$2" "$3" "$4" "$5"',
                      'create-unit-worktree', __dir__, @rig, @base, @run, unit).strip
       if round
         # Old unit worktrees are already integrated. Fast-forward clean ones
         # without rewriting earlier commits or displacing local changes.
         raise "unit #{unit} has local changes" unless command('git','-C',tree,'status','--porcelain','--untracked-files=all').empty?
-        unless system('git','-C',tree,'merge-base','--is-ancestor',revision,'HEAD')
+        if rows.empty?
+          raise "unit #{unit} has commits outside the published base" unless system('git','-C',tree,'merge-base','--is-ancestor','HEAD',revision)
           command('git','-C',tree,'merge','--ff-only',revision)
         end
       end
@@ -45,7 +47,6 @@ module PipelineBuild
                'bf.unit_needs' => JSON.generate(u.fetch('needs'))}
       attrs.merge!('bf.rework_generation'=>round.to_s,'bf.rework_note'=>field('rework_note')) if round
       attrs['bf.success_gate'] = "#{scope}-pass-#{unit}" if prerequisites.include?(unit)
-      rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
       if rows.empty?
         command(*@bd, 'create', u.fetch('title'), '--id', id, '--silent',
                 '--description', u.fetch('acceptance').join("\n"), '--metadata', JSON.generate(attrs))

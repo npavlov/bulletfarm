@@ -44,6 +44,10 @@ when ['formula', 'cook']
 when ['bd', 'update']
   row = items.fetch(args.shift)
   args.each_slice(2) do |flag, arg|
+    if flag == '--status'
+      row['status'] = arg
+      next
+    end
     if flag == '--metadata'
       row.fetch('metadata').merge!(JSON.parse(arg))
       next

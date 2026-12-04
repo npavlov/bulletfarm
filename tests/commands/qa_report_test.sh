@@ -58,7 +58,7 @@ source_receipts="$city/.gc/bulletfarm/receipts/demo-source"
 mkdir -p "$source_receipts"
 printf '%s\n' '{"role":"tester","status":"done","run_id":"demo-source","manual_qa":[{"criterion":"Two clients observe the same result.","reason":"Requires the running preview."}]}' > "$source_receipts/test.json"
 export BF_FIXTURE_DB="$T_SCRATCH/records" GC_BIN="$T_ROOT/tests/fixtures/pipeline/gc"
-jq -n --arg file "$source_receipts/test.json" '{unit:{id:"unit",metadata:{"bf.run_id":"demo-source","bf.tester_receipt":$file}}}' > "$BF_FIXTURE_DB"
+jq -n --arg file "$source_receipts/test.json" '{unit:{id:"unit",metadata:{"bf.run_id":"demo-source","bf.unit_id":"encoder","bf.unit_paths":"[]","bf.tester_receipt":$file}}}' > "$BF_FIXTURE_DB"
 full() {
   ruby -r "$T_ROOT/commands/qa/qa.rb" -e '
     city, rig, spec, digest=ARGV
