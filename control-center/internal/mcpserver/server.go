@@ -80,6 +80,11 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_stale_worktrees", "List owned worktrees for closed convoys in the configured rig.", "GET", noArgs("/api/v1/maintenance/stale-worktrees"))
 	bind(server, api, "clean_stale_worktrees", "Clean eligible worktrees, retaining local changes and unpushed commits.", "DELETE", noArgs("/api/v1/maintenance/stale-worktrees"))
 
+	env := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/environment", nil }
+	bind(server, api, "get_run_environment", "Inspect a run preview and its recent log.", "GET", env)
+	bind(server, api, "start_run_environment", "Start the confirmed local build and wait for readiness.", "PUT", env)
+	bind(server, api, "stop_run_environment", "Stop the build and remove its isolated data.", "DELETE", env)
+
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: log, PropagateRequestCancellation: true})
 }

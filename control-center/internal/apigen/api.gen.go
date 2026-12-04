@@ -129,6 +129,33 @@ func (e ReviewOrderSettingsMode) Valid() bool {
 	}
 }
 
+// Defines values for RunEnvironmentState.
+const (
+	Failed   RunEnvironmentState = "failed"
+	Running  RunEnvironmentState = "running"
+	Starting RunEnvironmentState = "starting"
+	Stopped  RunEnvironmentState = "stopped"
+	Stopping RunEnvironmentState = "stopping"
+)
+
+// Valid indicates whether the value is a known member of the RunEnvironmentState enum.
+func (e RunEnvironmentState) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Running:
+		return true
+	case Starting:
+		return true
+	case Stopped:
+		return true
+	case Stopping:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StateEventType.
 const (
 	OrderAdded      StateEventType = "order.added"
@@ -394,6 +421,18 @@ type RunDetail struct {
 	Units []Unit `json:"units"`
 }
 
+// RunEnvironment defines model for RunEnvironment.
+type RunEnvironment struct {
+	Log     string              `json:"log"`
+	Message string              `json:"message"`
+	RunId   string              `json:"runId"`
+	State   RunEnvironmentState `json:"state"`
+	Url     string              `json:"url"`
+}
+
+// RunEnvironmentState defines model for RunEnvironment.State.
+type RunEnvironmentState string
+
 // RunList defines model for RunList.
 type RunList struct {
 	Runs []Run `json:"runs"`
@@ -544,6 +583,15 @@ type ServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(w http.ResponseWriter, r *http.Request, runId string)
+	// Stop the local build and remove preview data.
+	// (DELETE /api/v1/runs/{runId}/environment)
+	StopRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
+	// Inspect a run preview and its recent log.
+	// (GET /api/v1/runs/{runId}/environment)
+	GetRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
+	// Start the verified local build and wait for readiness.
+	// (PUT /api/v1/runs/{runId}/environment)
+	StartRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
 	// Open a tmux window on the host for this run (loopback only).
 	// (POST /api/v1/runs/{runId}/terminal)
 	OpenRunTerminal(w http.ResponseWriter, r *http.Request, runId string)
@@ -1077,6 +1125,105 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// StopRunEnvironment operation middleware
+func (siw *ServerInterfaceWrapper) StopRunEnvironment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopRunEnvironment(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRunEnvironment operation middleware
+func (siw *ServerInterfaceWrapper) GetRunEnvironment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunEnvironment(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartRunEnvironment operation middleware
+func (siw *ServerInterfaceWrapper) StartRunEnvironment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartRunEnvironment(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // OpenRunTerminal operation middleware
 func (siw *ServerInterfaceWrapper) OpenRunTerminal(w http.ResponseWriter, r *http.Request) {
 
@@ -1250,6 +1397,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}/enabled", wrapper.SetReviewOrderEnabled)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StopRunEnvironment)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.GetRunEnvironment)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StartRunEnvironment)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
 
 	return m
@@ -1801,6 +1951,84 @@ func (response GetRun502JSONResponse) VisitGetRunResponse(w http.ResponseWriter)
 	return json.NewEncoder(w).Encode(response)
 }
 
+type StopRunEnvironmentRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type StopRunEnvironmentResponseObject interface {
+	VisitStopRunEnvironmentResponse(w http.ResponseWriter) error
+}
+
+type StopRunEnvironment200JSONResponse RunEnvironment
+
+func (response StopRunEnvironment200JSONResponse) VisitStopRunEnvironmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StopRunEnvironment502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response StopRunEnvironment502JSONResponse) VisitStopRunEnvironmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunEnvironmentRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type GetRunEnvironmentResponseObject interface {
+	VisitGetRunEnvironmentResponse(w http.ResponseWriter) error
+}
+
+type GetRunEnvironment200JSONResponse RunEnvironment
+
+func (response GetRunEnvironment200JSONResponse) VisitGetRunEnvironmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunEnvironment502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response GetRunEnvironment502JSONResponse) VisitGetRunEnvironmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartRunEnvironmentRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type StartRunEnvironmentResponseObject interface {
+	VisitStartRunEnvironmentResponse(w http.ResponseWriter) error
+}
+
+type StartRunEnvironment200JSONResponse RunEnvironment
+
+func (response StartRunEnvironment200JSONResponse) VisitStartRunEnvironmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartRunEnvironment502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response StartRunEnvironment502JSONResponse) VisitStartRunEnvironmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type OpenRunTerminalRequestObject struct {
 	RunId string `json:"runId"`
 }
@@ -1897,6 +2125,15 @@ type StrictServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(ctx context.Context, request GetRunRequestObject) (GetRunResponseObject, error)
+	// Stop the local build and remove preview data.
+	// (DELETE /api/v1/runs/{runId}/environment)
+	StopRunEnvironment(ctx context.Context, request StopRunEnvironmentRequestObject) (StopRunEnvironmentResponseObject, error)
+	// Inspect a run preview and its recent log.
+	// (GET /api/v1/runs/{runId}/environment)
+	GetRunEnvironment(ctx context.Context, request GetRunEnvironmentRequestObject) (GetRunEnvironmentResponseObject, error)
+	// Start the verified local build and wait for readiness.
+	// (PUT /api/v1/runs/{runId}/environment)
+	StartRunEnvironment(ctx context.Context, request StartRunEnvironmentRequestObject) (StartRunEnvironmentResponseObject, error)
 	// Open a tmux window on the host for this run (loopback only).
 	// (POST /api/v1/runs/{runId}/terminal)
 	OpenRunTerminal(ctx context.Context, request OpenRunTerminalRequestObject) (OpenRunTerminalResponseObject, error)
@@ -2453,6 +2690,84 @@ func (sh *strictHandler) GetRun(w http.ResponseWriter, r *http.Request, runId st
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRunResponseObject); ok {
 		if err := validResponse.VisitGetRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StopRunEnvironment operation middleware
+func (sh *strictHandler) StopRunEnvironment(w http.ResponseWriter, r *http.Request, runId string) {
+	var request StopRunEnvironmentRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StopRunEnvironment(ctx, request.(StopRunEnvironmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StopRunEnvironment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StopRunEnvironmentResponseObject); ok {
+		if err := validResponse.VisitStopRunEnvironmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRunEnvironment operation middleware
+func (sh *strictHandler) GetRunEnvironment(w http.ResponseWriter, r *http.Request, runId string) {
+	var request GetRunEnvironmentRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRunEnvironment(ctx, request.(GetRunEnvironmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRunEnvironment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRunEnvironmentResponseObject); ok {
+		if err := validResponse.VisitGetRunEnvironmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartRunEnvironment operation middleware
+func (sh *strictHandler) StartRunEnvironment(w http.ResponseWriter, r *http.Request, runId string) {
+	var request StartRunEnvironmentRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartRunEnvironment(ctx, request.(StartRunEnvironmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartRunEnvironment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartRunEnvironmentResponseObject); ok {
+		if err := validResponse.VisitStartRunEnvironmentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

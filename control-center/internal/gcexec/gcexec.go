@@ -50,9 +50,20 @@ type Exec struct {
 	Timeout time.Duration
 }
 
+type timeoutKey struct{}
+
+// WithTimeout sets an operation-specific time limit for a gc invocation.
+// Context cancellation still ends it earlier.
+func WithTimeout(ctx context.Context, timeout time.Duration) context.Context {
+	return context.WithValue(ctx, timeoutKey{}, timeout)
+}
+
 // Run implements Runner.
 func (e Exec) Run(ctx context.Context, args ...string) ([]byte, error) {
 	timeout := e.Timeout
+	if specific, ok := ctx.Value(timeoutKey{}).(time.Duration); ok {
+		timeout = specific
+	}
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}

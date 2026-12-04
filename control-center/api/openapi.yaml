@@ -374,6 +374,48 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/environment:
+    parameters:
+      - name: runId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getRunEnvironment
+      tags: [runs]
+      summary: Inspect a run preview and its recent log.
+      responses:
+        "200":
+          description: Preview state on the host.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvironment" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    put:
+      operationId: startRunEnvironment
+      tags: [runs]
+      summary: Start the verified local build and wait for readiness.
+      responses:
+        "200":
+          description: Preview state on the host.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvironment" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    delete:
+      operationId: stopRunEnvironment
+      tags: [runs]
+      summary: Stop the local build and remove preview data.
+      responses:
+        "200":
+          description: Preview state on the host.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunEnvironment" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/terminal:
     post:
       operationId: openRunTerminal
@@ -459,6 +501,15 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    RunEnvironment:
+      type: object
+      required: [runId, state, url, message, log]
+      properties:
+        runId: { type: string }
+        state: { type: string, enum: [stopped, starting, running, stopping, failed] }
+        url: { type: string }
+        message: { type: string }
+        log: { type: string }
     StaleWorktree:
       type: object
       required: [run_id, unit_id, path, branch]

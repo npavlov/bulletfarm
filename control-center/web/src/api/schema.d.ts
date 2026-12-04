@@ -267,6 +267,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        /** Inspect a run preview and its recent log. */
+        get: operations["getRunEnvironment"];
+        /** Start the verified local build and wait for readiness. */
+        put: operations["startRunEnvironment"];
+        post?: never;
+        /** Stop the local build and remove preview data. */
+        delete: operations["stopRunEnvironment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{runId}/terminal": {
         parameters: {
             query?: never;
@@ -331,6 +352,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        RunEnvironment: {
+            runId: string;
+            /** @enum {string} */
+            state: "stopped" | "starting" | "running" | "stopping" | "failed";
+            url: string;
+            message: string;
+            log: string;
+        };
         StaleWorktree: {
             run_id: string;
             unit_id: string;
@@ -1054,6 +1083,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    getRunEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview state on the host. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEnvironment"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    startRunEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview state on the host. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEnvironment"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    stopRunEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview state on the host. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEnvironment"];
                 };
             };
             502: components["responses"]["UpstreamError"];

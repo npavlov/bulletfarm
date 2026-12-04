@@ -43,6 +43,9 @@ func TestMCPOperatorActions(t *testing.T) {
 	for _, act := range []string{"enable", "disable", "remove"} {
 		f.Set("bulletfarm order "+act+" review-demo", "")
 	}
+	for _, action := range []string{"start", "stop", "status"} {
+		f.Set("bulletfarm env "+action+" bf-run-1 --json", `{"runId":"bf-run-1","state":"stopped","log":"","url":"","message":""}`)
+	}
 	f.Set("bulletfarm worktree list-stale --json", `{"worktrees":[]}`)
 	f.Set("bulletfarm worktree clean-stale", "")
 	f.Set("bulletfarm order list --json", `{"orders":[]}`)
@@ -91,6 +94,9 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	for _, name := range []string{"get_health", "list_runs", "list_orders", "list_review_orders", "get_network", "create_pairing"} {
 		call(name, map[string]any{})
+	}
+	for _, name := range []string{"get_run_environment", "start_run_environment", "stop_run_environment"} {
+		call(name, map[string]any{"id": "bf-run-1"})
 	}
 	call("get_run", map[string]any{"id": "bf-run-1"})
 	call("set_network", map[string]any{"access": "lan"})
