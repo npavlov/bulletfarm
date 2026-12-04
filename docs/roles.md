@@ -122,8 +122,9 @@ on a re-plan, the previous `design.md` and the send-back note.
 **Outputs.**
 
 1. `design.md` in the spec folder: a detailed technical design. Re-planning
-   replaces it; there is no other design or plan artifact. Its exact layout is
-   bf-h5s.3.1; it must contain:
+   replaces it; there is no other design or plan artifact. The prose and the closing
+   `bulletfarm-plan` JSON block follow [the design format](design.md).
+   Include:
    - the design itself: approach, interfaces and data shapes, what changes
      where, risks and how the result is verified;
    - a machine-readable **units** section, one entry per Hand: `id`

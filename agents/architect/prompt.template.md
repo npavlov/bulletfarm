@@ -33,7 +33,11 @@ acceptance criteria to observable checks using the project's own profile
 commands. Record outstanding questions. If a missing input or decision
 prevents an implementable design, finish with a blocked receipt.
 
-End the design with the work plan:
+Use the schema and sample in `{{ .ConfigDir }}/docs/design.md`. End the
+design with a single `bulletfarm-plan` fenced JSON block containing
+`schema` (1), `crew`, `token_budget`, `not_needed` and `units`.
+Name planned new files literally so ownership can be checked before they
+exist. Use these fields as follows:
 
 - **Units.** Use the pipeline's machine-readable units section. Each entry
   has a unique `id` matching `^[a-z0-9][a-z0-9-]*$`, a `title`, a
