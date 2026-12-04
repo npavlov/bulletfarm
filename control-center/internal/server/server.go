@@ -75,7 +75,7 @@ func Handler(o Options) http.Handler {
 		mux.Handle("/", o.UI)
 	}
 
-	var h http.Handler = http.NewCrossOriginProtection().Handler(mux)
+	var h http.Handler = http.NewCrossOriginProtection().Handler(guardTerminal(mux, log))
 	if o.Pairings != nil {
 		mux.HandleFunc("GET /pair", api.browserPairing)
 		mux.HandleFunc("POST /pair", api.browserPairing)
