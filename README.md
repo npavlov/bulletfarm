@@ -47,6 +47,23 @@ flowchart TD
 
 The operator can also choose the direct flow for a small spec. Solo implements the whole feature on the standard tier, and the Tester checks it against the spec. In either flow the Tester can be switched off per run. The integrate gate owns the push and draft creation.
 
+## Install
+
+From a checkout on macOS or Linux, run `tools/install.sh` to build the
+pack and control center in `~/.local`. The build uses Go, Node, pnpm, make,
+Git and Ruby. Add `~/.local/bin` to your PATH and run `bulletfarm doctor`.
+
+```bash
+git clone --depth 1 https://github.com/npavlov/bulletfarm.git && ./bulletfarm/tools/install.sh
+```
+
+Homebrew users can install the development version from this repository:
+
+```bash
+brew tap npavlov/bulletfarm https://github.com/npavlov/bulletfarm.git
+brew install --HEAD npavlov/bulletfarm/bulletfarm
+```
+
 ## Quickstart
 
 ### Preview the control center
