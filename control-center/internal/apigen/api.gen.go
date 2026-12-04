@@ -396,6 +396,30 @@ func (e StateEventType) Valid() bool {
 	}
 }
 
+// Defines values for ListAgentsParamsState.
+const (
+	Active    ListAgentsParamsState = "active"
+	All       ListAgentsParamsState = "all"
+	Closed    ListAgentsParamsState = "closed"
+	Suspended ListAgentsParamsState = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the ListAgentsParamsState enum.
+func (e ListAgentsParamsState) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case All:
+		return true
+	case Closed:
+		return true
+	case Suspended:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetNetworkJSONBodyAccess.
 const (
 	Lan   SetNetworkJSONBodyAccess = "lan"
@@ -1002,6 +1026,15 @@ type InvalidBudget = Error
 // UpstreamError defines model for UpstreamError.
 type UpstreamError = Error
 
+// ListAgentsParams defines parameters for ListAgents.
+type ListAgentsParams struct {
+	// State Limit the native session list to this state. Omit to list all states.
+	State ListAgentsParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// ListAgentsParamsState defines parameters for ListAgents.
+type ListAgentsParamsState string
+
 // GetBudgetsParams defines parameters for GetBudgets.
 type GetBudgetsParams struct {
 	Run string `form:"run,omitempty" json:"run,omitempty"`
@@ -1035,6 +1068,12 @@ type SetReviewOrderEnabledJSONBody struct {
 // ListRunsParams defines parameters for ListRuns.
 type ListRunsParams struct {
 	FeaturesOnly bool `form:"featuresOnly,omitempty" json:"featuresOnly,omitempty"`
+}
+
+// GetRunParams defines parameters for GetRun.
+type GetRunParams struct {
+	// ProgressOnly Omit design content while preserving run progress.
+	ProgressOnly bool `form:"progressOnly,omitempty" json:"progressOnly,omitempty"`
 }
 
 // ApproveRunDesignParams defines parameters for ApproveRunDesign.
@@ -1123,7 +1162,7 @@ type SendBackRunDesignJSONRequestBody = DesignRevision
 type ServerInterface interface {
 	// List the Bullet Farm sessions on the selected rig.
 	// (GET /api/v1/agents)
-	ListAgents(w http.ResponseWriter, r *http.Request)
+	ListAgents(w http.ResponseWriter, r *http.Request, params ListAgentsParams)
 	// Read one rig session and its current assignment.
 	// (GET /api/v1/agents/{agentId})
 	GetAgent(w http.ResponseWriter, r *http.Request, agentId string)
@@ -1210,7 +1249,7 @@ type ServerInterface interface {
 	DispatchRun(w http.ResponseWriter, r *http.Request)
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
-	GetRun(w http.ResponseWriter, r *http.Request, runId string)
+	GetRun(w http.ResponseWriter, r *http.Request, runId string, params GetRunParams)
 	// Abort one feature, Witness intake or Manual QA run and clean eligible checkouts.
 	// (POST /api/v1/runs/{runId}/abort)
 	AbortRun(w http.ResponseWriter, r *http.Request, runId string)
@@ -1276,6 +1315,8 @@ type MiddlewareFunc func(http.Handler) http.Handler
 // ListAgents operation middleware
 func (siw *ServerInterfaceWrapper) ListAgents(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+
 	ctx := r.Context()
 
 	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
@@ -1284,8 +1325,19 @@ func (siw *ServerInterfaceWrapper) ListAgents(w http.ResponseWriter, r *http.Req
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAgentsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListAgents(w, r)
+		siw.Handler.ListAgents(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2060,8 +2112,19 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRunParams
+
+	// ------------- Optional query parameter "progressOnly" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "progressOnly", r.URL.Query(), &params.ProgressOnly, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "progressOnly", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetRun(w, r, runId)
+		siw.Handler.GetRun(w, r, runId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2895,6 +2958,7 @@ type NetworkSettingsJSONResponse NetworkSettings
 type UpstreamErrorJSONResponse Error
 
 type ListAgentsRequestObject struct {
+	Params ListAgentsParams
 }
 
 type ListAgentsResponseObject interface {
@@ -2906,6 +2970,15 @@ type ListAgents200JSONResponse AgentSessionList
 func (response ListAgents200JSONResponse) VisitListAgentsResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListAgents400JSONResponse Error
+
+func (response ListAgents400JSONResponse) VisitListAgentsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -3723,7 +3796,8 @@ func (response DispatchRun502JSONResponse) VisitDispatchRunResponse(w http.Respo
 }
 
 type GetRunRequestObject struct {
-	RunId string `json:"runId"`
+	RunId  string `json:"runId"`
+	Params GetRunParams
 }
 
 type GetRunResponseObject interface {
@@ -4492,8 +4566,10 @@ type strictHandler struct {
 }
 
 // ListAgents operation middleware
-func (sh *strictHandler) ListAgents(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListAgents(w http.ResponseWriter, r *http.Request, params ListAgentsParams) {
 	var request ListAgentsRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.ListAgents(ctx, request.(ListAgentsRequestObject))
@@ -5273,10 +5349,11 @@ func (sh *strictHandler) DispatchRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // GetRun operation middleware
-func (sh *strictHandler) GetRun(w http.ResponseWriter, r *http.Request, runId string) {
+func (sh *strictHandler) GetRun(w http.ResponseWriter, r *http.Request, runId string, params GetRunParams) {
 	var request GetRunRequestObject
 
 	request.RunId = runId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetRun(ctx, request.(GetRunRequestObject))

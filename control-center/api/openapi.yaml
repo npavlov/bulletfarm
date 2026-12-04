@@ -30,7 +30,17 @@ paths:
       operationId: listAgents
       tags: [agents]
       summary: List the Bullet Farm sessions on the selected rig.
+      parameters:
+        - name: state
+          in: query
+          description: Limit the native session list to this state. Omit to list all states.
+          schema: { type: string, enum: [active, suspended, closed, all] }
       responses:
+        "400":
+          description: Unsupported session state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "200":
           description: List the Bullet Farm sessions on the selected rig.
           content:
@@ -493,6 +503,10 @@ paths:
           required: true
           description: The convoy bead id.
           schema: { type: string, minLength: 1 }
+        - name: progressOnly
+          in: query
+          description: Omit design content while preserving run progress.
+          schema: { type: boolean }
       responses:
         "200":
           description: The run and its units.

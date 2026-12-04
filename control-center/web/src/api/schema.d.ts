@@ -1126,7 +1126,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     listAgents: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Limit the native session list to this state. Omit to list all states. */
+                state?: "active" | "suspended" | "closed" | "all";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1140,6 +1143,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentSessionList"];
+                };
+            };
+            /** @description Unsupported session state. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             502: components["responses"]["UpstreamError"];
@@ -1842,7 +1854,10 @@ export interface operations {
     };
     getRun: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Omit design content while preserving run progress. */
+                progressOnly?: boolean;
+            };
             header?: never;
             path: {
                 /** @description The convoy bead id. */
