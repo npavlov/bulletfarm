@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Pairing } from "./Pairing";
 import type { components } from "../api/schema";
 import { Banner, KeyValue, Loader, PageHeader, Panel, Stack, Switch } from "../design-system";
 
@@ -62,6 +63,7 @@ export function NetworkSettings() {
           {settings.currentListen !== settings.nextListen && <Banner tone="wait">Restart the control center to apply this change.</Banner>}
         </>}
       </Panel>
+      {settings && <Panel title="Device pairing"><Pairing /></Panel>}
     </Stack>
   );
 }

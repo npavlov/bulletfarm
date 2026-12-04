@@ -1,0 +1,4 @@
+description = "Generate a one-time link and QR code for pairing a device"
+
+[bulletfarm]
+json = true

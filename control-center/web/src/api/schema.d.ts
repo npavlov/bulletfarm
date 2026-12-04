@@ -175,6 +175,10 @@ export interface components {
             code: string;
             /** Format: date-time */
             expiresAt: string;
+            /** @description Pairing URL with the invitation in the fragment. */
+            link: string;
+            /** @description QR matrix without the quiet zone, row by row. */
+            modules: boolean[][];
         };
         NetworkSettings: {
             currentListen: string;

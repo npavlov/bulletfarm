@@ -46,7 +46,8 @@ func Handler(o Options) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	strict := apigen.NewStrictHandlerWithOptions(&api{source: o.Source, store: o.Store, network: o.Network, pairings: o.Pairings}, nil,
+	api := &api{source: o.Source, store: o.Store, network: o.Network, pairings: o.Pairings}
+	strict := apigen.NewStrictHandlerWithOptions(api, nil,
 		apigen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 				writeError(w, http.StatusBadRequest, "bad_request", err.Error())
@@ -75,6 +76,8 @@ func Handler(o Options) http.Handler {
 
 	var h http.Handler = http.NewCrossOriginProtection().Handler(mux)
 	if o.Pairings != nil {
+		mux.HandleFunc("GET /pair", api.browserPairing)
+		mux.HandleFunc("POST /pair", api.browserPairing)
 		authorizers = append(authorizers, auth.Exchange{})
 	}
 	h = auth.Middleware(log, authorizers...)(h)

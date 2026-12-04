@@ -189,6 +189,12 @@ type OrderList struct {
 type PairingInvitation struct {
 	Code      string    `json:"code"`
 	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Link Pairing URL with the invitation in the fragment.
+	Link string `json:"link"`
+
+	// Modules QR matrix without the quiet zone, row by row.
+	Modules [][]bool `json:"modules"`
 }
 
 // Progress defines model for Progress.

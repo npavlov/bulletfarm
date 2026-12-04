@@ -19,7 +19,8 @@ const ExchangePath = "/api/v1/pairings/exchange"
 type Exchange struct{}
 
 func (Exchange) Authorize(r *http.Request) (Identity, error) {
-	if r.Method == http.MethodPost && r.URL.Path == ExchangePath {
+	if r.Method == http.MethodPost && r.URL.Path == ExchangePath ||
+		r.URL.Path == "/pair" && (r.Method == http.MethodGet || r.Method == http.MethodPost) {
 		return Identity{Kind: "pairing"}, nil
 	}
 	return Identity{}, ErrNotAuthorized

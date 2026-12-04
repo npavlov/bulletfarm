@@ -238,10 +238,17 @@ components:
   schemas:
     PairingInvitation:
       type: object
-      required: [code, expiresAt]
+      required: [code, expiresAt, link, modules]
       properties:
         code: { type: string }
         expiresAt: { type: string, format: date-time }
+        link: { type: string, description: "Pairing URL with the invitation in the fragment." }
+        modules:
+          type: array
+          description: QR matrix without the quiet zone, row by row.
+          items:
+            type: array
+            items: { type: boolean }
     NetworkSettings:
       type: object
       required: [currentListen, nextListen, startupOverride]

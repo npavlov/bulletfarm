@@ -94,6 +94,21 @@ default `-listen city` follows the saved choice. For a service installed
 with a fixed address (including older installations), reinstall it with
 `-listen city` to manage the setting from the panel and CLI.
 
+### Pair another device
+
+With LAN listening active, run `bulletfarm pair` or open **Network settings**
+and choose **Pair a device**. Scan the QR code on the second device or open
+the link there. The link is valid for five minutes and works once. Issuing a
+new link or restarting the service invalidates the outstanding invitation.
+Opening it stores a device cookie and takes the browser to the control center.
+The service stores a hash of the credential. Use a trusted local network for
+the built-in HTTP listener.
+
+The link uses the configured listen host. For a wildcard listener it selects
+a LAN interface, preferring a private IPv4 address. On a host with several
+networks, start the service with `-listen <LAN-IP>:7788` to select the
+interface reachable from the device.
+
 ## Exit status
 
 | Code | Meaning |

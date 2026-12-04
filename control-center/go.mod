@@ -5,6 +5,7 @@ go 1.26.3
 require (
 	github.com/oapi-codegen/runtime v1.4.0
 	modernc.org/sqlite v1.62.0
+	rsc.io/qr v0.2.0
 )
 
 require (
