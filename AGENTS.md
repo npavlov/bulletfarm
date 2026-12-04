@@ -153,7 +153,8 @@ A file that fits none of these needs a new row here in the same change.
 - Review is switched on per **forge + repository** as an **order** with
   filters (authors, labels, target branch, paths, drafts). Orders can be
   created, edited, enabled, disabled and removed.
-- GitHub and GitLab sit behind one forge interface.
+- GitHub and GitLab sit behind one forge interface. GitLab support uses
+  `glab` and fixture-based contract tests. Live GitLab verification is deferred.
 - Reviewers only record findings. **The gate is the only thing that writes to
   the forge.**
 - An order can run report-only (nothing posted).
