@@ -65,5 +65,9 @@ agent = "reviewer-strong"
 scope = "rig"
 agent = "review-final"
 
+[[pack.requires]]
+scope = "rig"
+agent = "manual-qa"
+
 [agent_defaults]
 append_fragments = ["bulletfarm-rig-rules"]

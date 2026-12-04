@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/manual-qa/v1",
+  "title": "Hands-on check of one finished feature",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["receipt", "role", "source_run_id", "run_id", "bead_id", "attempt", "head_sha", "status", "summary"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/manual-qa/v1" },
+    "role": { "const": "manual-qa" },
+    "source_run_id": { "type": "string", "minLength": 1 },
+    "run_id": { "type": "string", "minLength": 1 },
+    "bead_id": { "type": "string", "minLength": 1 },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "head_sha": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+    "status": { "enum": ["done", "blocked"] },
+    "summary": { "type": "string", "pattern": "\\S" },
+    "blocked_reason": { "type": "string", "pattern": "\\S" },
+    "criteria": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["criterion", "result", "action", "evidence"],
+        "properties": {
+          "criterion": { "type": "string", "pattern": "\\S" },
+          "result": { "enum": ["pass", "fail", "untested"] },
+          "action": { "type": "string", "pattern": "\\S" },
+          "evidence": { "type": "string", "pattern": "\\S" }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    { "properties": { "status": { "const": "done" } }, "required": ["criteria"], "not": { "required": ["blocked_reason"] } },
+    { "properties": { "status": { "const": "blocked" } }, "required": ["blocked_reason"] }
+  ]
+}

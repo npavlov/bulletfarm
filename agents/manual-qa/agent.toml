@@ -1,0 +1,7 @@
+description = "Manual QA: exercises one finished feature when an operator requests an end-to-end check."
+scope = "rig"
+option_defaults = { model = "standard" }
+min_active_sessions = 0
+max_active_sessions = 2
+wake_mode = "fresh"
+idle_timeout = "30m"
