@@ -25,6 +25,7 @@ type Options struct {
 	Source   livestate.Source
 	Network  config.Config
 	Pairings *auth.Pairings
+	Devices  DeviceDirectory
 	Store    Pinger
 	Broker   *events.Broker
 	// UI serves everything outside /api/. Nil serves 404.
@@ -46,7 +47,7 @@ func Handler(o Options) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	api := &api{source: o.Source, store: o.Store, network: o.Network, pairings: o.Pairings}
+	api := &api{source: o.Source, store: o.Store, network: o.Network, pairings: o.Pairings, devices: o.Devices, sessions: &auth.Sessions{}}
 	strict := apigen.NewStrictHandlerWithOptions(api, nil,
 		apigen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -81,6 +82,7 @@ func Handler(o Options) http.Handler {
 		authorizers = append(authorizers, auth.Exchange{})
 	}
 	h = auth.Middleware(log, authorizers...)(h)
+	h = api.sessions.Track(h)
 	h = pairingTransport(h)
 	h = logRequests(log, h)
 	h = recoverPanics(log, h)

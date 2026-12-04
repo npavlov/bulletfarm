@@ -26,6 +26,8 @@ type api struct {
 	source   livestate.Source
 	network  config.Config
 	pairings *auth.Pairings
+	devices  DeviceDirectory
+	sessions *auth.Sessions
 	store    Pinger
 }
 

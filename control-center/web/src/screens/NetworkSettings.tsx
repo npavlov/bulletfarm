@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Devices } from "./Devices";
 import { Pairing } from "./Pairing";
 import type { components } from "../api/schema";
 import { Banner, KeyValue, Loader, PageHeader, Panel, Stack, Switch } from "../design-system";
@@ -64,6 +65,7 @@ export function NetworkSettings() {
         </>}
       </Panel>
       {settings && <Panel title="Device pairing"><Pairing /></Panel>}
+      {settings && <Devices />}
     </Stack>
   );
 }

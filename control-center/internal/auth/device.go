@@ -19,27 +19,10 @@ type DeviceStore interface {
 type Device struct{ Store DeviceStore }
 
 func (a Device) Authorize(r *http.Request) (Identity, error) {
-	var token string
-	if values := r.Header.Values("Authorization"); len(values) > 0 {
-		if len(values) != 1 {
-			return Identity{}, ErrNotAuthorized
-		}
-		scheme, value, ok := strings.Cut(values[0], " ")
-		if !ok || !strings.EqualFold(scheme, "Bearer") {
-			return Identity{}, ErrNotAuthorized
-		}
-		token = value
-	} else if cookies := r.CookiesNamed(DeviceCookie); len(cookies) == 1 {
-		token = cookies[0].Value
-	}
-	// Issued tokens are 32 random bytes encoded as unpadded base64url.
-	if len(token) != base64.RawURLEncoding.EncodedLen(32) {
+	hash, ok := deviceDigest(r)
+	if !ok {
 		return Identity{}, ErrNotAuthorized
 	}
-	if _, err := base64.RawURLEncoding.Strict().DecodeString(token); err != nil {
-		return Identity{}, ErrNotAuthorized
-	}
-	hash := sha256.Sum256([]byte(token))
 	id, err := a.Store.UseDevice(r.Context(), hash[:])
 	if err != nil {
 		return Identity{}, err
@@ -48,4 +31,28 @@ func (a Device) Authorize(r *http.Request) (Identity, error) {
 		return Identity{}, ErrNotAuthorized
 	}
 	return Identity{Kind: "device", Subject: id}, nil
+}
+
+func deviceDigest(r *http.Request) ([sha256.Size]byte, bool) {
+	var token string
+	if values := r.Header.Values("Authorization"); len(values) > 0 {
+		if len(values) != 1 {
+			return [sha256.Size]byte{}, false
+		}
+		scheme, value, ok := strings.Cut(values[0], " ")
+		if !ok || !strings.EqualFold(scheme, "Bearer") {
+			return [sha256.Size]byte{}, false
+		}
+		token = value
+	} else if cookies := r.CookiesNamed(DeviceCookie); len(cookies) == 1 {
+		token = cookies[0].Value
+	}
+	// Issued tokens are 32 random bytes encoded as unpadded base64url.
+	if len(token) != base64.RawURLEncoding.EncodedLen(32) {
+		return [sha256.Size]byte{}, false
+	}
+	if _, err := base64.RawURLEncoding.Strict().DecodeString(token); err != nil {
+		return [sha256.Size]byte{}, false
+	}
+	return sha256.Sum256([]byte(token)), true
 }

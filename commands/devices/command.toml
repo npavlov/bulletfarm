@@ -1,0 +1,4 @@
+description = "List paired devices or revoke a device's access"
+
+[bulletfarm]
+json = true

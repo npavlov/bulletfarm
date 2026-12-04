@@ -167,7 +167,7 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		ui = webui.Static(webui.Dist())
 	}
 
-	h := server.Handler(server.Options{Network: cfg, Source: source, Store: st, Broker: broker, UI: ui, Logger: log,
+	h := server.Handler(server.Options{Network: cfg, Source: source, Store: st, Devices: st, Broker: broker, UI: ui, Logger: log,
 		Authorizers: []auth.Authorizer{auth.Loopback{}, auth.Device{Store: st}},
 		Pairings:    &auth.Pairings{Devices: st},
 	})

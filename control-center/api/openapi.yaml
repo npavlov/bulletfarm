@@ -24,6 +24,46 @@ tags:
   - name: orders
   - name: events
 paths:
+  /api/v1/devices:
+    get:
+      operationId: listDevices
+      tags: [system]
+      summary: List active paired devices and identify the calling device.
+      responses:
+        "200":
+          description: Active device registrations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices: { type: array, items: { $ref: "#/components/schemas/PairedDevice" } }
+  /api/v1/devices/{deviceId}:
+    delete:
+      operationId: revokeDevice
+      tags: [system]
+      summary: Revoke a device and disconnect its active requests.
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Device revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties:
+                  revoked: { type: string }
+        "404":
+          description: Unknown device.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/v1/pairings:
     post:
       operationId: createPairing
@@ -323,6 +363,15 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    PairedDevice:
+      type: object
+      required: [id, name, pairedAt, current]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        pairedAt: { type: string, description: "UTC pairing timestamp (RFC 3339)." }
+        lastSeen: { type: string, description: "UTC timestamp of the last use (RFC 3339)." }
+        current: { type: boolean }
     PairingInvitation:
       type: object
       required: [code, expiresAt, link, modules]

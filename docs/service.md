@@ -109,6 +109,14 @@ a LAN interface, preferring a private IPv4 address. On a host with several
 networks, start the service with `-listen <LAN-IP>:7788` to select the
 interface reachable from the device.
 
+### Manage paired devices
+
+Open **Paired devices** under **Network settings**, or run `bulletfarm devices`,
+to see the active registrations, when each device paired and when it last
+connected. Use **Revoke** in the panel or `bulletfarm devices revoke ID`
+in the CLI to invalidate its cookie and bearer token and disconnect its
+open event streams. The device needs a new pairing link to reconnect.
+
 ## Exit status
 
 | Code | Meaning |
