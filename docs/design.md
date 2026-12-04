@@ -130,6 +130,12 @@ Retrying that command reuses the existing convoy, worktree and planning workflow
 
 ## Dependencies and verification
 
+The run groups units by their assigned specialist and whether they have a
+Tester. Each group uses a native Gas City drain routed to that specialist’s
+pool. A Backend and a Frontend assignment can run in parallel when their
+units have no dependencies. The Integrator waits for the passing result of
+every unit across the groups.
+
 The build convoy tracks only units. Each `needs` entry also depends on a
 success marker in the same rig store, outside that convoy. Gas City projects
 this second dependency onto every step of the downstream unit. Only a

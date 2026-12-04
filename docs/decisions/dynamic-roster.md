@@ -254,7 +254,9 @@ natural stopping point.
    given to the build formula reached the drained unit formula.
 5. **Per-unit routing is uniform.** The drain runs one formula for every unit;
    it cannot take a different tier or role per unit from the unit bead. Fine
-   while every hand is the cheap tier; a mixed roster needs one drain per role.
+   for the original one-role spike. In the Full pipeline the dispatcher groups
+   units by implementation role and whether they need a Tester. Each group
+   supplies its own native drain target, and one Integrator joins the results.
 6. **Unit status for the dashboard.** The drain never closes the member beads.
    The toy's unit gate closes the unit bead on pass, so `gc convoy status`
    counts finished units; a dependent unit's bead cannot be closed while its
