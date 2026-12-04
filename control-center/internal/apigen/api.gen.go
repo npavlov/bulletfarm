@@ -1060,6 +1060,12 @@ type ListReviewHistoryParams struct {
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListReviewOrdersParams defines parameters for ListReviewOrders.
+type ListReviewOrdersParams struct {
+	// PausedOnly Limit the result to auto-paused watches.
+	PausedOnly bool `form:"pausedOnly,omitempty" json:"pausedOnly,omitempty"`
+}
+
 // SetReviewOrderEnabledJSONBody defines parameters for SetReviewOrderEnabled.
 type SetReviewOrderEnabledJSONBody struct {
 	Enabled *bool `json:"enabled"`
@@ -1225,7 +1231,7 @@ type ServerInterface interface {
 	ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams)
 	// Review watches, including disabled and automatically paused orders.
 	// (GET /api/v1/review-orders)
-	ListReviewOrders(w http.ResponseWriter, r *http.Request)
+	ListReviewOrders(w http.ResponseWriter, r *http.Request, params ListReviewOrdersParams)
 	// Remove a Witness order.
 	// (DELETE /api/v1/review-orders/{name})
 	RemoveReviewOrder(w http.ResponseWriter, r *http.Request, name string)
@@ -1860,6 +1866,8 @@ func (siw *ServerInterfaceWrapper) ListReviewHistory(w http.ResponseWriter, r *h
 // ListReviewOrders operation middleware
 func (siw *ServerInterfaceWrapper) ListReviewOrders(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+
 	ctx := r.Context()
 
 	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
@@ -1868,8 +1876,19 @@ func (siw *ServerInterfaceWrapper) ListReviewOrders(w http.ResponseWriter, r *ht
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReviewOrdersParams
+
+	// ------------- Optional query parameter "pausedOnly" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pausedOnly", r.URL.Query(), &params.PausedOnly, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pausedOnly", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListReviewOrders(w, r)
+		siw.Handler.ListReviewOrders(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3534,6 +3553,7 @@ func (response ListReviewHistory400JSONResponse) VisitListReviewHistoryResponse(
 }
 
 type ListReviewOrdersRequestObject struct {
+	Params ListReviewOrdersParams
 }
 
 type ListReviewOrdersResponseObject interface {
@@ -5112,8 +5132,10 @@ func (sh *strictHandler) ListReviewHistory(w http.ResponseWriter, r *http.Reques
 }
 
 // ListReviewOrders operation middleware
-func (sh *strictHandler) ListReviewOrders(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListReviewOrders(w http.ResponseWriter, r *http.Request, params ListReviewOrdersParams) {
 	var request ListReviewOrdersRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.ListReviewOrders(ctx, request.(ListReviewOrdersRequestObject))

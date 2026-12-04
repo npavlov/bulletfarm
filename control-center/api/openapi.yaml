@@ -572,6 +572,11 @@ paths:
       operationId: listReviewOrders
       tags: [orders]
       summary: Review watches, including disabled and automatically paused orders.
+      parameters:
+        - name: pausedOnly
+          in: query
+          description: Limit the result to auto-paused watches.
+          schema: { type: boolean }
       responses:
         "200":
           description: Watch status from the city's order files.

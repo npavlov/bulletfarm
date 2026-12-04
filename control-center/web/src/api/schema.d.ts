@@ -1959,7 +1959,10 @@ export interface operations {
     };
     listReviewOrders: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Limit the result to auto-paused watches. */
+                pausedOnly?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
