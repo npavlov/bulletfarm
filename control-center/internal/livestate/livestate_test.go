@@ -166,3 +166,19 @@ func TestGetRunIncludesDurableGateOutputAfterCleanup(t *testing.T) {
 		t.Fatalf("unexpected run detail: %+v", d)
 	}
 }
+
+func TestSkippedDependentIsVisibleInRunDetail(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))
+	const prefix = "bd list --all --include-ephemeral --include-gates --limit 0 --json "
+	f.Set(prefix+"--id bf-run-1", `[{"id":"bf-run-1","metadata":{"bf.flow":"direct","bf.phase":"blocked"}}]`)
+	f.Set(prefix+"--metadata-field bf.run_id=bf-run-1", `[{"id":"unit-b","status":"open","issue_type":"task","metadata":{"bf.unit_id":"b","bf.unit_paths":"[\"b\"]","bf.phase":"skipped","bf.blocked_by":"a"}}]`)
+	f.Set(prefix+"--metadata-field gc.drain_member_id=unit-b", "[]")
+	d, err := (&Client{Runner: f}).GetRun(context.Background(), "bf-run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Units) != 1 || d.Units[0].Status != "skipped" {
+		t.Fatalf("unexpected units: %+v", d.Units)
+	}
+}

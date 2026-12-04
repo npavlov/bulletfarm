@@ -108,7 +108,11 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error 
 			}
 		}
 		if m["bf.unit_paths"] != "" && m["bf.unit_id"] != "" {
-			units = append(units, apigen.Unit{Id: row.ID, RunId: id, Assignee: row.Assignee, Status: row.Status, Title: row.Title, Type: row.Type})
+			status := m["bf.phase"]
+			if status == "" {
+				status = row.Status
+			}
+			units = append(units, apigen.Unit{Id: row.ID, RunId: id, Assignee: row.Assignee, Status: status, Title: row.Title, Type: row.Type})
 			nested, err := c.runBeads(ctx, "--metadata-field", "gc.drain_member_id="+row.ID)
 			if err != nil {
 				return err
