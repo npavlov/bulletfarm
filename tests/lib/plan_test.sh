@@ -22,6 +22,10 @@ t_eq "preserve authored unit order" 'encoder,download' "$(jq -r '[.units[].id]|j
 t_status "approved ownership" 0 check files
 t_eq "resolve current and planned files" 'commands/download/existing,tests/download/new-export' "$(jq -r '.download|join(",")' <<< "$T_OUT")"
 t_status "cap" 1 check json 1
+t_contains "names the effective run cap" "between 1 and 1" "$T_OUT"
+write_plan '.crew=1 | .units=[.units[0]]'
+t_status "one Hand can deliver the whole plan under a cap of one" 0 check json 1
+t_eq "only the selected Hand is engaged" 1 "$(jq '.units|length' <<< "$T_OUT")"
 bad_plan() { write_plan "$1"; t_status "$2" 1 check json; t_contains "$2 diagnostic" "$3" "$T_OUT"; }
 bad_plan '.crew=1' "wrong crew size" 'number of units'
 bad_plan '.units[0].needs=["download"]' "cycle" 'cyclic prerequisites'

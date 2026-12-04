@@ -47,7 +47,14 @@ of their lines. Leave only whitespace after the closing fence.
 ```
 
 `crew` is the number of Hands, one per unit. Set it to 1 for one Hand
-implementing the whole design. It must fit the configured cap for the run.
+implementing the whole design. Start with one Hand. When choosing more,
+explain in the technical design what independently deliverable change each
+additional Hand owns and why splitting the work helps. Dependencies
+between those changes belong in each unit's `needs` list.
+
+The operator sets the upper limit at dispatch with `--max-hands N` (or
+`max_hands` over the API and MCP). It defaults to four. The plan gate
+rejects a crew above the limit before creating unit worktrees.
 `token_budget` is a positive whole-number estimate for the entire run.
 `not_needed` records work considered unnecessary and a reason for each
 decision. Unit IDs are unique and match `^[a-z0-9][a-z0-9-]*$`. Give
