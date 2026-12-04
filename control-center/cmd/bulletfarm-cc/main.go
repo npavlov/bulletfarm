@@ -23,6 +23,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/npavlov/bulletfarm/control-center/internal/auth"
 	"github.com/npavlov/bulletfarm/control-center/internal/config"
 	"github.com/npavlov/bulletfarm/control-center/internal/events"
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
@@ -117,7 +118,7 @@ func serve(args []string, stderr io.Writer) int {
 func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	log.Info("starting", "version", version.Get().Version, "city", cfg.CityDir, "listen", cfg.Listen, "dev", cfg.Dev)
 	if !cfg.ListenIsLoopback() {
-		log.Warn("listening beyond loopback; requests from other machines are refused until device pairing exists",
+		log.Warn("listening beyond loopback; requests from other machines require a paired-device token",
 			"listen", cfg.Listen)
 	}
 
@@ -166,7 +167,9 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		ui = webui.Static(webui.Dist())
 	}
 
-	h := server.Handler(server.Options{Network: cfg, Source: source, Store: st, Broker: broker, UI: ui, Logger: log})
+	h := server.Handler(server.Options{Network: cfg, Source: source, Store: st, Broker: broker, UI: ui, Logger: log,
+		Authorizers: []auth.Authorizer{auth.Loopback{}, auth.Device{Store: st}},
+	})
 	return server.Serve(ctx, cfg.Listen, h, cfg.ShutdownTimeout, log, func(a net.Addr) {
 		log.Info("listening", "url", "http://"+a.String())
 	})

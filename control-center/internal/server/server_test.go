@@ -175,7 +175,7 @@ func TestRemoteRequestRefused(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/runs", nil) // RemoteAddr 192.0.2.1
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "remote_access_disabled") {
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "device_token_required") {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 }

@@ -48,7 +48,7 @@ func TestRemoteRefused(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		if body["error"] != "remote_access_disabled" || body["message"] == "" {
+		if body["error"] != "device_token_required" || body["message"] == "" {
 			t.Fatalf("%s: body %v", remote, body)
 		}
 	}

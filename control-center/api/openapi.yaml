@@ -9,10 +9,15 @@ info:
 
     Live state (runs, units, orders) is read from Gas City and beads on every
     request or poll; the control center is never its authority. Requests from
-    the same machine need no authentication. Requests from any other device are
-    refused until device pairing exists.
+    the same machine need no authentication. Requests from any other device require
+    a paired-device cookie or a bearer token. Browser origins must match this
+    service.
 servers:
   - url: http://127.0.0.1:7788
+security:
+  - {} # A loopback peer with a local Host header
+  - DeviceCookie: []
+  - DeviceBearer: []
 tags:
   - name: system
   - name: runs
@@ -143,6 +148,14 @@ paths:
             text/event-stream:
               schema: { $ref: "#/components/schemas/StateEvent" }
 components:
+  securitySchemes:
+    DeviceCookie:
+      type: apiKey
+      in: cookie
+      name: bulletfarm_device
+    DeviceBearer:
+      type: http
+      scheme: bearer
   responses:
     NetworkSettings:
       description: Network binding of this control center.

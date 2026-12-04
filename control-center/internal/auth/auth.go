@@ -1,9 +1,8 @@
 // Package auth decides who may use the control center.
 //
 // The rule: requests from the same machine need no authentication; requests
-// from any other device need a device token obtained by pairing. Pairing
-// does not exist yet, so every non-loopback request is refused. That makes
-// LAN exposure impossible even when the server is bound to a public address.
+// from any other device need a device token obtained by pairing. The
+// serving process checks paired-device credentials after the loopback check.
 //
 // The seam for pairing is the Authorizer interface: a device-token
 // authorizer is chained after Loopback and returns an Identity for a valid
@@ -19,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strings"
 )
 
@@ -121,9 +121,16 @@ func Middleware(log *slog.Logger, authorizers ...Authorizer) func(http.Handler) 
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !sameOrigin(r) {
+				forbid(w, r, log, "origin_not_allowed", "The browser origin must match the control center.")
+				return
+			}
 			for _, a := range authorizers {
 				id, err := a.Authorize(r)
 				if err == nil {
+					if id.Kind == "device" {
+						w.Header().Set("Cache-Control", "private, no-store")
+					}
 					next.ServeHTTP(w, r.WithContext(WithIdentity(r.Context(), id)))
 					return
 				}
@@ -132,10 +139,13 @@ func Middleware(log *slog.Logger, authorizers ...Authorizer) func(http.Handler) 
 					forbid(w, r, log, denied.Code, denied.Message)
 					return
 				}
+				if !errors.Is(err, ErrNotAuthorized) {
+					log.Error("could not check request credentials", "err", err)
+					http.Error(w, "Could not verify request credentials.", http.StatusServiceUnavailable)
+					return
+				}
 			}
-			forbid(w, r, log, "remote_access_disabled",
-				"The control center accepts connections from this machine only. "+
-					"Access from other devices will require pairing, which is not available yet.")
+			forbid(w, r, log, "device_token_required", "Pair this device to access the control center.")
 		})
 	}
 }
@@ -146,4 +156,23 @@ func forbid(w http.ResponseWriter, r *http.Request, log *slog.Logger, code, msg 
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusForbidden)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": code, "message": msg})
+}
+
+// Native clients may omit Origin. Browsers that send it must name this exact
+// scheme and authority, including for read-only endpoints and event streams.
+func sameOrigin(r *http.Request) bool {
+	values := r.Header.Values("Origin")
+	if len(values) == 0 {
+		return true
+	}
+	if len(values) != 1 {
+		return false
+	}
+	origin, err := url.Parse(values[0])
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return err == nil && origin.Scheme == scheme && strings.EqualFold(origin.Host, r.Host) &&
+		origin.Host != "" && origin.User == nil && origin.Path == "" && origin.RawQuery == "" && origin.Fragment == ""
 }
