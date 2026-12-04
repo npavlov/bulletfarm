@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -18,19 +17,18 @@ func (c *Client) DispatchRun(ctx context.Context, params apigen.RunDispatch) (ap
 	if mode == "" {
 		mode = "manual"
 	}
-	cap := 4
-	if params.MaxHands != nil {
-		cap = *params.MaxHands
-	}
 	if params.Flow != "" && !params.Flow.Valid() {
 		return result, fmt.Errorf("%w: expected full or direct flow", ErrDesignAction)
 	}
-	if strings.TrimSpace(params.Spec) == "" || strings.HasPrefix(params.Spec, "-") || (mode != "manual" && mode != "automatic") || cap < 1 || cap > 20 {
-		return result, fmt.Errorf("%w: expected a spec, manual or automatic mode, and 1–20 Hands", ErrDesignAction)
+	if strings.TrimSpace(params.Spec) == "" || strings.HasPrefix(params.Spec, "-") || (mode != "manual" && mode != "automatic") {
+		return result, fmt.Errorf("%w: expected a spec and manual or automatic mode", ErrDesignAction)
 	}
-	args := c.rigArgs("bulletfarm", "dispatch", params.Spec, "--mode", mode, "--max-hands", strconv.Itoa(cap))
+	args := c.rigArgs("bulletfarm", "dispatch", params.Spec, "--mode", mode)
 	if params.Flow == apigen.Direct {
 		args = append(args, "--flow", "direct")
+	}
+	if params.Tester != nil && params.Flow != apigen.Direct {
+		return result, fmt.Errorf("%w: the architect selects testers in full flow", ErrDesignAction)
 	}
 	if params.Tester != nil && !*params.Tester {
 		args = append(args, "--no-tester")

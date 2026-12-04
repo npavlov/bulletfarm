@@ -1106,9 +1106,8 @@ components:
       properties:
         spec: { type: string, minLength: 1 }
         flow: { type: string, enum: [full, direct], default: full }
-        tester: { type: boolean, default: true, x-go-type-skip-optional-pointer: false }
+        tester: { type: boolean, description: "Direct flow only. Defaults to true for Solo. In full flow the Architect selects testing for each unit.", x-go-type-skip-optional-pointer: false }
         mode: { type: string, enum: [manual, automatic], default: manual }
-        max_hands: { type: integer, minimum: 1, maximum: 20, default: 4, x-go-type-skip-optional-pointer: false }
     DesignActionResult:
       type: object
       required: [run_id, phase, design_path, plan_generation]
@@ -1170,6 +1169,8 @@ components:
         status: { type: string }
         type: { type: string }
         assignee: { type: string }
+        implementationRole: { type: string, description: "Implementation specialist selected in the design." }
+        tester: { type: boolean, description: "Whether the design assigns independent testing to this unit.", x-go-type-skip-optional-pointer: false }
     RunDetail:
       type: object
       required: [run, units]

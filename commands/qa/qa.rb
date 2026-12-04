@@ -69,7 +69,7 @@ class ManualQA < DesignFlow
       design = File.join(spec, 'design.md')
       raise 'published design differs from accepted design' unless File.file?(design) && !File.symlink?(design) &&
         Digest::SHA256.file(design).hexdigest == m.fetch('bf.design_sha256')
-      plan = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/plan.sh'), 'json', @city, @name, tree, spec, m.fetch('bf.max_hands').to_s))
+      plan = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/plan.sh'), 'json', @city, @name, tree, spec, m.fetch('bf.crew_policy') { m.fetch('bf.max_hands') }.to_s))
       expected = plan.fetch('units').flat_map { |unit| unit.fetch('acceptance') }
       members = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json'))
       unit_ids = plan.fetch('units').map { |unit| unit.fetch('id') }

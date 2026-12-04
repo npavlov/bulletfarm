@@ -15,18 +15,16 @@ begin
   mode = 'manual'
   flow_kind = 'full'
   tester = true
-  cap = 4
   resume = nil
   opts = OptionParser.new do |p|
     p.on('--mode MODE', %w[manual automatic]) { |v| mode = v }
-    p.on('--max-hands NUMBER', Integer) { |v| cap = v }
     p.on('--flow FLOW', %w[full direct]) { |v| flow_kind = v }
     p.on('--no-tester') { tester = false }
     p.on('--resume RUN') { |v| resume = v }
   end
   opts.parse!(ARGV)
   raise OptionParser::InvalidArgument, 'expected exactly one spec, or --resume RUN' unless ARGV.length == (resume ? 0 : 1)
-  raise OptionParser::InvalidArgument, 'max-hands must be from 1 to 20' unless cap.between?(1, 20)
+  raise OptionParser::InvalidArgument, '--no-tester is available only with --flow direct' if !tester && flow_kind != 'direct'
   raise OptionParser::InvalidArgument, 'invalid run id' if resume && !resume.match?(/\A[a-z0-9][a-z0-9-]*\z/)
   pack = File.expand_path('../..', __dir__)
   checked(File.join(pack, 'bin/bulletfarm'), '--city', city, '--rig', name, 'preflight')
@@ -45,9 +43,14 @@ begin
     revision = checked('git', '-C', rig, 'rev-parse', "refs/remotes/origin/#{target}^{commit}")
     spec = RunSpec.new(rig, ARGV.first, revision)
     ref = spec.reference
-    attrs = {'bf.rig' => name, 'bf.flow' => flow_kind, 'bf.mode' => mode, 'bf.max_hands' => cap.to_s,
-             'bf.tester' => tester.to_s, 'bf.phase' => 'preparing', 'bf.plan_generation' => (flow_kind == 'full' ? '1' : '0'),
+    attrs = {'bf.rig' => name, 'bf.flow' => flow_kind, 'bf.mode' => mode,
+             'bf.phase' => 'preparing', 'bf.plan_generation' => (flow_kind == 'full' ? '1' : '0'),
              'bf.spec_ref' => ref, 'bf.target' => target}
+    if flow_kind == 'full'
+      attrs['bf.crew_policy'] = 'specialists'
+    else
+      attrs['bf.tester'] = tester.to_s
+    end
     {'bf.forge'=>'BF_DISPATCH_FORGE','bf.forge_repo'=>'BF_DISPATCH_REPO','bf.forge_host'=>'BF_DISPATCH_HOST'}.each do |key, env|
       attrs[key] = ENV[env] unless ENV[env].to_s.empty?
     end

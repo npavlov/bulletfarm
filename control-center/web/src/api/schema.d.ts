@@ -763,15 +763,13 @@ export interface components {
              * @enum {string}
              */
             flow: "full" | "direct";
-            /** @default true */
-            tester: boolean;
+            /** @description Direct flow only. Defaults to true for Solo. In full flow the Architect selects testing for each unit. */
+            tester?: boolean;
             /**
              * @default manual
              * @enum {string}
              */
             mode: "manual" | "automatic";
-            /** @default 4 */
-            max_hands: number;
         };
         DesignActionResult: {
             run_id: string;
@@ -816,6 +814,10 @@ export interface components {
             status: string;
             type: string;
             assignee?: string;
+            /** @description Implementation specialist selected in the design. */
+            implementationRole?: string;
+            /** @description Whether the design assigns independent testing to this unit. */
+            tester?: boolean;
         };
         RunDetail: {
             run: components["schemas"]["Run"];

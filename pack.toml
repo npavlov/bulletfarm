@@ -31,6 +31,18 @@ agent = "implementer"
 
 [[pack.requires]]
 scope = "rig"
+agent = "backend"
+
+[[pack.requires]]
+scope = "rig"
+agent = "frontend"
+
+[[pack.requires]]
+scope = "rig"
+agent = "fullstack"
+
+[[pack.requires]]
+scope = "rig"
 agent = "integrator"
 
 [[pack.requires]]

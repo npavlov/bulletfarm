@@ -21,8 +21,7 @@ of their lines. Leave only whitespace after the closing fence.
 
 ```bulletfarm-plan
 {
-  "schema": 1,
-  "crew": 2,
+  "schema": 2,
   "token_budget": 24000,
   "not_needed": [
     {"work": "Storage migration", "reason": "The export reads the existing format."}
@@ -30,6 +29,8 @@ of their lines. Leave only whitespace after the closing fence.
   "units": [
     {
       "id": "encoder",
+      "role": "backend",
+      "tester": true,
       "title": "Encode a record in the export format",
       "surface": ["export/encoder", "tests/export/encoder"],
       "acceptance": ["An empty field survives the export round trip."],
@@ -37,6 +38,8 @@ of their lines. Leave only whitespace after the closing fence.
     },
     {
       "id": "download",
+      "role": "fullstack",
+      "tester": false,
       "title": "Expose the export through the existing download command",
       "surface": ["commands/download/**", "tests/download/new-export"],
       "acceptance": ["Downloading two records emits both in input order."],
@@ -46,15 +49,15 @@ of their lines. Leave only whitespace after the closing fence.
 }
 ```
 
-`crew` is the number of Hands, one per unit. Set it to 1 for one Hand
-implementing the whole design. Start with one Hand. When choosing more,
-explain in the technical design what independently deliverable change each
-additional Hand owns and why splitting the work helps. Dependencies
-between those changes belong in each unit's `needs` list.
+For each unit, assign `backend` for services, storage and programmatic
+interfaces, `frontend` for user-facing interactions, or `fullstack` for a
+cohesive cross-layer change or shared tooling. Explain the choice in the
+technical design. Assign `tester: true` where an independent feature-local
+test can establish an acceptance criterion. Each implementer still runs the
+profile checks for its work. Manual QA of integrated behavior is on demand.
+The number of assignments follows from the units. Dependencies between
+units belong in `needs`.
 
-The operator sets the upper limit at dispatch with `--max-hands N` (or
-`max_hands` over the API and MCP). It defaults to four. The plan gate
-rejects a crew above the limit before creating unit worktrees.
 `token_budget` is a positive whole-number estimate for the entire run.
 `not_needed` records work considered unnecessary and a reason for each
 decision. Unit IDs are unique and match `^[a-z0-9][a-z0-9-]*$`. Give
@@ -72,11 +75,11 @@ Every entry must resolve and each file may have only one owning unit.
 
 ## Check a design
 
-Run the checker with the maximum Hand count configured for this run:
+Check a new Full design against the specialist roster:
 
 ```bash
-bash lib/plan.sh json CITY RIG_NAME WORKTREE SPEC_DIR MAX_HANDS
-bash lib/plan.sh files CITY RIG_NAME WORKTREE SPEC_DIR MAX_HANDS
+bash lib/plan.sh json CITY RIG_NAME WORKTREE SPEC_DIR specialists
+bash lib/plan.sh files CITY RIG_NAME WORKTREE SPEC_DIR specialists
 ```
 
 Both forms validate the design against the confirmed profile in that
@@ -115,7 +118,7 @@ queues the Architect. The run ID is its owned convoy in the rig's bead
 store.
 
 ```bash
-bulletfarm --rig widget dispatch specs/export --mode manual --max-hands 4
+bulletfarm --rig widget dispatch specs/export --mode manual
 bulletfarm --rig widget dispatch https://example.invalid/issues/4 --mode automatic
 ```
 
@@ -134,7 +137,7 @@ passing upstream gate closes the marker. An exhausted attempt or blocked
 receipt leaves dependents waiting and marks the affected units as skipped,
 with the failed unit recorded on each. Independent Hands can finish.
 
-Full runs verify each Hand in its own checkout. With the Tester enabled,
+Full runs verify each specialist in its own checkout. For a unit assigned a Tester,
 the unit passes after the Tester checks that branch and records every unit
 criterion as observed or reserved for on-demand Manual QA. The Integrator
 waits for the entire drain, merges the verified unit tips and prepares the
@@ -143,7 +146,7 @@ pushes the verified Git object and records the draft URL on the run.
 
 `--flow direct` starts Solo in the run worktree and skips the Architect and
 unit convoy. The final gate publishes after Solo and the optional Tester
-pass. Choose `--no-tester` to omit the Tester in either flow.
+pass. Choose `--no-tester` to omit the Direct flow’s Tester.
 
 ## Run the native fixture
 

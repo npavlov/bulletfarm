@@ -37,6 +37,10 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
         t_not_contains "$provider parking target does not load a worker prompt" '--prompt WORKTREE AUDIENCE' "$T_OUT"
         continue
       fi
+      case "$role" in
+        backend|frontend|fullstack)
+          t_contains "$provider $role receives the Hand receipt protocol" 'bulletfarm/implementer/v1' "$T_OUT" ;;
+      esac
       t_contains "pack loader in $provider $role prompt" "$T_ROOT/lib/rules.sh" "$T_OUT"
       t_contains "post-claim rule selection in $provider $role prompt" '--prompt WORKTREE AUDIENCE' "$T_OUT"
     done

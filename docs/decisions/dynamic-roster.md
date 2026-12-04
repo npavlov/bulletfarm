@@ -11,7 +11,9 @@
 > **architect** (this record says Imperator). A spec is a folder, and the
 > architect writes a detailed technical design to `design.md` in it instead of
 > a plan section in the spec file. The mechanism recorded here is unchanged:
-> the work plan in `design.md` is what becomes unit beads.
+> the work plan in `design.md` becomes unit beads. Each new Full design assigns
+> a fixed Backend, Frontend or Fullstack specialist to each unit and selects
+> independent feature-local testing where needed.
 
 `gc` was upgraded from 1.4.2 to 1.5.1 during the spike. Every result below was
 produced or re-run on 1.5.1; the option (a) compile matrix gave identical output

@@ -1,4 +1,4 @@
-description = "Architect: reads the spec folder, writes design.md in it, decides how many Hands to engage and what each does."
+description = "Architect: reads the spec folder, writes design.md in it, selects the implementation specialist and testing needs for each design unit."
 scope = "rig"
 
 # Tier, never a model. The tier -> model table is the city's providers.toml.

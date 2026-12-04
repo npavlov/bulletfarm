@@ -838,11 +838,12 @@ type RunDetail struct {
 
 // RunDispatch defines model for RunDispatch.
 type RunDispatch struct {
-	Flow     RunDispatchFlow `json:"flow,omitempty"`
-	MaxHands *int            `json:"max_hands,omitempty"`
-	Mode     RunDispatchMode `json:"mode,omitempty"`
-	Spec     string          `json:"spec"`
-	Tester   *bool           `json:"tester,omitempty"`
+	Flow RunDispatchFlow `json:"flow,omitempty"`
+	Mode RunDispatchMode `json:"mode,omitempty"`
+	Spec string          `json:"spec"`
+
+	// Tester Direct flow only. Defaults to true for Solo. In full flow the Architect selects testing for each unit.
+	Tester *bool `json:"tester,omitempty"`
 }
 
 // RunDispatchFlow defines model for RunDispatch.Flow.
@@ -928,10 +929,16 @@ type StateEventType string
 type Unit struct {
 	Assignee string `json:"assignee,omitempty"`
 	Id       string `json:"id"`
-	RunId    string `json:"runId"`
-	Status   string `json:"status"`
-	Title    string `json:"title"`
-	Type     string `json:"type"`
+
+	// ImplementationRole Implementation specialist selected in the design.
+	ImplementationRole string `json:"implementationRole,omitempty"`
+	RunId              string `json:"runId"`
+	Status             string `json:"status"`
+
+	// Tester Whether the design assigns independent testing to this unit.
+	Tester *bool  `json:"tester,omitempty"`
+	Title  string `json:"title"`
+	Type   string `json:"type"`
 }
 
 // UsageGroup defines model for UsageGroup.

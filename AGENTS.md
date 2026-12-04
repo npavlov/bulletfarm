@@ -95,15 +95,15 @@ A file that fits none of these needs a new row here in the same change.
   provider in one configuration file.
 - **The model is fixed per agent role.** Each step of a formula is routed to a
   known agent, and that agent's tier decides its model. The architect decides
-  how many hands and what they do, not which model each one uses. (gc starts a
+  which specialists the system design needs and which units they own. (gc starts a
   pool session with its model before the session claims work, so a per-bead
   model choice would be ignored anyway.) The tiers are `strong`, `standard` and
   `cheap`; the file is the city's `providers.toml` (template
   `city/providers.toml`). See `docs/decisions/providers.md`.
 - **Strong plans, cheap implements.** The architect runs on the strong tier. It
-  writes a detailed technical design, decides how many cheap-tier implementers
-  the spec needs and engages only those — or decides that a single model
-  implements the whole spec.
+  writes the system design and assigns each full-flow unit to a fixed specialist:
+  Backend, Frontend or Fullstack. Use Fullstack for a cohesive cross-layer
+  change or shared tooling. The design explains the selection.
 - **The roles**: architect (`strong`) writes the design; hands (`cheap`)
   implement its units; solo (`standard`) implements a whole spec in the
   direct flow; tester (`standard`) writes and runs tests against the spec's
@@ -115,8 +115,9 @@ A file that fits none of these needs a new row here in the same change.
   end-to-end scenarios belong to **Manual QA**, which exercises the finished
   feature hands-on only when the user explicitly starts Manual QA through
   the CLI, panel or MCP. A Tester handoff records scenarios without starting QA.
-- **The tester is on by default and can be switched off per run** (not every
-  feature needs one).
+- **Full-flow staffing is automatic.** The Architect selects independent
+  feature-local testing per unit. The operator chooses the spec and approval
+  mode. Direct flow keeps its optional Tester, enabled by default.
 - **The integrate gate, not an agent, pushes and opens the draft PR/MR**, as
   in Witness: only a gate writes to the forge, and a draft exists only when
   every check passed.

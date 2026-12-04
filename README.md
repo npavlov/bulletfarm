@@ -37,9 +37,9 @@ A **rig** is the repository being worked on. In the full flow the Architect read
 flowchart TD
     spec[Spec folder] --> architect[Architect] --> design[design.md]
     design -->|Manual| approve[Operator approval]
-    design -->|Automatic| hands[Hands in parallel]
+    design -->|Automatic| hands[Design-selected specialists]
     approve --> hands
-    hands --> gates[Unit gates] --> tester[Tester, on by default] --> integrate[Integrator merges into run branch]
+    hands --> gates[Unit gates] --> tester[Tester where selected] --> integrate[Integrator merges into run branch]
     integrate --> final[Integrate gate runs full checks] --> draft[Draft PR or MR]
     draft -. Matching review order .-> witness[Witness review]
     panel[Control center] -. Tracks progress and Guzzoline .-> gates

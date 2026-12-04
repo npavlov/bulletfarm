@@ -116,7 +116,13 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error 
 				status = row.Status
 			}
 			if m["bf.rework_generation"] == meta["bf.rework_generation"] {
-				units = append(units, apigen.Unit{Id: row.ID, RunId: id, Assignee: row.Assignee, Status: status, Title: row.Title, Type: row.Type})
+				unit := apigen.Unit{Id: row.ID, RunId: id, Assignee: row.Assignee, Status: status, Title: row.Title, Type: row.Type,
+					ImplementationRole: m["bf.implementation_role"]}
+				if value := m["bf.tester"]; unit.ImplementationRole != "" && (value == "true" || value == "false") {
+					selected := value == "true"
+					unit.Tester = &selected
+				}
+				units = append(units, unit)
 			}
 			nested, err := c.runBeads(ctx, "--metadata-field", "gc.drain_member_id="+row.ID)
 			if err != nil {

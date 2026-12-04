@@ -35,7 +35,14 @@ export function RunProgress({ run }: { run: string }) {
           { label: "Recorded tokens", value: detail.tokens?.toLocaleString() ?? "Unrecorded", data: true },
           ...(detail.proposalUrl && /^https?:\/\//i.test(detail.proposalUrl) ? [{ label: "Draft", value: <Link href={detail.proposalUrl}>Open pull or merge request</Link> }] : []),
         ]} />
-        <DataTable label="Run units" rows={detail.units} columns={[{ key: "title", label: "Unit" }, { key: "status", label: "Status" }]} empty="No units yet." />
+        <DataTable label="Run units" rows={detail.units} columns={[
+          { key: "title", label: "Unit" },
+          ...(detail.units.some(unit => unit.implementationRole) ? [
+            { key: "implementationRole", label: "Specialist" },
+            { key: "tester", label: "Tester", render: (unit: Detail["units"][number]) => unit.tester == null ? "—" : (unit.tester ? "Assigned" : "Omitted") },
+          ] : []),
+          { key: "status", label: "Status" },
+        ]} empty="No units yet." />
         {!!detail.gates?.length && <DataTable label="Gate attempts" columns={[
           { key: "step", label: "Gate" }, { key: "unit", label: "Unit" }, { key: "attempt", label: "Attempt", numeric: true },
           { key: "outcome", label: "Result", render: gate => gate.outcome || gate.status },

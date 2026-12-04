@@ -19,7 +19,7 @@ const witnessConvoys = `witness(convoy) AS (
 
 const usageTracks = `, ` + witnessConvoys + `, classified AS (
 	SELECT p.*, CASE WHEN w.convoy IS NOT NULL OR role GLOB 'review-*' OR role GLOB 'reviewer*' THEN 'Witness'
-		WHEN role IN ('architect','implementer','integrator','solo','tester') OR run_id IN (SELECT id FROM runs) THEN 'Pipeline'
+		WHEN role IN ('architect','backend','frontend','fullstack','implementer','integrator','solo','tester') OR run_id IN (SELECT id FROM runs) THEN 'Pipeline'
 		ELSE 'Unattributed' END track
 	FROM priced p LEFT JOIN witness w ON w.convoy=p.run_id
 )`

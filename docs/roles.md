@@ -11,8 +11,8 @@ Ground rules this follows (see `AGENTS.md`):
 - The tier is **fixed per role**. Every formula step routes to one known agent,
   and that agent's tier decides the model. Nothing in a design, a unit or a
   receipt names a tier or a model.
-- **Strong plans, cheap implements.** The architect decides how many Hands and
-  what each does, never which model they use.
+- **Strong plans, cheap implements.** The architect selects the fixed implementation
+  role and testing needs for each unit in the design.
 - **No automatic escalation.** A failed gate re-engages the same agent on the
   same tier, up to the step's attempt limit; then the run fails and a person
   decides.
@@ -45,20 +45,23 @@ has its own record.
 | Role | Product name | gc agent | Tier | Steps it owns |
 |---|---|---|---|---|
 | Architect | Architect | `agents/architect` → `<rig>/bulletfarm.architect` | `strong` | design (and, in automatic mode, dispatch) |
-| Implementer | Hand(s) | `agents/implementer` → `<rig>/bulletfarm.implementer` | `cheap` | one unit |
+| Backend | Hand | `<rig>/bulletfarm.backend` | `cheap` | service, storage or API unit |
+| Frontend | Hand | `<rig>/bulletfarm.frontend` | `cheap` | user interface unit |
+| Fullstack | Hand | `<rig>/bulletfarm.fullstack` | `cheap` | cohesive cross-layer change or shared tooling |
 | Tester | Tester | `agents/tester` → `<rig>/bulletfarm.tester` | `standard` | acceptance tests in either flow |
 | Solo implementer | Solo | `agents/solo` → `<rig>/bulletfarm.solo` | `standard` | whole spec in a direct run |
 | Integrator | Integrator | `agents/integrator` → `<rig>/bulletfarm.integrator` | `cheap` | integrate |
 
-Role ids in data (receipts, `role` fields, token attribution) are the agent
-directory names listed above.
+Session usage records the actual specialist role. The three implementation
+roles share the Hand receipt contract. Older designs retain their original
+implementer pool.
 
 ## How a run uses them
 
 ```
 Full     spec → architect → design.md → dispatch → Hands and unit gates
-         → tester (when enabled) → integrator → integrate gate → draft
-Direct   spec → solo → tester (when enabled) → publication gate → draft
+         → tester (where selected) → integrator → integrate gate → draft
+Direct   spec → solo → tester (where selected) → publication gate → draft
 Manual   dispatch waits for approval of design.md
 Automatic   the architect invokes dispatch after writing design.md
 ```
@@ -125,8 +128,8 @@ A role never reports tokens, cost or its own model in a receipt.
 ## Architect
 
 **Purpose.** Turns a spec into a detailed technical design a cheap model can
-implement without re-deciding anything, and decides the crew: how many Hands
-and what each one does, or that a single Hand does the whole spec.
+implement directly. It selects the responsible specialist and testing needs
+from the system design.
 
 **Tier.** `strong`. It is the one place the strong model is spent.
 
@@ -149,8 +152,8 @@ on a re-plan, the previous `design.md` and the send-back note.
      (`^[a-z0-9][a-z0-9-]*$`, unique), `title`, `surface` (paths or globs the
      unit may change; units' surfaces do not overlap), `acceptance` (criteria
      a gate or a person can check), `needs` (ids of units that must pass
-     first). No tier, no model, no role per unit: every unit goes to a Hand;
-   - the crew: the number of Hands, or "single agent";
+     first), `role` (backend, frontend or fullstack) and `tester` (boolean);
+   - why each specialist and independent testing step is needed;
    - **not needed**: work or roles considered and judged unnecessary, and why;
    - a token budget for the run;
    - open questions for a person, if any.
@@ -441,8 +444,8 @@ the whole branch; then it pushes and opens the draft.
 
 ## Tester
 
-The tester runs by default in full and direct flows. The operator can
-disable it per run with `--no-tester`. It reads the original acceptance
+In Full, the Architect selects independent testing per unit. In Direct,
+the Tester runs by default and the operator can omit it with `--no-tester`. It reads the original acceptance
 criteria, the assigned implementation and the rig's profile. In a full
 run it also reads `design.md`. It exercises behavior observable in the assigned feature worktree and runs
 focused checks from the profile. Integration and end-to-end scenarios go to
@@ -490,8 +493,8 @@ a gate action.
 | Role | Directory | Qualified name | Pool | Notes |
 |---|---|---|---|---|
 | Architect | `agents/architect/` | `<rig>/bulletfarm.architect` | 0–2 | existing; prompt and description updated |
-| Hand | `agents/implementer/` | `<rig>/bulletfarm.implementer` | 0–4 | existing; prompt updated |
-| Tester | `agents/tester/` | `<rig>/bulletfarm.tester` | 0–2 | both flows, enabled by default |
+| Hand specialists | `agents/backend/`, `agents/frontend/`, `agents/fullstack/` | `<rig>/bulletfarm.<role>` | 0–4 per pool | selected per design unit |
+| Tester | `agents/tester/` | `<rig>/bulletfarm.tester` | 0–2 | selected per Full unit, optional for Direct |
 | Solo | `agents/solo/` | `<rig>/bulletfarm.solo` | 0–2 | direct flow |
 | Integrator | `agents/integrator/` | `<rig>/bulletfarm.integrator` | 0–2 | new; needs a `[[pack.requires]]` entry in `pack.toml` |
 
@@ -521,8 +524,7 @@ brought in line when the roles are next worked on (bf-h5s.2).
    the run works on it in its worktree, and `design.md` is committed with the
    code and is part of the PR.
 5. **A `blocked` receipt stops the step at once** and goes to a person.
-6. **A tester role exists in every flow** — reversing the recommendation in
-   "Optional roles" above for the test writer. It runs on `standard`, is on by
-   default and can be switched off per run. It writes and runs tests against
-   the spec's acceptance criteria and checks that the feature meets them; it
-   does not merely add or edit tests. The doc writer stays out.
+6. **The Architect assigns Full-flow roles in the design.** Each unit has a
+   Backend, Frontend or Fullstack specialist. The Architect includes a Tester
+   for independent feature-local verification where needed. Direct flow uses
+   Solo and offers a Tester by default. Manual QA is always on demand.

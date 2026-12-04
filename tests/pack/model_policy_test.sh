@@ -11,7 +11,7 @@ git init -q "$rig" || exit 1
 config() { gc --city "$city" config show --json 2>/dev/null; }
 resolved="$(config)" || exit 1
 tier() { printf '%s' "$resolved" | jq -er --arg role "$1" '[.config.Agents[] | select(.Dir=="demo" and .Name==$role) | .OptionDefaults.model] | if length==1 then first else error("missing or ambiguous role") end'; }
-for entry in architect:strong implementer:cheap integrator:cheap solo:standard tester:standard scout:cheap review-triage:cheap reviewer-cheap:cheap reviewer:standard reviewer-strong:strong; do
+for entry in architect:strong backend:cheap frontend:cheap fullstack:cheap implementer:cheap integrator:cheap solo:standard tester:standard scout:cheap review-triage:cheap reviewer-cheap:cheap reviewer:standard reviewer-strong:strong; do
   t_eq "default tier for ${entry%:*}" "${entry#*:}" "$(tier "${entry%:*}")"
 done
 
