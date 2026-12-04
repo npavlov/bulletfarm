@@ -124,3 +124,23 @@ Markdown file is copied to a folder of its own in the run. A link creates
 a local folder with the URL in `source.md` for the harness to open.
 The CLI prints a resume command if preparation fails after a run was created.
 Retrying that command reuses the existing convoy, worktree and planning workflow.
+
+## Dependencies and verification
+
+The build convoy tracks only units. Each `needs` entry also depends on a
+success marker in the same rig store, outside that convoy. Gas City projects
+this second dependency onto every step of the downstream unit. Only a
+passing upstream gate closes the marker. An exhausted attempt or blocked
+receipt leaves dependents waiting and marks the affected units as skipped,
+with the failed unit recorded on each. Independent Hands can finish.
+
+Full runs verify each Hand in its own checkout. With the Tester enabled,
+the unit passes after the Tester checks that branch and records every unit
+criterion as observed or reserved for on-demand Manual QA. The Integrator
+waits for the entire drain, merges the verified unit tips and prepares the
+draft description. Its gate checks each merged tip, reruns the full profile,
+pushes the verified Git object and records the draft URL on the run.
+
+`--flow direct` starts Solo in the run worktree and skips the Architect and
+unit convoy. The final gate publishes after Solo and the optional Tester
+pass. Choose `--no-tester` to omit the Tester in either flow.

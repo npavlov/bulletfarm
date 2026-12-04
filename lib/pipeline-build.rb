@@ -15,6 +15,7 @@ module PipelineBuild
     testing = @meta.fetch('bf.tester', 'true').to_s == 'true'
     formula = testing ? 'bulletfarm-build-tested' : 'bulletfarm-build'
     members = {}
+    prerequisites = units.flat_map { |u| u.fetch('needs') }.uniq
     units.each do |u|
       unit = u.fetch('id')
       id = "#{@run}-unit-#{unit}"
@@ -25,7 +26,9 @@ module PipelineBuild
                'bf.worktree' => tree, 'bf.branch' => "bulletfarm/unit-#{@run}/#{unit}",
                'bf.spec_dir' => File.expand_path(Pathname.new(@spec).relative_path_from(Pathname.new(@tree)).to_s, tree),
                'bf.receipt_dir' => report, 'bf.tester' => testing.to_s,
-               'bf.unit_acceptance' => JSON.generate(u.fetch('acceptance'))}
+               'bf.unit_acceptance' => JSON.generate(u.fetch('acceptance')),
+               'bf.unit_needs' => JSON.generate(u.fetch('needs'))}
+      attrs['bf.success_gate'] = "#{@run}-pass-#{unit}" if prerequisites.include?(unit)
       rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
       if rows.empty?
         command(*@bd, 'create', u.fetch('title'), '--id', id, '--silent',
@@ -35,9 +38,35 @@ module PipelineBuild
       end
       members[unit] = id
     end
+    # gc projects edges inside a drain onto workflow roots. Those roots
+    # close on failure too. A same-store blocker outside the unit convoy
+    # is projected literally onto each dependent step; only a pass closes it.
+    automatic_gate = @meta['bf.mode'] == 'automatic' && @meta['bf.plan_assignment']
+    if automatic_gate
+      verdict = "#{@run}-design-pass-#{field('plan_generation')}"
+      old = JSON.parse(command(*@bd, 'list', '--all', '--id', verdict, '--json'))
+      if old.empty?
+        command(*@bd, 'create', "Verified design for #{@run}", '--id', verdict, '--silent',
+          '--metadata', JSON.generate('bf.run_id' => @run, 'bf.design_sha256' => field('design_sha256')))
+      elsif old.first.fetch('metadata', {})['bf.design_sha256'] != field('design_sha256')
+        raise 'existing design verdict belongs to a different revision'
+      end
+      members.each_value { |id| command(*@bd, 'dep', 'add', id, verdict) }
+    end
+    prerequisites.each do |unit|
+      latch = "#{@run}-pass-#{unit}"
+      old = JSON.parse(command(*@bd, 'list', '--all', '--id', latch, '--json'))
+      if old.empty?
+        command(*@bd, 'create', "Passing gate for #{@run} / #{unit}", '--id', latch, '--silent',
+          '--metadata', JSON.generate('bf.run_id' => @run, 'bf.success_for' => members.fetch(unit)))
+      elsif old.first.fetch('metadata', {})['bf.success_for'] != members.fetch(unit)
+        raise "existing pass marker #{latch} belongs to another unit"
+      end
+    end
     units.each do |u|
       u.fetch('needs').each do |need|
         command(*@bd, 'dep', 'add', members.fetch(u.fetch('id')), members.fetch(need))
+        command(*@bd, 'dep', 'add', members.fetch(u.fetch('id')), "#{@run}-pass-#{need}")
       end
     end
 

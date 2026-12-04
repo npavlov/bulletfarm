@@ -65,6 +65,10 @@ module PipelinePlan
       actual = {'convoy_id' => field('unit_convoy'), 'workflow_id' => field('build_workflow')}
       raise 'receipt dispatch does not match the implementation' unless receipt['dispatch'] == actual &&
         field('phase') == 'implementing' && field('design_sha256') == snapshot.fetch('sha256')
+      verdict = "#{@run}-design-pass-#{generation}"
+      item = record(verdict)
+      raise 'unexpected design verdict' unless item.fetch('metadata')['bf.design_sha256'] == snapshot.fetch('sha256')
+      command(*@bd, 'close', verdict, '--reason', 'Architect receipt and accepted design verified') unless item['status'] == 'closed'
       state
     end
   end

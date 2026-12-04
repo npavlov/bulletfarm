@@ -58,6 +58,8 @@ t_status 'retry accepted gate' 0 approve
 t_eq 'no duplicate commit' "$rev" "$(git -C "$tree" rev-parse HEAD)"
 t_eq 'manual approval starts native implementation' implementing "$(jq -r .phase <<< "$T_OUT")"
 t_eq 'unit dependency projected onto members' demo-run-unit-encoder "$(jq -r '."demo-run-unit-download".dependencies[0].id' "$BF_FIXTURE_DB")"
+t_eq 'dependent also waits on a success-only marker' demo-run-pass-encoder "$(jq -r '."demo-run-unit-download".dependencies[1].id' "$BF_FIXTURE_DB")"
+t_eq 'pass marker stays outside drained convoy' 0 "$(jq -r '[."demo-units".dependencies[]|select(.id=="demo-run-pass-encoder")]|length' "$BF_FIXTURE_DB")"
 t_eq 'unit immutable base' "$rev" "$(jq -r '."demo-run-unit-encoder".metadata["bf.base_commit"]' "$BF_FIXTURE_DB")"
 t_eq 'worktree for each unit' "$rev" "$(git -C "$base/$run/units/download" rev-parse HEAD)"
 jq '."demo-run".metadata["bf.mode"]="automatic"' "$T_SCRATCH/original-db" > "$BF_FIXTURE_DB"

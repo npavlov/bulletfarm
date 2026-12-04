@@ -31,6 +31,16 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "$rc" in
     3)
       reason="$(jq -er '.blocked_reason' "$file")" || exit 1
+      case "$role" in
+        implementer|tester)
+          step="$("${gc_bd[@]}" show "$bead" --json)" || exit 75
+          root="$(jq -er 'if type=="array" then .[0] else . end | .metadata["gc.root_bead_id"]' <<< "$step")" || exit 75
+          workflow="$("${gc_bd[@]}" show "$root" --json)" || exit 75
+          member="$(jq -r 'if type=="array" then .[0] else . end | .metadata["gc.drain_member_id"] // empty' <<< "$workflow")" || exit 75
+          if [ -n "$member" ]; then
+            ruby --disable-gems "$BF_RECEIPT_LIB/unit-failure.rb" "$city" "$rig" "$run" "$member" || exit 75
+          fi ;;
+      esac
       "${gc_bd[@]}" update "$bead" --set-metadata gc.failure_class=hard \
         --set-metadata gc.outcome=fail --set-metadata "gc.failure_reason=$reason" >/dev/null || exit 75 ;;
     0|1) ;; # A malformed receipt goes to the gate for a normal retry.
