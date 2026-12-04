@@ -33,7 +33,7 @@ func (p pinger) Ping(context.Context) error { return p.err }
 
 func newFake() *gcexec.Fake {
 	f := gcexec.NewFake()
-	f.Set("version --json", `{"ok":true,"schema_version":"1","version":"1.4.2"}`)
+	f.Set("version --json", `{"ok":true,"schema_version":"1","version":"1.5.1"}`)
 	f.Set("convoy list --json", convoyList)
 	f.Set("convoy status bf-run-1 --json", convoyStatus)
 	f.SetResponse("convoy status bf-missing --json", gcexec.Response{
@@ -81,14 +81,14 @@ func TestHealth(t *testing.T) {
 	if code := getJSON(t, srv.URL+"/api/v1/health", &h); code != 200 {
 		t.Fatalf("code %d", code)
 	}
-	if h.Status != apigen.Ok || !h.Gc.Ok || h.Gc.Version != "1.4.2" || !h.Store.Ok || h.Version == "" {
+	if h.Status != apigen.Ok || !h.Gc.Ok || h.Gc.Version != "1.5.1" || !h.Store.Ok || h.Version == "" {
 		t.Fatalf("health %+v", h)
 	}
 }
 
 func TestHealthDegraded(t *testing.T) {
 	f := newFake()
-	f.Set("version --json", `{"ok":true,"version":"1.3.9"}`)
+	f.Set("version --json", `{"ok":true,"version":"1.5.0"}`)
 	srv, _ := newServer(t, f, pinger{err: errors.New("disk gone")})
 	var h apigen.Health
 	getJSON(t, srv.URL+"/api/v1/health", &h)

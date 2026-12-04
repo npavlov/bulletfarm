@@ -2,8 +2,8 @@
 // City by running `gc` with JSON output. Nothing here is cached or stored:
 // gc and beads are the authority, and every call asks them again.
 //
-// The shapes decoded below come from the JSON Schemas gc 1.4 publishes with
-// `--json-schema=result` (see testdata/). Where gc's behaviour could not be
+// The shapes decoded below come from the JSON Schemas gc 1.5.1 publishes
+// with `--json-schema=result` (fixtures in testdata/). Where gc's behaviour could not be
 // confirmed against a live city, the assumption is written next to the code
 // that relies on it.
 package livestate
@@ -27,7 +27,7 @@ var ErrNotFound = errors.New("not found")
 
 // MinGCVersion is the oldest gc whose JSON output this package was written
 // against.
-const MinGCVersion = "1.4.0"
+const MinGCVersion = "1.5.1"
 
 // Source is what the HTTP API and the poller read live state from.
 type Source interface {
@@ -77,7 +77,7 @@ type envelope struct {
 }
 
 // GCVersion returns gc's version string, from `gc version --json`
-// ({"version":"1.4.2","ok":true,...}; verified against gc 1.4.2).
+// ({"version":"1.5.1","ok":true,...}; verified against gc 1.5.1).
 func (c *Client) GCVersion(ctx context.Context) (string, error) {
 	var out struct {
 		Version string `json:"version"`
@@ -136,7 +136,7 @@ func (c *Client) rigArgs(args ...string) []string {
 
 // ListRuns returns the open convoys, sorted by id.
 //
-// Assumption (gc 1.4.2): `gc convoy list --help` says "emit JSONL result"
+// Assumption (gc 1.5.1): `gc convoy list --help` says "emit JSONL result"
 // while its result schema is one object {"convoys": [...]}. Both are
 // accepted: every JSON value on stdout is read, and a value with a
 // "convoys" array contributes its items while any other object is taken to
@@ -185,7 +185,7 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 // GetRun returns one convoy and its children as units, from
 // `gc convoy status <id> --json`.
 //
-// Assumption: gc 1.4.2's failure envelope for an unknown convoy uses the
+// Assumption: gc 1.5.1's failure envelope for an unknown convoy uses the
 // generic code "command_failed", so "not found" is recognised from a
 // "not_found" code or from the words "not found" in the message or on
 // stderr. Anything else is reported as an upstream error, never as 404.
@@ -248,7 +248,7 @@ func (c *Client) GetRun(ctx context.Context, id string) (apigen.RunDetail, error
 }
 
 // ListOrders returns the city's orders, sorted by scoped name, from
-// `gc order list --json` (shape verified against gc 1.4.2 on a live city).
+// `gc order list --json` (shape verified against gc 1.5.1 on a live city).
 func (c *Client) ListOrders(ctx context.Context) ([]apigen.Order, error) {
 	const op = "gc order list"
 	var res struct {

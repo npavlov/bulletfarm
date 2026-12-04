@@ -106,7 +106,7 @@ func upstream(err error) (apigen.Error, bool) {
 	}, true
 }
 
-// versionAtLeast compares dotted numeric versions ("1.4.2" >= "1.4.0").
+// versionAtLeast compares dotted numeric versions ("1.5.2" >= "1.5.1").
 // A leading "v" and any pre-release or build suffix are ignored; an
 // unparseable version is treated as new enough rather than blocking.
 func versionAtLeast(have, want string) bool {

@@ -108,8 +108,13 @@ func (p *Poller) read(ctx context.Context) (map[string]apigen.Run, map[string]ap
 	units := map[string]apigen.Unit{}
 	for _, r := range runList {
 		runs[r.Id] = r
-		// One gc call per open run. Fine for a handful of runs; a bulk
-		// bead query is the upgrade path if this grows.
+		// One gc call per open run. Fine for a handful of runs. Upgrade
+		// path (gc 1.5.1): `gc graph <convoy-id...> --json` takes several
+		// convoys at once and expands each to its children, returning
+		// nodes {id, title, status, type, parent_id, blocked_by, ready}.
+		// Its nodes do not say which convoy expanded them and carry no
+		// assignee, so mapping units back to runs would still need each
+		// convoy's child_ids from `gc convoy list --json`.
 		d, err := p.Source.GetRun(ctx, r.Id)
 		switch {
 		case errors.Is(err, livestate.ErrNotFound):

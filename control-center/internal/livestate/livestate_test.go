@@ -21,10 +21,10 @@ func fixture(t *testing.T, name string) string {
 
 func TestGCVersion(t *testing.T) {
 	f := gcexec.NewFake()
-	f.Set("version --json", `{"commit":"abc","long":false,"ok":true,"schema_version":"1","version":"1.4.2"}`)
+	f.Set("version --json", `{"commit":"abc","long":false,"ok":true,"schema_version":"1","version":"1.5.1"}`)
 	c := &Client{Runner: f}
 	v, err := c.GCVersion(context.Background())
-	if err != nil || v != "1.4.2" {
+	if err != nil || v != "1.5.1" {
 		t.Fatalf("GCVersion = %q, %v", v, err)
 	}
 }

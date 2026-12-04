@@ -218,7 +218,7 @@ type fakeSource struct {
 	err    error
 }
 
-func (f *fakeSource) GCVersion(context.Context) (string, error) { return "1.4.2", nil }
+func (f *fakeSource) GCVersion(context.Context) (string, error) { return "1.5.1", nil }
 
 func (f *fakeSource) ListRuns(context.Context) ([]apigen.Run, error) {
 	f.mu.Lock()
