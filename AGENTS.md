@@ -78,8 +78,11 @@ A file that fits none of these needs a new row here in the same change.
 - **SQLite holds derived data only** — run history, token usage, review
   history, paired devices. Live state belongs to `gc` and beads and is read
   from them, never duplicated as a second authority.
-- **One worktree per run.** All work on a rig happens in worktrees; the rig's
-  own checkout is never modified by a run.
+- **One branch per run, one worktree per unit.** All work on a rig happens in
+  worktrees; the rig's own checkout is never modified by a run. Each unit
+  works on its own branch in its own worktree, so a unit's gate sees only that
+  unit's changes; the integrator merges the unit branches into the run branch,
+  where the full checks run.
 - **gc's files in the rig are gitignored.** gc writes `.gc/`, `.claude/` and
   `.agents/` into the rig root; setup adds them to the rig's `.gitignore`. That
   is expected, not a violation of the rule above.
@@ -99,6 +102,19 @@ A file that fits none of these needs a new row here in the same change.
   writes a detailed technical design, decides how many cheap-tier implementers
   the spec needs and engages only those — or decides that a single model
   implements the whole spec.
+- **The roles**: architect (`strong`) writes the design; hands (`cheap`)
+  implement its units; solo (`standard`) implements a whole spec in the
+  direct flow; tester (`standard`) writes and runs tests against the spec's
+  acceptance criteria and checks the feature meets them (not merely adding or
+  editing tests); integrator (`cheap`) merges the units into the run branch.
+  Definitions and receipt schemas: `docs/roles.md`.
+- **The tester is on by default and can be switched off per run** (not every
+  feature needs one).
+- **The integrate gate, not an agent, pushes and opens the draft PR/MR**, as
+  in Witness: only a gate writes to the forge, and a draft exists only when
+  every check passed.
+- **A `blocked` receipt stops the step at once** and goes to a person; no
+  retries are spent on it.
 - **No automatic escalation.** A failed gate re-engages the same agent on the
   same tier. Nothing moves to a stronger model on its own.
 - **Every token is attributed** to run → unit → role → model, for both
@@ -106,14 +122,21 @@ A file that fits none of these needs a new row here in the same change.
 
 ## Pipeline
 
-- **A spec is a folder.** One or more files (text, notes, images) that
-  together describe one feature. A spec may instead be a link into another
+- **Two flows, chosen by the operator at dispatch** (CLI, panel and MCP;
+  `--flow full` is the default): **full** — the architect writes the design,
+  hands implement its units, the tester checks, the integrator merges; and
+  **direct** — no design and no plan: solo implements the spec straight away,
+  then the tester checks.
+- **A spec is a folder** in the rig's repository (e.g. `specs/<feature>/`).
+  One or more files (text, notes, images) that together describe one feature. A spec may instead be a link into another
   system (an issue tracker, a wiki); the harness is assumed to have access to
   it, and Bullet Farm makes a local spec folder holding the link in
   `source.md`. By default specs are folders.
 - **The architect writes `design.md` in the spec folder**: a detailed technical
   design that ends in the work plan (units, crew, what is not needed, budget).
-  Re-planning replaces that file; there is no other plan artifact.
+  Re-planning replaces that file; there is no other plan artifact. The run
+  works on the spec folder in its own worktree, and `design.md` is committed
+  with the code, so it is part of the PR.
 - **Two modes per run.** Manual: the architect writes `design.md` and the run
   stops for a person to read, edit and approve it. Automatic: once
   `design.md` is written, the architect engages the implementers itself.
@@ -234,9 +257,10 @@ make generate   # regenerate internal/apigen from api/openapi.yaml
 
 - **Tasks live in `bd`.** No markdown TODO lists, no other tracker. When the
   owner makes a decision, record it on the affected task.
-- **Commit and push to `origin` (github.com/npavlov/bulletfarm) as work is
-  finished.** The owner has asked for everything to be published there. Never
-  force-push, and never push anything that breaks the "nothing
+- **Every change goes through a pull request** on `origin`
+  (github.com/npavlov/bulletfarm): finish the work on a branch, push it, open
+  a PR, and the checks run there in CI. Nothing is pushed straight to `main`.
+  Never force-push, and never push anything that breaks the "nothing
   company-specific" rule.
 - **Use non-interactive flags** for file operations (`cp -f`, `mv -f`,
   `rm -f`): an aliased `-i` prompt hangs an agent forever.

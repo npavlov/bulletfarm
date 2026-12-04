@@ -5,8 +5,10 @@
 name: Identity scan
 
 on:
+  # Work reaches main only through pull requests: checks run on the PR, and
+  # once more on main after the merge.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:

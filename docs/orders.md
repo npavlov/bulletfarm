@@ -50,6 +50,10 @@ subset of TOML, so every file it accepts is one gc can parse too.
 
 ## The format
 
+The defaults below (report-only, the caps, the `ai-reviewed` label) and the
+`rig` and `reviewed_label` fields were confirmed by the owner on 2026-12-04.
+Re-review after new pushes and a token budget per order are left for later.
+
 ```toml
 [order]                      # gc's own table
 description = "Witness: review new pull requests of acme/storefront (GitHub)"

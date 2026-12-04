@@ -517,10 +517,10 @@ path the work reads or changes. How the injector decides that before the work
 starts (for example from the paths in the Imperator's plan) is bf-0bl.2.3 and
 bf-0bl.2.4.
 
-## Open questions
+## Decided proposals
 
-For the owner; each is a proposal above, marked here so it can be confirmed or
-changed on bf-0bl.2:
+The owner accepted all eight proposals on 2026-12-04; the collector
+(bf-0bl.2.2) implements them as written:
 
 1. **R3**: ignore `CLAUDE.local.md` and `AGENTS.local.md` even when someone has
    committed them.
