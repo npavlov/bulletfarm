@@ -23,9 +23,10 @@ and `order remove NAME` to delete it. Changes appear on gc's next scan.
 The command uses a directory lock and a same-filesystem rename
 so concurrent commands validate against the current order files.
 
-In the control center, open **Automatizations → Configure code review** and select **Create watch**. Choose a
-forge and repository, then enter any filters, review limits and schedule.
-Select **Create disabled watch** and use the switch on the repository card
+In the control center, open **Automatizations → New Automations → Code review**.
+Choose a forge and repository, then enter filters, review limits and a schedule.
+Confirm the settings with **Create automation**. The new watch appears in the
+configured list disabled. Use the switch on the repository card
 to start reviewing. **Edit watch** preserves the switch setting. **Remove
 watch** asks for confirmation and keeps the repository's review history.
 

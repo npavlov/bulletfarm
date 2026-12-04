@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppShell, EmptyState, Link, PageHeader, Stack, Tabs } from "./design-system";
+import { AppShell, Button, EmptyState, Link, PageHeader, Stack, Tabs } from "./design-system";
 import { ExampleScreen } from "./design-system/showcase/ExampleScreen";
 import { Showcase } from "./design-system/showcase/Showcase";
 import { BudgetWarnings } from "./screens/Budgets";
@@ -8,9 +8,10 @@ import { Maintenance } from "./screens/Maintenance";
 import { NetworkSettings } from "./screens/NetworkSettings";
 import { ReviewHistory } from "./screens/ReviewHistory";
 import { ReviewOrders } from "./screens/ReviewOrders";
+import { useReviewOrderFeed } from "./api/reviewOrders";
 import { ReviewPauseBanners } from "./screens/ReviewPauseBanners";
 import { Agents, AgentSession } from "./screens/Agents";
-import { Automatizations } from "./screens/Automatizations";
+import { Automatizations, AutomationTypes, NewCodeReview, ScheduledOrders } from "./screens/Automatizations";
 import { RunView } from "./screens/RunView";
 import { DispatchRun } from "./screens/DispatchRun";
 
@@ -34,12 +35,15 @@ export function App() {
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
 
-  if (hash === "#/showcase") return <Showcase />;
-  if (hash === "#/showcase/screen") return <ExampleScreen />;
-
   const bookmark = hash.replace(/^#\/?/, "");
   const path = bookmark === "terminal" || !bookmark ? "features"
     : bookmark.replace(/^runs(?=\/|$)/, "features").replace(/^witness(?=\/|$)/, "automatizations/code-review");
+  const creating = path === "automatizations/new" || path === "automatizations/new/code-review";
+  const configured = path === "automatizations" || path === "automatizations/code-review";
+  const reviewFeed = useReviewOrderFeed(creating || path.startsWith("showcase") ? "off" : configured ? "all" : "paused");
+  if (hash === "#/showcase") return <Showcase />;
+  if (hash === "#/showcase/screen") return <ExampleScreen />;
+
   const run = /^features\/([a-z0-9][a-z0-9-]*)(?:\/(progress|design|environment|terminal))?$/.exec(path);
   const session = /^agents\/([^/]+)$/.exec(path);
   let sessionId = "";
@@ -58,12 +62,18 @@ export function App() {
   } else if (sessionId) {
     content = <AgentSession key={sessionId} id={sessionId} />;
   } else if (path === "automatizations") {
-    content = <Automatizations />;
+    content = <Automatizations feed={reviewFeed} onNew={() => navigate("automatizations/new")} />;
+  } else if (path === "automatizations/new") {
+    content = <AutomationTypes onCodeReview={() => navigate("automatizations/new/code-review")} />;
+  } else if (path === "automatizations/new/code-review") {
+    content = <NewCodeReview onSaved={() => navigate("automatizations")} onCancel={() => navigate("automatizations/new")} />;
+  } else if (path === "automatizations/scheduled") {
+    content = <ScheduledOrders />;
   } else if (path === "automatizations/code-review" || path === "automatizations/code-review/history") {
-    content = <Stack><Link href="#/automatizations">All automatizations</Link><PageHeader title="Code review" />
+    content = <Stack><Link href="#/automatizations">All automatizations</Link><PageHeader title="Code review" actions={<Button onClick={() => navigate("automatizations/new")}>New Automations</Button>} />
       <Tabs label="Code review views" variant="secondary" value={path}
         items={[{ id: "automatizations/code-review", label: "Watches" }, { id: "automatizations/code-review/history", label: "Review history" }]} onChange={navigate} />
-      {path.endsWith("/history") ? <ReviewHistory /> : <ReviewOrders />}</Stack>;
+      {path.endsWith("/history") ? <ReviewHistory /> : <ReviewOrders feed={reviewFeed} />}</Stack>;
   } else if (["guzzoline", "guzzoline/budgets", "guzzoline/prices"].includes(path)) {
     content = <Stack><PageHeader title="Guzzoline" />
       <Tabs label="Guzzoline views" variant="secondary" value={path} onChange={navigate}
@@ -78,5 +88,5 @@ export function App() {
     content = <EmptyState title="Page not found">Return to <Link href="#/features">all features</Link>.</EmptyState>;
   }
   return <AppShell layout="workspace" tabs={sections} active={active} onNavigate={navigate}
-    banner={<><BudgetWarnings /><ReviewPauseBanners /></>}>{content}</AppShell>;
+    banner={<>{!creating && path !== "guzzoline/budgets" && <BudgetWarnings />}<ReviewPauseBanners orders={reviewFeed.paused} /></>}>{content}</AppShell>;
 }

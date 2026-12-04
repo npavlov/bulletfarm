@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import type { components } from "../api/schema";
-import { Banner, Button, ConfirmDialog, EmptyState, Loader, OrderCard, Panel, Row, Stack } from "../design-system";
+import { Banner, Button, ConfirmDialog, EmptyState, Loader, Mono, OrderCard, Panel, Row, Stack } from "../design-system";
 
+import { reviewOrderRequest, type ReviewOrderFeed } from "../api/reviewOrders";
 import { ManualReview } from "./ManualReview";
 import { ReviewOrderEditor } from "./ReviewOrderEditor";
 
@@ -22,51 +23,24 @@ function filterLabels(order: Order): string[] {
   return labels;
 }
 
-async function request(path = "", options?: RequestInit): Promise<Response> {
-  const response = await fetch("/api/v1/review-orders" + path, options);
-  if (!response.ok) {
-    const detail = await response.json().catch(() => null);
-    throw new Error(detail?.message || `The watch request failed (HTTP ${response.status}).`);
-  }
-  return response;
-}
-
-export function ReviewOrders() {
-  const [orders, setOrders] = useState<Order[]>();
+export function ReviewOrders({ feed }: { feed: ReviewOrderFeed }) {
+  const { orders, refresh } = feed;
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const [editor, setEditor] = useState<Order | "new">();
+  const [editor, setEditor] = useState<Order>();
   const [manual, setManual] = useState<Order>();
   const [removing, setRemoving] = useState<Order>();
-
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    const response = await request("", { signal });
-    const result: { orders: Order[] } = await response.json();
-    if (!signal?.aborted) setOrders(result.orders);
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    refresh(controller.signal).catch((err: Error) => {
-      if (!controller.signal.aborted) setProblem(err.message);
-    });
-    return () => controller.abort();
-  }, [refresh]);
 
   async function change(path: string, method: string, body?: unknown) {
     setBusy(true);
     setProblem("");
     try {
-      await request(path, {
+      await reviewOrderRequest(path, {
         method,
         headers: body === undefined ? undefined : { "Content-Type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      try {
-        await refresh();
-      } catch {
-        setProblem("The change was saved. Refresh to read the updated watches.");
-      }
+      await refresh();
       return true;
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "Could not update the watch.");
@@ -78,22 +52,20 @@ export function ReviewOrders() {
 
   if (manual) return <ManualReview order={manual.name} onClose={() => setManual(undefined)} />;
   if (editor) return <ReviewOrderEditor
-    order={editor === "new" ? undefined : editor}
+    order={editor}
     error={problem}
     busy={busy}
     onCancel={() => { setProblem(""); setEditor(undefined); }}
     onSave={async (name, settings) => {
-      const saved = await change("/" + encodeURIComponent(name), editor === "new" ? "POST" : "PUT", settings);
+      const saved = await change("/" + encodeURIComponent(name), "PUT", settings);
       if (saved) setEditor(undefined);
     }}
   />;
   return <Stack>
-    <Panel title="Review watches" actions={<Button tone="primary" disabled={busy} onClick={() => { setProblem(""); setEditor("new"); }}>Create watch</Button>}>
-    {problem && <Banner tone="bad" action={<Button size="sm" onClick={() => {
-      refresh().then(() => setProblem("")).catch((err: Error) => setProblem(err.message));
-    }}>Refresh</Button>}>{problem}</Banner>}
-    {!orders && !problem && <Loader label="Reading review watches" />}
-    {orders?.length === 0 && <EmptyState title="No review watches">Create a watch to review new pull or merge requests.</EmptyState>}
+    <Panel title="Code reviews" actions={<Button size="sm" disabled={busy} onClick={() => void refresh()}>Refresh</Button>}>
+    {(problem || feed.error) && <Banner tone="bad">{problem || feed.error}</Banner>}
+    {!orders && !feed.error && <Loader label="Reading review watches" />}
+    {orders?.length === 0 && <EmptyState title="No automations yet">Create a code review automation to watch a repository.</EmptyState>}
     {orders?.map((order) => <OrderCard
       key={order.name}
       repo={[order.host, order.repository].filter(Boolean).join("/")}
@@ -103,6 +75,7 @@ export function ReviewOrders() {
       enabled={order.enabled}
       disabled={busy}
       actions={<Row>
+        <Mono>{order.name}</Mono>
         <Button size="sm" disabled={busy} onClick={() => setManual(order)}>Review now</Button>
         <Button size="sm" disabled={busy} onClick={() => { setProblem(""); setEditor(order); }}>Edit watch</Button>
         <Button size="sm" tone="danger" disabled={busy} onClick={() => setRemoving(order)}>Remove watch</Button>
