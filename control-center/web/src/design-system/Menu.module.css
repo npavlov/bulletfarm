@@ -1,0 +1,90 @@
+.menu {
+  position: relative;
+  display: inline-flex;
+  width: fit-content;
+}
+
+/* Under the button, aligned to its right edge. */
+.popup {
+  position: absolute;
+  top: calc(100% + var(--bf-space-1));
+  right: 0;
+  z-index: var(--bf-z-menu);
+  display: flex;
+  flex-direction: column;
+  min-width: var(--bf-column-sm);
+  max-width: min(var(--bf-column-lg), calc(100vw - var(--bf-space-4) * 2));
+  padding: var(--bf-space-1) 0;
+  background: var(--bf-surface);
+  color: var(--bf-text);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+  border-radius: var(--bf-radius);
+  box-shadow: var(--bf-shadow-raised);
+  outline: var(--bf-border-width) solid transparent;
+  animation: appear var(--bf-duration) var(--bf-ease);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  width: 100%;
+  min-height: var(--bf-control-md);
+  margin: 0;
+  padding: var(--bf-space-1) var(--bf-space-3);
+  border: 0;
+  border-radius: var(--bf-radius);
+  background: none;
+  color: var(--bf-text);
+  font: 500 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+  text-align: start;
+  cursor: pointer;
+  outline: var(--bf-border-width) solid transparent;
+  transition: background-color var(--bf-duration-fast) var(--bf-ease);
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.item:hover,
+.item:focus {
+  background: var(--bf-surface-hover);
+}
+
+.item:focus-visible {
+  position: relative;
+  box-shadow: var(--bf-focus-ring);
+}
+
+/* Danger: the rust text, and the label says what is destroyed ("Abort run"). */
+.item[data-tone="danger"] {
+  color: var(--bf-bad-text);
+  font-weight: 600;
+}
+
+.item:disabled {
+  cursor: not-allowed;
+  background: none;
+  color: var(--bf-text-disabled);
+}
+
+/* Tap targets on phones */
+@media (max-width: 40rem), (pointer: coarse) {
+  .item {
+    min-height: var(--bf-control-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popup {
+    animation: none;
+  }
+}

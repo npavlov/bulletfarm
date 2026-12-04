@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import styles from "./VisuallyHidden.module.css";
 
-/** Text for assistive technology only. Used inside components. */
-export function VisuallyHidden({ children, id }: { children: ReactNode; id?: string }) {
+/** Text for assistive technology only. Used inside components. `div` when it holds block content such as a table. */
+export function VisuallyHidden({ children, id, as = "span" }: { children: ReactNode; id?: string; as?: "span" | "div" }) {
+  const Element = as;
   return (
-    <span className={styles.hidden} id={id}>
+    <Element className={styles.hidden} id={id}>
       {children}
-    </span>
+    </Element>
   );
 }

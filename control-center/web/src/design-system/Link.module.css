@@ -1,0 +1,64 @@
+.link {
+  color: var(--bf-accent-text);
+  text-decoration: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: calc(var(--bf-border-width) * 1.5);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  outline: var(--bf-border-width) solid transparent;
+  transition: text-decoration-thickness var(--bf-duration-fast) var(--bf-ease);
+}
+
+/* Hover thickens the underline: a change of shape, not only of colour. */
+.link:hover {
+  text-decoration-thickness: var(--bf-border-width);
+}
+
+.link:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* A link on its own: "Open pull request". */
+.link[data-variant="standalone"] {
+  /* Never stretched by a flex or grid parent. */
+  width: fit-content;
+  max-width: 100%;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--bf-space-1);
+  font: 600 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+  text-decoration: none;
+}
+
+.link[data-variant="standalone"]:hover {
+  text-decoration: underline;
+  text-decoration-thickness: var(--bf-border-width);
+}
+
+/* Where an external link goes. Inline-block, so the link's underline stays off it. */
+.host {
+  display: inline-block;
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-xs) / var(--bf-leading-tight) var(--bf-font-data);
+  text-decoration: none;
+}
+
+/* A refused (script) URL: the label as plain text. */
+.refused {
+  color: inherit;
+}
+
+.refused[data-variant="standalone"] {
+  font: 600 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+}
+
+/* Tap targets on phones */
+@media (max-width: 40rem), (pointer: coarse) {
+  .link[data-variant="standalone"] {
+    min-height: var(--bf-control-lg);
+    align-items: center;
+  }
+}

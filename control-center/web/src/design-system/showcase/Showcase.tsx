@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { Logo, ThemeToggle, ToastProvider } from "..";
+import { Link, Logo, ThemeToggle, ToastProvider } from "..";
 import styles from "./Showcase.module.css";
 import { specimens } from "./specimens";
 
@@ -19,18 +19,16 @@ export function Showcase() {
         <p className={styles.intro}>
           The Bullet Farm design system. Each component is shown in the Night theme and the Day theme. The toggle
           switches the page around them. See also{" "}
-          <a className={styles.link} href="#/showcase/screen">
-            a whole screen built from these components
-          </a>
+          <Link href="#/showcase/screen">a whole screen built from these components</Link>
           .
         </p>
         <nav aria-label="Components">
           <ul className={styles.toc}>
             {specimens.map((s) => (
               <li key={s.name}>
-                <a className={styles.link} href={`#/showcase`} onClick={(event) => jumpTo(event, slug(s.name))}>
+                <Link href="#/showcase" onClick={(event) => jumpTo(event, slug(s.name))}>
                   {s.name}
-                </a>
+                </Link>
               </li>
             ))}
           </ul>

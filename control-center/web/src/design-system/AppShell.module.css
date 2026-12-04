@@ -16,11 +16,16 @@
   background: var(--bf-accent);
   color: var(--bf-on-accent);
   font-weight: 600;
-  transform: translateY(-200%);
 }
 
-.skip:focus-visible {
-  transform: none;
+/* Hidden until focused. Clipped rather than moved: the shell is not always at the top of the page. */
+.skip:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .bar {

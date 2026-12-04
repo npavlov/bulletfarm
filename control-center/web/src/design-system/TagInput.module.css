@@ -1,0 +1,105 @@
+/* The box looks like a TextField input; the tags and the text input sit inside it. */
+.box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-1);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--bf-control-md);
+  padding: calc(var(--bf-space-1) / 2) var(--bf-space-1);
+  border: var(--bf-border-width) solid var(--bf-border-control);
+  border-radius: var(--bf-radius);
+  background: var(--bf-bg-sunken);
+  color: var(--bf-text);
+  font: 400 var(--bf-text-md) / var(--bf-leading) var(--bf-font-text);
+}
+
+.box:hover {
+  border-color: var(--bf-text-muted);
+}
+
+/* The ring goes round the whole box while its text input has keyboard focus. */
+.box:has(.input:focus-visible) {
+  border-color: var(--bf-border-control);
+  box-shadow: var(--bf-focus-ring);
+}
+
+.box[data-invalid="true"] {
+  border-color: var(--bf-bad-text);
+}
+
+.box[data-disabled="true"] {
+  cursor: not-allowed;
+  border-color: var(--bf-border);
+  color: var(--bf-text-disabled);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-1);
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bf-space-1);
+  min-width: 0;
+  max-width: 100%;
+  padding-left: var(--bf-space-2);
+  background: var(--bf-surface);
+  border: var(--bf-border-width) solid var(--bf-border);
+  font-size: var(--bf-text-sm);
+  line-height: var(--bf-leading-tight);
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.box[data-face="data"] .tag,
+.box[data-face="data"] .input {
+  font-family: var(--bf-font-data);
+  font-size: var(--bf-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.input {
+  flex: 1 1 10ch;
+  min-width: 10ch;
+  min-height: var(--bf-control-sm);
+  margin: 0;
+  padding: 0 var(--bf-space-2);
+  border: 0;
+  border-radius: var(--bf-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.input::placeholder {
+  color: var(--bf-text-muted);
+  opacity: 1;
+}
+
+.input:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .box {
+    min-height: var(--bf-control-lg);
+  }
+
+  .input {
+    min-height: var(--bf-control-lg);
+  }
+}

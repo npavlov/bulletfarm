@@ -56,9 +56,11 @@ export function Mono({ children, variant = "inline", label = "Code" }: MonoProps
       <pre ref={codeRef} className={styles.code} tabIndex={0} role="region" aria-label={label}>
         <code>{children}</code>
       </pre>
-      <Button size="sm" tone="ghost" icon="copy" onClick={onCopy}>
-        {copyWords[copy]}
-      </Button>
+      <span className={styles.copy}>
+        <Button size="sm" tone="ghost" icon="copy" onClick={onCopy}>
+          {copyWords[copy]}
+        </Button>
+      </span>
       <VisuallyHidden>
         <span role="status">{copy === "copied" ? "Copied to the clipboard" : copy === "manual" ? "Selected. Press Ctrl+C to copy." : ""}</span>
       </VisuallyHidden>

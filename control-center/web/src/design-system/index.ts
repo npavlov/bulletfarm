@@ -13,6 +13,8 @@ export { chooseTheme, useTheme, type Theme } from "./theme";
 // Actions
 export { Button, type ButtonProps } from "./Button";
 export { IconButton, type IconButtonProps } from "./IconButton";
+export { Link, type LinkProps, type LinkVariant } from "./Link";
+export { Menu, type MenuItem, type MenuProps, type MenuTriggerTone } from "./Menu";
 
 // Input
 export { Field, useFieldControl, type FieldProps, type FieldControl } from "./Field";
@@ -27,6 +29,7 @@ export {
   type SegmentOptions,
 } from "./SegmentedControl";
 export { ThemeToggle, type ThemeToggleProps } from "./ThemeToggle";
+export { TagInput, type TagInputProps } from "./TagInput";
 
 // Status and data
 export { Pill, type PillProps } from "./Pill";
@@ -37,6 +40,10 @@ export { SegmentBar, type SegmentBarProps } from "./SegmentBar";
 export { KeyValue, type KeyValueItem, type KeyValueProps } from "./KeyValue";
 export { Mono, type MonoProps } from "./Mono";
 export { DataTable, type DataTableColumn, type DataTableProps } from "./DataTable";
+export { Chart, type ChartKind, type ChartProps, type ChartSeries } from "./Chart";
+export { LogView, type LogViewProps } from "./LogView";
+export { Markdown, type MarkdownProps } from "./Markdown";
+export { Diff, type DiffProps, type DiffStatus } from "./Diff";
 
 // Structure
 export { AppShell, type AppShellProps } from "./AppShell";
@@ -55,9 +62,14 @@ export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
 export { Toast, ToastProvider, useToast, type ToastApi, type ToastProps } from "./Toast";
 export { Banner, type BannerProps } from "./Banner";
 export { Loader, type LoaderProps } from "./Loader";
+export { Tooltip, type TooltipProps } from "./Tooltip";
+export { Skeleton, type SkeletonProps } from "./Skeleton";
 
 // Brand and product pieces
 export { Logo, type LogoProps, type LogoVariant } from "./Logo";
 export { PixelIcon, pixelIconNames, type PixelIconName, type PixelIconProps, type PixelIconSize } from "./PixelIcon";
 export { RunCard, type RunCardProps } from "./RunCard";
 export { OrderCard, type OrderCardProps } from "./OrderCard";
+export { PlanView, type PlanCrew, type PlanSkip, type PlanUnit, type PlanViewProps } from "./PlanView";
+export { PairDevice, type PairDeviceProps } from "./PairDevice";
+export { DeviceRow, type DeviceRowProps } from "./DeviceRow";

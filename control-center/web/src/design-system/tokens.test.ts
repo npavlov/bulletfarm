@@ -97,6 +97,17 @@ const pairs: [string, string, number][] = [
   // An enabled switch: the track against its ground
   ["--bf-ok", "--bf-bg-sunken", UI],
   ["--bf-ok", "--bf-surface", UI],
+  // Diff lines: code and line numbers on added and removed lines
+  ["--bf-text", "--bf-diff-add", TEXT],
+  ["--bf-text", "--bf-diff-del", TEXT],
+  ["--bf-text-muted", "--bf-diff-add", TEXT],
+  ["--bf-text-muted", "--bf-diff-del", TEXT],
+  // Chart series against the panel and the page
+  ...["--bf-chart-1", "--bf-chart-2", "--bf-chart-3", "--bf-chart-4"].flatMap((series) =>
+    ["--bf-surface", "--bf-bg"].map((bg) => [series, bg, UI] as [string, string, number]),
+  ),
+  // The pairing QR code: scanners want strong contrast
+  ["--bf-qr-dark", "--bf-qr-light", 7],
 ];
 
 describe("tokens.css", () => {
