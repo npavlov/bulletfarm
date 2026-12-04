@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/v1/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the token limits, usage and 80/100 percent alerts. */
+        get: operations["getBudgets"];
+        /** Set one token limit. Zero disables it. Inherit removes a run override. */
+        put: operations["setBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usage": {
         parameters: {
             query?: never;
@@ -463,6 +481,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BudgetChange: {
+            /** @enum {string} */
+            scope: "run" | "day" | "witness";
+            /** @description Named run override when scope is run. */
+            run?: string;
+            /** Format: int64 */
+            limit?: number;
+            /** @description Remove the named run override to inherit the city run limit. */
+            inherit?: boolean;
+        };
+        BudgetMeter: {
+            /** @enum {string} */
+            scope: "run" | "day" | "witness";
+            run: string;
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            used: number;
+            /** @enum {string} */
+            status: "unlimited" | "ok" | "warning" | "exhausted";
+            /** @description True when using a named run's own limit. */
+            override: boolean;
+        };
         UsageGroup: {
             key: string;
             label: string;
@@ -765,6 +806,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Invalid scope, run identifier or limit. */
+        InvalidBudget: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Network binding of this control center. */
         NetworkSettings: {
             headers: {
@@ -791,6 +841,54 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getBudgets: {
+        parameters: {
+            query?: {
+                run?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run, UTC day and daily Witness budget meters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetMeter"][];
+                };
+            };
+            400: components["responses"]["InvalidBudget"];
+        };
+    };
+    setBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetChange"];
+            };
+        };
+        responses: {
+            /** @description Saved budget status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetMeter"][];
+                };
+            };
+            400: components["responses"]["InvalidBudget"];
+        };
+    };
     getUsage: {
         parameters: {
             query?: {

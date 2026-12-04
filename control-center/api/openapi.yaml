@@ -24,6 +24,38 @@ tags:
   - name: orders
   - name: events
 paths:
+  /api/v1/budgets:
+    get:
+      operationId: getBudgets
+      summary: Read the token limits, usage and 80/100 percent alerts.
+      parameters:
+        - name: run
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Run, UTC day and daily Witness budget meters.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/BudgetMeter" } }
+        "400":
+          $ref: "#/components/responses/InvalidBudget"
+    put:
+      operationId: setBudget
+      summary: Set one token limit. Zero disables it. Inherit removes a run override.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BudgetChange" }
+      responses:
+        "200":
+          description: Saved budget status.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/BudgetMeter" } }
+        "400":
+          $ref: "#/components/responses/InvalidBudget"
   /api/v1/usage:
     get:
       operationId: getUsage
@@ -679,6 +711,11 @@ components:
       type: http
       scheme: bearer
   responses:
+    InvalidBudget:
+      description: Invalid scope, run identifier or limit.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     NetworkSettings:
       description: Network binding of this control center.
       content:
@@ -690,6 +727,24 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    BudgetChange:
+      type: object
+      required: [scope]
+      properties:
+        scope: { type: string, enum: [run, day, witness] }
+        run: { type: string, description: Named run override when scope is run. }
+        limit: { type: integer, format: int64, minimum: 0, x-go-type-skip-optional-pointer: false }
+        inherit: { type: boolean, description: Remove the named run override to inherit the city run limit. }
+    BudgetMeter:
+      type: object
+      required: [scope, run, limit, used, status, override]
+      properties:
+        scope: { type: string, enum: [run, day, witness] }
+        run: { type: string }
+        limit: { type: integer, format: int64 }
+        used: { type: integer, format: int64 }
+        status: { type: string, enum: [unlimited, ok, warning, exhausted], x-enum-varnames: [BudgetUnlimited, BudgetOK, BudgetWarning, BudgetExhausted] }
+        override: { type: boolean, description: True when using a named run's own limit. }
     UsageGroup:
       type: object
       required: [key, label, track, tokens, input, output, cacheRead, cacheWrite, costMicrousd, unpriced]

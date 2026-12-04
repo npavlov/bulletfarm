@@ -12,10 +12,12 @@ var ErrUsageGroup = errors.New("choose day, track, role, model, run or unit; uni
 
 // Convoys can acquire a review record after the usage was collected. Witness
 // roles identify reviews in flight, including sessions awaiting assignment.
-const usageTracks = `, witness(convoy) AS (
+const witnessConvoys = `witness(convoy) AS (
 	SELECT convoy_id FROM reviews WHERE convoy_id<>''
 	UNION SELECT run_id FROM token_usage WHERE run_id<>'' AND (role GLOB 'review-*' OR role GLOB 'reviewer*')
-), classified AS (
+)`
+
+const usageTracks = `, ` + witnessConvoys + `, classified AS (
 	SELECT p.*, CASE WHEN w.convoy IS NOT NULL OR role GLOB 'review-*' OR role GLOB 'reviewer*' THEN 'Witness'
 		WHEN role IN ('architect','implementer','integrator','solo','tester') OR run_id IN (SELECT id FROM runs) THEN 'Pipeline'
 		ELSE 'Unattributed' END track

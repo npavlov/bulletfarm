@@ -21,6 +21,72 @@ const (
 	DeviceCookieScopes = "DeviceCookie.Scopes"
 )
 
+// Defines values for BudgetChangeScope.
+const (
+	BudgetChangeScopeDay     BudgetChangeScope = "day"
+	BudgetChangeScopeRun     BudgetChangeScope = "run"
+	BudgetChangeScopeWitness BudgetChangeScope = "witness"
+)
+
+// Valid indicates whether the value is a known member of the BudgetChangeScope enum.
+func (e BudgetChangeScope) Valid() bool {
+	switch e {
+	case BudgetChangeScopeDay:
+		return true
+	case BudgetChangeScopeRun:
+		return true
+	case BudgetChangeScopeWitness:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BudgetMeterScope.
+const (
+	BudgetMeterScopeDay     BudgetMeterScope = "day"
+	BudgetMeterScopeRun     BudgetMeterScope = "run"
+	BudgetMeterScopeWitness BudgetMeterScope = "witness"
+)
+
+// Valid indicates whether the value is a known member of the BudgetMeterScope enum.
+func (e BudgetMeterScope) Valid() bool {
+	switch e {
+	case BudgetMeterScopeDay:
+		return true
+	case BudgetMeterScopeRun:
+		return true
+	case BudgetMeterScopeWitness:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BudgetMeterStatus.
+const (
+	BudgetExhausted BudgetMeterStatus = "exhausted"
+	BudgetOK        BudgetMeterStatus = "ok"
+	BudgetUnlimited BudgetMeterStatus = "unlimited"
+	BudgetWarning   BudgetMeterStatus = "warning"
+)
+
+// Valid indicates whether the value is a known member of the BudgetMeterStatus enum.
+func (e BudgetMeterStatus) Valid() bool {
+	switch e {
+	case BudgetExhausted:
+		return true
+	case BudgetOK:
+		return true
+	case BudgetUnlimited:
+		return true
+	case BudgetWarning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Degraded HealthStatus = "degraded"
@@ -308,6 +374,38 @@ func (e GetUsageParamsGroup) Valid() bool {
 		return false
 	}
 }
+
+// BudgetChange defines model for BudgetChange.
+type BudgetChange struct {
+	// Inherit Remove the named run override to inherit the city run limit.
+	Inherit bool   `json:"inherit,omitempty"`
+	Limit   *int64 `json:"limit,omitempty"`
+
+	// Run Named run override when scope is run.
+	Run   string            `json:"run,omitempty"`
+	Scope BudgetChangeScope `json:"scope"`
+}
+
+// BudgetChangeScope defines model for BudgetChange.Scope.
+type BudgetChangeScope string
+
+// BudgetMeter defines model for BudgetMeter.
+type BudgetMeter struct {
+	Limit int64 `json:"limit"`
+
+	// Override True when using a named run's own limit.
+	Override bool              `json:"override"`
+	Run      string            `json:"run"`
+	Scope    BudgetMeterScope  `json:"scope"`
+	Status   BudgetMeterStatus `json:"status"`
+	Used     int64             `json:"used"`
+}
+
+// BudgetMeterScope defines model for BudgetMeter.Scope.
+type BudgetMeterScope string
+
+// BudgetMeterStatus defines model for BudgetMeter.Status.
+type BudgetMeterStatus string
 
 // DependencyStatus defines model for DependencyStatus.
 type DependencyStatus struct {
@@ -691,8 +789,16 @@ type UsageGroup struct {
 	Unpriced int64 `json:"unpriced"`
 }
 
+// InvalidBudget defines model for InvalidBudget.
+type InvalidBudget = Error
+
 // UpstreamError defines model for UpstreamError.
 type UpstreamError = Error
+
+// GetBudgetsParams defines parameters for GetBudgets.
+type GetBudgetsParams struct {
+	Run string `form:"run,omitempty" json:"run,omitempty"`
+}
 
 // SetNetworkJSONBody defines parameters for SetNetwork.
 type SetNetworkJSONBody struct {
@@ -736,6 +842,9 @@ type GetUsageParams struct {
 // GetUsageParamsGroup defines parameters for GetUsage.
 type GetUsageParamsGroup string
 
+// SetBudgetJSONRequestBody defines body for SetBudget for application/json ContentType.
+type SetBudgetJSONRequestBody = BudgetChange
+
 // SetNetworkJSONRequestBody defines body for SetNetwork for application/json ContentType.
 type SetNetworkJSONRequestBody SetNetworkJSONBody
 
@@ -768,6 +877,12 @@ type SendBackRunDesignJSONRequestBody = DesignRevision
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// Read the token limits, usage and 80/100 percent alerts.
+	// (GET /api/v1/budgets)
+	GetBudgets(w http.ResponseWriter, r *http.Request, params GetBudgetsParams)
+	// Set one token limit. Zero disables it. Inherit removes a run override.
+	// (PUT /api/v1/budgets)
+	SetBudget(w http.ResponseWriter, r *http.Request)
 	// List active paired devices and identify the calling device.
 	// (GET /api/v1/devices)
 	ListDevices(w http.ResponseWriter, r *http.Request)
@@ -877,6 +992,63 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetBudgets operation middleware
+func (siw *ServerInterfaceWrapper) GetBudgets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBudgetsParams
+
+	// ------------- Optional query parameter "run" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBudgets(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetBudget operation middleware
+func (siw *ServerInterfaceWrapper) SetBudget(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBudget(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListDevices operation middleware
 func (siw *ServerInterfaceWrapper) ListDevices(w http.ResponseWriter, r *http.Request) {
@@ -1936,6 +2108,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/budgets", wrapper.GetBudgets)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/budgets", wrapper.SetBudget)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/devices", wrapper.ListDevices)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/devices/{deviceId}", wrapper.RevokeDevice)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/health", wrapper.GetHealth)
@@ -1973,9 +2147,63 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	return m
 }
 
+type InvalidBudgetJSONResponse Error
+
 type NetworkSettingsJSONResponse NetworkSettings
 
 type UpstreamErrorJSONResponse Error
+
+type GetBudgetsRequestObject struct {
+	Params GetBudgetsParams
+}
+
+type GetBudgetsResponseObject interface {
+	VisitGetBudgetsResponse(w http.ResponseWriter) error
+}
+
+type GetBudgets200JSONResponse []BudgetMeter
+
+func (response GetBudgets200JSONResponse) VisitGetBudgetsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetBudgets400JSONResponse struct{ InvalidBudgetJSONResponse }
+
+func (response GetBudgets400JSONResponse) VisitGetBudgetsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetBudgetRequestObject struct {
+	Body *SetBudgetJSONRequestBody
+}
+
+type SetBudgetResponseObject interface {
+	VisitSetBudgetResponse(w http.ResponseWriter) error
+}
+
+type SetBudget200JSONResponse []BudgetMeter
+
+func (response SetBudget200JSONResponse) VisitSetBudgetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetBudget400JSONResponse struct{ InvalidBudgetJSONResponse }
+
+func (response SetBudget400JSONResponse) VisitSetBudgetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
 
 type ListDevicesRequestObject struct {
 }
@@ -2914,6 +3142,12 @@ func (response GetUsage400JSONResponse) VisitGetUsageResponse(w http.ResponseWri
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// Read the token limits, usage and 80/100 percent alerts.
+	// (GET /api/v1/budgets)
+	GetBudgets(ctx context.Context, request GetBudgetsRequestObject) (GetBudgetsResponseObject, error)
+	// Set one token limit. Zero disables it. Inherit removes a run override.
+	// (PUT /api/v1/budgets)
+	SetBudget(ctx context.Context, request SetBudgetRequestObject) (SetBudgetResponseObject, error)
 	// List active paired devices and identify the calling device.
 	// (GET /api/v1/devices)
 	ListDevices(ctx context.Context, request ListDevicesRequestObject) (ListDevicesResponseObject, error)
@@ -3042,6 +3276,63 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetBudgets operation middleware
+func (sh *strictHandler) GetBudgets(w http.ResponseWriter, r *http.Request, params GetBudgetsParams) {
+	var request GetBudgetsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBudgets(ctx, request.(GetBudgetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBudgets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBudgetsResponseObject); ok {
+		if err := validResponse.VisitGetBudgetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetBudget operation middleware
+func (sh *strictHandler) SetBudget(w http.ResponseWriter, r *http.Request) {
+	var request SetBudgetRequestObject
+
+	var body SetBudgetJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetBudget(ctx, request.(SetBudgetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetBudget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetBudgetResponseObject); ok {
+		if err := validResponse.VisitSetBudgetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListDevices operation middleware
