@@ -1,0 +1,6 @@
+description = "Suspended routing target for gc drain workflow roots"
+scope = "rig"
+suspended = true
+option_defaults = { model = "cheap" }
+min_active_sessions = 0
+max_active_sessions = 1

@@ -8,6 +8,39 @@ args.shift(4) # --city PATH --rig NAME
 case args.shift(2)
 when ['bd', 'show']
   puts JSON.generate([items.fetch(args.first)])
+when ['bd', 'list']
+  rows = items.values
+  rows = rows.select { |r| r['id'] == args.fetch(args.index('--id') + 1) } if args.include?('--id')
+  rows = rows.select { |r| r['title'] == args.fetch(args.index('--title') + 1) } if args.include?('--title')
+  puts JSON.generate(rows)
+when ['bd', 'create']
+  title = args.shift
+  id = args.fetch(args.index('--id') + 1)
+  abort "duplicate #{id}" if items.key?(id)
+  meta = JSON.parse(args.fetch(args.index('--metadata') + 1))
+  items[id] = {'id' => id, 'title' => title, 'issue_type' => 'task', 'status' => 'open', 'metadata' => meta}
+  puts id
+when ['bd', 'dep']
+  abort 'expected add' unless args.shift == 'add'
+  issue, blocker = args
+  edges = (items.fetch(issue)['dependencies'] ||= [])
+  edge = {'id' => items.fetch(blocker)['id'], 'dependency_type' => 'blocks'}
+  edges << edge unless edges.include?(edge)
+when ['convoy', 'create']
+  title = args.shift
+  id = 'demo-units'
+  abort 'duplicate convoy' if items.key?(id)
+  edges = args.take_while { |a| !a.start_with?('--') }.map { |a| {'id' => items.fetch(a)['id'], 'dependency_type' => 'tracks'} }
+  items[id] = {'id' => id, 'title' => title, 'issue_type' => 'convoy', 'status' => 'open', 'dependencies' => edges}
+  puts JSON.generate('convoy_id' => id)
+when ['formula', 'cook']
+  formula = args.shift
+  convoy = args.fetch(args.index('--attach') + 1)
+  id = 'demo-workflow'
+  abort 'duplicate workflow' if items.key?(id)
+  items[id] = {'id' => id, 'metadata' => {'gc.input_convoy_id' => convoy, 'gc.formula_name' => formula}}
+  items.fetch(convoy).fetch('dependencies') << {'id' => id, 'dependency_type' => 'blocks'}
+  puts JSON.generate('root_id' => id)
 when ['bd', 'update']
   row = items.fetch(args.shift)
   args.each_slice(2) do |flag, arg|

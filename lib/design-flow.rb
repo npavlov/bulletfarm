@@ -2,10 +2,12 @@ require 'digest'
 require 'fileutils'
 require 'json'
 require 'open3'
+require_relative 'pipeline-build'
 
 # The run convoy is the authority for planning. A native human gate blocks
 # closure of the run while the operator reads the editable design.
 class DesignFlow
+  include PipelineBuild
   def initialize(city, name, rig, base, run)
     raise 'invalid run ID' unless run.match?(/\A[a-z0-9][a-z0-9-]*\z/)
     @run, @city, @name, @rig, @base = run, city, name, rig, base
@@ -57,8 +59,10 @@ class DesignFlow
   end
 
   def inspect_design
+    cap = Integer(field('max_hands'), 10)
+    raise 'full-flow crew cap must be between 1 and 20' unless cap.between?(1, 20)
     JSON.parse(command('/bin/bash', File.join(__dir__, 'plan.sh'), 'inspect',
-      @city, @name, @tree, @spec, field('max_hands')))
+      @city, @name, @tree, @spec, cap.to_s))
   end
 
   def gate
@@ -77,6 +81,10 @@ class DesignFlow
 
   def submit(generation)
     raise 'stale planning assignment' unless generation == field('plan_generation')
+    if field('mode') == 'automatic'
+      accept_design if field('phase') == 'planning'
+      return start_units
+    end
     raise 'expected manual mode' unless field('mode') == 'manual'
     raise 'run is not waiting for a design' unless %w[planning awaiting_approval].include?(field('phase'))
     inspect_design
@@ -110,21 +118,27 @@ class DesignFlow
     old
   end
 
+  def accept_design
+    design = inspect_design
+    revision = commit_design(design.fetch('sha256'))
+    update('design_commit' => revision, 'design_sha256' => design.fetch('sha256'), 'phase' => 'approved')
+  end
+
   def approve
     raise 'expected manual mode' unless field('mode') == 'manual'
+    return state if field('phase') == 'implementing'
     unless field('phase') == 'approved'
       raise 'run is not awaiting approval' unless field('phase') == 'awaiting_approval'
-      design = inspect_design
-      revision = commit_design(design.fetch('sha256'))
-      update('design_commit' => revision, 'design_sha256' => design.fetch('sha256'), 'phase' => 'approved')
+      accept_design
     end
     gate_id = field('approval_id')
     command(*@bd, 'gate', 'resolve', gate_id) unless record(gate_id)['status'] == 'closed'
-    state
+    start_units
   end
 
   def state
     {'run_id' => @run, 'phase' => field('phase'), 'design_path' => @design,
+     'convoy_id' => @meta['bf.unit_convoy'], 'workflow_id' => @meta['bf.build_workflow'],
      'design_commit' => @meta['bf.design_commit'], 'approval_id' => @meta['bf.approval_id']}
   end
 end

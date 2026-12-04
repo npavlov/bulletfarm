@@ -1,0 +1,72 @@
+require 'json'
+require 'pathname'
+
+module PipelineBuild
+  def start_units
+    return state if field('phase') == 'implementing'
+    raise 'no accepted design' unless field('phase') == 'approved'
+    snapshot = inspect_design
+    raise 'restore the accepted design before retrying dispatch' unless snapshot.fetch('sha256') == field('design_sha256')
+    revision = field('design_commit')
+    raise 'run branch moved before unit dispatch' unless command('git', '-C', @tree, 'rev-parse', 'HEAD').strip == revision
+    report = File.join(@city, '.gc/bulletfarm/receipts', @run)
+    FileUtils.mkdir_p(report)
+    units = snapshot.fetch('plan').fetch('units')
+    members = {}
+    units.each do |u|
+      unit = u.fetch('id')
+      id = "#{@run}-unit-#{unit}"
+      tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; bf_worktree_unit "$2" "$3" "$4" "$5"',
+                     'create-unit-worktree', __dir__, @rig, @base, @run, unit).strip
+      attrs = {'bf.run_id' => @run, 'bf.unit_id' => unit, 'bf.base_commit' => revision,
+               'bf.unit_paths' => JSON.generate(snapshot.fetch('files').fetch(unit)),
+               'bf.worktree' => tree, 'bf.branch' => "bulletfarm/unit-#{@run}/#{unit}",
+               'bf.spec_dir' => File.expand_path(Pathname.new(@spec).relative_path_from(Pathname.new(@tree)).to_s, tree),
+               'bf.receipt_dir' => report}
+      rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
+      if rows.empty?
+        command(*@bd, 'create', u.fetch('title'), '--id', id, '--silent',
+                '--description', u.fetch('acceptance').join("\n"), '--metadata', JSON.generate(attrs))
+      elsif attrs.any? { |k, v| rows.first.fetch('metadata', {})[k] != v }
+        raise "existing bead #{id} has a different assignment"
+      end
+      members[unit] = id
+    end
+    units.each do |u|
+      u.fetch('needs').each do |need|
+        command(*@bd, 'dep', 'add', members.fetch(u.fetch('id')), members.fetch(need))
+      end
+    end
+
+    title = "Units for #{@run}"
+    matches = JSON.parse(command(*@bd, 'list', '--all', '--type', 'convoy', '--title', title, '--limit', '0', '--json'))
+    matching = matches.select { |row| row['title'] == title }
+    raise "ambiguous unit convoy for #{@run}" if matching.size > 1
+    if matching.empty?
+      convoy = JSON.parse(command(*@gc, 'convoy', 'create', title, *members.values, '--owned', '--json')).fetch('convoy_id')
+    else
+      convoy = matching.first.fetch('id')
+      tracked = record(convoy).fetch('dependencies', []).select { |d| d['dependency_type'] == 'tracks' }.map { |d| d['id'] }
+      raise 'existing convoy does not track exactly the assigned units' unless tracked.sort == members.values.sort
+    end
+
+    gate = command('/bin/bash', File.join(__dir__, 'unit-gate.sh'), 'install', @city, @name, @rig, @base).strip
+    # cook --attach records a blocks edge to its workflow root. Inspect it
+    # first so a retry after a successful cook reuses even a completed root.
+    attached = record(convoy).fetch('dependencies', []).select { |d| d['dependency_type'] == 'blocks' }
+    raise 'unexpected build convoy dependencies' if attached.length > 1
+    root = if attached.empty?
+      result = JSON.parse(command(*@gc, 'formula', 'cook', 'bulletfarm-build', '--attach', convoy,
+        '--var', "parking=#{@name}/bulletfarm.unit-root", '--var', "implementer=#{@name}/bulletfarm.implementer",
+        '--var', "unit_gate=#{gate}", '--json'))
+      result.fetch('root_id')
+    else
+      item = record(attached.first.fetch('id'))
+      raise 'unexpected build attachment' unless item.fetch('metadata')['gc.input_convoy_id'] == convoy &&
+        item.fetch('metadata')['gc.formula_name'] == 'bulletfarm-build'
+      item.fetch('id')
+    end
+    update('unit_convoy' => convoy, 'build_workflow' => root, 'phase' => 'implementing')
+    state
+  end
+end

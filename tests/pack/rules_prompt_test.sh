@@ -33,6 +33,10 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
       [ -f "$dir/agent.toml" ] || continue
       role="${dir##*/}"
       t_status "gc primes $role for $provider" 0 gc --city "$city" prime --strict "demo/bulletfarm.$role"
+      if [ "$role" = unit-root ]; then
+        t_not_contains "$provider parking target does not load a worker prompt" '--prompt WORKTREE AUDIENCE' "$T_OUT"
+        continue
+      fi
       t_contains "pack loader in $provider $role prompt" "$T_ROOT/lib/rules.sh" "$T_OUT"
       t_contains "post-claim rule selection in $provider $role prompt" '--prompt WORKTREE AUDIENCE' "$T_OUT"
     done

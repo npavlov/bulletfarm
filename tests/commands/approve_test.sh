@@ -14,6 +14,7 @@ git -C "$rig" worktree add -qb bulletfarm/run-demo-run "$tree"
 export BF_FIXTURE_DB="$T_SCRATCH/beads.json" GC_BIN="$T_ROOT/tests/fixtures/pipeline/gc"
 printf '%s\n' '{"demo-run":{"id":"demo-run","issue_type":"convoy","status":"open","metadata":{"bf.rig":"demo","bf.flow":"full","bf.phase":"planning","bf.mode":"manual","bf.spec_dir":"specs/export","bf.max_hands":"2","bf.plan_generation":"1"}}}' > "$BF_FIXTURE_DB"
 export BULLETFARM_CITY_DIR="$city" BULLETFARM_RIG_DIR="$rig" BULLETFARM_RIG=demo
+cp -f "$BF_FIXTURE_DB" "$T_SCRATCH/original-db"
 submit() { ruby --disable-gems "$T_ROOT/lib/design-flow.rb" submit "$city" demo "$rig" "$base" "$run" "$1"; }
 approve() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo approve "$run" --json; }
 awk 'BEGIN {print "# Export records"} /^```bulletfarm-plan$/ {take=1} take {print} take && /^```$/ {exit}' "$T_ROOT/docs/design.md" > "$spec/design.md"
@@ -38,4 +39,14 @@ t_eq 'other staged changes survive' unrelated "$(git -C "$tree" diff --cached --
 t_eq 'gate resolved' closed "$(jq -r '."demo-approval".status' "$BF_FIXTURE_DB")"
 t_status 'retry accepted gate' 0 approve
 t_eq 'no duplicate commit' "$rev" "$(git -C "$tree" rev-parse HEAD)"
+t_eq 'manual approval starts native implementation' implementing "$(jq -r .phase <<< "$T_OUT")"
+t_eq 'unit dependency projected onto members' demo-run-unit-encoder "$(jq -r '."demo-run-unit-download".dependencies[0].id' "$BF_FIXTURE_DB")"
+t_eq 'unit immutable base' "$rev" "$(jq -r '."demo-run-unit-encoder".metadata["bf.base_commit"]' "$BF_FIXTURE_DB")"
+t_eq 'worktree for each unit' "$rev" "$(git -C "$base/$run/units/download" rev-parse HEAD)"
+jq '."demo-run".metadata["bf.mode"]="automatic"' "$T_SCRATCH/original-db" > "$BF_FIXTURE_DB"
+t_status 'automatic submission starts the same implementation' 0 submit 1
+t_eq 'automatic has no approval gate' null "$(jq -r '.["demo-approval"]' "$BF_FIXTURE_DB")"
+t_eq 'actual workflow returned' demo-workflow "$(jq -r .workflow_id <<< "$T_OUT")"
+t_eq 'actual unit convoy returned' demo-units "$(jq -r .convoy_id <<< "$T_OUT")"
+t_status 'repeat automatic handoff is idempotent' 0 submit 1
 t_done
