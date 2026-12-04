@@ -20,7 +20,7 @@ func pairingTransport(next http.Handler) http.Handler {
 		if r.URL.Path == auth.ExchangePath && r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		}
-		if r.URL.Path == auth.ExchangePath || r.URL.Path == "/api/v1/pairings" {
+		if r.URL.Path == auth.ExchangePath || r.URL.Path == "/api/v1/pairings" || r.URL.Path == "/mcp" {
 			w.Header().Set("Cache-Control", "no-store")
 			r = r.WithContext(context.WithValue(r.Context(), securePairingKey{}, r.TLS != nil))
 		}

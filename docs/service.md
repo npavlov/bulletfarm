@@ -130,6 +130,19 @@ connected. Use **Revoke** in the panel or `bulletfarm devices revoke ID`
 in the CLI to invalidate its cookie and bearer token and disconnect its
 open event streams. The device needs a new pairing link to reconnect.
 
+## Connect an MCP client
+
+Choose the Streamable HTTP transport and enter
+`http://127.0.0.1:7788/mcp` on the machine running the control center.
+On a paired device, use the LAN address and send its token in the
+`Authorization: Bearer <device-token>` header. Clients which share the
+paired browser's cookie can use that cookie instead.
+
+Use `tools/list` to discover the operations available on the running
+version. They use the same handlers as the HTTP API. For example,
+`list_review_orders` shows configured Witness watches and
+`set_review_order_enabled` accepts an order name and an `enabled` boolean.
+
 ## Exit status
 
 | Code | Meaning |

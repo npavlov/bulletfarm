@@ -1,0 +1,118 @@
+// Package mcpserver exposes operator actions through Streamable HTTP. Each
+// tool calls the same in-process API handler as the panel, with typed inputs
+// and a fixed method and path. No terminal or arbitrary HTTP tool is exposed.
+package mcpserver
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/version"
+)
+
+type empty struct{}
+
+func reviewHistory(in apigen.ListReviewHistoryParams) (string, any) {
+	query := url.Values{}
+	if in.Limit != nil {
+		query.Set("limit", strconv.Itoa(*in.Limit))
+	}
+	if in.Offset != nil {
+		query.Set("offset", strconv.Itoa(*in.Offset))
+	}
+	target := url.URL{Path: "/api/v1/review-history", RawQuery: query.Encode()}
+	return target.String(), nil
+}
+
+type runID struct {
+	ID string `json:"id" jsonschema:"Run convoy id"`
+}
+type deviceID struct {
+	ID string `json:"id" jsonschema:"Paired device id"`
+}
+type orderName struct {
+	Name string `json:"name" jsonschema:"Review order name"`
+}
+type orderSettings struct {
+	Name     string                     `json:"name"`
+	Settings apigen.ReviewOrderSettings `json:"settings"`
+}
+type orderToggle struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+func Handler(api http.Handler, log *slog.Logger) http.Handler {
+	server := mcp.NewServer(&mcp.Implementation{Name: "bulletfarm", Version: version.Get().Version}, nil)
+	noArgs := func(path string) func(empty) (string, any) { return func(empty) (string, any) { return path, nil } }
+	bind(server, api, "get_health", "Read service health and dependency status.", "GET", noArgs("/api/v1/health"))
+	bind(server, api, "list_runs", "List open runs and progress.", "GET", noArgs("/api/v1/runs"))
+	bind(server, api, "get_run", "Read a run and its units.", "GET", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID), nil })
+	bind(server, api, "list_orders", "List orders known to Gas City.", "GET", noArgs("/api/v1/orders"))
+	bind(server, api, "list_review_orders", "List configured Witness review watches.", "GET", noArgs("/api/v1/review-orders"))
+	bind(server, api, "list_review_history", "Read review history, newest first. Limit defaults to 50 (1–100); offset defaults to 0.", "GET", reviewHistory)
+	named := func(name string) string { return "/api/v1/review-orders/" + url.PathEscape(name) }
+	withSettings := func(in orderSettings) (string, any) { return named(in.Name), in.Settings }
+	bind(server, api, "create_review_order", "Create a disabled Witness review order.", "POST", withSettings)
+	bind(server, api, "edit_review_order", "Replace a review order's settings, preserving its enabled state.", "PUT", withSettings)
+	bind(server, api, "set_review_order_enabled", "Enable or disable a Witness order.", "PUT", func(in orderToggle) (string, any) {
+		return named(in.Name) + "/enabled", map[string]bool{"enabled": in.Enabled}
+	})
+	bind(server, api, "remove_review_order", "Remove a Witness review order.", "DELETE", func(in orderName) (string, any) { return named(in.Name), nil })
+	bind(server, api, "get_network", "Show current and next-start listen addresses.", "GET", noArgs("/api/v1/network"))
+	bind(server, api, "set_network", "Set access for the next service start. Choose local or lan.", "PUT", func(in apigen.SetNetworkJSONRequestBody) (string, any) { return "/api/v1/network", in })
+	bind(server, api, "create_pairing", "Issue a five-minute pairing link and QR matrix; supersedes the previous invitation.", "POST", noArgs("/api/v1/pairings"))
+	bind(server, api, "list_devices", "List active paired devices and identify the calling device.", "GET", noArgs("/api/v1/devices"))
+	bind(server, api, "revoke_device", "Revoke a paired device and disconnect its active requests.", "DELETE", func(in deviceID) (string, any) { return "/api/v1/devices/" + url.PathEscape(in.ID), nil })
+
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
+		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: log, PropagateRequestCancellation: true})
+}
+
+func bind[In any](s *mcp.Server, api http.Handler, name, description, method string, target func(In) (string, any)) {
+	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: method == http.MethodGet}}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		path, body := target(in)
+		var payload bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&payload).Encode(body); err != nil {
+				return nil, nil, err
+			}
+		}
+		r, err := http.NewRequestWithContext(ctx, method, path, &payload)
+		if err != nil {
+			return nil, nil, err
+		}
+		if body != nil {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		response := httptest.NewRecorder()
+		api.ServeHTTP(response, r)
+		if response.Code < 200 || response.Code >= 300 {
+			var problem apigen.Error
+			if json.Unmarshal(response.Body.Bytes(), &problem) == nil && problem.Message != "" {
+				return nil, nil, errors.New(problem.Message)
+			}
+			return nil, nil, fmt.Errorf("control center returned HTTP %d", response.Code)
+		}
+		if response.Code == http.StatusNoContent {
+			return nil, map[string]bool{"ok": true}, nil
+		}
+		var out any
+		decoder := json.NewDecoder(response.Body)
+		decoder.UseNumber()
+		if err := decoder.Decode(&out); err != nil {
+			return nil, nil, err
+		}
+		return nil, out, nil
+	})
+}

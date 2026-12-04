@@ -18,6 +18,7 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/config"
 	"github.com/npavlov/bulletfarm/control-center/internal/events"
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
+	"github.com/npavlov/bulletfarm/control-center/internal/mcpserver"
 )
 
 // Options are the parts the HTTP surface is built from.
@@ -71,6 +72,7 @@ func Handler(o Options) http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such API endpoint: "+r.Method+" "+r.URL.Path)
 	})
+	mux.Handle("/mcp", mcpserver.Handler(logRequests(log, mux), log))
 	if o.UI != nil {
 		mux.Handle("/", o.UI)
 	}
