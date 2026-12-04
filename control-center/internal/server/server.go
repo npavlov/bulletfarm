@@ -81,10 +81,10 @@ func Handler(o Options) http.Handler {
 		mux.HandleFunc("POST /pair", api.browserPairing)
 		authorizers = append(authorizers, auth.Exchange{})
 	}
+	h = logRequests(log, h)
 	h = auth.Middleware(log, authorizers...)(h)
 	h = api.sessions.Track(h)
 	h = pairingTransport(h)
-	h = logRequests(log, h)
 	h = recoverPanics(log, h)
 	return h
 }
@@ -122,8 +122,17 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w}
 		next.ServeHTTP(rec, r)
-		log.Debug("http", "method", r.Method, "path", r.URL.Path, "status", rec.status,
+		id, _ := auth.FromContext(r.Context())
+		level := slog.LevelDebug
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			level = slog.LevelInfo
+		}
+		log.Log(r.Context(), level, "http", "method", r.Method, "path", r.URL.Path, "status", rec.status,
+			"principal", id.Principal, "auth_kind", id.Kind, "subject", id.Subject,
 			"duration", time.Since(start), "remote", r.RemoteAddr)
+
 	})
 }
 

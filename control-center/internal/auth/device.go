@@ -30,7 +30,7 @@ func (a Device) Authorize(r *http.Request) (Identity, error) {
 	if id == "" {
 		return Identity{}, ErrNotAuthorized
 	}
-	return Identity{Kind: "device", Subject: id}, nil
+	return Identity{Principal: AdminPrincipal, Kind: "device", Subject: id}, nil
 }
 
 func deviceDigest(r *http.Request) ([sha256.Size]byte, bool) {

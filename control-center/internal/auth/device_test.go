@@ -28,7 +28,7 @@ func TestPairedDevice(t *testing.T) {
 
 	h := auth.Middleware(nil, auth.Loopback{}, auth.Device{Store: s})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, ok := auth.FromContext(r.Context())
-		if !ok || id.Kind != "device" || id.Subject != "dev-1" {
+		if !ok || id.Kind != "device" || id.Subject != "dev-1" || id.Principal != auth.AdminPrincipal {
 			t.Fatalf("identity %+v", id)
 		}
 		w.WriteHeader(http.StatusNoContent)

@@ -32,7 +32,7 @@ func TestLoopbackAllowed(t *testing.T) {
 		{"127.0.0.1:50000", ""},
 	} {
 		rec, id := serve(t, tc.remote, tc.host, Loopback{})
-		if rec.Code != http.StatusNoContent || id.Kind != "local" {
+		if rec.Code != http.StatusNoContent || id.Kind != "local" || id.Principal != AdminPrincipal {
 			t.Errorf("%s host %q: code %d identity %+v", tc.remote, tc.host, rec.Code, id)
 		}
 	}

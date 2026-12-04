@@ -22,8 +22,15 @@ import (
 	"strings"
 )
 
+// AdminPrincipal is the single operator represented by both host and paired
+// device credentials. The authentication method and device id stay separate.
+const AdminPrincipal = "admin"
+
 // Identity is who made a request.
 type Identity struct {
+	// Principal is the account receiving the grant. A public pairing exchange
+	// carries no principal until the one-time code has been verified.
+	Principal string
 	// Kind is how the caller was recognised: "local" for loopback; later
 	// "device" for a paired device.
 	Kind string
@@ -69,7 +76,7 @@ func (Loopback) Authorize(r *http.Request) (Identity, error) {
 			Message: "The control center only answers to localhost, 127.0.0.1 or [::1] on this machine.",
 		}
 	}
-	return Identity{Kind: "local"}, nil
+	return Identity{Principal: AdminPrincipal, Kind: "local"}, nil
 }
 
 func isLoopbackPeer(remoteAddr string) bool {

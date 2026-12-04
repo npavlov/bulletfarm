@@ -152,6 +152,12 @@ gc processes it started belong to the city and keep running.
 
 ## Logs
 
+Authenticated requests carry the single administrator principal `admin`.
+Requests that change state are logged at info level with the principal,
+authentication method, and device id when present. The public exchange of a
+pairing invitation has no account identity until the code is redeemed.
+Request logs omit query strings, credentials and request bodies.
+
 Standard output and error go to the log file above, appended. Nothing rotates
 it yet; truncate it by hand if it grows (`: > "$(bulletfarm-cc service logs)"`).
 For more detail, install with `-log-level debug`; for machine-readable lines,
