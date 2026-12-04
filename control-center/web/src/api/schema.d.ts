@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/runs/{runId}/abort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Abort one feature, Witness intake or Manual QA run and clean eligible checkouts. */
+        post: operations["abortRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/budgets": {
         parameters: {
             query?: never;
@@ -501,6 +518,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AbortResult: {
+            runId: string;
+            /** @enum {string} */
+            track: "pipeline" | "witness" | "qa";
+            stoppedSessions: string[];
+            retainedWorktrees: string[];
+        };
         BudgetChange: {
             /** @enum {string} */
             scope: "run" | "day" | "witness";
@@ -564,7 +588,7 @@ export interface components {
             qaRunId: string;
             headSha: string;
             /** @enum {string} */
-            state: "preparing" | "running" | "done" | "blocked";
+            state: "preparing" | "running" | "done" | "blocked" | "aborted";
             summary?: string;
             blockedReason?: string;
             criteria?: {
@@ -886,6 +910,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    abortRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run is aborted, including any retained worktrees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbortResult"];
+                };
+            };
+            /** @description This run cannot be aborted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
     getBudgets: {
         parameters: {
             query?: {

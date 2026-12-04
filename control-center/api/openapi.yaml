@@ -24,6 +24,25 @@ tags:
   - name: orders
   - name: events
 paths:
+  /api/v1/runs/{runId}/abort:
+    post:
+      operationId: abortRun
+      summary: Abort one feature, Witness intake or Manual QA run and clean eligible checkouts.
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The run is aborted, including any retained worktrees.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AbortResult" }
+        "409":
+          description: This run cannot be aborted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/budgets:
     get:
       operationId: getBudgets
@@ -762,6 +781,14 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    AbortResult:
+      type: object
+      required: [runId, track, stoppedSessions, retainedWorktrees]
+      properties:
+        runId: { type: string }
+        track: { type: string, enum: [pipeline, witness, qa] }
+        stoppedSessions: { type: array, items: { type: string } }
+        retainedWorktrees: { type: array, items: { type: string } }
     BudgetChange:
       type: object
       required: [scope]
@@ -817,7 +844,7 @@ components:
         sourceRunId: { type: string }
         qaRunId: { type: string }
         headSha: { type: string }
-        state: { type: string, enum: [preparing, running, done, blocked] }
+        state: { type: string, enum: [preparing, running, done, blocked, aborted] }
         summary: { type: string }
         blockedReason: { type: string }
         criteria:

@@ -108,6 +108,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	for _, flags := range []string{"--mode manual --max-hands 4", "--mode automatic --max-hands 2", "--mode manual --max-hands 4 --flow direct --no-tester"} {
 		f.Set("bulletfarm dispatch specs/example "+flags+" --json", `{"run_id":"bf-new","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1,"plan_workflow":"demo-plan"}`)
 	}
+	f.Set("bulletfarm abort bf-run-1 --json", `{"runId":"bf-run-1","track":"pipeline","stoppedSessions":[],"retainedWorktrees":[]}`)
 	f.Set("bulletfarm approve bf-run-1 --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/example/design.md","plan_generation":1,"workflow_id":"demo-build","convoy_id":"demo-units"}`)
 	f.Set("bulletfarm send-back bf-run-1 --note Add acceptance checks --json", `{"run_id":"bf-run-1","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":2,"plan_workflow":"demo-plan"}`)
 	f.Set("bulletfarm order list --json", `{"orders":[]}`)
@@ -169,6 +170,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("dispatch_run", map[string]any{"spec": "specs/example"})
 	call("dispatch_run", map[string]any{"spec": "specs/example", "mode": "automatic", "max_hands": 2})
 	call("dispatch_run", map[string]any{"spec": "specs/example", "flow": "direct", "tester": false})
+	call("abort_run", map[string]any{"id": "bf-run-1"})
 	call("approve_run_design", map[string]any{"id": "bf-run-1"})
 	call("send_back_run_design", map[string]any{"id": "bf-run-1", "note": "Add acceptance checks"})
 	call("get_run", map[string]any{"id": "bf-run-1"})

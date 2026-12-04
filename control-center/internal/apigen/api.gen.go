@@ -21,6 +21,27 @@ const (
 	DeviceCookieScopes = "DeviceCookie.Scopes"
 )
 
+// Defines values for AbortResultTrack.
+const (
+	AbortResultTrackPipeline AbortResultTrack = "pipeline"
+	AbortResultTrackQa       AbortResultTrack = "qa"
+	AbortResultTrackWitness  AbortResultTrack = "witness"
+)
+
+// Valid indicates whether the value is a known member of the AbortResultTrack enum.
+func (e AbortResultTrack) Valid() bool {
+	switch e {
+	case AbortResultTrackPipeline:
+		return true
+	case AbortResultTrackQa:
+		return true
+	case AbortResultTrackWitness:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BudgetChangeScope.
 const (
 	BudgetChangeScopeDay     BudgetChangeScope = "day"
@@ -128,6 +149,7 @@ func (e ManualQAReportCriteriaResult) Valid() bool {
 
 // Defines values for ManualQAReportState.
 const (
+	ManualQAReportStateAborted   ManualQAReportState = "aborted"
 	ManualQAReportStateBlocked   ManualQAReportState = "blocked"
 	ManualQAReportStateDone      ManualQAReportState = "done"
 	ManualQAReportStatePreparing ManualQAReportState = "preparing"
@@ -137,6 +159,8 @@ const (
 // Valid indicates whether the value is a known member of the ManualQAReportState enum.
 func (e ManualQAReportState) Valid() bool {
 	switch e {
+	case ManualQAReportStateAborted:
+		return true
 	case ManualQAReportStateBlocked:
 		return true
 	case ManualQAReportStateDone:
@@ -419,6 +443,17 @@ func (e GetUsageParamsGroup) Valid() bool {
 		return false
 	}
 }
+
+// AbortResult defines model for AbortResult.
+type AbortResult struct {
+	RetainedWorktrees []string         `json:"retainedWorktrees"`
+	RunId             string           `json:"runId"`
+	StoppedSessions   []string         `json:"stoppedSessions"`
+	Track             AbortResultTrack `json:"track"`
+}
+
+// AbortResultTrack defines model for AbortResult.Track.
+type AbortResultTrack string
 
 // BudgetChange defines model for BudgetChange.
 type BudgetChange struct {
@@ -1035,6 +1070,9 @@ type ServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(w http.ResponseWriter, r *http.Request, runId string)
+	// Abort one feature, Witness intake or Manual QA run and clean eligible checkouts.
+	// (POST /api/v1/runs/{runId}/abort)
+	AbortRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Recheck and approve the current design.
 	// (POST /api/v1/runs/{runId}/approve)
 	ApproveRunDesign(w http.ResponseWriter, r *http.Request, runId string, params ApproveRunDesignParams)
@@ -1743,6 +1781,39 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// AbortRun operation middleware
+func (siw *ServerInterfaceWrapper) AbortRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AbortRun(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ApproveRunDesign operation middleware
 func (siw *ServerInterfaceWrapper) ApproveRunDesign(w http.ResponseWriter, r *http.Request) {
 
@@ -2286,6 +2357,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs", wrapper.DispatchRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/abort", wrapper.AbortRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.GetRunDesign)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.EditRunDesign)
@@ -3013,6 +3085,41 @@ func (response GetRun502JSONResponse) VisitGetRunResponse(w http.ResponseWriter)
 	return json.NewEncoder(w).Encode(response)
 }
 
+type AbortRunRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type AbortRunResponseObject interface {
+	VisitAbortRunResponse(w http.ResponseWriter) error
+}
+
+type AbortRun200JSONResponse AbortResult
+
+func (response AbortRun200JSONResponse) VisitAbortRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AbortRun409JSONResponse Error
+
+func (response AbortRun409JSONResponse) VisitAbortRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AbortRun502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response AbortRun502JSONResponse) VisitAbortRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ApproveRunDesignRequestObject struct {
 	RunId  string `json:"runId"`
 	Params ApproveRunDesignParams
@@ -3435,6 +3542,9 @@ type StrictServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(ctx context.Context, request GetRunRequestObject) (GetRunResponseObject, error)
+	// Abort one feature, Witness intake or Manual QA run and clean eligible checkouts.
+	// (POST /api/v1/runs/{runId}/abort)
+	AbortRun(ctx context.Context, request AbortRunRequestObject) (AbortRunResponseObject, error)
 	// Recheck and approve the current design.
 	// (POST /api/v1/runs/{runId}/approve)
 	ApproveRunDesign(ctx context.Context, request ApproveRunDesignRequestObject) (ApproveRunDesignResponseObject, error)
@@ -4195,6 +4305,32 @@ func (sh *strictHandler) GetRun(w http.ResponseWriter, r *http.Request, runId st
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRunResponseObject); ok {
 		if err := validResponse.VisitGetRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AbortRun operation middleware
+func (sh *strictHandler) AbortRun(w http.ResponseWriter, r *http.Request, runId string) {
+	var request AbortRunRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AbortRun(ctx, request.(AbortRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AbortRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AbortRunResponseObject); ok {
+		if err := validResponse.VisitAbortRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

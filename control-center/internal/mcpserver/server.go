@@ -81,6 +81,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_model_prices", "List USD rates per million tokens for configured models.", "GET", noArgs("/api/v1/prices"))
 	bind(server, api, "set_model_price", "Set the four USD rates per million tokens for a model, including historical usage.", "PUT", func(in apigen.ModelPrice) (string, any) { return "/api/v1/prices", in })
 	bind(server, api, "get_health", "Read service health and dependency status.", "GET", noArgs("/api/v1/health"))
+	bind(server, api, "abort_run", "Stop an active pipeline, Witness or Manual QA run. Unarchived worktrees are retained.", "POST", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/abort", nil })
 	bind(server, api, "dispatch_run", "Dispatch a spec folder or link and return the new run.", "POST",
 		func(in apigen.DispatchRunJSONRequestBody) (string, any) { return "/api/v1/runs", in })
 	bind(server, api, "list_runs", "List open runs and progress.", "GET", noArgs("/api/v1/runs"))
