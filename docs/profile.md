@@ -80,3 +80,32 @@ Other commands time out after 300 seconds each. Set
 The checker returns 1 when a command fails or times out and records the
 remaining commands too. The scout saves the report beside its draft as
 `<draft>.verify.json` for a person to inspect.
+
+## Review and confirmation
+
+Setup shows the initial draft. If the rig has a commit and no existing
+profile, setup assigns discovery to the rig's scout. Start the city for
+queued discovery to run. The scout reads a detached inspection worktree.
+Its draft, receipt and verification report stay in the city's
+`.gc/bulletfarm/profiles/<rig>/` directory. For an empty repository, run
+`bulletfarm profile discover` after the first commit.
+
+```bash
+bulletfarm profile show
+bulletfarm profile edit
+bulletfarm profile verify
+bulletfarm profile approve
+```
+
+Use `edit --file PATH` to import an edited TOML draft. `show --json` includes
+the displayed profile, its state and verification results matching its
+contents. Approval requires a passing report for the displayed bytes and the
+rig's current commit. Approval installs the profile in the local rig.
+Commit `.bulletfarm/profile.toml` so runs check out those instructions.
+
+For normal runs, source `lib/profile.sh` and call
+`bf_profile_confirmed_json CITY RIG_NAME WORKTREE`. It compares the profile
+in the assigned worktree to the hash confirmed by the operator and parses
+those bytes. Missing or changed profiles require review. Schema validation,
+scout checks and explicit verification can read a proposed profile during
+setup.

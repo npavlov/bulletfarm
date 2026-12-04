@@ -1,0 +1,4 @@
+description = "Review, edit, verify and confirm a rig's project profile"
+
+[bulletfarm]
+json = true

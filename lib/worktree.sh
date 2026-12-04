@@ -124,7 +124,7 @@ bf_worktree_remove() {
 # after resolving a conflict. Only verification commands from the profile run.
 BF_WORKTREE_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 bf_worktree_check_merge() (
-  local rig="$1" dir="$2" branch="$3" ours="$4" theirs="$5" profile key cmd
+  local city="$1" rig_name="$2" rig="$3" dir="$4" branch="$5" ours="$6" theirs="$7" profile key cmd
   _bf_worktree_owned "$rig" "$dir" "$branch" || return 1
   cd "$dir" || return 1
   if git rev-parse --verify -q MERGE_HEAD >/dev/null || ! git diff --quiet || ! git diff --cached --quiet; then
@@ -132,7 +132,7 @@ bf_worktree_check_merge() (
   fi
   git merge-base --is-ancestor "$ours" HEAD && git merge-base --is-ancestor "$theirs" HEAD || return 1
   . "$BF_WORKTREE_LIB/profile.sh"
-  profile="$(bf_profile_json "$dir/.bulletfarm/profile.toml")" || return 1
+  profile="$(bf_profile_confirmed_json "$city" "$rig_name" "$dir")" || return 1
   for key in build lint typecheck test; do
     cmd="$(printf '%s' "$profile" | jq -r --arg k "$key" '.commands[$k] // empty')" || return 1
     [ -z "$cmd" ] || /bin/bash -c "$cmd" || return 1
@@ -162,7 +162,7 @@ bf_worktree_update() (
       "+refs/heads/$default:refs/remotes/origin/$default" >&2 || return 1
     theirs="$(git -C "$dir" rev-parse --verify "refs/remotes/origin/$default^{commit}")" || return 1
     if git -C "$dir" merge --no-edit "$theirs" >&2; then
-      bf_worktree_check_merge "$rig" "$dir" "$branch" "$ours" "$theirs"
+      bf_worktree_check_merge "$city" "$rig_name" "$rig" "$dir" "$branch" "$ours" "$theirs"
       return
     fi
     git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
@@ -179,7 +179,7 @@ bf_worktree_update() (
   trap 'rm -f "$tmp"' EXIT
   {
     printf '#!/bin/bash\n. %q\n' "$BF_WORKTREE_LIB/worktree.sh"
-    printf 'bf_worktree_check_merge %q %q %q %q %q\n' "$rig" "$dir" "$branch" "$ours" "$theirs"
+    printf 'bf_worktree_check_merge %q %q %q %q %q %q %q\n' "$city" "$rig_name" "$rig" "$dir" "$branch" "$ours" "$theirs"
   } > "$tmp" && chmod 700 "$tmp" && mv -f "$tmp" "$gate" || return 1
   "${GC_BIN:-gc}" --city "$city" --rig "$rig_name" formula cook bulletfarm-update --attach "$step" \
     --var "worktree=$dir" --var "run_id=$run" --var "target=$theirs" \

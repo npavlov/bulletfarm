@@ -18,4 +18,11 @@ the full source list by replacing `--prompt` with `--select` and piping
 to `jq -r '.[].source'`. Read the applicable omitted sources before working
 on those paths. If collection fails,
 resolve the reported error or return a blocked receipt.
+
+Before a run reads or executes project profile commands, load the confirmed
+profile with `bash "{{ .ConfigDir }}/lib/profile.sh" confirmed CITY RIG_NAME WORKTREE`
+using the assigned city, rig name and worktree. Use the returned JSON for
+command selection. If confirmation is missing or the file has changed, report
+the need for operator review. The setup scout checks proposed profiles during
+discovery using the dedicated verification commands in its assignment.
 {{- end }}

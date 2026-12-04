@@ -35,3 +35,14 @@ bf_register_rig() {
     printf '/%s\n' "$entry" >> "$ignore"
   done
 }
+
+# Show the proposed profile at setup. A city with a fresh repository can
+# queue discovery after its first commit with the same public verb.
+bf_setup_profile() {
+  local city="$1" name="$2" rig="$3"
+  local cli=("$PACK_DIR/bin/bulletfarm" --city "$city" --rig "$name" profile)
+  if [ ! -f "$rig/.bulletfarm/profile.toml" ] && git -C "$rig" rev-parse --verify 'HEAD^{commit}' >/dev/null 2>&1; then
+    "${cli[@]}" discover || return 1
+  fi
+  "${cli[@]}" show
+}

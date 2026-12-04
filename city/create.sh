@@ -216,6 +216,7 @@ if [ "$PREFLIGHT" -eq 1 ]; then
     bf_err "city created, but preflight failed; fix the reported checks and rerun bulletfarm --city '$CITY_DIR' preflight"
     exit 1
   fi
+  bf_setup_profile "$CITY_DIR" "$RIG_NAME" "$RIG_PATH"
   printf '\nNext: gc start "%s"\n' "$CITY_DIR"
   exit 0
 fi

@@ -23,6 +23,10 @@ touch "$rig/verified"
 git -C "$rig" add . && git -C "$rig" commit -qm base && git -C "$rig" push -q origin main || exit 1
 run="$(bf_worktree_run "$rig" "$base" run-a main)" || exit 1
 update() { bf_worktree_update "$city" demo "$rig" "$base" run-a main demo-a.1 full; }
+t_status "unconfirmed profile cannot run merge checks" 1 update
+approval="$city/.gc/bulletfarm/profiles/demo/confirmed.sha256"
+mkdir -p "$(dirname "$approval")"
+ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$rig/.bulletfarm/profile.toml" > "$approval"
 t_status "unchanged target still runs gates" 0 update
 rm -f "$run/verified"
 git -C "$run" commit -qam "Break verification"
@@ -47,4 +51,6 @@ t_status "gate refuses unmerged checkout" 1 "$gate"
 echo resolved > "$run/feature"
 git -C "$run" add feature && git -C "$run" commit -qm resolved
 t_status "gate accepts resolved merge and checks" 0 "$gate"
+mv -f "$approval" "$approval.old"
+t_status "saved conflict gate also requires approval" 1 "$gate"
 t_done

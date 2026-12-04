@@ -44,6 +44,21 @@ bf_profile_json() {
       else . end' || return 1
 }
 
+# Gate entry point. Only consume the bytes confirmed for this rig, from
+# the assigned revision of its checkout.
+bf_profile_confirmed_json() (
+  [ "$#" -eq 3 ] && [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { bf_err "expected CITY RIG_NAME WORKTREE"; exit 2; }
+  local approved="$1/.gc/bulletfarm/profiles/$2/confirmed.sha256"
+  local f="$3/.bulletfarm/profile.toml" hash
+  [ -f "$approved" ] && [ -f "$f" ] && [ ! -L "$f" ] && [ ! -L "$3/.bulletfarm" ] || { bf_err "rig profile is unconfirmed"; exit 1; }
+  snapshot="$(mktemp "${TMPDIR:-/tmp}/bf-profile.XXXXXX")" || exit 2
+  trap 'rm -f "$snapshot"' EXIT
+  cp -f "$f" "$snapshot" || exit 2
+  hash="$(ruby --disable-gems -rdigest -e 'puts Digest::SHA256.file(ARGV.fetch(0)).hexdigest' "$snapshot")" || exit 2
+  [ "$hash" = "$(cat "$approved")" ] || { bf_err "rig profile changed after confirmation"; exit 1; }
+  bf_profile_json "$snapshot"
+)
+
 bf_profile_validate() { bf_profile_json "$@" >/dev/null; }
 
 # bf_profile_check_tools PROFILE WORKTREE RECEIPT
@@ -55,6 +70,7 @@ bf_profile_check_tools() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  if [ "${1:-}" = confirmed ]; then shift; bf_profile_confirmed_json "$@"; exit $?; fi
   if [ "${1:-}" = verify ]; then
     [ "$#" -eq 4 ] || { bf_err "expected verify PROFILE WORKTREE REPORT"; exit 2; }
     exec ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-verify.rb" "$2" "$3" "$4"
