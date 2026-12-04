@@ -10,6 +10,8 @@ set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 result="$(bf_run_inspect "$1")"
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
   jq -r '"\(.run.id)  \(.run.title)  [\(.phase // .run.status)]",
+    (if .flow then "Flow: \(.flow)" else empty end),
+    (if .mode then "Dispatch mode: \(.mode)" else empty end),
     "Tokens: \(.tokens // "unrecorded")", (.proposalUrl // empty),
     (if .design then "\nDesign\n\(.design)" else empty end),
     (.units[] | "Unit  \(.id)  \(.status)  \(.title)"),

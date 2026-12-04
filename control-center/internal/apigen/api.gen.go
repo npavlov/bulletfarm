@@ -740,9 +740,15 @@ type Run struct {
 // RunDetail defines model for RunDetail.
 type RunDetail struct {
 	// Design Current design.md content when the run has one.
-	Design string    `json:"design,omitempty"`
-	Gates  []RunGate `json:"gates,omitempty"`
-	Phase  string    `json:"phase,omitempty"`
+	Design string `json:"design,omitempty"`
+
+	// Flow Full or direct implementation flow recorded at dispatch.
+	Flow  string    `json:"flow,omitempty"`
+	Gates []RunGate `json:"gates,omitempty"`
+
+	// Mode Manual or automatic design approval mode recorded at dispatch.
+	Mode  string `json:"mode,omitempty"`
+	Phase string `json:"phase,omitempty"`
 
 	// ProposalUrl Recorded draft PR or MR URL.
 	ProposalUrl string `json:"proposalUrl,omitempty"`

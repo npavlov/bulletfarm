@@ -78,6 +78,8 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error 
 		return nil
 	}
 	detail.Phase = meta["bf.phase"]
+	detail.Flow = meta["bf.flow"]
+	detail.Mode = meta["bf.mode"]
 	detail.ProposalUrl = meta["bf.pr_url"]
 	if meta["bf.flow"] == "full" {
 		design, err := c.RunDesign(ctx, "read", id, "", "", nil)

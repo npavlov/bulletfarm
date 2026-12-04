@@ -702,6 +702,10 @@ export interface components {
             units: components["schemas"]["Unit"][];
             /** @description Current design.md content when the run has one. */
             design?: string;
+            /** @description Full or direct implementation flow recorded at dispatch. */
+            flow?: string;
+            /** @description Manual or automatic design approval mode recorded at dispatch. */
+            mode?: string;
             phase?: string;
             /** @description Recorded draft PR or MR URL. */
             proposalUrl?: string;

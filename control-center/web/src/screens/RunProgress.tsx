@@ -28,6 +28,8 @@ export function RunProgress({ run }: { run: string }) {
       {detail && <>
         <KeyValue items={[
           { label: "Phase", value: detail.phase || detail.run.status },
+          ...(detail.flow ? [{ label: "Flow", value: detail.flow }] : []),
+          ...(detail.mode ? [{ label: "Dispatch mode", value: detail.mode }] : []),
           { label: "Recorded tokens", value: detail.tokens?.toLocaleString() ?? "Unrecorded", data: true },
           ...(detail.proposalUrl && /^https?:\/\//i.test(detail.proposalUrl) ? [{ label: "Draft", value: <Link href={detail.proposalUrl}>Open pull or merge request</Link> }] : []),
         ]} />

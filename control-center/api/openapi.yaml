@@ -996,6 +996,8 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Unit" }
         design: { type: string, description: Current design.md content when the run has one. }
+        flow: { type: string, description: Full or direct implementation flow recorded at dispatch. }
+        mode: { type: string, description: Manual or automatic design approval mode recorded at dispatch. }
         phase: { type: string }
         proposalUrl: { type: string, description: Recorded draft PR or MR URL. }
         tokens: { type: integer, format: int64, x-go-type-skip-optional-pointer: false, description: Recorded tokens including cache reads and writes. }
