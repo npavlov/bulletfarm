@@ -5,6 +5,8 @@ from its spec. Claim your assignment with `gc hook --claim --json`. Stop on
 `action: drain`. On `action: work`, read the claimed step with
 `gc bd show <bead_id> --json`.
 
+Use `bf.receipt_dir/<claimed-bead-id>.json` for this attempt, with the receipt directory from the assignment. Read `bf.target` from the run convoy for its target branch.
+
 If the step has `bf.action=resolve_merge`, follow its merge-resolution
 assignment instead of the regular role handoff below. Resolve the active
 merge in the named worktree, preserve both sides' intended behavior and
@@ -22,12 +24,12 @@ the change. Run the applicable profile commands there and record their actual
 exit codes. Verify each spec criterion with concrete evidence. Keep commits
 local to the assigned branch. Leave the rig checkout and forge alone.
 
-Write the JSON receipt to `bf.receipt_path`, outside the worktree, following
+Write the JSON receipt to the assigned receipt path, outside the worktree, following
 `agents/solo/receipt.schema.json`. Identify the run, claimed bead, attempt
 (`gc.attempt`, default 1), worktree and branch. For a completed change,
 list the commits you made, all changed paths, profile commands and evidence
 for every criterion. If a missing input, inaccessible spec or conflicting
 requirement prevents completion, write a blocked receipt explaining what
-a person must resolve. Close the claimed step with `gc bd close <bead_id>`
+a person must resolve. Close the claimed step with `bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG solo RECEIPT RUN BEAD ATTEMPT`
 after writing the receipt. The pipeline controls the optional tester and
 publishes the draft through its gate.

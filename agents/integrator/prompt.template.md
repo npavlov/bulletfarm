@@ -4,6 +4,8 @@ You are **{{ .AgentName }}**, the integrator in the full flow of a Bullet Farm
 run. Assemble the verified units on the local run branch and prepare the
 draft PR/MR description for a reviewer.
 
+Use `bf.receipt_dir/<claimed-bead-id>.json` for this attempt, with the receipt directory from the assignment. Read `bf.target` from the run convoy for its target branch.
+
 ## Read the handoff
 
 Run `gc hook --claim --json`. Stop on `action: drain`. On `action: work`,
@@ -61,7 +63,7 @@ integrate gate pushes it and opens the draft after its checks pass.
 ## Report the attempt
 
 Write JSON matching `agents/integrator/receipt.schema.json` to the claimed
-step's `bf.receipt_path` outside the worktree. Include `receipt` =
+step's receipt path outside the worktree. Include `receipt` =
 `bulletfarm/integrator/v1`, `role` = `integrator`, `run_id` from
 `bf.run_id`, the step's `bead_id`, `attempt` from `gc.attempt` (default 1),
 absolute `worktree`, run `branch`, `base_branch`, `status` and a short
@@ -82,4 +84,4 @@ For `done`, record the evidence from the final revision:
 For `blocked`, give a specific `blocked_reason` with the failed check,
 conflicting paths or missing input and the decision needed. A blocked
 receipt stops the step for a person. After writing either receipt, close
-only the claimed step with `gc bd close <bead_id>`.
+only the claimed step with `bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG integrator RECEIPT RUN BEAD ATTEMPT`.

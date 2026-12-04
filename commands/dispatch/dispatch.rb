@@ -13,12 +13,15 @@ end
 begin
   city, name, rig, base, json = ARGV.shift(5)
   mode = 'manual'
+  flow_kind = 'full'
+  tester = true
   cap = 4
   resume = nil
   opts = OptionParser.new do |p|
     p.on('--mode MODE', %w[manual automatic]) { |v| mode = v }
     p.on('--max-hands NUMBER', Integer) { |v| cap = v }
-    p.on('--flow FLOW', ['full']) { |_| }
+    p.on('--flow FLOW', %w[full direct]) { |v| flow_kind = v }
+    p.on('--no-tester') { tester = false }
     p.on('--resume RUN') { |v| resume = v }
   end
   opts.parse!(ARGV)
@@ -32,8 +35,8 @@ begin
   if resume
     row = JSON.parse(checked(*bd, 'show', resume, '--json')).first
     meta = row.fetch('metadata')
-    raise 'expected a full-flow run on this rig' unless row['issue_type'] == 'convoy' && meta['bf.flow'] == 'full' && meta['bf.rig'] == name
-    run, target, ref = resume, meta.fetch('bf.target'), meta.fetch('bf.spec_ref')
+    raise 'expected a full-flow run on this rig' unless row['issue_type'] == 'convoy' && %w[full direct].include?(meta['bf.flow']) && meta['bf.rig'] == name
+    run, target, ref, flow_kind = resume, meta.fetch('bf.target'), meta.fetch('bf.spec_ref'), meta.fetch('bf.flow')
   else
     rig_data = JSON.parse(checked(*gc, 'rig', 'list', '--json')).fetch('rigs').find { |r| r['name'] == name && !r['hq'] }
     raise 'rig has no default branch' unless rig_data && !(target = rig_data['default_branch']).to_s.empty?
@@ -42,8 +45,8 @@ begin
     revision = checked('git', '-C', rig, 'rev-parse', "refs/remotes/origin/#{target}^{commit}")
     spec = RunSpec.new(rig, ARGV.first, revision)
     ref = spec.reference
-    attrs = {'bf.rig' => name, 'bf.flow' => 'full', 'bf.mode' => mode, 'bf.max_hands' => cap.to_s,
-             'bf.tester' => 'true', 'bf.phase' => 'preparing', 'bf.plan_generation' => '1',
+    attrs = {'bf.rig' => name, 'bf.flow' => flow_kind, 'bf.mode' => mode, 'bf.max_hands' => cap.to_s,
+             'bf.tester' => tester.to_s, 'bf.phase' => 'preparing', 'bf.plan_generation' => (flow_kind == 'full' ? '1' : '0'),
              'bf.spec_ref' => ref, 'bf.target' => target}
     # A native owned convoy in the rig store, with dispatch settings written
     # atomically. Empty gc convoy create uses the city store even with --rig.
@@ -66,12 +69,18 @@ begin
       spec = RunSpec.new(rig, ref, checked('git', '-C', tree, 'rev-parse', 'HEAD'))
       checked('/bin/bash', File.join(lib, 'profile.sh'), 'confirmed', city, name, tree)
       spec.prepare(tree, run)
-      checked(*bd, 'update', run, '--set-metadata', "bf.spec_dir=#{spec.directory(run)}", '--set-metadata', 'bf.phase=queuing')
+      initial = checked('git', '-C', tree, 'rev-parse', 'HEAD')
+      checked(*bd, 'update', run, '--set-metadata', "bf.spec_dir=#{spec.directory(run)}",
+              '--set-metadata', "bf.implementation_base=#{initial}", '--set-metadata', 'bf.phase=queuing')
     end
   end
   flow = DesignFlow.new(city, name, rig, base, run)
-  result = flow.with_run do
-    flow.field('phase') == 'queuing' ? flow.queue_architect : flow.state
+  result = flow.with_run(flows: %w[full direct]) do
+    if flow.field('phase') == 'queuing'
+      flow_kind == 'direct' ? flow.queue_direct : flow.queue_architect
+    else
+      flow.state
+    end
   end
   puts(json == '1' ? JSON.generate(result) : "Run #{run}: #{result.fetch('phase')}")
 rescue OptionParser::ParseError => e

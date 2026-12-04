@@ -7,17 +7,21 @@ dir="$(cd "$(dirname "$0")" && pwd -P)"
 [ "$#" -eq 5 ] || { bf_err 'usage: unit-gate.sh install|check CITY RIG_NAME RIG WORKTREE_BASE'; exit 75; }
 mode="$1"; city="$2"; name="$3"; rig="$4"; base="$5"
 [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || exit 75
-if [ "$mode" = install ]; then
+role=implementer
+case "$mode" in *-tester) role=tester ;; esac
+if [ "$mode" = install ] || [ "$mode" = install-tester ]; then
   root="$city/.gc/bulletfarm/unit-gates"
   mkdir -p "$root" || exit 75
   tmp="$(mktemp "$root/.gate.XXXXXX")" || exit 75
   trap 'rm -f "$tmp"' EXIT
-  printf '#!/bin/bash\nexec /bin/bash %q check %q %q %q %q\n' "$dir/unit-gate.sh" "$city" "$name" "$rig" "$base" > "$tmp" &&
-    chmod 700 "$tmp" && mv -f "$tmp" "$root/$name.sh" || exit 75
-  printf '%s\n' "$root/$name.sh"
+  check=check; gate="$root/$name.sh"
+  if [ "$role" = tester ]; then check=check-tester; gate="$root/$name-tester.sh"; fi
+  printf '#!/bin/bash\nexec /bin/bash %q %q %q %q %q %q\n' "$dir/unit-gate.sh" "$check" "$city" "$name" "$rig" "$base" > "$tmp" &&
+    chmod 700 "$tmp" && mv -f "$tmp" "$gate" || exit 75
+  printf '%s\n' "$gate"
   exit 0
 fi
-[ "$mode" = check ] && [ -n "${GC_BEAD_ID:-}" ] || { bf_err 'unit gate needs its gc iteration'; exit 75; }
+{ [ "$mode" = check ] || [ "$mode" = check-tester ]; } && [ -n "${GC_BEAD_ID:-}" ] || { bf_err 'unit gate needs its gc iteration'; exit 75; }
 beads() { "${GC_BIN:-gc}" --city "$city" --rig "$name" bd "$@"; }
 metadata() {
   local data
@@ -37,11 +41,28 @@ tree="$(_bf_worktree_path "$rig" "$base" "$run/units/$unit")" &&
 [[ "$GC_BEAD_ID" =~ ^[[:alnum:]][[:alnum:]_.-]*$ ]] || { bf_err 'invalid iteration id'; exit 75; }
 attempt="$(jq -er '(.["gc.attempt"] // "1") | tostring | select(test("^[1-9][0-9]*$"))' <<< "$iteration")" || exit 75
 receipt="$city/.gc/bulletfarm/receipts/$run/$GC_BEAD_ID.json"
-bf_receipt_check implementer "$receipt" "$run" "$GC_BEAD_ID" "$attempt" || {
+bf_receipt_check "$role" "$receipt" "$run" "$GC_BEAD_ID" "$attempt" || {
   rc=$?; [ "$rc" = 3 ] && rc=1; exit "$rc";
 }
-jq -e --arg unit "$unit" --arg tree "$tree" --arg branch "bulletfarm/unit-$run/$unit" \
-  '.unit_id==$unit and .worktree==$tree and .branch==$branch' "$receipt" >/dev/null ||
-  { bf_err 'receipt must name the assigned unit, worktree and branch'; exit 1; }
+branch="bulletfarm/unit-$run/$unit"
+jq -e --arg unit "$unit" --arg role "$role" --arg tree "$tree" --arg branch "$branch" \
+  '(.role==$role) and ($role=="tester" or .unit_id==$unit) and .worktree==$tree and .branch==$branch' "$receipt" >/dev/null ||
+  { bf_err 'receipt must name the assigned role, unit checkout and branch'; exit 1; }
+tip="$(git -C "$tree" rev-parse HEAD)" || exit 75
+if [ "$role" = tester ]; then
+  hand="$(field bf.hand_head <<< "$assignment")" || exit 75
+  git -C "$tree" merge-base --is-ancestor "$hand" "$tip" || { bf_err 'tester checkout does not contain the passed Hand revision'; exit 1; }
+  expected="$(field bf.unit_acceptance <<< "$assignment")" || exit 75
+  jq -e --arg tip "$tip" --argjson wanted "$expected" '
+    .head_sha==$tip and (([.acceptance[].criterion, .manual_qa[]?.criterion]) as $covered |
+      (($wanted-$covered)|length)==0)' "$receipt" >/dev/null ||
+    { bf_err 'tester receipt must cover unit criteria at the actual head'; exit 1; }
+fi
 ruby --disable-gems "$dir/unit-gate.rb" "$city" "$name" "$tree" <<< "$assignment" || exit "$?"
+testing="$(jq -r '.["bf.tester"] // ""' <<< "$assignment")"
+if [ -n "$testing" ]; then
+  head_key=bf.hand_head; [ "$role" != tester ] || head_key=bf.tested_head
+  beads update "$member" --set-metadata "$head_key=$tip" --set-metadata "bf.${role}_receipt=$receipt" >/dev/null || exit 75
+fi
+if [ "$role" = implementer ] && [ "$testing" = true ]; then exit 0; fi
 beads close "$member" --reason "Unit $unit passed the profile checks" >/dev/null || exit 75

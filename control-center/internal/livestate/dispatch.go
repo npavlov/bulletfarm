@@ -22,10 +22,20 @@ func (c *Client) DispatchRun(ctx context.Context, params apigen.RunDispatch) (ap
 	if params.MaxHands != nil {
 		cap = *params.MaxHands
 	}
+	if params.Flow != "" && !params.Flow.Valid() {
+		return result, fmt.Errorf("%w: expected full or direct flow", ErrDesignAction)
+	}
 	if strings.TrimSpace(params.Spec) == "" || strings.HasPrefix(params.Spec, "-") || (mode != "manual" && mode != "automatic") || cap < 1 || cap > 20 {
 		return result, fmt.Errorf("%w: expected a spec, manual or automatic mode, and 1–20 Hands", ErrDesignAction)
 	}
-	args := c.rigArgs("bulletfarm", "dispatch", params.Spec, "--mode", mode, "--max-hands", strconv.Itoa(cap), "--json")
+	args := c.rigArgs("bulletfarm", "dispatch", params.Spec, "--mode", mode, "--max-hands", strconv.Itoa(cap))
+	if params.Flow == apigen.Direct {
+		args = append(args, "--flow", "direct")
+	}
+	if params.Tester != nil && !*params.Tester {
+		args = append(args, "--no-tester")
+	}
+	args = append(args, "--json")
 	ctx = gcexec.WithTimeout(ctx, 2*time.Minute)
 	err := c.runJSON(ctx, "gc bulletfarm dispatch", &result, args...)
 	var exit *gcexec.ExitError

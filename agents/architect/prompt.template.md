@@ -69,7 +69,7 @@ finished design using the assignment's metadata values:
 ```bash
 ruby --disable-gems "{{ .ConfigDir }}/lib/design-flow.rb" submit "$city" "$rig_name" "$rig_dir" "$worktree_base" "$run" "$generation"
 ```
- If it rejects the plan at validation, correct
+If it rejects the plan at validation, correct
 the design and resubmit within the same attempt. Use the convoy and workflow
 IDs returned by a successful dispatch. Only this command may create or
 schedule units. If dispatch cannot complete, report the failure.

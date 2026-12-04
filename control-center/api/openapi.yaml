@@ -211,7 +211,7 @@ paths:
     post:
       operationId: dispatchRun
       tags: [runs]
-      summary: Start a full-flow feature run in an isolated rig worktree.
+      summary: Start a feature run in an isolated rig worktree.
       requestBody:
         required: true
         content:
@@ -729,6 +729,8 @@ components:
       required: [spec]
       properties:
         spec: { type: string, minLength: 1 }
+        flow: { type: string, enum: [full, direct], default: full }
+        tester: { type: boolean, default: true, x-go-type-skip-optional-pointer: false }
         mode: { type: string, enum: [manual, automatic], default: manual }
         max_hands: { type: integer, minimum: 1, maximum: 20, default: 4, x-go-type-skip-optional-pointer: false }
     DesignActionResult:

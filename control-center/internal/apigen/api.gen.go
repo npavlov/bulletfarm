@@ -150,6 +150,24 @@ func (e ReviewOrderSettingsMode) Valid() bool {
 	}
 }
 
+// Defines values for RunDispatchFlow.
+const (
+	Direct RunDispatchFlow = "direct"
+	Full   RunDispatchFlow = "full"
+)
+
+// Valid indicates whether the value is a known member of the RunDispatchFlow enum.
+func (e RunDispatchFlow) Valid() bool {
+	switch e {
+	case Direct:
+		return true
+	case Full:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunDispatchMode.
 const (
 	Automatic RunDispatchMode = "automatic"
@@ -528,10 +546,15 @@ type RunDetail struct {
 
 // RunDispatch defines model for RunDispatch.
 type RunDispatch struct {
+	Flow     RunDispatchFlow `json:"flow,omitempty"`
 	MaxHands *int            `json:"max_hands,omitempty"`
 	Mode     RunDispatchMode `json:"mode,omitempty"`
 	Spec     string          `json:"spec"`
+	Tester   *bool           `json:"tester,omitempty"`
 }
+
+// RunDispatchFlow defines model for RunDispatch.Flow.
+type RunDispatchFlow string
 
 // RunDispatchMode defines model for RunDispatch.Mode.
 type RunDispatchMode string
@@ -734,7 +757,7 @@ type ServerInterface interface {
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(w http.ResponseWriter, r *http.Request)
-	// Start a full-flow feature run in an isolated rig worktree.
+	// Start a feature run in an isolated rig worktree.
 	// (POST /api/v1/runs)
 	DispatchRun(w http.ResponseWriter, r *http.Request)
 	// One run with its units (step beads).
@@ -2713,7 +2736,7 @@ type StrictServerInterface interface {
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
-	// Start a full-flow feature run in an isolated rig worktree.
+	// Start a feature run in an isolated rig worktree.
 	// (POST /api/v1/runs)
 	DispatchRun(ctx context.Context, request DispatchRunRequestObject) (DispatchRunResponseObject, error)
 	// One run with its units (step beads).

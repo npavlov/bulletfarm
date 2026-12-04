@@ -169,7 +169,7 @@ export interface paths {
         /** Open runs (Gas City convoys) with progress. */
         get: operations["listRuns"];
         put?: never;
-        /** Start a full-flow feature run in an isolated rig worktree. */
+        /** Start a feature run in an isolated rig worktree. */
         post: operations["dispatchRun"];
         delete?: never;
         options?: never;
@@ -490,6 +490,13 @@ export interface components {
         };
         RunDispatch: {
             spec: string;
+            /**
+             * @default full
+             * @enum {string}
+             */
+            flow: "full" | "direct";
+            /** @default true */
+            tester: boolean;
             /**
              * @default manual
              * @enum {string}

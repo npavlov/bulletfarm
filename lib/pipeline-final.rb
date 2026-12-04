@@ -1,0 +1,137 @@
+require_relative 'design-flow'
+
+class GateRejected < StandardError; end
+
+class RunGate < DesignFlow
+  def reject(message)
+    raise GateRejected, message
+  end
+
+  def verify_head(sha, message)
+    reject(message) unless sha.is_a?(String) && sha.match?(/\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/) &&
+      system('git', '-C', @tree, 'merge-base', '--is-ancestor', sha, 'HEAD')
+  end
+
+  def verify_units(receipt)
+    convoy = field('unit_convoy')
+    units = record(convoy).fetch('dependencies').select { |d| d['dependency_type'] == 'tracks' }
+    planned = inspect_design.fetch('plan').fetch('units').map { |u| u.fetch('id') }
+    claimed = receipt.fetch('units').map { |u| u.fetch('unit_id') }
+    reject('integration receipt must cover every planned unit once') unless planned.sort == claimed.sort
+    members = []
+    units.each do |d|
+      row = record(d.fetch('id'))
+      m = row.fetch('metadata')
+      unit = m.fetch('bf.unit_id')
+      members << unit
+      reject("unit #{unit} has not passed") unless row['status'] == 'closed' && m['bf.run_id'] == @run
+      head = m.fetch(m['bf.tester'] == 'true' ? 'bf.tested_head' : 'bf.hand_head')
+      verify_head(head, "the run branch is missing the verified tip of #{unit}")
+      entry = receipt.fetch('units').find { |u| u['unit_id'] == unit }
+      entry.fetch('commits').each do |sha|
+        verify_head(sha, "reported unit commit #{sha} is missing")
+        reject("reported commit is outside unit #{unit}") unless system('git', '-C', @tree, 'merge-base', '--is-ancestor', sha, head)
+      end
+    end
+    reject('unit convoy does not match the accepted design') unless planned.sort == members.sort
+    receipt.fetch('integration_commits').each { |c| verify_head(c.fetch('sha'), 'reported integration commit is missing') }
+    reject('the approved design was changed during implementation') unless Digest::SHA256.file(@design).hexdigest == field('design_sha256')
+  end
+
+  def full_checks(head)
+    reject('run branch must be clean') unless command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
+    system('/bin/bash', File.join(__dir__, 'profile.sh'), 'run-checks', @city, @name, @tree)
+    status = $?
+    raise 'profile checks could not run' if [2, 75, 126, 127].include?(status.exitstatus)
+    reject('project profile checks failed') unless status.success?
+    reject('run changed during verification') unless command('git', '-C', @tree, 'rev-parse', 'HEAD').strip == head &&
+      command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
+  end
+
+  def publish(title, body, head)
+    raise 'expected a regular draft description file' unless File.file?(body) && !File.symlink?(body) && File.size?(body)
+    # Record an immutable Git object remotely. A non-fast-forward push fails
+    # without replacing an existing remote branch.
+    command('git', '-C', @tree, 'push', 'origin', "#{head}:refs/heads/#{@branch}")
+    out = command('/bin/bash', '-c', '
+      . "$1/rig-dir.sh"; . "$1/rig-origin.sh"; . "$1/forge.sh"
+      export BULLETFARM_RIG="$3" BULLETFARM_RIG_DIR="$4"
+      bf_resolve_rig "$2" && bf_rig_origin "$4" || exit 2
+      bf_forge_use "${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}" "${BULLETFARM_FORGE_REPO:-$BF_ORIGIN_REPO}" "${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}"
+      bf_forge_open_draft "$5" "$6" "$7" "$8"
+    ', 'open-draft', __dir__, @city, @name, @rig, @branch, title, body, field('target'))
+    draft = JSON.parse(out)
+    raise 'forge returned an invalid draft link' unless draft['url'].to_s.match?(/\Ahttps?:\/\//) && draft['number'].is_a?(Integer)
+    update('pr_url' => draft.fetch('url'), 'pr_number' => draft.fetch('number'), 'published_head' => head, 'phase' => 'draft')
+    command(*@bd, 'close', @run, '--reason', "Draft #{draft.fetch('url')}")
+  end
+
+  def finish(role, file)
+    receipt = JSON.parse(File.read(file))
+    reject('receipt checkout or branch does not match the run') unless receipt['worktree'] == @tree && receipt['branch'] == @branch
+    head = command('git', '-C', @tree, 'rev-parse', 'HEAD').strip
+    if role == 'solo'
+      receipt.fetch('commits').each { |c| verify_head(c.fetch('sha'), 'reported Solo commit is missing') }
+      reject('Solo must implement the spec on the run branch') if head == field('implementation_base')
+      update('solo_head' => head, 'solo_receipt' => file)
+      if field('tester').to_s == 'true'
+        full_checks(head)
+        update('phase' => 'testing')
+        return
+      end
+    else
+      reject('receipt head differs from run branch') unless receipt['head_sha'] == head
+    end
+
+    report_dir = File.dirname(file)
+    if role == 'integrator'
+      root = record(receipt.fetch('bead_id')).fetch('metadata').fetch('gc.root_bead_id')
+      raise 'unexpected integration workflow' unless root == field('build_workflow')
+      drain = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--include-ephemeral',
+        '--metadata-field', "gc.root_bead_id=#{root}", '--metadata-field', 'gc.kind=drain', '--json'))
+      reject('the implementation drain did not pass') unless drain.length == 1 && drain.first.fetch('metadata')['gc.outcome'] == 'pass'
+      verify_units(receipt)
+      reject('receipt target branch differs') unless receipt['base_branch'] == field('target')
+      title = receipt.fetch('pr').fetch('title')
+      body = File.join(report_dir, 'draft.md')
+      reject('draft description is outside its assigned path') unless receipt.fetch('pr').fetch('body_path') == body
+    else
+      if role == 'tester'
+        verify_head(field('solo_head'), 'tester revision does not contain the passing Solo revision')
+        update('tester_receipt' => file)
+      end
+      solo = JSON.parse(File.read(field('solo_receipt')))
+      title = @item.fetch('title')
+      body = File.join(report_dir, 'direct-draft.md')
+      lines = [solo.fetch('summary'), '', '## Acceptance checks', '']
+      solo.fetch('acceptance').each { |a| lines << "- #{a.fetch('criterion')}: #{a.fetch('evidence')}" }
+      if role == 'tester'
+        lines += ['', '## Tester', '', receipt.fetch('summary')]
+        receipt.fetch('acceptance').each { |a| lines << "- #{a.fetch('criterion')}: #{a.fetch('evidence')}" }
+        receipt.fetch('manual_qa', []).each { |a| lines << "- On-demand Manual QA: #{a.fetch('criterion')} (#{a.fetch('reason')})" }
+      end
+      require 'tempfile'
+      Tempfile.create('draft', report_dir) { |t| t.write(lines.join("\n") + "\n"); t.close; File.rename(t.path, body) }
+    end
+    full_checks(head)
+    publish(title, body, head)
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  begin
+    city, name, rig, base, run, role, receipt = ARGV
+    gate = RunGate.new(city, name, rig, base, run)
+    row = gate.record(run)
+    if row['status'] == 'closed' && row.fetch('metadata')['bf.phase'] == 'draft'
+      exit 0
+    end
+    gate.with_run(flows: %w[full direct]) { gate.finish(role, receipt) }
+  rescue GateRejected => e
+    warn "final gate: #{e.message}"
+    exit 1
+  rescue StandardError => e
+    warn "final gate unavailable: #{e.message}"
+    exit 75
+  end
+end

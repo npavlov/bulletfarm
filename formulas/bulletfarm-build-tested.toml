@@ -1,0 +1,22 @@
+formula = "bulletfarm-build-tested"
+extends = ["bulletfarm-build"]
+description = "Drain implemented and tested units before integrating the run."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.tester]
+required = true
+[vars.tester_gate]
+required = true
+
+[[steps]]
+id = "units"
+title = "Implement and test the approved units"
+metadata = { "gc.run_target" = "{{parking}}" }
+
+[steps.drain]
+context = "separate"
+formula = "bulletfarm-unit-tested"
+max_units = 20
+on_item_failure = "continue"

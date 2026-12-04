@@ -1,0 +1,25 @@
+formula = "bulletfarm-unit-tested"
+extends = ["bulletfarm-unit"]
+description = "Implement a unit and test the feature on its isolated branch."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.tester]
+required = true
+[vars.tester_gate]
+required = true
+
+[[steps]]
+id = "test"
+title = "Test the implementation in {{convoy_id}}"
+needs = ["implement"]
+description = "Read the single unit member in convoy {{convoy_id}}. Test the assigned implementation at its recorded Hand head in the unit worktree. Record integration and end-to-end criteria for on-demand Manual QA."
+metadata = { "gc.run_target" = "{{tester}}", "bf.role" = "tester" }
+
+[steps.check]
+max_attempts = 3
+[steps.check.check]
+mode = "exec"
+path = "{{tester_gate}}"
+timeout = "30m"

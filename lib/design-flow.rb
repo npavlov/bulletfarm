@@ -4,12 +4,14 @@ require 'json'
 require 'open3'
 require_relative 'pipeline-build'
 require_relative 'pipeline-plan'
+require_relative 'pipeline-direct'
 
 # The run convoy is the authority for planning. A native human gate blocks
 # closure of the run while the operator reads the editable design.
 class DesignFlow
   include PipelineBuild
   include PipelinePlan
+  include PipelineDirect
   def initialize(city, name, rig, base, run)
     raise 'invalid run ID' unless run.match?(/\A[a-z0-9][a-z0-9-]*\z/)
     @run, @city, @name, @rig, @base = run, city, name, rig, base
@@ -41,7 +43,7 @@ class DesignFlow
     @meta.fetch("bf.#{key}") { raise "run has no bf.#{key}" }
   end
 
-  def with_run(optional: false)
+  def with_run(optional: false, flows: ['full'])
     lock_dir = File.join(@city, '.gc/bulletfarm/run-locks', @name)
     FileUtils.mkdir_p(lock_dir)
     File.open(File.join(lock_dir, @run), 'a', 0600) do |lock|
@@ -52,7 +54,7 @@ class DesignFlow
         return {'run_id' => @run, 'phase' => 'unavailable', 'design_path' => '', 'plan_generation' => 0}
       end
       raise 'expected an open full-flow run convoy' unless @item['issue_type'] == 'convoy' &&
-        @item['status'] != 'closed' && field('flow') == 'full' && field('rig') == @name
+        @item['status'] != 'closed' && flows.include?(field('flow')) && field('rig') == @name
       @tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; dir="$(_bf_worktree_path "$2" "$3" "$4/run")" &&
         _bf_worktree_owned "$2" "$dir" "bulletfarm/run-$4" && printf "%s" "$dir"',
         'check-run-worktree', __dir__, @rig, @base, @run).strip
@@ -170,7 +172,7 @@ class DesignFlow
   end
 
   def state
-    {'run_id' => @run, 'phase' => field('phase'), 'design_path' => @design,
+    {'run_id' => @run, 'phase' => field('phase'), 'design_path' => field('flow') == 'direct' ? '' : @design,
      'convoy_id' => @meta['bf.unit_convoy'], 'workflow_id' => @meta['bf.build_workflow'],
      'plan_generation' => field('plan_generation').to_i, 'plan_workflow' => @meta['bf.plan_workflow'],
      'design_commit' => @meta['bf.design_commit'], 'approval_id' => @meta['bf.approval_id']}

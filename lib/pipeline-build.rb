@@ -12,6 +12,8 @@ module PipelineBuild
     report = File.join(@city, '.gc/bulletfarm/receipts', @run)
     FileUtils.mkdir_p(report)
     units = snapshot.fetch('plan').fetch('units')
+    testing = @meta.fetch('bf.tester', 'true').to_s == 'true'
+    formula = testing ? 'bulletfarm-build-tested' : 'bulletfarm-build'
     members = {}
     units.each do |u|
       unit = u.fetch('id')
@@ -22,7 +24,8 @@ module PipelineBuild
                'bf.unit_paths' => JSON.generate(snapshot.fetch('files').fetch(unit)),
                'bf.worktree' => tree, 'bf.branch' => "bulletfarm/unit-#{@run}/#{unit}",
                'bf.spec_dir' => File.expand_path(Pathname.new(@spec).relative_path_from(Pathname.new(@tree)).to_s, tree),
-               'bf.receipt_dir' => report}
+               'bf.receipt_dir' => report, 'bf.tester' => testing.to_s,
+               'bf.unit_acceptance' => JSON.generate(u.fetch('acceptance'))}
       rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
       if rows.empty?
         command(*@bd, 'create', u.fetch('title'), '--id', id, '--silent',
@@ -51,19 +54,28 @@ module PipelineBuild
     end
 
     gate = command('/bin/bash', File.join(__dir__, 'unit-gate.sh'), 'install', @city, @name, @rig, @base).strip
+    final_gate = command('/bin/bash', File.join(__dir__, 'final-gate.sh'), 'install',
+                         @city, @name, @rig, @base, @run, 'integrator').strip
+    vars = {'parking' => "#{@name}/bulletfarm.unit-root", 'implementer' => "#{@name}/bulletfarm.implementer",
+            'unit_gate' => gate, 'integrator' => "#{@name}/bulletfarm.integrator", 'integrate_gate' => final_gate,
+            'run_id' => @run, 'worktree' => @tree, 'spec_dir' => @spec, 'receipt_dir' => report}
+    if testing
+      vars['tester'] = "#{@name}/bulletfarm.tester"
+      vars['tester_gate'] = command('/bin/bash', File.join(__dir__, 'unit-gate.sh'), 'install-tester',
+                                    @city, @name, @rig, @base).strip
+    end
     # cook --attach records a blocks edge to its workflow root. Inspect it
     # first so a retry after a successful cook reuses even a completed root.
     attached = record(convoy).fetch('dependencies', []).select { |d| d['dependency_type'] == 'blocks' }
     raise 'unexpected build convoy dependencies' if attached.length > 1
     root = if attached.empty?
-      result = JSON.parse(command(*@gc, 'formula', 'cook', 'bulletfarm-build', '--attach', convoy,
-        '--var', "parking=#{@name}/bulletfarm.unit-root", '--var', "implementer=#{@name}/bulletfarm.implementer",
-        '--var', "unit_gate=#{gate}", '--json'))
+      result = JSON.parse(command(*@gc, 'formula', 'cook', formula, '--attach', convoy,
+        *vars.flat_map { |k, v| ['--var', "#{k}=#{v}"] }, '--json'))
       result.fetch('root_id')
     else
       item = record(attached.first.fetch('id'))
       raise 'unexpected build attachment' unless item.fetch('metadata')['gc.input_convoy_id'] == convoy &&
-        item.fetch('metadata')['gc.formula_name'] == 'bulletfarm-build'
+        item.fetch('metadata')['gc.formula_name'] == formula
       item.fetch('id')
     end
     update('unit_convoy' => convoy, 'build_workflow' => root, 'phase' => 'implementing')
