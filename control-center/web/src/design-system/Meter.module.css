@@ -1,0 +1,51 @@
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-1);
+  min-width: 0;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--bf-space-1) var(--bf-space-3);
+  font-size: var(--bf-text-sm);
+}
+
+.reading {
+  font-family: var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+  color: var(--bf-text-muted);
+}
+
+.word {
+  color: var(--bf-text);
+}
+
+.meter[data-tone="bad"] .word {
+  color: var(--bf-bad-text);
+}
+
+.track {
+  height: var(--bf-space-3);
+  background: var(--bf-bg-sunken);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+.fill {
+  height: 100%;
+  max-width: 100%;
+}
+
+.meter[data-tone="ok"] .fill {
+  background: var(--bf-ok);
+}
+
+.meter[data-tone="wait"] .fill {
+  background: var(--bf-wait);
+}
+
+.meter[data-tone="bad"] .fill {
+  background: var(--bf-bad);
+}

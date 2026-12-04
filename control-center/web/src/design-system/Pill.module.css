@@ -1,0 +1,59 @@
+.pill {
+  /* Never stretched by a flex or grid parent. */
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--bf-border-width) * 3);
+  min-height: var(--bf-icon-md);
+  max-width: 100%;
+  padding: 0 var(--bf-space-2);
+  font: 500 var(--bf-text-xs) / var(--bf-leading-tight) var(--bf-font-data);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.dot {
+  flex: none;
+  width: calc(var(--bf-border-width) * 3);
+  height: calc(var(--bf-border-width) * 3);
+  background: currentColor;
+}
+
+.pill[data-tone="ok"] {
+  background: var(--bf-ok);
+  color: var(--bf-on-ok);
+}
+
+.pill[data-tone="wait"] {
+  background: var(--bf-wait);
+  color: var(--bf-on-wait);
+}
+
+.pill[data-tone="bad"] {
+  background: var(--bf-bad);
+  color: var(--bf-on-bad);
+}
+
+.pill[data-tone="idle"] {
+  background: var(--bf-idle);
+  color: var(--bf-on-idle);
+}
+
+/* "wait" is in motion: its dot blinks, in steps. */
+.pill[data-tone="wait"] .dot {
+  animation: blink var(--bf-duration-loop) steps(2, end) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill[data-tone="wait"] .dot {
+    animation: none;
+  }
+}

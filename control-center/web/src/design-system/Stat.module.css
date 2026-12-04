@@ -1,0 +1,31 @@
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-1);
+  min-width: 0;
+  margin: 0;
+}
+
+.label {
+  font-size: var(--bf-text-xs);
+  color: var(--bf-text-muted);
+}
+
+.value {
+  margin: 0;
+  font: 500 var(--bf-text-xl) / var(--bf-leading-tight) var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+  color: var(--bf-text);
+  overflow-wrap: anywhere;
+}
+
+.unit {
+  margin-left: var(--bf-space-1);
+  font-size: var(--bf-text-sm);
+  color: var(--bf-text-muted);
+}
+
+.note {
+  font-size: var(--bf-text-xs);
+  color: var(--bf-text-muted);
+}
