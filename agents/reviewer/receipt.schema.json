@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/review-findings/v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["receipt","review_id","head_sha","lane","status"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/review-findings/v1" },
+    "review_id": { "type": "string", "minLength": 1 },
+    "head_sha": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+    "lane": {"enum":["correctness","tests","security","concurrency-data","migrations-schema","docs","dependencies"]},
+    "status": {"enum":["done","blocked"]},
+    "blocked_reason": {"type":"string","pattern":"\\S"},
+    "findings": {"type":"array","items":{
+      "type":"object","additionalProperties":false,
+      "required":["file","line","side","severity","claim","evidence","suggested_fix"],
+      "properties":{
+        "file":{"type":"string","minLength":1},
+        "line":{"type":"integer","minimum":1},
+        "side":{"enum":["new","old"]},
+        "severity":{"enum":["critical","high","medium","low"]},
+        "claim":{"type":"string","pattern":"\\S"},
+        "evidence":{"type":"string","pattern":"\\S"},
+        "suggested_fix":{"type":"string","pattern":"\\S"}
+      }
+    }}
+  },
+  "oneOf":[
+    {"properties":{"status":{"const":"done"}},"required":["findings"],"not":{"required":["blocked_reason"]}},
+    {"properties":{"status":{"const":"blocked"}},"required":["blocked_reason"],"not":{"required":["findings"]}}
+  ]
+}

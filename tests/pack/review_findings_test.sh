@@ -1,0 +1,32 @@
+# Contract: every posted candidate is a complete evidence-backed record
+# bound to one selected lane, immutable head and intake bead.
+. "$(dirname "$0")/../helpers.sh"
+t_scratch
+checker="$T_ROOT/agents/reviewer/check.rb"
+head_sha='0123456789abcdef0123456789abcdef01234567'
+r="$T_SCRATCH/receipt"
+jq -n --arg sha "$head_sha" '{receipt:"bulletfarm/review-findings/v1",review_id:"r1",head_sha:$sha,lane:"correctness",status:"done",
+  findings:[{file:"service/check",line:12,side:"new",severity:"high",claim:"The empty case no longer works.",evidence:"The changed return at line 12 is used unconditionally by the empty case.",suggested_fix:"Restore the empty result."}]}' > "$r"
+check() { ruby "$checker" "$1" r1 "$head_sha" correctness; }
+t_status 'complete finding' 0 check "$r"
+for mutation in 'del(.findings[0].evidence)' '.findings[0].evidence=" "' '.findings[0].file="../outside"' '.findings[0].line=0' '.findings[0].severity="unknown"' '.lane="tests"' '.head_sha="bad"' '.findings[0].extra=true'; do
+  jq "$mutation" "$r" > "$r.changed"
+  t_status "refuses $mutation" 1 check "$r.changed"
+done
+jq '.findings=[]' "$r" > "$r.changed"
+t_status "no findings is complete" 0 check "$r.changed"
+jq 'del(.findings)|.status="blocked"|.blocked_reason="Missing checkout."' "$r" > "$r.changed"
+t_status "valid blocked receipt" 0 check "$r.changed"
+if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
+  git init -q "$T_SCRATCH/rig"
+  "$T_ROOT/city/create.sh" --render-only --city "$T_SCRATCH/city" --rig-name demo --rig-path "$T_SCRATCH/rig" >/dev/null || exit 1
+  for role in reviewer reviewer-cheap reviewer-strong; do
+    t_status "render $role" 0 gc --city "$T_SCRATCH/city" prime --strict "demo/bulletfarm.$role"
+    t_contains "shared evidence protocol reaches $role" 'Witness review protocol' "$T_OUT"
+    t_contains "project rules reach $role" 'Rig instructions for this assignment' "$T_OUT"
+  done
+fi
+for lane in $(jq -r '.properties.lane.enum[]' "$T_ROOT/agents/reviewer/receipt.schema.json"); do
+  t_status "$lane has review instructions" 0 test -s "$T_ROOT/agents/reviewer/lanes/$lane.md"
+done
+t_done

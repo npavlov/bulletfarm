@@ -1,0 +1,7 @@
+description = "Witness reviewer: records evidence for one selected lane."
+scope = "rig"
+option_defaults = { model = "cheap" }
+min_active_sessions = 0
+max_active_sessions = 4
+wake_mode = "fresh"
+idle_timeout = "30m"
