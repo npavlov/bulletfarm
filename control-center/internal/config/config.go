@@ -20,6 +20,7 @@ import (
 // Config is everything the serve command needs.
 type Config struct {
 	Listen          string
+	ListenOverride  bool
 	CityDir         string
 	Rig             string
 	GCBinary        string
@@ -65,8 +66,8 @@ func ParseAs(name string, args []string, env Env, cwd string, stderr io.Writer) 
 
 	var c Config
 	var logLevel string
-	fs.StringVar(&c.Listen, "listen", envOr(env, "BULLETFARM_CC_LISTEN", DefaultListen),
-		"address to listen on; requests from other machines are refused until device pairing exists (env BULLETFARM_CC_LISTEN)")
+	fs.StringVar(&c.Listen, "listen", envOr(env, "BULLETFARM_CC_LISTEN", "city"),
+		"listen address or city for the saved network setting (default loopback; env BULLETFARM_CC_LISTEN)")
 	fs.StringVar(&c.CityDir, "city", env("BULLETFARM_CITY"),
 		"Gas City directory; default: search upward from the working directory for city.toml (env BULLETFARM_CITY)")
 	fs.StringVar(&c.Rig, "rig", env("BULLETFARM_RIG"),
@@ -94,8 +95,11 @@ func ParseAs(name string, args []string, env Env, cwd string, stderr io.Writer) 
 	if c.LogFormat != "text" && c.LogFormat != "json" {
 		return Config{}, fmt.Errorf("-log-format must be text or json, not %q", c.LogFormat)
 	}
-	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
-		return Config{}, fmt.Errorf("-listen %q: %w", c.Listen, err)
+	c.ListenOverride = c.Listen != "city"
+	if c.ListenOverride {
+		if _, _, err := net.SplitHostPort(c.Listen); err != nil {
+			return Config{}, fmt.Errorf("-listen %q: %w", c.Listen, err)
+		}
 	}
 	if c.PollInterval < 500*time.Millisecond {
 		return Config{}, fmt.Errorf("-poll-interval must be at least 500ms, not %s", c.PollInterval)
@@ -119,6 +123,12 @@ func ParseAs(name string, args []string, env Env, cwd string, stderr io.Writer) 
 	if st, err := os.Stat(c.CityDir); err != nil || !st.IsDir() {
 		return Config{}, fmt.Errorf("city directory %s does not exist", c.CityDir)
 	}
+	if !c.ListenOverride {
+		c.Listen, err = c.NextListen()
+		if err != nil {
+			return Config{}, err
+		}
+	}
 	if c.DBPath == "" {
 		c.DBPath = c.DefaultDBPath()
 	}
@@ -136,7 +146,11 @@ func (c Config) DefaultDBPath() string {
 // when they are unset. Paths are written as they are: make them absolute
 // first if the process will run in another directory.
 func (c Config) ServeArgs() []string {
-	args := []string{"-city", c.CityDir, "-listen", c.Listen}
+	listen := "city"
+	if c.ListenOverride {
+		listen = c.Listen
+	}
+	args := []string{"-city", c.CityDir, "-listen", listen}
 	if c.Rig != "" {
 		args = append(args, "-rig", c.Rig)
 	}

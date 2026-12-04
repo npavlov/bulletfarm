@@ -160,7 +160,7 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		ui = webui.Static(webui.Dist())
 	}
 
-	h := server.Handler(server.Options{Source: source, Store: st, Broker: broker, UI: ui, Logger: log})
+	h := server.Handler(server.Options{Network: cfg, Source: source, Store: st, Broker: broker, UI: ui, Logger: log})
 	return server.Serve(ctx, cfg.Listen, h, cfg.ShutdownTimeout, log, func(a net.Addr) {
 		log.Info("listening", "url", "http://"+a.String())
 	})

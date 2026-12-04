@@ -79,6 +79,22 @@ or a missing city shows there.
 Uninstall stops the service and removes the unit; running it when nothing is
 installed is not an error. The log file is kept.
 
+## Network access
+
+The control center listens on `127.0.0.1:7788` by default. To change the
+address for the next start, open **Network settings** at `/#/settings/network`
+on the control center or run `bulletfarm network lan`. Both show the current
+and next address. LAN selects `0.0.0.0:7788`, which makes the listener
+reachable on every IPv4 interface. Requests from other devices are refused
+until pairing is available. To return to loopback, use `bulletfarm network
+local`. Restart the service to apply either change.
+
+The city keeps the choice in `.gc/bulletfarm/network`. The `-listen` flag
+overrides `BULLETFARM_CC_LISTEN`, which overrides the city setting. The
+default `-listen city` follows the saved choice. For a service installed
+with a fixed address (including older installations), reinstall it with
+`-listen city` to manage the setting from the panel and CLI.
+
 ## Exit status
 
 | Code | Meaning |

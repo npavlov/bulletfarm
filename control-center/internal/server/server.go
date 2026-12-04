@@ -15,15 +15,17 @@ import (
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"github.com/npavlov/bulletfarm/control-center/internal/auth"
+	"github.com/npavlov/bulletfarm/control-center/internal/config"
 	"github.com/npavlov/bulletfarm/control-center/internal/events"
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
 )
 
 // Options are the parts the HTTP surface is built from.
 type Options struct {
-	Source livestate.Source
-	Store  Pinger
-	Broker *events.Broker
+	Source  livestate.Source
+	Network config.Config
+	Store   Pinger
+	Broker  *events.Broker
 	// UI serves everything outside /api/. Nil serves 404.
 	UI     http.Handler
 	Logger *slog.Logger
@@ -43,7 +45,7 @@ func Handler(o Options) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	strict := apigen.NewStrictHandlerWithOptions(&api{source: o.Source, store: o.Store}, nil,
+	strict := apigen.NewStrictHandlerWithOptions(&api{source: o.Source, store: o.Store, network: o.Network}, nil,
 		apigen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 				writeError(w, http.StatusBadRequest, "bad_request", err.Error())
@@ -70,7 +72,7 @@ func Handler(o Options) http.Handler {
 		mux.Handle("/", o.UI)
 	}
 
-	var h http.Handler = mux
+	var h http.Handler = http.NewCrossOriginProtection().Handler(mux)
 	h = auth.Middleware(log, authorizers...)(h)
 	h = logRequests(log, h)
 	h = recoverPanics(log, h)

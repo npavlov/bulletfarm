@@ -19,6 +19,40 @@ tags:
   - name: orders
   - name: events
 paths:
+  /api/v1/network:
+    get:
+      operationId: getNetwork
+      tags: [system]
+      summary: Current listen address and the setting for the next service start.
+      responses:
+        "200":
+          $ref: "#/components/responses/NetworkSettings"
+    put:
+      operationId: setNetwork
+      tags: [system]
+      summary: Choose loopback or LAN for the next service start.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [access]
+              properties:
+                access: { type: string, enum: [local, lan] }
+      responses:
+        "200":
+          $ref: "#/components/responses/NetworkSettings"
+        "400":
+          description: Missing or invalid network setting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: A startup flag or environment variable controls the address.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/v1/health:
     get:
       operationId: getHealth
@@ -110,12 +144,24 @@ paths:
               schema: { $ref: "#/components/schemas/StateEvent" }
 components:
   responses:
+    NetworkSettings:
+      description: Network binding of this control center.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/NetworkSettings" }
     UpstreamError:
       description: Gas City could not be read (gc failed or returned something unreadable).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    NetworkSettings:
+      type: object
+      required: [currentListen, nextListen, startupOverride]
+      properties:
+        currentListen: { type: string }
+        nextListen: { type: string }
+        startupOverride: { type: boolean }
     Error:
       type: object
       required: [error, message]

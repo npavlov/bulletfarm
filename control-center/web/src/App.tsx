@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExampleScreen } from "./design-system/showcase/ExampleScreen";
+import { NetworkSettings } from "./screens/NetworkSettings";
 import { Showcase } from "./design-system/showcase/Showcase";
 
 function useHash(): string {
@@ -14,12 +15,13 @@ function useHash(): string {
 
 /**
  * Hash routes, so the Go service can serve dist/ as static files with no
- * rewrites. Until the real screens exist, every route shows the design system.
+ * rewrites.
  *   #/showcase         every component, in Night and Day side by side
  *   #/showcase/screen  a whole screen composed from the components
  */
 export function App() {
   const hash = useHash();
+  if (hash === "#/settings/network") return <NetworkSettings />;
   if (hash === "#/showcase/screen") return <ExampleScreen />;
   return <Showcase />;
 }

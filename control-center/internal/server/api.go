@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/config"
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
 	"github.com/npavlov/bulletfarm/control-center/internal/version"
 )
@@ -21,8 +22,9 @@ type Pinger interface {
 // the live-state source; nothing is answered from the poller's memory or
 // the SQLite store.
 type api struct {
-	source livestate.Source
-	store  Pinger
+	source  livestate.Source
+	network config.Config
+	store   Pinger
 }
 
 var _ apigen.StrictServerInterface = (*api)(nil)
@@ -140,4 +142,32 @@ func versionAtLeast(have, want string) bool {
 		}
 	}
 	return true
+}
+
+func (a *api) networkSettings(next string) apigen.NetworkSettingsJSONResponse {
+	return apigen.NetworkSettingsJSONResponse{
+		CurrentListen: a.network.Listen, NextListen: next, StartupOverride: a.network.ListenOverride,
+	}
+}
+
+func (a *api) GetNetwork(ctx context.Context, _ apigen.GetNetworkRequestObject) (apigen.GetNetworkResponseObject, error) {
+	next, err := a.network.NextListen()
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetNetwork200JSONResponse{NetworkSettingsJSONResponse: a.networkSettings(next)}, nil
+}
+
+func (a *api) SetNetwork(ctx context.Context, req apigen.SetNetworkRequestObject) (apigen.SetNetworkResponseObject, error) {
+	if req.Body == nil || !req.Body.Access.Valid() {
+		return apigen.SetNetwork400JSONResponse{Error: "bad_request", Message: "Choose local or lan."}, nil
+	}
+	next, err := a.network.SaveNetwork(req.Body.Access == apigen.Lan)
+	if errors.Is(err, config.ErrListenOverride) {
+		return apigen.SetNetwork409JSONResponse{Error: "listen_override", Message: "Start with -listen city to use the saved network setting."}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return apigen.SetNetwork200JSONResponse{NetworkSettingsJSONResponse: a.networkSettings(next)}, nil
 }

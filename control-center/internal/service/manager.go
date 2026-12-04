@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/config"
 )
 
 // Manager installs, inspects and removes the service. It is the only part
@@ -149,6 +151,13 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		if argv, err := ParseArgv(l.Kind, data); err == nil && len(argv) > 0 {
 			st.Program, st.Args = argv[0], argv[1:]
 			st.CityDir, st.Listen = flagValue(st.Args, "city"), flagValue(st.Args, "listen")
+			if st.Listen == "city" {
+				addr, err := (config.Config{CityDir: st.CityDir}).NextListen()
+				if err != nil {
+					return st, err
+				}
+				st.Listen = addr
+			}
 			st.URL = URL(st.Listen)
 		}
 	case !errors.Is(err, fs.ErrNotExist):

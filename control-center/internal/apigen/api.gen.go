@@ -100,6 +100,24 @@ func (e StateEventType) Valid() bool {
 	}
 }
 
+// Defines values for SetNetworkJSONBodyAccess.
+const (
+	Lan   SetNetworkJSONBodyAccess = "lan"
+	Local SetNetworkJSONBodyAccess = "local"
+)
+
+// Valid indicates whether the value is a known member of the SetNetworkJSONBodyAccess enum.
+func (e SetNetworkJSONBodyAccess) Valid() bool {
+	switch e {
+	case Lan:
+		return true
+	case Local:
+		return true
+	default:
+		return false
+	}
+}
+
 // DependencyStatus defines model for DependencyStatus.
 type DependencyStatus struct {
 	Detail  string `json:"detail,omitempty"`
@@ -128,6 +146,13 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// NetworkSettings defines model for NetworkSettings.
+type NetworkSettings struct {
+	CurrentListen   string `json:"currentListen"`
+	NextListen      string `json:"nextListen"`
+	StartupOverride bool   `json:"startupOverride"`
+}
 
 // Order defines model for Order.
 type Order struct {
@@ -222,11 +247,28 @@ type Unit struct {
 // UpstreamError defines model for UpstreamError.
 type UpstreamError = Error
 
+// SetNetworkJSONBody defines parameters for SetNetwork.
+type SetNetworkJSONBody struct {
+	Access SetNetworkJSONBodyAccess `json:"access"`
+}
+
+// SetNetworkJSONBodyAccess defines parameters for SetNetwork.
+type SetNetworkJSONBodyAccess string
+
+// SetNetworkJSONRequestBody defines body for SetNetwork for application/json ContentType.
+type SetNetworkJSONRequestBody SetNetworkJSONBody
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// Service health, including whether gc is reachable.
 	// (GET /api/v1/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+	// Current listen address and the setting for the next service start.
+	// (GET /api/v1/network)
+	GetNetwork(w http.ResponseWriter, r *http.Request)
+	// Choose loopback or LAN for the next service start.
+	// (PUT /api/v1/network)
+	SetNetwork(w http.ResponseWriter, r *http.Request)
 	// Orders known to the city (scheduled and event-driven tracks).
 	// (GET /api/v1/orders)
 	ListOrders(w http.ResponseWriter, r *http.Request)
@@ -252,6 +294,34 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNetwork operation middleware
+func (siw *ServerInterfaceWrapper) GetNetwork(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNetwork(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetNetwork operation middleware
+func (siw *ServerInterfaceWrapper) SetNetwork(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetNetwork(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -435,12 +505,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/health", wrapper.GetHealth)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/network", wrapper.GetNetwork)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/network", wrapper.SetNetwork)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/orders", wrapper.ListOrders)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
 
 	return m
 }
+
+type NetworkSettingsJSONResponse NetworkSettings
 
 type UpstreamErrorJSONResponse Error
 
@@ -456,6 +530,57 @@ type GetHealth200JSONResponse Health
 func (response GetHealth200JSONResponse) VisitGetHealthResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetNetworkRequestObject struct {
+}
+
+type GetNetworkResponseObject interface {
+	VisitGetNetworkResponse(w http.ResponseWriter) error
+}
+
+type GetNetwork200JSONResponse struct{ NetworkSettingsJSONResponse }
+
+func (response GetNetwork200JSONResponse) VisitGetNetworkResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetNetworkRequestObject struct {
+	Body *SetNetworkJSONRequestBody
+}
+
+type SetNetworkResponseObject interface {
+	VisitSetNetworkResponse(w http.ResponseWriter) error
+}
+
+type SetNetwork200JSONResponse struct{ NetworkSettingsJSONResponse }
+
+func (response SetNetwork200JSONResponse) VisitSetNetworkResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetNetwork400JSONResponse Error
+
+func (response SetNetwork400JSONResponse) VisitSetNetworkResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetNetwork409JSONResponse Error
+
+func (response SetNetwork409JSONResponse) VisitSetNetworkResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -550,6 +675,12 @@ type StrictServerInterface interface {
 	// Service health, including whether gc is reachable.
 	// (GET /api/v1/health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+	// Current listen address and the setting for the next service start.
+	// (GET /api/v1/network)
+	GetNetwork(ctx context.Context, request GetNetworkRequestObject) (GetNetworkResponseObject, error)
+	// Choose loopback or LAN for the next service start.
+	// (PUT /api/v1/network)
+	SetNetwork(ctx context.Context, request SetNetworkRequestObject) (SetNetworkResponseObject, error)
 	// Orders known to the city (scheduled and event-driven tracks).
 	// (GET /api/v1/orders)
 	ListOrders(ctx context.Context, request ListOrdersRequestObject) (ListOrdersResponseObject, error)
@@ -607,6 +738,61 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetHealthResponseObject); ok {
 		if err := validResponse.VisitGetHealthResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNetwork operation middleware
+func (sh *strictHandler) GetNetwork(w http.ResponseWriter, r *http.Request) {
+	var request GetNetworkRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNetwork(ctx, request.(GetNetworkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNetwork")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNetworkResponseObject); ok {
+		if err := validResponse.VisitGetNetworkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetNetwork operation middleware
+func (sh *strictHandler) SetNetwork(w http.ResponseWriter, r *http.Request) {
+	var request SetNetworkRequestObject
+
+	var body SetNetworkJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetNetwork(ctx, request.(SetNetworkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetNetwork")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetNetworkResponseObject); ok {
+		if err := validResponse.VisitSetNetworkResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/v1/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current listen address and the setting for the next service start. */
+        get: operations["getNetwork"];
+        /** Choose loopback or LAN for the next service start. */
+        put: operations["setNetwork"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -102,6 +120,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        NetworkSettings: {
+            currentListen: string;
+            nextListen: string;
+            startupOverride: boolean;
+        };
         Error: {
             /** @description A stable, machine-readable code. */
             error: string;
@@ -192,6 +215,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Network binding of this control center. */
+        NetworkSettings: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["NetworkSettings"];
+            };
+        };
         /** @description Gas City could not be read (gc failed or returned something unreadable). */
         UpstreamError: {
             headers: {
@@ -209,6 +241,55 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["NetworkSettings"];
+        };
+    };
+    setNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    access: "local" | "lan";
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["NetworkSettings"];
+            /** @description Missing or invalid network setting. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A startup flag or environment variable controls the address. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
