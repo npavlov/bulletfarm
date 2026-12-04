@@ -4,6 +4,7 @@ package usage
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 
 type session struct{ ID, Template, Provider, Rig string }
 type claim struct {
+	ID       string `json:"id"`
 	Metadata map[string]json.RawMessage
 	Closed   string `json:"closed_at"`
 }
@@ -36,36 +39,107 @@ type assignment struct {
 	run, unit, tier string
 }
 
-func loadClaims(ctx context.Context, r gcexec.Runner, rig string) (map[string][]assignment, error) {
+func readClaimRows(ctx context.Context, r gcexec.Runner, rig string, filter ...string) ([]claim, error) {
 	var args []string
 	if rig != "" {
 		args = append(args, "--rig", rig)
 	}
-	out, err := r.Run(ctx, append(args, "bd", "list", "--all", "--limit", "0", "--has-metadata-key", "gc.session_id", "--json")...)
+	// A checked step is a gc iteration and may live on the ephemeral plane.
+	args = append(args, "bd", "list", "--all", "--include-ephemeral", "--limit", "0")
+	args = append(args, filter...)
+	out, err := r.Run(ctx, append(args, "--json")...)
 	if err != nil {
 		return nil, err
 	}
-	var claims []claim
-	if err = json.Unmarshal(out, &claims); err != nil {
+	var rows []claim
+	err = json.Unmarshal(out, &rows)
+	return rows, err
+}
+
+// Fetch referenced rows from the same rig. Bound argv size when importing a
+// long-lived city, and avoid one gc process per claimed attempt.
+func referencedClaims(ctx context.Context, r gcexec.Runner, rig string, ids map[string]bool) (map[string]claim, error) {
+	keys := make([]string, 0, len(ids))
+	for id := range ids {
+		keys = append(keys, id)
+	}
+	sort.Strings(keys)
+	found := make(map[string]claim, len(ids))
+	for len(keys) > 0 {
+		n := min(len(keys), 100)
+		rows, err := readClaimRows(ctx, r, rig, "--id", strings.Join(keys[:n], ","))
+		if err != nil {
+			return found, err
+		}
+		for _, row := range rows {
+			found[row.ID] = row
+		}
+		keys = keys[n:]
+	}
+	return found, nil
+}
+
+// gc copies the run target onto each iteration. The unit and run of a
+// drained assignment live on the member referenced by the workflow root.
+func drainMembers(ctx context.Context, r gcexec.Runner, rig string, claims []claim) (map[string]claim, error) {
+	rootIDs := map[string]bool{}
+	for _, c := range claims {
+		root := c.value("gc.root_bead_id")
+		step := c.value("gc.step_id")
+		if root != "" && (step == "implement" || step == "test") && (c.value("bf.run_id") == "" || c.value("bf.unit_id") == "") {
+			rootIDs[root] = true
+		}
+	}
+	roots, err := referencedClaims(ctx, r, rig, rootIDs)
+	if err != nil {
 		return nil, err
 	}
+	memberIDs := map[string]bool{}
+	for _, root := range roots {
+		if id := root.value("gc.drain_member_id"); id != "" {
+			memberIDs[id] = true
+		}
+	}
+	members, err := referencedClaims(ctx, r, rig, memberIDs)
+	resolved := map[string]claim{}
+	for id, root := range roots {
+		m := members[root.value("gc.drain_member_id")]
+		if m.value("bf.run_id") != "" && m.value("bf.unit_id") != "" {
+			resolved[id] = m
+		}
+	}
+	return resolved, err
+}
+
+func loadClaims(ctx context.Context, r gcexec.Runner, rig string) (map[string][]assignment, error) {
+	claims, err := readClaimRows(ctx, r, rig, "--has-metadata-key", "gc.session_id")
+	if err != nil {
+		return nil, err
+	}
+	members, err := drainMembers(ctx, r, rig, claims)
 	bySession := make(map[string][]assignment)
 	for _, c := range claims {
-		start, err := time.Parse(time.RFC3339Nano, c.value("gc.claimed_at"))
-		if err != nil {
+		start, parseErr := time.Parse(time.RFC3339Nano, c.value("gc.claimed_at"))
+		if parseErr != nil {
 			continue
 		}
 		end := time.Time{}
 		if c.Closed != "" {
-			end, err = time.Parse(time.RFC3339Nano, c.Closed)
-			if err != nil {
+			end, parseErr = time.Parse(time.RFC3339Nano, c.Closed)
+			if parseErr != nil {
 				continue
 			}
 		}
 		id := c.value("gc.session_id")
-		bySession[id] = append(bySession[id], assignment{start, end, c.value("bf.run_id"), c.value("bf.unit_id"), c.value("bf.tier")})
+		run, unit := c.value("bf.run_id"), c.value("bf.unit_id")
+		m := members[c.value("gc.root_bead_id")]
+		if (run == "" || run == m.value("bf.run_id")) && (unit == "" || unit == m.value("bf.unit_id")) {
+			run = cmp.Or(run, m.value("bf.run_id"))
+			unit = cmp.Or(unit, m.value("bf.unit_id"))
+		}
+		bySession[id] = append(bySession[id], assignment{start, end, run, unit, c.value("bf.tier")})
 	}
-	return bySession, nil
+	return bySession, err
 }
 
 // ImportClaude resolves transcripts from the gc session store, not the
@@ -207,6 +281,16 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 			}
 			if active != nil {
 				record.RunID, record.UnitID, record.Tier = active.run, active.unit, active.tier
+				// Legacy unit recipes predate explicit tier metadata. These
+				// fixed role defaults apply only to an identified unit.
+				if active.run != "" && active.unit != "" && record.Tier == "" {
+					switch role {
+					case "implementer", "backend", "frontend", "fullstack":
+						record.Tier = "cheap"
+					case "tester":
+						record.Tier = "standard"
+					}
+				}
 			}
 			records = append(records, record)
 		}
