@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/integrator/v1",
+  "title": "Integrator receipt",
+  "description": "Written by the integrator when the run branch holds every unit and the PR/MR title and description are ready. The integrate step's gate validates it, requires every unit to have passed, re-runs the profile's commands on the run branch, then pushes the branch and opens the draft PR/MR through lib/forge.sh. See docs/roles.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["receipt", "role", "run_id", "bead_id", "attempt", "status", "summary", "worktree", "branch", "base_branch"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/integrator/v1" },
+    "role": { "const": "integrator" },
+    "run_id": { "type": "string", "minLength": 1, "description": "bf.run_id of the claimed bead." },
+    "bead_id": { "type": "string", "minLength": 1, "description": "The claimed integrate step bead." },
+    "attempt": { "type": "integer", "minimum": 1, "description": "gc.attempt of the claimed bead; 1 when absent." },
+    "status": { "enum": ["done", "blocked"] },
+    "summary": { "type": "string", "minLength": 1 },
+    "blocked_reason": { "type": "string", "minLength": 1, "description": "E.g. a conflict that needs a unit's behaviour to change, or a profile command that fails for a reason inside one unit." },
+    "worktree": { "type": "string", "pattern": "^/", "description": "Absolute path of the run's worktree." },
+    "branch": { "type": "string", "minLength": 1, "description": "The run branch the draft will be opened from." },
+    "base_branch": { "type": "string", "minLength": 1, "description": "The branch the draft will target." },
+    "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$", "description": "Tip of the run branch the integrator left; the gate refuses a branch that moved." },
+    "units": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["unit_id", "commits"],
+        "properties": {
+          "unit_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "commits": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
+            "description": "The unit's commits as they are on the run branch (after a merge or cherry-pick they may differ from the Hand's)."
+          }
+        }
+      },
+      "description": "Every unit of design.md, with its commits on the run branch."
+    },
+    "integration_commits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sha", "why", "paths"],
+        "properties": {
+          "sha": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
+          "why": { "type": "string", "minLength": 1 },
+          "paths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+        }
+      },
+      "description": "Commits the integrator made itself: merges, conflict resolutions and seam fixes. Each carries the trailer 'Bulletfarm-Unit: integrate'."
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "command", "exit_code"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "command": { "type": "string", "minLength": 1 },
+          "exit_code": { "type": "integer" }
+        }
+      },
+      "description": "Profile commands run on the integrated branch."
+    },
+    "pr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "body_path"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "body_path": { "type": "string", "pattern": "^/", "description": "Absolute path of the description, markdown, outside the worktree." }
+      },
+      "description": "What the gate opens the draft with. The integrator never opens it itself."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "blocked" } } },
+      "then": { "required": ["blocked_reason"] }
+    },
+    {
+      "if": { "properties": { "status": { "const": "done" } } },
+      "then": {
+        "required": ["head_sha", "units", "integration_commits", "commands", "pr"],
+        "properties": {
+          "units": { "minItems": 1 },
+          "commands": { "items": { "properties": { "exit_code": { "const": 0 } } } }
+        }
+      }
+    }
+  ]
+}

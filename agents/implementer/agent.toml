@@ -1,4 +1,4 @@
-description = "Hands: implements one unit of the plan in the run's worktree."
+description = "Hands: implements one unit of design.md in the run's worktree."
 scope = "rig"
 
 # Tier, never a model. See agents/architect/agent.toml.

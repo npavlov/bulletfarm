@@ -55,6 +55,7 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
   show="$T_OUT"
   t_contains "architect is a rig agent" 'name = "architect"' "$show"
   t_contains "implementer is a rig agent" 'name = "implementer"' "$show"
+t_contains "integrator is a rig agent" 'name = "integrator"' "$show"
   t_contains "agents are stamped with the rig" 'dir = "Widget-Shop"' "$show"
   t_contains "tier flag rendered for codex" 'flag_args = ["--model", "gpt-5.6-luna"]' "$show"
   t_not_contains "no duplicate import of the pack" "rigs.imports" "$show"

@@ -1,0 +1,14 @@
+description = "Integrator: brings every unit onto the run branch and prepares the draft PR/MR."
+scope = "rig"
+
+# Tier, never a model. See agents/architect/agent.toml. Cheap: the work is
+# assembly against a design and receipts that already exist; see docs/roles.md.
+option_defaults = { model = "cheap" }
+
+# Pool: demand comes from the engine's default probe on gc.routed_to
+# (<rig>/bulletfarm.integrator). Do not add a scale_check that re-implements it.
+# One integrate step per run; two, so two runs can finish at once.
+min_active_sessions = 0
+max_active_sessions = 2
+wake_mode = "fresh"
+idle_timeout = "30m"

@@ -28,3 +28,7 @@ agent = "architect"
 [[pack.requires]]
 scope = "rig"
 agent = "implementer"
+
+[[pack.requires]]
+scope = "rig"
+agent = "integrator"

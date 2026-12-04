@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/architect/v1",
+  "title": "Architect receipt",
+  "description": "Written by the architect when it finishes its step. The step's gate validates it, then checks design.md and, in automatic mode, the dispatch it names. See docs/roles.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["receipt", "role", "run_id", "bead_id", "attempt", "status", "summary", "mode", "spec_dir"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/architect/v1" },
+    "role": { "const": "architect" },
+    "run_id": { "type": "string", "minLength": 1, "description": "bf.run_id of the claimed bead." },
+    "bead_id": { "type": "string", "minLength": 1, "description": "The claimed step bead." },
+    "attempt": { "type": "integer", "minimum": 1, "description": "gc.attempt of the claimed bead; 1 when absent." },
+    "status": { "enum": ["done", "blocked"] },
+    "summary": { "type": "string", "minLength": 1, "description": "One paragraph for a person: what the design does and why this crew." },
+    "blocked_reason": { "type": "string", "minLength": 1, "description": "Why the step cannot finish, e.g. the spec contradicts itself or a link cannot be opened." },
+    "mode": { "enum": ["manual", "automatic"], "description": "The run's mode, copied from the claimed bead." },
+    "spec_dir": { "type": "string", "pattern": "^/", "description": "Absolute path of the spec folder." },
+    "design_path": { "type": "string", "pattern": "^/.*/design\\.md$", "description": "Absolute path of design.md; always <spec_dir>/design.md." },
+    "design_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of design.md as the architect left it, so a later edit by a person is visible." },
+    "replanned": { "type": "boolean", "description": "True when this design replaced an earlier design.md (a send-back)." },
+    "unit_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+      "description": "The unit ids of design.md's units section, in the order written. The gate parses design.md and requires the same set."
+    },
+    "single_agent": { "type": "boolean", "description": "True when one Hand implements the whole spec (exactly one unit)." },
+    "questions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Points a person should settle; also written into design.md."
+    },
+    "dispatch": {
+      "description": "Automatic mode only: what the dispatch command printed after it created the units. Null in manual mode.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["convoy_id", "workflow_id"],
+          "properties": {
+            "convoy_id": { "type": "string", "minLength": 1 },
+            "workflow_id": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "blocked" } } },
+      "then": { "required": ["blocked_reason"] }
+    },
+    {
+      "if": { "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["design_path", "design_sha256", "unit_ids", "single_agent", "dispatch"] }
+    },
+    {
+      "if": { "properties": { "single_agent": { "const": true } }, "required": ["single_agent"] },
+      "then": { "properties": { "unit_ids": { "maxItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "single_agent": { "const": false } }, "required": ["single_agent"] },
+      "then": { "properties": { "unit_ids": { "minItems": 2 } } }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "manual" } } },
+      "then": { "properties": { "dispatch": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "automatic" }, "status": { "const": "done" } } },
+      "then": { "properties": { "dispatch": { "type": "object" } } }
+    }
+  ]
+}
