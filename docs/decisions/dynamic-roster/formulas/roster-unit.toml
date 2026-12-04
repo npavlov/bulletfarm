@@ -1,0 +1,34 @@
+# roster-unit: one unit of the architect's plan, run by one hand.
+#
+# Instantiated by the drain in roster-build, once per unit bead. The engine
+# hands it {{convoy_id}}: a one-member convoy whose only member is the unit bead.
+# The hand reads the unit from that bead (title, description, metadata).
+formula = "roster-unit"
+description = "Implement one planned unit of {{spec_path}}."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars]
+[vars.city_dir]
+description = "Absolute city path; check paths are absolute so they never depend on gc.work_dir."
+required = true
+
+[vars.spec_path]
+description = "The spec file this unit belongs to."
+required = true
+
+[[steps]]
+id = "implement"
+title = "Implement unit in {{convoy_id}}"
+description = "Implement the single unit tracked by convoy {{convoy_id}} (spec {{spec_path}})."
+metadata = { "gc.run_target" = "hand" }
+
+# The unit's gate. A failed check re-engages the same hand, up to max_attempts.
+[steps.check]
+max_attempts = 3
+
+[steps.check.check]
+mode = "exec"
+path = "{{city_dir}}/assets/roster/unit-check.sh"
+timeout = "1m"

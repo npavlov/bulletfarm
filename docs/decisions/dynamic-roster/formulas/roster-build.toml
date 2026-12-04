@@ -1,0 +1,55 @@
+# roster-build: run every unit in the plan convoy, then integrate.
+#
+# Slung by roster-dispatch.sh onto the plan convoy:
+#   gc sling core.control-dispatcher <plan-convoy> --on roster-build --var ...
+# The drain fans the convoy out into one roster-unit workflow per unit bead.
+# Units that depend on other units (bd "blocks" edges between unit beads) get
+# their workflow blocked on the blocker's workflow root, so N and the
+# dependency graph both come from the plan, not from this file.
+formula = "roster-build"
+description = "Build {{spec_path}} from the architect's plan."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars]
+[vars.city_dir]
+description = "Absolute city path, passed through to roster-unit."
+required = true
+
+[vars.spec_path]
+description = "The spec file whose plan section produced the convoy."
+required = true
+
+[[steps]]
+id = "units"
+title = "Run every planned unit"
+# The drain's run target becomes the routing of each unit's workflow ROOT.
+# It points at unit-root, an agent that is never started, so no worker can
+# claim a root (gastownhall/gascity#6461). Unit STEPS route by their own
+# gc.run_target in roster-unit.
+metadata = { "gc.run_target" = "unit-root" }
+
+[steps.drain]
+context = "separate"
+formula = "roster-unit"
+max_units = 20
+on_item_failure = "continue"
+
+[[steps]]
+id = "integrate"
+title = "Integrate the units of {{spec_path}}"
+needs = ["units"]
+metadata = { "gc.run_target" = "architect" }
+
+# The run's verdict. A failed unit closes the drain with outcome fail but does
+# not stop integrate, and workflow-finalize only sees integrate; this gate makes
+# the run fail when any unit failed. One attempt: re-running integrate cannot
+# fix a failed unit.
+[steps.check]
+max_attempts = 1
+
+[steps.check.check]
+mode = "exec"
+path = "{{city_dir}}/assets/roster/units-verdict.sh"
+timeout = "1m"
