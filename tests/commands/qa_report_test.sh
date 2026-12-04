@@ -43,4 +43,32 @@ t_status 'stale report rejected' 1 check
 input '.'
 printf 'edited' >> "$T_SCRATCH/rig/feature"
 t_status 'changed tracked code rejected' 1 check
+# Full-flow criteria come from the committed design; Tester handoffs add the
+# cross-unit scenarios that could not be observed before integration.
+rig="$T_SCRATCH/rig"; spec="$rig/specs/export"; city="$T_SCRATCH/city"
+mkdir -p "$spec" "$rig/.bulletfarm" "$rig/commands/download" "$city/.gc/bulletfarm/profiles/demo"
+printf 'schema=1\nlanguages=[]\n[surfaces]\nsource=["export/**","tests/**","commands/**"]\n[commands]\n' > "$rig/.bulletfarm/profile.toml"
+touch "$rig/commands/download/existing"
+{ echo '# Export'; echo 'Stream stored records.'
+  awk '/^```bulletfarm-plan$/ {take=1} take {print} take && /^```$/ {exit}' "$T_ROOT/docs/design.md"
+} > "$spec/design.md"
+git -C "$rig" add .
+shasum -a 256 "$rig/.bulletfarm/profile.toml" | cut -d' ' -f1 > "$city/.gc/bulletfarm/profiles/demo/confirmed.sha256"
+source_receipts="$city/.gc/bulletfarm/receipts/demo-source"
+mkdir -p "$source_receipts"
+printf '%s\n' '{"role":"tester","status":"done","run_id":"demo-source","manual_qa":[{"criterion":"Two clients observe the same result.","reason":"Requires the running preview."}]}' > "$source_receipts/test.json"
+export BF_FIXTURE_DB="$T_SCRATCH/records" GC_BIN="$T_ROOT/tests/fixtures/pipeline/gc"
+jq -n --arg file "$source_receipts/test.json" '{unit:{id:"unit",metadata:{"bf.run_id":"demo-source","bf.tester_receipt":$file}}}' > "$BF_FIXTURE_DB"
+full() {
+  ruby -r "$T_ROOT/commands/qa/qa.rb" -e '
+    city, rig, spec, digest=ARGV
+    flow=ManualQA.new(city,"demo",rig,"/unused","demo-source")
+    puts JSON.generate(flow.criteria({"bf.flow"=>"full","bf.max_hands"=>4,"bf.design_sha256"=>digest},rig,spec))
+  ' "$city" "$rig" "$spec" "$1"
+}
+design_sha="$(shasum -a 256 "$spec/design.md" | cut -d' ' -f1)"
+t_status 'full-flow accepted design and Tester handoff readable' 0 full "$design_sha"
+t_status 'both planned unit criteria and deferred QA scenario retained' 0 jq -e '
+  (.criteria|length)>2 and (.criteria|index("Two clients observe the same result."))!=null' <<< "$T_OUT"
+t_status 'unaccepted design cannot replace criteria' 1 full incorrect
 t_done
