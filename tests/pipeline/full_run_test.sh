@@ -26,13 +26,14 @@ cat > "$s/bin/gh" <<'STUB'
 #!/bin/bash
 if [ "$1" = auth ]; then exit 0; fi
 fixture="$(cd "$(dirname "$0")" && pwd -P)"
-export BF_FAKE_DIR="$(cat "$fixture/forge-fixtures")/github" BF_FAKE_STATE="$fixture/../forge"
+export BF_FAKE_DIR="$fixture/../forge-responses" BF_FAKE_STATE="$fixture/../forge"
 exec "$(cat "$fixture/forge-fixtures")/fake-cli.sh" "$@"
 STUB
 cat > "$s/bin/claude" <<'STUB'
 #!/bin/bash
 [ "$*" = 'auth status' ]
 STUB
+cp -Rf "$T_ROOT/tests/fixtures/forge/github" "$s/forge-responses"
 printf '%s\n' "$T_ROOT/tests/fixtures/forge" > "$s/bin/forge-fixtures"
 ln -s "$(command -v bd)" "$s/bin/bd"
 chmod +x "$s/bin/gh" "$s/bin/claude"

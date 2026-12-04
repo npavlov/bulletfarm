@@ -46,20 +46,24 @@ def work(step, role)
     id = member.fetch('bf.unit_id')
     tree = member.fetch('bf.worktree')
     git = ['git','-C',tree]
-    raise "premature #{id}" if id == 'second' && !@tested.include?('first')
+    raise "unexpected unselected Hand #{id}" if @rework && id != 'second'
+    raise "premature #{id}" if !@rework && id == 'second' && !@tested.include?('first')
     fields = {'worktree'=>tree, 'branch'=>member.fetch('bf.branch')}
     if role == 'implementer'
       FileUtils.mkdir_p(File.join(tree,'src'))
-      File.write(File.join(tree,'src',id), id+"\n")
+      if @rework
+        raise 'missing operator note' unless member['bf.rework_note'] == 'Improve the second field.'
+      end
+      File.write(File.join(tree,'src',id), (@rework ? "Revised #{id}" : id)+"\n")
       cmd(*git,'add','--',"src/#{id}")
       cmd(*git,'commit','-qm',"Deliver #{id}",'-m',"Bulletfarm-Unit: #{id}")
       sha = cmd(*git,'rev-parse','HEAD')
       @tips[id] = sha
       fields.merge!('unit_id'=>id,'commits'=>[{'sha'=>sha,'subject'=>"Deliver #{id}"}],
-        'files'=>[{'path'=>"src/#{id}",'status'=>'added'}],'outside_surface'=>[],'commands'=>[],
+        'files'=>[{'path'=>"src/#{id}",'status'=>(@rework ? 'modified' : 'added')}],'outside_surface'=>[],'commands'=>[],
         'acceptance'=>[{'criterion'=>"Read #{id}",'met'=>true,'evidence'=>'Read the field value.'}])
     else
-      raise 'missing implementation' unless File.read(File.join(tree,'src',id)).strip == id
+      raise 'missing implementation' unless File.read(File.join(tree,'src',id)).strip == (@rework ? "Revised #{id}" : id)
       fields.merge!('head_sha'=>cmd(*git,'rev-parse','HEAD'),
         'commands'=>[{'name'=>'test','command'=>'test -f specs/report/source.md','exit_code'=>0}],
         'acceptance'=>[{'criterion'=>"Read #{id}",'test_ids'=>["read-#{id}"],'result'=>'pass','evidence'=>"Read #{id} in its checkout."}])
@@ -67,10 +71,11 @@ def work(step, role)
     end
     finish(step,role,fields)
   when 'integrator'
-    raise 'integration began before every Tester passed' unless @tested.sort == %w[first second]
+    raise 'integration began before every Tester passed' unless @tested.sort == (@rework ? ['second'] : %w[first second])
     git = ['git','-C',@tree]
     commits = []
     @units.each do |u|
+      next if @rework && u.fetch('id') != 'second'
       id = u.fetch('id')
       cmd(*git,'merge','--no-ff', '-m',"Integrate #{id}\n\nBulletfarm-Unit: integrate", "bulletfarm/unit-#{@run}/#{id}")
       commits << {'sha'=>cmd(*git,'rev-parse','HEAD'),'why'=>"Integrate #{id}",'paths'=>["src/#{id}"]}
@@ -90,7 +95,7 @@ settings = JSON.parse(cmd(*CLI,'dispatch','specs/report','--mode','manual','--js
 @spec = File.dirname(settings.fetch('design_path'))
 @receipts = File.join(CITY,'.gc/bulletfarm/receipts',@run)
 @tips, @tested = {}, []
-deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 240
+deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 480
 loop do
   raise 'timed out driving the native workflow' if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
   run = rows('show',@run).first
@@ -111,7 +116,22 @@ loop do
     remote = cmd('git','-C',RIG,'ls-remote','origin',"refs/heads/bulletfarm/run-#{@run}").split.first
     raise 'published a different revision' unless remote == cmd('git','-C',@tree,'rev-parse','HEAD')
     raise 'missing draft link' unless run.fetch('metadata').fetch('bf.pr_url').end_with?('/pull/10')
-    break
+    break if @rework
+    @rework = true
+    @tested = []
+    @tips = {}
+    # The fake change is still open on the same branch at the published SHA.
+    forge = File.join(File.dirname(CITY), 'forge-responses')
+    original = File.read(File.join(forge, 'pr-created.http')).split(/\r?\n\r?\n/, 2)
+    change = JSON.parse(original.fetch(1))
+    change.fetch('head').merge!('ref'=>"bulletfarm/run-#{@run}", 'sha'=>remote)
+    File.write(File.join(forge, 'current-pr.http'), "HTTP/2.0 200 OK\nContent-Type: application/json\n\n#{JSON.generate(change)}")
+    File.open(File.join(forge, 'routes'), 'a') { |f| f.puts("GET repos/example-org/widgets/pulls/10 current-pr.http") }
+    result = JSON.parse(cmd(*CLI,'rework',@run,'--note','Improve the second field.','--unit','second','--json'))
+    raise 'selected rework did not start' unless result['phase'] == 'implementing' && result['workflow_id'] != workflow
+    retry_result = JSON.parse(cmd(*CLI,'rework',@run,'--note','Improve the second field.','--unit','second','--json'))
+    raise 'retry created another workflow' unless retry_result['workflow_id'] == result['workflow_id']
+    next
   end
   ready = rows('ready','--limit','0')
   activity = false
