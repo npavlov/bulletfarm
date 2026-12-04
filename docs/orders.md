@@ -181,7 +181,7 @@ The table and each key are optional.
 | `max_reviews_per_sweep` | integer | `5` | 1 – 50 | The most reviews one sweep starts. Qualifying PRs/MRs beyond the cap wait for the next sweep. |
 | `max_parallel_reviews` | integer | `2` | 1 – 10 | The most reviews of this order in flight at once. A sweep starts none while the order is at the limit. |
 | `max_inline_comments` | integer | `20` | 0 – 100 | The most inline comments the gate posts on one PR/MR. The rest go into the summary. `0` means a summary only. |
-| `pause_after_failures` | integer | `3` | 0 – 20 | After this many failures in a row, the order pauses and the panel shows a banner. `0` means it never pauses. Task bf-asb.2.4 defines what counts as a failure and how a pause is recorded. |
+| `pause_after_failures` | integer | `3` | 0 – 20 | After this many failures in a row, the order pauses and the panel shows a banner. `0` means it never pauses. See [Review failures and resuming an order](#review-failures-and-resuming-an-order). |
 
 ## Examples
 
@@ -363,3 +363,22 @@ change on subsequent sweeps even if its head changes. The gate owns forge
 writes and the resulting review summary (`bf.verdict`, `bf.findings_count`
 and `bf.posted`). A city without the review formula reports a dispatch
 error when it encounters an eligible PR or MR.
+
+
+## Review failures and resuming an order
+
+A failed review is eligible again on the next sweep. The sweep counts a
+closed review workflow with outcome `fail`, or a failed dispatch when a
+second read of the rig store confirms no workflow launched. A successful
+review resets the streak. Empty sweeps, cancellations, forge read failures
+and an unavailable bead store leave the streak alone. Finished attempts
+are ordered by their finish time, breaking ties by bead ID.
+
+At `pause_after_failures` the sweep uses the same validated order writer
+as the CLI to set `enabled = false`. A comment records the reason alongside
+that flag. `bulletfarm order list --json` includes `pause_reason` on an
+automatically paused watch. The control center reads these watches through
+`GET /api/v1/review-orders` and displays a banner with the reason. To try
+again, run `bulletfarm order enable NAME`. This clears the banner and
+starts a new failure-counting interval. Editing a paused order preserves
+the pause until explicitly enabled.

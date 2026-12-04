@@ -3,8 +3,10 @@
 require 'json'
 require 'open3'
 require 'set'
+require_relative '../order/manage'
 
 class SweepError < StandardError; end
+class PauseReviewOrder < StandardError; end
 
 class ReviewSweep
   LIB = File.expand_path('../../lib', __dir__)
@@ -30,6 +32,8 @@ class ReviewSweep
       path = File.join(@directory, @name + '.toml')
       File.open(path) do |lock|
         return 'already sweeping' unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+        @revision = lock.read
+        @since = Time.iso8601(@revision[ReviewOrders::RESUMED, 1]) if @revision.match?(ReviewOrders::RESUMED)
         @order = JSON.parse(command('/bin/bash', File.join(LIB, 'orders.sh'), 'json', path))
         return 'disabled' unless @order.fetch('enabled')
         @rig = @order.fetch('rig')
@@ -39,6 +43,11 @@ class ReviewSweep
         sweep
       end
     end
+  rescue PauseReviewOrder => e
+    # Upgrade to the writer's lock after releasing both read locks. An edit
+    # that won this race supersedes the old snapshot and must be preserved.
+    paused = ReviewOrders.new(@directory).change('disable', @name, [], expected: @revision, pause_reason: e.message)
+    paused ? "paused: #{e.message}" : 'order changed during pause'
   end
 
   def beads(*args)
@@ -55,34 +64,62 @@ class ReviewSweep
   def reviews
     rows = JSON.parse(beads('list', '--metadata-field', "bf.review_watch=#{@watch}",
                             '--all', '--limit', '0', '--json'))
+    @outcomes = []
     completed, active, pending = Set.new, Set.new, {}
     rows.each do |row|
       id = row.fetch('id')
       meta = row.fetch('metadata')
       number = Integer(meta.fetch('bf.change_number'))
       if row.fetch('status') == 'closed'
-        completed.add(number) if meta['bf.review_outcome'] == 'pass'
+        outcome = meta['bf.review_outcome']
+        record_outcome(row['id'], outcome, meta['bf.review_finished_at'] || row['closed_at'])
+        completed.add(number) if outcome == 'pass'
         next
       end
       # gc stamps every formula input onto its root when inserting it. This
       # also finds a workflow if the cook was interrupted before its reply.
-      roots = JSON.parse(beads('list', '--metadata-field', "gc.var.review_bead=#{id}",
-                               '--metadata-field', 'gc.kind=workflow', '--include-ephemeral',
-                               '--all', '--limit', '0', '--json'))
-      raise SweepError, "multiple review roots for #{id}" if roots.size > 1
-      root = roots.first
+      root = review_root(id)
       if root.nil?
         pending[number] = id
       elsif root.fetch('status') != 'closed'
         active.add(number)
       else
         outcome = root.fetch('metadata').fetch('gc.outcome', 'fail')
-        beads('update', id, '--status', 'closed', '--set-metadata', "bf.review_outcome=#{outcome}",
-              '--set-metadata', "bf.workflow_id=#{root.fetch('id')}")
+        finish_attempt(id, outcome, root['closed_at'], root.fetch('id'))
         completed.add(number) if outcome == 'pass'
       end
     end
     [completed, active, pending]
+  end
+
+  def review_root(id)
+    roots = JSON.parse(beads('list', '--metadata-field', "gc.var.review_bead=#{id}",
+                             '--metadata-field', 'gc.kind=workflow', '--include-ephemeral',
+                             '--all', '--limit', '0', '--json'))
+    raise SweepError, "multiple review roots for #{id}" if roots.size > 1
+    roots.first
+  end
+
+  def finish_attempt(id, outcome, finished, root_id = nil)
+    finished ||= Time.now.utc.iso8601(6)
+    args = ['update', id, '--status', 'closed', '--set-metadata', "bf.review_outcome=#{outcome}",
+            '--set-metadata', "bf.review_finished_at=#{finished}"]
+    args.concat(['--set-metadata', "bf.workflow_id=#{root_id}"]) if root_id
+    beads(*args)
+    record_outcome(id, outcome, finished)
+  end
+
+  def record_outcome(id, outcome, timestamp)
+    return unless timestamp && %w[fail pass].include?(outcome)
+    time = Time.iso8601(timestamp)
+    @outcomes << [time, id, outcome] unless @since && time <= @since
+  end
+
+  def pause_if_needed
+    cap = @order.fetch('caps').fetch('pause_after_failures')
+    return if cap.zero?
+    failures = @outcomes.sort.reverse_each.take_while { |_, _, outcome| outcome == 'fail' }.size
+    raise PauseReviewOrder, "#{failures} consecutive review failures" if failures >= cap
   end
 
   def matches?(pr)
@@ -122,14 +159,25 @@ class ReviewSweep
                  '--metadata', JSON.generate(metadata)).strip
       raise SweepError, 'no review bead ID from gc bd create' unless id.match?(/\A[\w.-]+\z/)
     end
-    out = JSON.parse(command(@gc, '--city', @city, '--rig', @rig, 'formula', 'cook', 'bulletfarm-review',
-                             '--attach', id, '--var', "review_bead=#{id}", '--json'))
-    raise SweepError, 'gc did not return a review workflow root' if !out['ok'] || out['root_id'].to_s.empty?
+    begin
+      out = JSON.parse(command(@gc, '--city', @city, '--rig', @rig, 'formula', 'cook', 'bulletfarm-review',
+                               '--attach', id, '--var', "review_bead=#{id}", '--json'))
+      raise SweepError, 'gc did not return a review workflow root' if !out['ok'] || out['root_id'].to_s.empty?
+    rescue SweepError, JSON::ParserError
+      # A lost response can hide a successful dispatch. Consult the rig store
+      # before recording a failed attempt or allowing another one next sweep.
+      unless review_root(id)
+        finish_attempt(id, 'fail', nil)
+        pause_if_needed
+      end
+      raise
+    end
     puts "#{@name}: ##{number} -> #{out.fetch('root_id')}"
   end
 
   def sweep
     completed, active, pending = reviews
+    pause_if_needed
     caps = @order.fetch('caps')
     slots = [caps.fetch('max_parallel_reviews') - active.size, caps.fetch('max_reviews_per_sweep')].min
     return 'parallel limit reached' if slots <= 0

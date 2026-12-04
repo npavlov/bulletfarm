@@ -9,7 +9,11 @@ export GC_BIN="$T_ROOT/tests/fixtures/sweep/gc.rb" BF_SWEEP_STATE="$T_SCRATCH/be
 export BF_FAKE_DIR="$T_ROOT/tests/fixtures/forge/github" BF_FAKE_STATE="$T_SCRATCH/calls" BF_FAKE_SCENARIO=""
 ln -s "$T_ROOT/tests/fixtures/forge/fake-cli.sh" "$T_SCRATCH/bin/gh"
 export PATH="$T_SCRATCH/bin:$PATH"
-sweep() { "$T_ROOT/bin/bulletfarm" --city "$city" review-sweep review-demo; }
+sweep() {
+  # Each recorded GraphQL listing starts with its first page.
+  rm -f "$BF_FAKE_STATE"/seq.*
+  "$T_ROOT/bin/bulletfarm" --city "$city" review-sweep review-demo
+}
 file="$city/orders/review-demo.toml"
 cat > "$file" <<'TOML'
 [order]
@@ -47,4 +51,34 @@ t_not_contains 'sweep never writes forge labels' '/labels' "$(cat "$BF_FAKE_STAT
 t_status 'order can be disabled' 0 "$T_ROOT/bin/bulletfarm" --city "$city" order disable review-demo
 t_status 'disabled order skipped' 0 sweep
 t_contains 'disabled result' 'disabled' "$T_OUT"
+# Failed review roots are retried, while successful listings alone do not
+# reset the streak. A confirmed failed dispatch also counts.
+rm -f "$BF_SWEEP_STATE"
+"$T_ROOT/bin/bulletfarm" --city "$city" order enable review-demo || exit 1
+sed 's/max_parallel_reviews = 1/max_parallel_reviews = 1\
+pause_after_failures = 2/' "$file" > "$T_SCRATCH/caps"
+"$T_ROOT/bin/bulletfarm" --city "$city" order edit review-demo --file "$T_SCRATCH/caps" || exit 1
+t_status 'successful dispatch of first attempt' 0 sweep
+jq '.roots[0].status="closed" | .roots[0].metadata["gc.outcome"]="fail"' "$BF_SWEEP_STATE" > "$T_SCRATCH/fail"
+mv -f "$T_SCRATCH/fail" "$BF_SWEEP_STATE"
+export BF_SWEEP_COOK_FAIL=1
+t_status 'failed root retries next sweep; confirmed second failure pauses' 0 sweep
+t_contains 'pause explains reason' '2 consecutive review failures' "$T_OUT"
+orders="$("$T_ROOT/bin/bulletfarm" --city "$city" order list --json)"
+t_eq 'pause is visible to the panel even though order is disabled' 'false/2 consecutive review failures' \
+  "$(echo "$orders" | jq -r '.orders[0] | "\(.enabled)/\(.pause_reason)"')"
+t_status 'skips an automatically paused watch' 0 sweep
+unset BF_SWEEP_COOK_FAIL
+t_status 'resume' 0 "$T_ROOT/bin/bulletfarm" --city "$city" order enable review-demo
+t_status 'resume resets failure streak' 0 sweep
+t_contains 'resume dispatches again' 'started 1' "$T_OUT"
+t_eq 'resume clears the banner reason' '' "$("$T_ROOT/bin/bulletfarm" --city "$city" order list --json | jq -r '.orders[0].pause_reason // empty')"
+# An order with a zero threshold retries indefinitely.
+sed 's/pause_after_failures = 2/pause_after_failures = 0/' "$file" > "$T_SCRATCH/no-pause.toml"
+"$T_ROOT/bin/bulletfarm" --city "$city" order edit review-demo --file "$T_SCRATCH/no-pause.toml" || exit 1
+jq '(.roots[] | select(.status == "open")) |= (.status="closed" | .metadata["gc.outcome"]="fail")' "$BF_SWEEP_STATE" > "$T_SCRATCH/fail"
+mv -f "$T_SCRATCH/fail" "$BF_SWEEP_STATE"
+export BF_SWEEP_COOK_FAIL=1
+t_status 'disabled failure threshold still reports dispatch failure' 1 sweep
+t_eq 'zero threshold keeps watch enabled' true "$("$T_ROOT/bin/bulletfarm" --city "$city" order list --json | jq -r '.orders[0].enabled')"
 t_done

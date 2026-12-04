@@ -4,11 +4,14 @@ require 'json'
 require 'fileutils'
 require 'open3'
 require 'tmpdir'
+require 'time'
 
 class UsageError < StandardError; end
 class OrderError < StandardError; end
 
 class ReviewOrders
+  PAUSED = /^# bulletfarm-auto-paused: ([^\r\n]+)$/
+  RESUMED = /^# bulletfarm-review-resumed: (\S+)$/
   CHECKER = File.expand_path('../../lib/orders.sh', __dir__)
 
   def initialize(dir)
@@ -34,7 +37,7 @@ class ReviewOrders
       puts JSON.generate(orders: orders)
     else
       orders.each do |o|
-        puts [o['name'], o['enabled'] ? 'enabled' : 'disabled', o['forge'], o['repository']].join("\t")
+        puts [o['name'], o['enabled'] ? 'enabled' : 'disabled', o['forge'], o['repository'], o['pause_reason']].compact.join("\t")
       end
     end
   end
@@ -42,11 +45,14 @@ class ReviewOrders
   def read_orders
     check('validate-dir', @dir)
     Dir.glob(File.join(@dir, 'review-*.toml')).sort.map do |path|
-      JSON.parse(check('json', path))
+      record = JSON.parse(check('json', path))
+      reason = File.read(path)[PAUSED, 1]
+      record['pause_reason'] = reason if reason && !record['enabled']
+      record
     end
   end
 
-  def change(action, name, args)
+  def change(action, name, args, expected: nil, pause_reason: nil)
     unless name && name.match?(/\Areview-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?\z/)
       raise UsageError, 'expected a review order name (review-...)'
     end
@@ -68,6 +74,7 @@ class ReviewOrders
       lock.flock(File::LOCK_EX)
       path = File.join(@dir, name + '.toml')
       exists = File.exist?(path) || File.symlink?(path)
+      return false if expected && !exists
       raise OrderError, "#{name} already exists" if action == 'create' && exists
       raise OrderError, "#{name} does not exist" if action != 'create' && !exists
       if action == 'remove'
@@ -76,6 +83,7 @@ class ReviewOrders
       end
 
       current = File.read(path) if exists
+      return false if expected && current != expected
       enabled = case action
                 when 'enable' then true
                 when 'edit' then JSON.parse(check('json', path)).fetch('enabled')
@@ -97,12 +105,31 @@ class ReviewOrders
         candidate = File.join(stage, File.basename(path))
         File.write(candidate, content)
         check('validate', candidate)
+        content = with_pause_state(content, current, action, pause_reason)
         File.write(candidate, set_enabled(content, enabled))
         check('validate-dir', stage)
         File.chmod(File.stat(path).mode & 0777, candidate) if exists
         File.rename(candidate, path)
+        true
       end
     end
+  end
+
+  # The enabled flag remains the engine switch. The adjacent comments travel
+  # with that exact revision, including across an atomic pause or resume.
+  def with_pause_state(content, current, action, reason)
+    prior = current.to_s
+    resumed = prior[RESUMED, 1]
+    if action == 'edit'
+      reason = prior[PAUSED, 1]
+    elsif action == 'enable'
+      resumed = Time.now.utc.iso8601(6)
+    end
+    clean = content.lines.reject { |line| line.match?(PAUSED) || line.match?(RESUMED) }.join
+    prefix = +''
+    prefix << "# bulletfarm-auto-paused: #{reason}\n" if reason
+    prefix << "# bulletfarm-review-resumed: #{resumed}\n" if resumed
+    prefix + clean
   end
 
   def basic_order(name, options)
@@ -134,19 +161,21 @@ class ReviewOrders
   end
 end
 
-begin
-  dir, json, action, *args = ARGV
-  manager = ReviewOrders.new(dir)
-  if action == 'list' && args.empty?
-    manager.list(json == '1')
-  else
-    raise UsageError, '--json is supported only by order list' if json == '1'
-    manager.change(action, args.shift, args)
+if $PROGRAM_NAME == __FILE__
+  begin
+    dir, json, action, *args = ARGV
+    manager = ReviewOrders.new(dir)
+    if action == 'list' && args.empty?
+      manager.list(json == '1')
+    else
+      raise UsageError, '--json is supported only by order list' if json == '1'
+      manager.change(action, args.shift, args)
+    end
+  rescue UsageError, SystemCallError => e
+    warn "order: #{e.message}"
+    exit 2
+  rescue OrderError => e
+    warn "order: #{e.message}"
+    exit 1
   end
-rescue UsageError, SystemCallError => e
-  warn "order: #{e.message}"
-  exit 2
-rescue OrderError => e
-  warn "order: #{e.message}"
-  exit 1
 end
