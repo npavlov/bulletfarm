@@ -3,6 +3,8 @@
 set -euo pipefail
 PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 . "$PACK_DIR/lib/rig-setup.sh"
+. "$PACK_DIR/lib/rig-origin.sh"
+. "$PACK_DIR/lib/forge.sh"
 . "$PACK_DIR/lib/rig-dir.sh"
 . "$PACK_DIR/lib/tiers.sh"
 . "$PACK_DIR/lib/city-dir.sh"
@@ -14,7 +16,8 @@ rig_input="${BULLETFARM_RIG_DIR:-}"
 name_input="${BULLETFARM_RIG:-}"
 branch_input="${BULLETFARM_DEFAULT_BRANCH:-}"
 base_input="${BULLETFARM_WORKTREE_BASE:-}"
-forge_input="${BULLETFARM_FORGE:-github}"
+forge_input="${BULLETFARM_FORGE:-}"
+host_input="${BULLETFARM_FORGE_HOST:-}"
 repo_input="${BULLETFARM_FORGE_REPO:-}"
 harness_input="${BULLETFARM_HARNESS:-claude}"
 mode_input="${BULLETFARM_RUN_MODE:-manual}"
@@ -27,7 +30,7 @@ while [ $# -gt 0 ]; do
     --yes|--non-interactive)
       [ "$opt" = "$1" ] || bad "$opt takes no value"
       noninteractive=1; shift; continue ;;
-    --rig-path|--rig-name|--name|--default-branch|--worktree-base|--forge|--repo|--harness|--mode) ;;
+    --rig-path|--rig-name|--name|--default-branch|--worktree-base|--forge|--host|--repo|--harness|--mode) ;;
     *) if [ "$setup_mode" = add ] && [[ "$1" != -* ]] && [ "$have_path" -eq 0 ]; then
          rig_input="$1"; have_path=1; shift; continue
        fi
@@ -44,6 +47,7 @@ while [ $# -gt 0 ]; do
     --default-branch) branch_input="$value" ;;
     --worktree-base) base_input="$value" ;;
     --forge) forge_input="$value" ;;
+    --host) host_input="$value" ;;
     --repo) repo_input="$value" ;;
     --harness) [ "$setup_mode" = init ] || bad "the harness is configured for the city"
                harness_input="$value" ;;
@@ -117,9 +121,16 @@ git check-ref-format --branch "$branch" >/dev/null && [[ "$branch" != @\{* ]] ||
 base="$(ask 'Worktree base' "${base_input:-$city/worktrees/$name}")"
 base="$(directory "$base")"
 case "$base/" in "$rig/"*) bad "worktree base must be outside the rig" ;; esac
-forge="$(ask 'Forge (github or gitlab)' "$forge_input")"
+bf_rig_origin "$rig"
+forge="$(ask 'Forge (github or gitlab)' "${forge_input:-${BF_ORIGIN_FORGE:-github}}")"
 case "$forge" in github|gitlab) ;; *) bad "expected github or gitlab" ;; esac
-repo="$(ask 'Repository (namespace/project)' "$repo_input")"
+if [ -z "$BF_ORIGIN_FORGE" ] || [ "$forge" = "$BF_ORIGIN_FORGE" ]; then
+  host="${host_input:-${BF_ORIGIN_HOST:-$forge.com}}"
+else
+  host="${host_input:-$forge.com}"
+fi
+[[ "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]] || bad "invalid forge hostname"
+repo="$(ask 'Repository (namespace/project)' "${repo_input:-$BF_ORIGIN_REPO}")"
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$ ]] || bad "invalid repository: $repo"
 case "/$repo/" in */../*|*/./*) bad "invalid repository: $repo" ;; esac
 case "$forge:$repo" in github:*/*/*) bad "GitHub repositories use owner/name" ;; esac
@@ -136,7 +147,7 @@ City:           $city
 Rig:            $name ($rig)
 Default branch: $branch
 Worktree base:  $base
-Forge:          $forge
+Forge:          $forge ($host)
 Repository:     $repo
 Harness:        $harness
 Run mode:       $mode
@@ -146,6 +157,13 @@ if [ "$noninteractive" -eq 0 ]; then
   [ "$setup_mode" = add ] || confirm='Create this city and bind the rig?'
   answer="$(ask "$confirm" no)"
   case "$answer" in y|Y|yes|YES|Yes) ;; *) bf_err "init cancelled"; exit 1 ;; esac
+fi
+
+# Check repository access before modifying either checkout or creating stores.
+bf_forge_use "$forge" "$repo" "$host"
+if ! bf_forge_get_repo >/dev/null; then
+  bf_err "cannot read $forge repository $repo on $host"
+  exit 1
 fi
 
 # Only one setup may write a given city's settings and stores at a time.
@@ -172,6 +190,7 @@ tmp="$(mktemp "$city/.gc/bulletfarm.conf.XXXXXX")"
 git config --file "$tmp" "rig.$name.defaultBranch" "$branch"
 git config --file "$tmp" "rig.$name.worktreeBase" "$base"
 git config --file "$tmp" "rig.$name.forge" "$forge"
+git config --file "$tmp" "rig.$name.host" "$host"
 git config --file "$tmp" "rig.$name.repository" "$repo"
 git config --file "$tmp" "rig.$name.runMode" "$mode"
 if [ "$setup_mode" = add ]; then

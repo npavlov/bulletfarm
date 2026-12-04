@@ -8,6 +8,7 @@
 # Or run it as a command:  lib/forge.sh [--forge F --repo R --host H] OP ARGS
 #
 # Operations (every one prints JSON on stdout; docs/forge.md has the shapes):
+#   bf_forge_get_repo                         repository path and default branch
 #   bf_forge_list_prs                         open PRs/MRs with metadata
 #   bf_forge_get_pr NUMBER                    one PR/MR, same shape
 #   bf_forge_changed_paths NUMBER             changed files of one PR/MR
@@ -830,6 +831,13 @@ _bf_forge_remove_label_impl() { _bf_forge_label_args "$@" || return; "_bf_$(_bf_
 bf_forge_add_label() { _bf_forge_run _bf_forge_add_label_impl "$@"; }
 bf_forge_remove_label() { _bf_forge_run _bf_forge_remove_label_impl "$@"; }
 
+_bf_forge_get_repo_impl() {
+  _bf_forge_req GET "$_BF_REPO_EP" || return
+  jq -e '(.full_name // .path_with_namespace) as $path | select($path | type == "string" and length > 0)
+    | {repository: $path, default_branch}' "$_BF_T/body" || _bf_forge_fail 1 "invalid repository response"
+}
+bf_forge_get_repo() { _bf_forge_run _bf_forge_get_repo_impl; }
+
 # ---------------------------------------------------------------- draft PR
 
 _bf_gh_open_draft() {
@@ -923,6 +931,7 @@ _bf_forge_main() {
   op="${1:-}"
   [ $# -gt 0 ] && shift
   case "$op" in
+    get-repo) bf_forge_get_repo ;;
     list-prs) bf_forge_list_prs "$@" ;;
     get-pr) bf_forge_get_pr "$@" ;;
     changed-paths) bf_forge_changed_paths "$@" ;;

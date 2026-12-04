@@ -39,6 +39,7 @@ fi
 . "$PACK_DIR/lib/city-dir.sh"
 # shellcheck source=lib/rig-dir.sh
 . "$PACK_DIR/lib/rig-dir.sh"
+. "$PACK_DIR/lib/rig-origin.sh"
 # shellcheck source=lib/beads.sh
 . "$PACK_DIR/lib/beads.sh"
 # shellcheck source=lib/tiers.sh
@@ -176,29 +177,15 @@ fi
 # The forge is GitHub or GitLab, from BULLETFARM_FORGE or the rig's origin
 # remote: a github.com host means GitHub, a host containing "gitlab" means
 # GitLab. Any other host needs BULLETFARM_FORGE.
-forge_host() {
-  # forge_host URL — the host of an https, ssh:// or scp-style git URL.
-  printf '%s\n' "$1" | sed -E \
-    -e 's#^[a-z+]+://##' \
-    -e 's#^[^@/]*@##' \
-    -e 's#[:/].*$##'
-}
 if [ "$RIG_OK" -eq 1 ]; then
-  origin="$(git -C "$BF_RIG_DIR" remote get-url origin 2>/dev/null || true)"
-  host=""
-  [ -n "$origin" ] && host="$(forge_host "$origin")"
-  forge="$BF_RIG_FORGE"
-  if [ -z "$forge" ]; then
-    case "$host" in
-      github.com) forge=github ;;
-      *gitlab*)   forge=gitlab ;;
-    esac
-  fi
+  bf_rig_origin "$BF_RIG_DIR"
+  host="${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}"
+  forge="${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}"
   case "$forge" in
     github) cli=gh ;;
     gitlab) cli=glab ;;
     "")
-      if [ -z "$origin" ]; then
+      if ! git -C "$BF_RIG_DIR" remote get-url origin >/dev/null 2>&1; then
         fail forge "rig has no origin remote; add one or set BULLETFARM_FORGE=github|gitlab"
       else
         fail forge "cannot tell the forge of '$host'; set BULLETFARM_FORGE=github|gitlab"

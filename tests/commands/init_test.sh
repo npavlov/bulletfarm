@@ -35,8 +35,19 @@ case "$1" in
   version) echo 'bd version 1.3.4' ;;
 esac
 STUB
-for cli_name in claude gh glab; do
-  printf '#!/bin/sh\nexit "${BF_TEST_AUTH:-0}"\n' > "$S/bin/$cli_name"
+printf '#!/bin/sh\nexit "${BF_TEST_AUTH:-0}"\n' > "$S/bin/claude"
+for cli_name in gh glab; do
+  cat > "$S/bin/$cli_name" <<'STUB'
+#!/bin/sh
+if [ "$1" = api ]; then
+  [ -z "${BF_TEST_CALLS:-}" ] || echo "$*" >> "$BF_TEST_CALLS"
+  if [ -n "${BF_TEST_REPO_DENIED:-}" ]; then
+    printf 'HTTP/1.1 404 Not Found\n\n{}\n'; exit 1
+  fi
+  printf 'HTTP/1.1 200 OK\n\n{"full_name":"group/widget","default_branch":"main"}\n'; exit 0
+fi
+exit "${BF_TEST_AUTH:-0}"
+STUB
 done
 chmod +x "$S/bin/"*
 unset BULLETFARM_INIT_YES BULLETFARM_HARNESS BULLETFARM_RUN_MODE BULLETFARM_DEFAULT_BRANCH BULLETFARM_FORGE_REPO GC_CITY GC_CITY_PATH
@@ -120,4 +131,20 @@ t_eq "other settings survive removal" release "$(git config --file "$cfg" rig.wi
 t_status "reattach using original store" 0 rig_cli add "$S/extra" --yes --repo example/extra
 t_contains "gc adopts instead of creating the store" "--adopt" "$(cat "$S/city/.gc/rig-add.args")"
 t_contains "adopt reads stored prefix" 'issue-prefix: "wd"' "$(cat "$S/extra/.beads/config.yaml")"
+git -C "$S/rig" remote add origin ssh://git@gitlab.example.org:2222/group/subgroup/widget.git
+t_status "auto-detect origin in scripted setup" 0 env PATH="$S/bin:$PATH" BF_TEST_CALLS="$S/calls" \
+  "$T_ROOT/bin/bulletfarm" init --yes --city "$S/detected" --rig-path "$S/rig"
+cfg="$S/detected/.gc/bulletfarm.conf"
+t_eq "host inferred without SSH port" gitlab.example.org "$(git config --file "$cfg" rig.rig.host)"
+t_eq "GitLab inferred" gitlab "$(git config --file "$cfg" rig.rig.forge)"
+t_eq "nested namespace inferred" group/subgroup/widget "$(git config --file "$cfg" rig.rig.repository)"
+t_contains "metadata read on selected host" "--hostname gitlab.example.org projects/group%2Fsubgroup%2Fwidget" "$(cat "$S/calls")"
+git -C "$S/rig" remote set-url origin https://example-credential@github.com/group/widget.git
+t_status "unreadable repo stops setup" 1 env BF_TEST_REPO_DENIED=1 PATH="$S/bin:$PATH" \
+  "$T_ROOT/bin/bulletfarm" init --yes --city "$S/denied" --rig-path "$S/rig"
+t_eq "refusal does not create city" no "$([ -e "$S/denied" ] && echo yes || echo no)"
+t_not_contains "URL credentials never enter output" "example-credential" "$T_OUT"
+git -C "$S/rig" remote set-url origin git@github.com:group/widget.git
+t_status "SCP origin and explicit repository override" 0 cli --yes --city "$S/override" --rig-path "$S/rig" --repo newer/widget
+t_eq "override wins" newer/widget "$(git config --file "$S/override/.gc/bulletfarm.conf" rig.rig.repository)"
 t_done

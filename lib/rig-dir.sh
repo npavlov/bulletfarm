@@ -119,12 +119,14 @@ bf_resolve_rig() {
   local city="$1"
   BF_RIG_NAME="$(bf_rig_name "$city")" || return 1
   BF_RIG_DIR="$(bf_rig_dir "$city" "$BF_RIG_NAME")" || return 1
-  local settings="$city/.gc/bulletfarm.conf" base="" forge=""
+  local settings="$city/.gc/bulletfarm.conf" base="" forge="" host=""
   if [ -f "$settings" ]; then
     base="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.worktreeBase")" || [ "$?" -eq 1 ] || return 1
+    host="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.host")" || [ "$?" -eq 1 ] || return 1
     forge="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.forge")" || [ "$?" -eq 1 ] || return 1
   fi
   BF_WORKTREE_BASE="${BULLETFARM_WORKTREE_BASE:-${base:-$city/worktrees/$BF_RIG_NAME}}"
   BF_RIG_FORGE="${BULLETFARM_FORGE:-$forge}"
+  BF_RIG_FORGE_HOST="${BULLETFARM_FORGE_HOST:-$host}"
   export BF_RIG_NAME BF_RIG_DIR BF_WORKTREE_BASE
 }

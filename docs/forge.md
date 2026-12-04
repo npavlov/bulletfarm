@@ -52,6 +52,7 @@ files, so text with quotes, backticks or newlines needs no escaping.
 | Function | Command | Prints |
 |---|---|---|
 | `bf_forge_list_prs` | `list-prs` | array of **PR** |
+| `bf_forge_get_repo` | `get-repo` | `{repository, default_branch}` from the repository metadata |
 | `bf_forge_get_pr N` | `get-pr N` | **PR** |
 | `bf_forge_changed_paths N` | `changed-paths N` | array of **File** |
 | `bf_forge_diff N [--raw]` | `diff N [--raw]` | `{number, diff}`; with `--raw` the plain unified diff |
