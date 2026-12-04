@@ -15,7 +15,12 @@ if [ "${1:-}" = --desktop ]; then desktop=1; shift; fi
 action="${1:-list}"
 if [ "$#" -gt 0 ]; then shift; fi
 case "$action" in
-  list) [ "$#" -eq 0 ] || bad ;;
+  list)
+    if [ "$#" -gt 0 ]; then
+      [ "$#" -eq 2 ] && [ "$1" = --state ] || bad
+      shift
+      case "$1" in active|asleep|suspended|start-pending|creating|draining|failed-create|archived|quarantined|closed|all) ;; *) bad ;; esac
+    fi ;;
   show|stop|attach) [ "$#" -eq 1 ] && [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || bad ;;
   *) bad ;;
 esac
@@ -26,7 +31,7 @@ binary="${BULLETFARM_CC_BIN:-bulletfarm-cc}"
 if [ -z "${BULLETFARM_CC_BIN:-}" ] && ! command -v "$binary" >/dev/null; then binary="$pack/control-center/bin/bulletfarm-cc"; fi
 command -v "$binary" >/dev/null || { bf_err 'agents: install bulletfarm-cc'; exit 2; }
 if [ "$action" = attach ]; then
-  agent="$("$binary" agents -city "$city" -rig "$rig" show "$1")"
+  agent="$("$binary" agents -city "$city" -rig "$rig" terminal-target "$1")"
   session="$(jq -er --arg id "$1" --arg rig "$rig" 'select(.id == $id and .rig == $rig and .state == "active") | .sessionName | strings | select(test("^[A-Za-z0-9_-]+$"))' <<< "$agent")" || { bf_err 'agents: expected a live tmux session on this rig'; exit 1; }
   command -v tmux >/dev/null || { bf_err 'agents: install tmux'; exit 2; }
   # Gas City uses the effective workspace name unless the city overrides its socket.

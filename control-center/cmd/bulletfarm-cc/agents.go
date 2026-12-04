@@ -27,10 +27,12 @@ func agentAction(args []string, stdout, stderr io.Writer) int {
 	var err error
 	ctx := context.Background()
 	switch {
-	case f.Arg(0) == "list" && f.NArg() == 1:
+	case f.Arg(0) == "list" && (f.NArg() == 1 || f.NArg() == 2):
 		var agents []apigen.AgentSession
-		agents, err = client.ListAgents(ctx)
+		agents, err = client.ListAgents(ctx, apigen.ListAgentsParamsState(f.Arg(1)))
 		value = apigen.AgentSessionList{Agents: agents}
+	case f.Arg(0) == "terminal-target" && f.NArg() == 2:
+		value, err = client.AgentTerminalTarget(ctx, f.Arg(1))
 	case f.Arg(0) == "show" && f.NArg() == 2:
 		value, err = client.GetAgent(ctx, f.Arg(1))
 	case f.Arg(0) == "stop" && f.NArg() == 2:

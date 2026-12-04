@@ -12,16 +12,17 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("lists the rig's sessions, links to a specific session and filters by native state", async () => {
   const user = userEvent.setup();
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ agents: [
-    backend, { ...backend, id: "worker-8", name: "Worker 8", state: "asleep", runId: "", unitId: "" },
-  ] })));
+  const request = vi.fn(async (url: string) => Response.json({agents: url.endsWith("?state=active")
+    ? [backend] : [{...backend, id: "worker-8", name: "Worker 8", state: "asleep", runId: "", unitId: ""}]}));
+  vi.stubGlobal("fetch", request);
   render(<Agents />);
   expect(await screen.findByRole("link", {name:"Worker 17"})).toHaveAttribute("href", "#/agents/worker%2F17");
   expect(screen.getByRole("link", { name: "spec-2" })).toHaveAttribute("href", "#/features/spec-2");
   expect(screen.queryByRole("link", { name: "Worker 8" })).toBeNull();
   await user.selectOptions(screen.getByRole("combobox", { name: "Session state" }), "asleep");
-  expect(screen.getByRole("link", { name: "Worker 8" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Worker 8" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Worker 17" })).not.toBeInTheDocument();
+  expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/v1/agents?state=active", "/api/v1/agents?state=asleep"]);
 });
 
 it("opens the host terminal for the chosen session and stops only after confirmation", async () => {
@@ -68,5 +69,5 @@ it("shows an empty list and can refresh an unavailable agent service", async () 
   render(<Agents />);
   expect(await screen.findByText("Agent service unavailable.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", {name:"Refresh"}));
-  expect(await screen.findByText("No agent sessions on this rig.")).toBeInTheDocument();
+  expect(await screen.findByText("No agents running.")).toBeInTheDocument();
 });

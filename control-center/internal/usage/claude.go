@@ -50,8 +50,12 @@ func (c claim) work(member claim) CurrentAssignment {
 // CurrentAssignments follows the same rig-native iteration and drain member
 // identities used for historical token attribution. A session with multiple
 // concurrent claims has no single current assignment to display.
-func CurrentAssignments(ctx context.Context, r gcexec.Runner, rig string) (map[string]CurrentAssignment, error) {
-	claims, err := readClaimRows(ctx, r, rig, "--status", "in_progress", "--has-metadata-key", "gc.session_id")
+func CurrentAssignments(ctx context.Context, r gcexec.Runner, rig, sessionID string) (map[string]CurrentAssignment, error) {
+	filter := []string{"--has-metadata-key", "gc.session_id"}
+	if sessionID != "" {
+		filter = []string{"--metadata-field", "gc.session_id=" + sessionID}
+	}
+	claims, err := readClaimRows(ctx, r, rig, append([]string{"--status", "in_progress"}, filter...)...)
 	if err != nil {
 		return nil, err
 	}

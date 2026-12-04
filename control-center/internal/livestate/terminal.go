@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
 )
 
@@ -24,14 +25,20 @@ func (c *Client) OpenTerminal(ctx context.Context, runID string) error {
 // OpenAgentTerminal requests a host window for an existing agent. The pack
 // rechecks the exact native tmux identity before attaching its read-only client.
 func (c *Client) OpenAgentTerminal(ctx context.Context, id string) error {
-	agent, err := c.GetAgent(ctx, id)
+	agent, err := c.AgentTerminalTarget(ctx, id)
 	if err != nil {
 		return err
 	}
-	if agent.State != "active" || agent.SessionName == "" {
-		return ErrTerminalUnavailable
-	}
 	return c.openHostTerminal(ctx, "agents", "--desktop", "attach", agent.Id)
+}
+
+// AgentTerminalTarget reads only the live identity needed to open a local viewer.
+func (c *Client) AgentTerminalTarget(ctx context.Context, id string) (apigen.AgentSession, error) {
+	agent, err := c.findAgent(ctx, id)
+	if err == nil && (agent.State != "active" || agent.SessionName == "") {
+		err = ErrTerminalUnavailable
+	}
+	return agent, err
 }
 
 func (c *Client) openHostTerminal(ctx context.Context, args ...string) error {

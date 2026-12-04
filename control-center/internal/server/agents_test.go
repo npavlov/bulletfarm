@@ -16,6 +16,12 @@ func TestAgentDirectoryHTTPAndMCP(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set("--rig demo session list --state all --json", `{"sessions":[{"id":"gc-one","rig":"demo","template":"bulletfarm.backend","state":"active"},{"id":"gc-old","rig":"demo","template":"bulletfarm.tester","state":"closed"}]}`)
 	f.Set("--rig demo bd list --all --include-ephemeral --limit 0 --status in_progress --has-metadata-key gc.session_id --json", "[]")
+	f.Set("bd show missing --json", "[]")
+	f.Set("bd show gc-old --json", `[{"id":"gc-old","status":"closed","issue_type":"session","metadata":{"rig":"demo","template":"bulletfarm.tester"}}]`)
+	f.Set("bd show gc-one --json", `[{"id":"gc-one","status":"open","issue_type":"session","metadata":{"rig":"demo","template":"bulletfarm.backend","state":"active"}}]`)
+	f.Set("--rig demo session list --state active --template bulletfarm.backend --json", `{"sessions":[{"id":"gc-one","rig":"demo","template":"bulletfarm.backend","state":"active"}]}`)
+	f.Set("--rig demo session list --state active --json", `{"sessions":[{"id":"gc-one","rig":"demo","template":"bulletfarm.backend","state":"active"}]}`)
+	f.Set("--rig demo bd list --all --include-ephemeral --limit 0 --status in_progress --metadata-field gc.session_id=gc-one --json", "[]")
 	f.Set("--rig demo session suspend gc-one --json", `{"ok":true,"action":"suspend","session_id":"gc-one","state":"suspended"}`)
 	s := httptest.NewServer(Handler(Options{Source: &livestate.Client{Runner: f, Rig: "demo"}}))
 	defer s.Close()
@@ -23,7 +29,13 @@ func TestAgentDirectoryHTTPAndMCP(t *testing.T) {
 	if code := getJSON(t, s.URL+"/api/v1/agents", &list); code != 200 || len(list.Agents) != 2 {
 		t.Fatalf("list %d %+v", code, list)
 	}
+	if code := getJSON(t, s.URL+"/api/v1/agents?state=active", &list); code != 200 || len(list.Agents) != 1 {
+		t.Fatalf("active filter: %d, %+v", code, list)
+	}
 	var e apigen.Error
+	if code := getJSON(t, s.URL+"/api/v1/agents?state=unknown", &e); code != 400 {
+		t.Fatalf("unknown state: %d", code)
+	}
 	if code := getJSON(t, s.URL+"/api/v1/agents/missing", &e); code != 404 {
 		t.Fatalf("absent session: %d", code)
 	}
@@ -44,7 +56,9 @@ func TestAgentDirectoryHTTPAndMCP(t *testing.T) {
 	defer session.Close()
 	for _, name := range []string{"list_agents", "get_agent", "stop_agent"} {
 		args := map[string]string{}
-		if name != "list_agents" {
+		if name == "list_agents" {
+			args["state"] = "active"
+		} else {
 			args["id"] = "gc-one"
 		}
 		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})

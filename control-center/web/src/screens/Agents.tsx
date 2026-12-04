@@ -56,28 +56,35 @@ function FeatureLink({ id }: { id: string }) {
 }
 
 export function Agents() {
-  const { data, error, refresh } = useAgentResource<components["schemas"]["AgentSessionList"]>("/api/v1/agents", "Could not read agent sessions.");
   const [filter, setFilter] = useState("active");
-  const states = [...new Set([...(data?.agents.map(agent => agent.state) || []), ...(filter ? [filter] : [])])].sort();
+  return <AgentDirectory key={filter} filter={filter} setFilter={setFilter} />;
+}
+
+const sessionStates = ["active", "asleep", "suspended", "start-pending", "creating", "draining", "failed-create", "archived", "quarantined", "closed"];
+
+function AgentDirectory({filter, setFilter}: {filter: string, setFilter: (state: string) => void}) {
+  const { data, error, refresh } = useAgentResource<components["schemas"]["AgentSessionList"]>(
+    `/api/v1/agents?state=${encodeURIComponent(filter)}`, "Could not read agent sessions."
+  );
   return <Stack>
     <PageHeader title="Agents" actions={<Button onClick={refresh}>Refresh</Button>} />
     {error && <Banner tone="bad">{error}</Banner>}
     {!data && !error && <Loader label="Reading agent sessions" />}
-    {data && <Panel title="Sessions"><Stack>
-      {data.agents.length > 0 && <Select label="Session state" value={filter} onChange={setFilter}
-        options={[{value: "", label: "All states"}, ...states.map(value => ({ value, label: value }))]} />}
-      <DataTable label="Agent sessions" defaultSort={{ key: "name", direction: "ascending" }}
-        rows={data.agents.filter(session => !filter || session.state === filter)}
-        empty={data.agents.length === 0 ? "No agent sessions on this rig." : filter === "active" ? "No agents running." : "No sessions in this state."} columns={[
-          { key: "name", label: "Session", sortable: true, render: session =>
+    <Panel title="Sessions"><Stack>
+      <Select label="Session state" value={filter} onChange={setFilter}
+        options={[{value: "all", label: "All states"}, ...sessionStates.map(value => ({ value, label: value }))]} />
+      {data && <DataTable label="Agent sessions" defaultSort={{ key: "name", direction: "ascending" }}
+        rows={data.agents}
+        empty={filter === "active" ? "No agents running." : filter === "all" ? "No agent sessions on this rig." : "No sessions in this state."} columns={[
+        { key: "name", label: "Session", sortable: true, render: session =>
             <Link href={`#/agents/${encodeURIComponent(session.id)}`}>{session.name || session.id}</Link> },
           { key: "role", label: "Role", sortable: true },
           { key: "state", label: "State", sortable: true, render: session => <SessionState state={session.state} /> },
           { key: "rig", label: "Rig", sortable: true },
           { key: "runId", label: "Feature", render: session => session.runId ? <FeatureLink id={session.runId} /> : "—" },
           { key: "unitId", label: "Unit", render: session => session.unitId || "—" },
-        ]} />
-    </Stack></Panel>}
+        ]} />}
+    </Stack></Panel>
   </Stack>;
 }
 

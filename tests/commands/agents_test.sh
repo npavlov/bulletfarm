@@ -14,7 +14,10 @@ cat > "$GC_BIN" <<'FAKE'
 [ "$1" = --city ] && [ "$2" = "$BULLETFARM_CITY_DIR" ] || exit 1
 shift 2
 case "$*" in
-  '--rig demo session list --state all --json')
+  'bd show demo-1 --json') echo '[{"id":"demo-1","issue_type":"session","status":"open","metadata":{"template":"demo/bulletfarm.backend","state":"active"}}]' ;;
+  'bd show demo-2 --json') echo '[{"id":"demo-2","issue_type":"session","status":"open","metadata":{"template":"demo/bulletfarm.tester","state":"suspended"}}]' ;;
+  'bd show other-1 --json') echo '[{"id":"other-1","issue_type":"session","status":"open","metadata":{"template":"other/bulletfarm.backend","state":"active"}}]' ;;
+  '--rig demo session list --state all --json'|'--rig demo session list --state active --json'|'--rig demo session list --state active --template demo/bulletfarm.backend --json'|'--rig demo session list --state suspended --template demo/bulletfarm.tester --json')
     echo '{"ok":true,"sessions":[{"id":"demo-1","template":"demo/bulletfarm.backend","session_name":"native-worker-1","state":"active"},{"id":"demo-2","template":"demo/bulletfarm.tester","session_name":"dormant","state":"suspended"},{"id":"other-1","template":"other/bulletfarm.backend","session_name":"foreign","state":"active"}]}' ;;
   '--rig demo session suspend demo-1 --json')
     echo "$*" >> "$BF_TEST_DIR/suspend"
@@ -42,6 +45,9 @@ chmod +x "$GC_BIN" "$T_SCRATCH/bin/tmux"
 export PATH="$T_SCRATCH/bin:$PATH"
 t_status 'ls shows only selected rig sessions' 0 "$bf" agents list --json
 t_eq 'foreign session excluded' '["demo-1","demo-2"]' "$(jq -c '[.agents[].id]' <<< "$T_OUT")"
+t_status 'state-filtered list through pack entry' 0 "$bf" agents list --state active --json
+t_eq 'only active returned' '["demo-1"]' "$(jq -c '[.agents[].id]' <<< "$T_OUT")"
+t_status 'unknown state fails at usage boundary' 2 "$bf" agents list --state missing
 t_status 'show resolves exact durable ID' 0 "$bf" agents show demo-1 --json
 t_eq 'native session name from Gas City' native-worker-1 "$(jq -r .sessionName <<< "$T_OUT")"
 t_status 'only the selected session is suspended' 0 "$bf" agents stop demo-1 --json

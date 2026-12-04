@@ -10,7 +10,7 @@ while [ "$#" -gt 1 ]; do
   if [ "$positional" = 0 ]; then case "$word" in
     --) positional=1; continue ;;
     --*=*) continue ;;
-    --city|--rig|--file|--rig-path|--worktree-base|--flow|--mode|--group|--forge|--harness|--operator|--reason|--note|--snapshot|--comment|--unit|--run|--order|--repo|--host|--name|--rig-name|--default-branch|--resume|--if-sha256|--settings)
+    --city|--rig|--file|--rig-path|--worktree-base|--flow|--mode|--group|--forge|--harness|--operator|--reason|--note|--snapshot|--comment|--unit|--run|--order|--repo|--host|--name|--rig-name|--default-branch|--resume|--if-sha256|--settings|--state)
       value="$word"; continue ;;
     -*) continue ;;
   esac; fi
@@ -30,6 +30,7 @@ case "$value" in
   --file) echo @files; exit ;;
   --flow) emit full direct; exit ;;
   --mode) emit manual automatic; exit ;;
+  --state) [ "$verb" != agents ] || emit active asleep suspended start-pending creating draining failed-create archived quarantined closed all; exit ;;
   --group) emit day track role model run unit; exit ;;
   --forge) emit github gitlab; exit ;;
   --harness) emit claude codex; exit ;;

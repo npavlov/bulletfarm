@@ -8,17 +8,20 @@ import (
 )
 
 type agentDirectory interface {
-	ListAgents(context.Context) ([]apigen.AgentSession, error)
+	ListAgents(context.Context, apigen.ListAgentsParamsState) ([]apigen.AgentSession, error)
 	GetAgent(context.Context, string) (apigen.AgentSession, error)
 	StopAgent(context.Context, string) (apigen.AgentStopResult, error)
 }
 
-func (a *api) ListAgents(ctx context.Context, _ apigen.ListAgentsRequestObject) (apigen.ListAgentsResponseObject, error) {
+func (a *api) ListAgents(ctx context.Context, req apigen.ListAgentsRequestObject) (apigen.ListAgentsResponseObject, error) {
 	s, ok := a.source.(agentDirectory)
 	if !ok {
 		return nil, errors.New("agent directory unavailable")
 	}
-	agents, err := s.ListAgents(ctx)
+	agents, err := s.ListAgents(ctx, req.Params.State)
+	if errors.Is(err, livestate.ErrAgentState) {
+		return apigen.ListAgents400JSONResponse{Error: "invalid_state", Message: err.Error()}, nil
+	}
 	if e, ok := upstream(err); ok {
 		return apigen.ListAgents502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
 	}

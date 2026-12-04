@@ -128,7 +128,12 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		}
 		return "/api/v1/runs", nil
 	})
-	bind(server, api, "list_agents", "List the Bullet Farm agent sessions on this rig.", "GET", noArgs("/api/v1/agents"))
+	bind(server, api, "list_agents", "List the Bullet Farm agent sessions on this rig.", "GET", func(in apigen.ListAgentsParams) (string, any) {
+		if in.State == "" {
+			return "/api/v1/agents", nil
+		}
+		return "/api/v1/agents?state=" + url.QueryEscape(string(in.State)), nil
+	})
 	bind(server, api, "get_agent", "Read an agent session and its current assignment.", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
 	bind(server, api, "stop_agent", "Suspend the selected active agent session.", "POST", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID) + "/stop", nil })
 	bind(server, api, "get_run", "Read a run and its units.", "GET", func(in runView) (string, any) {

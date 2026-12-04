@@ -1,8 +1,10 @@
 package livestate
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"sort"
@@ -13,6 +15,7 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/usage"
 )
 
+var ErrAgentState = errors.New("unsupported agent session state")
 var ErrAgentInactive = errors.New("session is not active")
 
 type nativeAgent struct {
@@ -84,13 +87,13 @@ func (c *Client) agentRig(ctx context.Context) (string, error) {
 	return rig, nil
 }
 
-func (c *Client) agentSessions(ctx context.Context) ([]apigen.AgentSession, error) {
-	rig, err := c.agentRig(ctx)
-	if err != nil {
-		return nil, err
+func (c *Client) agentSessions(ctx context.Context, rig, state, template string) ([]apigen.AgentSession, error) {
+	args := []string{"--rig", rig, "session", "list", "--state", state}
+	if template != "" {
+		args = append(args, "--template", template)
 	}
 	var list struct{ Sessions []nativeAgent }
-	err = c.runJSON(ctx, "gc session list", &list, "--rig", rig, "session", "list", "--state", "all", "--json")
+	err := c.runJSON(ctx, "gc session list", &list, append(args, "--json")...)
 	if err != nil {
 		return nil, err
 	}
@@ -129,11 +132,11 @@ func agentTime(raw string) *time.Time {
 	return &t
 }
 
-func (c *Client) agentClaims(ctx context.Context, agents []apigen.AgentSession) error {
+func (c *Client) agentClaims(ctx context.Context, agents []apigen.AgentSession, id string) error {
 	if !slices.ContainsFunc(agents, func(a apigen.AgentSession) bool { return a.State == "active" }) {
 		return nil
 	}
-	claims, err := usage.CurrentAssignments(ctx, c.Runner, agents[0].Rig)
+	claims, err := usage.CurrentAssignments(ctx, c.Runner, agents[0].Rig, id)
 	if err != nil {
 		return asUpstream("gc bd session claims", err)
 	}
@@ -146,28 +149,116 @@ func (c *Client) agentClaims(ctx context.Context, agents []apigen.AgentSession) 
 	return nil
 }
 
-func (c *Client) ListAgents(ctx context.Context) ([]apigen.AgentSession, error) {
-	agents, err := c.agentSessions(ctx)
+func (c *Client) ListAgents(ctx context.Context, state apigen.ListAgentsParamsState) ([]apigen.AgentSession, error) {
+	if state == "" {
+		state = "all"
+	}
+	if !state.Valid() {
+		return nil, ErrAgentState
+	}
+	rig, err := c.agentRig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	nativeState := string(state)
+	// Gas City filters persisted rows before it downgrades a stopped active runtime to asleep.
+	if state == "asleep" {
+		nativeState = "asleep,active"
+	}
+	agents, err := c.agentSessions(ctx, rig, nativeState, "")
+	if err == nil && state != "all" {
+		agents = slices.DeleteFunc(agents, func(a apigen.AgentSession) bool { return a.State != string(state) })
+	}
 	if err == nil {
-		err = c.agentClaims(ctx, agents)
+		err = c.agentClaims(ctx, agents, "")
 	}
 	return agents, err
 }
 
+// Resolve the exact city session bead first. An explicit --rig would query
+// the rig's work ledger instead of the city's (possibly relocated) session store.
 func (c *Client) findAgent(ctx context.Context, id string) (apigen.AgentSession, error) {
+	var zero apigen.AgentSession
 	if !runName.MatchString(id) {
-		return apigen.AgentSession{}, ErrNotFound
+		return zero, ErrNotFound
 	}
-	agents, err := c.agentSessions(ctx)
+	rig, err := c.agentRig(ctx)
 	if err != nil {
-		return apigen.AgentSession{}, err
+		return zero, err
 	}
-	for _, agent := range agents {
-		if agent.Id == id {
-			return agent, nil
+	raw, err := c.run(ctx, "gc bd show session", "bd", "show", id, "--json")
+	if err != nil {
+		return zero, notFoundOr(err)
+	}
+	type sessionBead struct {
+		ID, Status, Title string
+		Type              string `json:"issue_type"`
+		CreatedAt         string `json:"created_at"`
+		Labels            []string
+		Metadata          nativeAgent
+	}
+	var rows []sessionBead
+	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+		var row sessionBead
+		err = json.Unmarshal(raw, &row)
+		rows = append(rows, row)
+	} else {
+		err = json.Unmarshal(raw, &rows)
+	}
+	if err != nil {
+		return zero, asUpstream("gc bd show session", err)
+	}
+	if len(rows) != 1 || rows[0].ID != id {
+		return zero, ErrNotFound
+	}
+	b := rows[0]
+	if b.Type != "session" && !(b.Type == "" && slices.Contains(b.Labels, "gc:session")) {
+		return zero, ErrNotFound
+	}
+	a := b.Metadata
+	a.ID, a.CreatedAt, a.Title, a.Closed = b.ID, b.CreatedAt, b.Title, b.Status == "closed"
+	// Older unqualified templates derive the rig from the scoped runtime name.
+	if a.Rig == "" && !strings.Contains(a.Template, "/") {
+		if scope, _, scoped := strings.Cut(a.SessionName, "--"); scoped {
+			a.Rig = scope
 		}
 	}
-	return apigen.AgentSession{}, ErrNotFound
+	state := a.State
+	switch state {
+	case "awake":
+		state = "active"
+	case "drained":
+		state = "asleep"
+	}
+	a.State = state
+	agent, owned := a.session(rig)
+	if owned && (a.Closed || state != "active") {
+		return agent, nil
+	}
+	// Older records can lack a rig on their unqualified template. Only the
+	// native view can establish ownership then; never use the requested rig as evidence.
+	legacyUnscoped := a.Rig == "" && strings.HasPrefix(a.Template, "bulletfarm.") && runName.MatchString(strings.TrimPrefix(a.Template, "bulletfarm."))
+	if !owned && !legacyUnscoped {
+		return zero, ErrNotFound
+	}
+	if a.Closed {
+		state = "closed"
+	}
+	if state == "" {
+		state = "open"
+	}
+	// Only the native session view accounts for runtime liveness. It can report
+	// asleep even while the last persisted state still says active.
+	scoped, err := c.agentSessions(ctx, rig, state, a.Template)
+	if err != nil {
+		return zero, err
+	}
+	for _, candidate := range scoped {
+		if candidate.Id == id && candidate.Template == a.Template {
+			return candidate, nil
+		}
+	}
+	return zero, ErrNotFound
 }
 
 func (c *Client) GetAgent(ctx context.Context, id string) (apigen.AgentSession, error) {
@@ -176,7 +267,7 @@ func (c *Client) GetAgent(ctx context.Context, id string) (apigen.AgentSession, 
 		return agent, err
 	}
 	one := []apigen.AgentSession{agent}
-	err = c.agentClaims(ctx, one)
+	err = c.agentClaims(ctx, one, id)
 	return one[0], err
 }
 
