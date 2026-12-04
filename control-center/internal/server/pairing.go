@@ -1,0 +1,63 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/auth"
+)
+
+type securePairingKey struct{}
+
+func pairingTransport(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == auth.ExchangePath && r.Method == http.MethodPost {
+			r.Body = http.MaxBytesReader(w, r.Body, 4096)
+			r = r.WithContext(context.WithValue(r.Context(), securePairingKey{}, r.TLS != nil))
+		}
+		if r.URL.Path == auth.ExchangePath || r.URL.Path == "/api/v1/pairings" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *api) CreatePairing(ctx context.Context, _ apigen.CreatePairingRequestObject) (apigen.CreatePairingResponseObject, error) {
+	if a.pairings == nil || a.network.ListenIsLoopback() {
+		return apigen.CreatePairing409JSONResponse{Error: "lan_disabled", Message: "Enable LAN access and restart the control center before pairing a device."}, nil
+	}
+	code, expiry := a.pairings.Issue()
+	return apigen.CreatePairing201JSONResponse{Code: code, ExpiresAt: expiry}, nil
+}
+
+func (a *api) ExchangePairing(ctx context.Context, req apigen.ExchangePairingRequestObject) (apigen.ExchangePairingResponseObject, error) {
+	if req.Body == nil || req.Body.Code == "" {
+		return apigen.ExchangePairing400JSONResponse{Error: "missing_code", Message: "Enter the pairing code."}, nil
+	}
+	name := strings.TrimSpace(req.Body.Name)
+	if name == "" {
+		name = "Paired device"
+	}
+	if utf8.RuneCountInString(name) > 100 || strings.ContainsFunc(name, unicode.IsControl) {
+		return apigen.ExchangePairing400JSONResponse{Error: "invalid_name", Message: "Use a device name of up to 100 printable characters."}, nil
+	}
+	refused := apigen.ExchangePairing403JSONResponse{Error: "invalid_invitation", Message: "This invitation is invalid or has expired. Request a new pairing code."}
+	if a.pairings == nil || a.network.ListenIsLoopback() {
+		return refused, nil
+	}
+	token, err := a.pairings.Redeem(ctx, req.Body.Code, name)
+	if errors.Is(err, auth.ErrNotAuthorized) {
+		return refused, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	secure, _ := ctx.Value(securePairingKey{}).(bool)
+	c := http.Cookie{Name: auth.DeviceCookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: secure, MaxAge: 365 * 24 * 60 * 60}
+	return apigen.ExchangePairing204Response{Headers: apigen.ExchangePairing204ResponseHeaders{SetCookie: c.String()}}, nil
+}

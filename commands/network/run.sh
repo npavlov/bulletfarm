@@ -20,6 +20,6 @@ else
     elif .currentListen != .nextListen then "Restart the control center to apply the setting."
     else empty end'
   if [ "${1:-status}" = lan ]; then
-    printf '%s\n' 'The LAN setting listens on all IPv4 interfaces. Remote requests are refused until device pairing is available.'
+    printf '%s\n' 'The LAN setting listens on all IPv4 interfaces. Remote requests require a paired device.'
   fi
 fi

@@ -24,6 +24,55 @@ tags:
   - name: orders
   - name: events
 paths:
+  /api/v1/pairings:
+    post:
+      operationId: createPairing
+      tags: [system]
+      summary: Issue a five-minute invitation, replacing any previous code.
+      responses:
+        "201":
+          description: A new pairing invitation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PairingInvitation" }
+        "409":
+          description: LAN listening is disabled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/pairings/exchange:
+    post:
+      operationId: exchangePairing
+      tags: [system]
+      security: []
+      summary: Exchange a one-time pairing code for a device session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+                name: { type: string, maxLength: 100 }
+      responses:
+        "204":
+          description: Device paired.
+          headers:
+            Set-Cookie:
+              required: true
+              schema: { type: string }
+        "400":
+          description: Invalid device name or request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Unknown, expired or already redeemed invitation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/v1/network:
     get:
       operationId: getNetwork
@@ -168,6 +217,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    PairingInvitation:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code: { type: string }
+        expiresAt: { type: string, format: date-time }
     NetworkSettings:
       type: object
       required: [currentListen, nextListen, startupOverride]

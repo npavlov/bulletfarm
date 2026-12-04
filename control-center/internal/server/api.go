@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/auth"
 	"github.com/npavlov/bulletfarm/control-center/internal/config"
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
 	"github.com/npavlov/bulletfarm/control-center/internal/version"
@@ -22,9 +23,10 @@ type Pinger interface {
 // the live-state source; nothing is answered from the poller's memory or
 // the SQLite store.
 type api struct {
-	source  livestate.Source
-	network config.Config
-	store   Pinger
+	source   livestate.Source
+	network  config.Config
+	pairings *auth.Pairings
+	store    Pinger
 }
 
 var _ apigen.StrictServerInterface = (*api)(nil)

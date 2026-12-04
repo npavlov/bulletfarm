@@ -185,6 +185,12 @@ type OrderList struct {
 	Orders []Order `json:"orders"`
 }
 
+// PairingInvitation defines model for PairingInvitation.
+type PairingInvitation struct {
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
 // Progress defines model for Progress.
 type Progress struct {
 	Closed int `json:"closed"`
@@ -260,8 +266,17 @@ type SetNetworkJSONBody struct {
 // SetNetworkJSONBodyAccess defines parameters for SetNetwork.
 type SetNetworkJSONBodyAccess string
 
+// ExchangePairingJSONBody defines parameters for ExchangePairing.
+type ExchangePairingJSONBody struct {
+	Code string `json:"code"`
+	Name string `json:"name,omitempty"`
+}
+
 // SetNetworkJSONRequestBody defines body for SetNetwork for application/json ContentType.
 type SetNetworkJSONRequestBody SetNetworkJSONBody
+
+// ExchangePairingJSONRequestBody defines body for ExchangePairing for application/json ContentType.
+type ExchangePairingJSONRequestBody ExchangePairingJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -277,6 +292,12 @@ type ServerInterface interface {
 	// Orders known to the city (scheduled and event-driven tracks).
 	// (GET /api/v1/orders)
 	ListOrders(w http.ResponseWriter, r *http.Request)
+	// Issue a five-minute invitation, replacing any previous code.
+	// (POST /api/v1/pairings)
+	CreatePairing(w http.ResponseWriter, r *http.Request)
+	// Exchange a one-time pairing code for a device session.
+	// (POST /api/v1/pairings/exchange)
+	ExchangePairing(w http.ResponseWriter, r *http.Request)
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(w http.ResponseWriter, r *http.Request)
@@ -373,6 +394,42 @@ func (siw *ServerInterfaceWrapper) ListOrders(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListOrders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePairing operation middleware
+func (siw *ServerInterfaceWrapper) CreatePairing(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePairing(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExchangePairing operation middleware
+func (siw *ServerInterfaceWrapper) ExchangePairing(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExchangePairing(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -561,6 +618,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/network", wrapper.GetNetwork)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/network", wrapper.SetNetwork)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/orders", wrapper.ListOrders)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings", wrapper.CreatePairing)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings/exchange", wrapper.ExchangePairing)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
 
@@ -663,6 +722,71 @@ func (response ListOrders502JSONResponse) VisitListOrdersResponse(w http.Respons
 	return json.NewEncoder(w).Encode(response)
 }
 
+type CreatePairingRequestObject struct {
+}
+
+type CreatePairingResponseObject interface {
+	VisitCreatePairingResponse(w http.ResponseWriter) error
+}
+
+type CreatePairing201JSONResponse PairingInvitation
+
+func (response CreatePairing201JSONResponse) VisitCreatePairingResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreatePairing409JSONResponse Error
+
+func (response CreatePairing409JSONResponse) VisitCreatePairingResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ExchangePairingRequestObject struct {
+	Body *ExchangePairingJSONRequestBody
+}
+
+type ExchangePairingResponseObject interface {
+	VisitExchangePairingResponse(w http.ResponseWriter) error
+}
+
+type ExchangePairing204ResponseHeaders struct {
+	SetCookie string
+}
+
+type ExchangePairing204Response struct {
+	Headers ExchangePairing204ResponseHeaders
+}
+
+func (response ExchangePairing204Response) VisitExchangePairingResponse(w http.ResponseWriter) error {
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
+	w.WriteHeader(204)
+	return nil
+}
+
+type ExchangePairing400JSONResponse Error
+
+func (response ExchangePairing400JSONResponse) VisitExchangePairingResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ExchangePairing403JSONResponse Error
+
+func (response ExchangePairing403JSONResponse) VisitExchangePairingResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListRunsRequestObject struct {
 }
 
@@ -737,6 +861,12 @@ type StrictServerInterface interface {
 	// Orders known to the city (scheduled and event-driven tracks).
 	// (GET /api/v1/orders)
 	ListOrders(ctx context.Context, request ListOrdersRequestObject) (ListOrdersResponseObject, error)
+	// Issue a five-minute invitation, replacing any previous code.
+	// (POST /api/v1/pairings)
+	CreatePairing(ctx context.Context, request CreatePairingRequestObject) (CreatePairingResponseObject, error)
+	// Exchange a one-time pairing code for a device session.
+	// (POST /api/v1/pairings/exchange)
+	ExchangePairing(ctx context.Context, request ExchangePairingRequestObject) (ExchangePairingResponseObject, error)
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
@@ -870,6 +1000,61 @@ func (sh *strictHandler) ListOrders(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListOrdersResponseObject); ok {
 		if err := validResponse.VisitListOrdersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePairing operation middleware
+func (sh *strictHandler) CreatePairing(w http.ResponseWriter, r *http.Request) {
+	var request CreatePairingRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreatePairing(ctx, request.(CreatePairingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePairing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePairingResponseObject); ok {
+		if err := validResponse.VisitCreatePairingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExchangePairing operation middleware
+func (sh *strictHandler) ExchangePairing(w http.ResponseWriter, r *http.Request) {
+	var request ExchangePairingRequestObject
+
+	var body ExchangePairingJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ExchangePairing(ctx, request.(ExchangePairingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExchangePairing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExchangePairingResponseObject); ok {
+		if err := validResponse.VisitExchangePairingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

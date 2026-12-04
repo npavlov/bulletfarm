@@ -85,8 +85,7 @@ The control center listens on `127.0.0.1:7788` by default. To change the
 address for the next start, open **Network settings** at `/#/settings/network`
 on the control center or run `bulletfarm network lan`. Both show the current
 and next address. LAN selects `0.0.0.0:7788`, which makes the listener
-reachable on every IPv4 interface. Requests from other devices are refused
-until pairing is available. To return to loopback, use `bulletfarm network
+reachable on every IPv4 interface. Requests from other devices require a paired-device token. To return to loopback, use `bulletfarm network
 local`. Restart the service to apply either change.
 
 The city keeps the choice in `.gc/bulletfarm/network`. The `-listen` flag

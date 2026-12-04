@@ -169,6 +169,7 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 
 	h := server.Handler(server.Options{Network: cfg, Source: source, Store: st, Broker: broker, UI: ui, Logger: log,
 		Authorizers: []auth.Authorizer{auth.Loopback{}, auth.Device{Store: st}},
+		Pairings:    &auth.Pairings{Devices: st},
 	})
 	return server.Serve(ctx, cfg.Listen, h, cfg.ShutdownTimeout, log, func(a net.Addr) {
 		log.Info("listening", "url", "http://"+a.String())

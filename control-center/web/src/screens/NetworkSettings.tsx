@@ -56,7 +56,7 @@ export function NetworkSettings() {
           {settings.startupOverride ? (
             <Banner tone="idle">A startup option controls the address. Start with -listen city to use the city setting.</Banner>
           ) : <>
-            <Banner tone="idle">LAN access listens on all IPv4 interfaces after restart. Remote requests are refused until device pairing is available.</Banner>
+            <Banner tone="idle">LAN access listens on all IPv4 interfaces after restart. Remote requests require a paired device.</Banner>
             <Switch label="Listen on the LAN at next start" checked={settings.nextListen === "0.0.0.0:7788"} onChange={save} disabled={saving} />
           </>}
           {settings.currentListen !== settings.nextListen && <Banner tone="wait">Restart the control center to apply this change.</Banner>}
