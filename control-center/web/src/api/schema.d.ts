@@ -193,6 +193,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reviews/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start one Witness review or preview an order's eligible changes. */
+        post: operations["dispatchReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review-history": {
         parameters: {
             query?: never;
@@ -532,6 +549,30 @@ export interface components {
             max_parallel_reviews?: number;
             max_inline_comments?: number;
             pause_after_failures?: number;
+        };
+        ReviewDispatchRequest: {
+            /** @description Watch name. Required for a change number or a whole-order preview. */
+            order?: string;
+            /** @description Pull/merge request URL or a positive change number. */
+            change?: string;
+            /** @default false */
+            force: boolean;
+            /** @default false */
+            dryRun: boolean;
+        };
+        ReviewDispatchResult: {
+            order: string;
+            /** @enum {string} */
+            status: "started" | "preview" | "skipped";
+            reason?: string;
+            changes: {
+                number: number;
+                title: string;
+                url: string;
+                headSha: string;
+                workflowId?: string;
+                beadId?: string;
+            }[];
         };
         ReviewHistoryEntry: {
             id: string;
@@ -964,6 +1005,40 @@ export interface operations {
             };
             /** @description No such run. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    dispatchReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDispatchRequest"];
+            };
+        };
+        responses: {
+            /** @description The dispatched change, eligible changes, or reason the request was skipped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDispatchResult"];
+                };
+            };
+            /** @description Invalid review target or order. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

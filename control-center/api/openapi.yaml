@@ -244,6 +244,29 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/reviews/dispatch:
+    post:
+      operationId: dispatchReview
+      tags: [orders]
+      summary: Start one Witness review or preview an order's eligible changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewDispatchRequest" }
+      responses:
+        "200":
+          description: The dispatched change, eligible changes, or reason the request was skipped.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReviewDispatchResult" }
+        "400":
+          description: Invalid review target or order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/review-history:
     get:
       operationId: listReviewHistory
@@ -765,6 +788,32 @@ components:
         max_parallel_reviews: { type: integer, x-go-type-skip-optional-pointer: false }
         max_inline_comments: { type: integer, x-go-type-skip-optional-pointer: false }
         pause_after_failures: { type: integer, x-go-type-skip-optional-pointer: false }
+    ReviewDispatchRequest:
+      type: object
+      properties:
+        order: { type: string, description: "Watch name. Required for a change number or a whole-order preview." }
+        change: { type: string, description: "Pull/merge request URL or a positive change number." }
+        force: { type: boolean, default: false }
+        dryRun: { type: boolean, default: false }
+    ReviewDispatchResult:
+      type: object
+      required: [order, status, changes]
+      properties:
+        order: { type: string }
+        status: { type: string, enum: [started, preview, skipped] }
+        reason: { type: string }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [number, title, url, headSha]
+            properties:
+              number: { type: integer }
+              title: { type: string }
+              url: { type: string }
+              headSha: { type: string }
+              workflowId: { type: string }
+              beadId: { type: string }
     ReviewHistoryEntry:
       type: object
       required: [id, orderName, forge, repository, changeNumber, verdict, findingsCount, posted, lanes]

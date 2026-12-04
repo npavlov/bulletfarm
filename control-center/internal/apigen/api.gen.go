@@ -57,6 +57,27 @@ func (e OrderType) Valid() bool {
 	}
 }
 
+// Defines values for ReviewDispatchResultStatus.
+const (
+	Preview ReviewDispatchResultStatus = "preview"
+	Skipped ReviewDispatchResultStatus = "skipped"
+	Started ReviewDispatchResultStatus = "started"
+)
+
+// Valid indicates whether the value is a known member of the ReviewDispatchResultStatus enum.
+func (e ReviewDispatchResultStatus) Valid() bool {
+	switch e {
+	case Preview:
+		return true
+	case Skipped:
+		return true
+	case Started:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewOrderForge.
 const (
 	ReviewOrderForgeGithub ReviewOrderForge = "github"
@@ -341,6 +362,35 @@ type Progress struct {
 	Total  int `json:"total"`
 }
 
+// ReviewDispatchRequest defines model for ReviewDispatchRequest.
+type ReviewDispatchRequest struct {
+	// Change Pull/merge request URL or a positive change number.
+	Change string `json:"change,omitempty"`
+	DryRun bool   `json:"dryRun,omitempty"`
+	Force  bool   `json:"force,omitempty"`
+
+	// Order Watch name. Required for a change number or a whole-order preview.
+	Order string `json:"order,omitempty"`
+}
+
+// ReviewDispatchResult defines model for ReviewDispatchResult.
+type ReviewDispatchResult struct {
+	Changes []struct {
+		BeadId     string `json:"beadId,omitempty"`
+		HeadSha    string `json:"headSha"`
+		Number     int    `json:"number"`
+		Title      string `json:"title"`
+		Url        string `json:"url"`
+		WorkflowId string `json:"workflowId,omitempty"`
+	} `json:"changes"`
+	Order  string                     `json:"order"`
+	Reason string                     `json:"reason,omitempty"`
+	Status ReviewDispatchResultStatus `json:"status"`
+}
+
+// ReviewDispatchResultStatus defines model for ReviewDispatchResult.Status.
+type ReviewDispatchResultStatus string
+
 // ReviewHistoryEntry defines model for ReviewHistoryEntry.
 type ReviewHistoryEntry struct {
 	ChangeNumber int `json:"changeNumber"`
@@ -553,6 +603,9 @@ type EditReviewOrderJSONRequestBody = ReviewOrderSettings
 // SetReviewOrderEnabledJSONRequestBody defines body for SetReviewOrderEnabled for application/json ContentType.
 type SetReviewOrderEnabledJSONRequestBody SetReviewOrderEnabledJSONBody
 
+// DispatchReviewJSONRequestBody defines body for DispatchReview for application/json ContentType.
+type DispatchReviewJSONRequestBody = ReviewDispatchRequest
+
 // EditRunDesignJSONRequestBody defines body for EditRunDesign for application/json ContentType.
 type EditRunDesignJSONRequestBody = DesignEdit
 
@@ -615,6 +668,9 @@ type ServerInterface interface {
 	// Enable or disable the watch.
 	// (PUT /api/v1/review-orders/{name}/enabled)
 	SetReviewOrderEnabled(w http.ResponseWriter, r *http.Request, name string)
+	// Start one Witness review or preview an order's eligible changes.
+	// (POST /api/v1/reviews/dispatch)
+	DispatchReview(w http.ResponseWriter, r *http.Request)
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(w http.ResponseWriter, r *http.Request)
@@ -1120,6 +1176,28 @@ func (siw *ServerInterfaceWrapper) SetReviewOrderEnabled(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// DispatchReview operation middleware
+func (siw *ServerInterfaceWrapper) DispatchReview(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DispatchReview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRuns operation middleware
 func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Request) {
 
@@ -1601,6 +1679,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.CreateReviewOrder)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.EditReviewOrder)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}/enabled", wrapper.SetReviewOrderEnabled)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/reviews/dispatch", wrapper.DispatchReview)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
@@ -2101,6 +2180,41 @@ func (response SetReviewOrderEnabled502JSONResponse) VisitSetReviewOrderEnabledR
 	return json.NewEncoder(w).Encode(response)
 }
 
+type DispatchReviewRequestObject struct {
+	Body *DispatchReviewJSONRequestBody
+}
+
+type DispatchReviewResponseObject interface {
+	VisitDispatchReviewResponse(w http.ResponseWriter) error
+}
+
+type DispatchReview200JSONResponse ReviewDispatchResult
+
+func (response DispatchReview200JSONResponse) VisitDispatchReviewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DispatchReview400JSONResponse Error
+
+func (response DispatchReview400JSONResponse) VisitDispatchReviewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DispatchReview502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response DispatchReview502JSONResponse) VisitDispatchReviewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListRunsRequestObject struct {
 }
 
@@ -2472,6 +2586,9 @@ type StrictServerInterface interface {
 	// Enable or disable the watch.
 	// (PUT /api/v1/review-orders/{name}/enabled)
 	SetReviewOrderEnabled(ctx context.Context, request SetReviewOrderEnabledRequestObject) (SetReviewOrderEnabledResponseObject, error)
+	// Start one Witness review or preview an order's eligible changes.
+	// (POST /api/v1/reviews/dispatch)
+	DispatchReview(ctx context.Context, request DispatchReviewRequestObject) (DispatchReviewResponseObject, error)
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
@@ -3005,6 +3122,37 @@ func (sh *strictHandler) SetReviewOrderEnabled(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetReviewOrderEnabledResponseObject); ok {
 		if err := validResponse.VisitSetReviewOrderEnabledResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DispatchReview operation middleware
+func (sh *strictHandler) DispatchReview(w http.ResponseWriter, r *http.Request) {
+	var request DispatchReviewRequestObject
+
+	var body DispatchReviewJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DispatchReview(ctx, request.(DispatchReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DispatchReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DispatchReviewResponseObject); ok {
+		if err := validResponse.VisitDispatchReviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
