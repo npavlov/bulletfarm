@@ -57,14 +57,14 @@ choices = [ { value = "strong", flag_args = ["--model", "claude-opus-5-5"] }, ..
 
 Verified live (scratch city, supervisor-managed, then unregistered): an
 `implementer` (tier `cheap`) launched as
-`claude --dangerously-skip-permissions --effort max --model claude-haiku-4-5-20251001 ...`,
+`claude --dangerously-skip-permissions --effort max --model claude-haiku-5-5 ...`,
 claimed a bead routed to `<rig>/bulletfarm.implementer`, did the work and
 closed it. After the schema default was added, the maintenance pool launched
 with `--model claude-sonnet-5-5` (tier `standard`).
 
 The model ids were checked by a one-line non-interactive call to each:
 `claude -p --model <id>` for `claude-opus-5-5`, `claude-sonnet-5-5`,
-`claude-haiku-4-5-20251001`; `codex exec --model <id>` for `gpt-5.6-sol`,
+`claude-haiku-5-5`; `codex exec --model <id>` for `gpt-5.6-sol`,
 `gpt-5.6-terra`, `gpt-5.6-luna`.
 
 ## Per-run tier and harness: not available yet
