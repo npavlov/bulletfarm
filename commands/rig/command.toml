@@ -1,0 +1,4 @@
+description = "List, bind or detach repositories in a city"
+
+[bulletfarm]
+json = true

@@ -7,20 +7,34 @@ git init -q "$S/rig"
 printf 'existing/\n.gc/' > "$S/rig/.gitignore"
 cat > "$S/bin/gc" <<'STUB'
 #!/bin/sh
+if [ "$1" = --city ]; then cd "$2" || exit 1; shift 2; fi
 case "$1 $2" in
   'version ') echo '1.5.1' ;;
   'init --file')
     for city do :; done
     mkdir -p "$city/.beads"
     touch "$city/.beads/config.yaml" ;;
+  'rig list')
+    [ "$3" = --json ] && echo '{"rigs":[{"name":"widget"},{"name":"extra"}]}' || echo 'widget extra' ;;
+  'rig remove')
+    [ "$3" = extra ] || exit 1
+    # This test binds extra last, so its entry runs to EOF.
+    sed '/name = "extra"/,$d' .gc/site.toml > .gc/site.next
+    mv -f .gc/site.next .gc/site.toml ;;
   'rig add')
     printf '%s\n' "$@" > .gc/rig-add.args
     mkdir -p "$3/.beads"
-    touch "$3/.beads/config.yaml"
+    touch "$3/.beads/config.yaml" "$3/.beads/metadata.json"
     printf '\n[[rig]]\nname = "%s"\npath = "%s"\n' "$5" "$3" >> .gc/site.toml ;;
 esac
 STUB
-printf '#!/bin/sh\necho "bd version 1.3.4"\n' > "$S/bin/bd"
+cat > "$S/bin/bd" <<'STUB'
+#!/bin/sh
+case "$1" in
+  -C) echo 'wd' ;;
+  version) echo 'bd version 1.3.4' ;;
+esac
+STUB
 for cli_name in claude gh glab; do
   printf '#!/bin/sh\nexit "${BF_TEST_AUTH:-0}"\n' > "$S/bin/$cli_name"
 done
@@ -78,4 +92,32 @@ t_contains "failed check identifies remediation" "claude auth login" "$T_OUT"
 t_contains "setup reports created city" "city created, but preflight failed" "$T_OUT"
 t_eq "preflight failure preserves setup" yes "$([ -f "$S/unready/city.toml" ] && echo yes)"
 t_eq "ignores are idempotent" 1 "$(grep -Fxc '/.claude/' "$S/rig/.gitignore")"
+git init -q "$S/extra"
+t_status "explicit unbound path cannot select the only rig" 1 env PATH="$S/bin:$PATH" \
+  "$T_ROOT/bin/bulletfarm" --city "$S/city" --rig "$S/extra" preflight
+t_contains "unbound path is identified" "no rig is bound at $S/extra" "$T_OUT"
+rig_cli() { PATH="$S/bin:$PATH" "$T_ROOT/bin/bulletfarm" --city "$S/city" rig "$@" </dev/null; }
+t_status "add a second rig" 0 rig_cli add "$S/extra" --yes --repo example/extra
+t_status "list selects gc JSON mode" 0 rig_cli list --json
+t_eq "list is a JSON document" "extra" "$(jq -r '.rigs[1].name' <<< "$T_OUT")"
+t_status "plain list" 0 rig_cli list
+t_contains "plain list result" widget "$T_OUT"
+cfg="$S/city/.gc/bulletfarm.conf"
+t_eq "add preserves existing defaults" release "$(git config --file "$cfg" rig.widget.defaultBranch)"
+t_eq "second rig has own defaults" example/extra "$(git config --file "$cfg" rig.extra.repository)"
+t_status "same path cannot be bound twice" 2 rig_cli add "$S/extra" --name again --yes --repo example/extra
+t_status "removal requires selection" 2 rig_cli remove
+t_status "unknown selector cannot detach a rig" 2 rig_cli remove --rig "$S"
+t_status "failed removal preserves settings" 1 rig_cli remove widget
+t_eq "first binding still present" release "$(git config --file "$cfg" rig.widget.defaultBranch)"
+mkdir -p "$S/city/worktrees/extra"
+touch "$S/city/worktrees/extra/keep" "$S/extra/keep"
+t_status "detach by selected path" 0 rig_cli remove --rig "$S/extra"
+t_eq "detaching leaves checkout and worktrees" yes "$([ -f "$S/extra/keep" ] && [ -f "$S/city/worktrees/extra/keep" ] && echo yes)"
+t_eq "detaching retains bead store" yes "$([ -f "$S/extra/.beads/config.yaml" ] && echo yes)"
+t_status "removed settings" 1 git config --file "$cfg" --get rig.extra.repository
+t_eq "other settings survive removal" release "$(git config --file "$cfg" rig.widget.defaultBranch)"
+t_status "reattach using original store" 0 rig_cli add "$S/extra" --yes --repo example/extra
+t_contains "gc adopts instead of creating the store" "--adopt" "$(cat "$S/city/.gc/rig-add.args")"
+t_contains "adopt reads stored prefix" 'issue-prefix: "wd"' "$(cat "$S/extra/.beads/config.yaml")"
 t_done

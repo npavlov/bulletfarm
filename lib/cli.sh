@@ -41,11 +41,15 @@ _bf_cli_rig() {
       fi
       BULLETFARM_RIG_DIR="$(cd "$v" && pwd)"
       export BULLETFARM_RIG_DIR
+      # A command-line path selects a registered rig. A plain environment
+      # override may instead supply an explicit machine-local checkout.
+      BF_CLI_RIG_PATH="$BULLETFARM_RIG_DIR"
+      export BF_CLI_RIG_PATH
       unset BULLETFARM_RIG ;;
     *)
       BULLETFARM_RIG="$v"
       export BULLETFARM_RIG
-      unset BULLETFARM_RIG_DIR ;;
+      unset BULLETFARM_RIG_DIR BF_CLI_RIG_PATH ;;
   esac
 }
 

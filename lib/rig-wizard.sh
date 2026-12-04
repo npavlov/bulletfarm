@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# Internal entry point called by the init and rig add verbs.
+set -euo pipefail
+PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+. "$PACK_DIR/lib/rig-setup.sh"
+. "$PACK_DIR/lib/rig-dir.sh"
+. "$PACK_DIR/lib/tiers.sh"
+. "$PACK_DIR/lib/city-dir.sh"
+setup_mode="$1"
+have_path=0
+bad() { bf_err "$setup_mode: $*"; exit 2; }
+city_input="${BULLETFARM_CITY_DIR:-${GC_CITY_PATH:-${GC_CITY:-}}}"
+rig_input="${BULLETFARM_RIG_DIR:-}"
+name_input="${BULLETFARM_RIG:-}"
+branch_input="${BULLETFARM_DEFAULT_BRANCH:-}"
+base_input="${BULLETFARM_WORKTREE_BASE:-}"
+forge_input="${BULLETFARM_FORGE:-github}"
+repo_input="${BULLETFARM_FORGE_REPO:-}"
+harness_input="${BULLETFARM_HARNESS:-claude}"
+mode_input="${BULLETFARM_RUN_MODE:-manual}"
+noninteractive="${BULLETFARM_INIT_YES:-0}"
+
+shift  # setup mode
+while [ $# -gt 0 ]; do
+  opt="${1%%=*}"
+  case "$opt" in
+    --yes|--non-interactive)
+      [ "$opt" = "$1" ] || bad "$opt takes no value"
+      noninteractive=1; shift; continue ;;
+    --rig-path|--rig-name|--name|--default-branch|--worktree-base|--forge|--repo|--harness|--mode) ;;
+    *) if [ "$setup_mode" = add ] && [[ "$1" != -* ]] && [ "$have_path" -eq 0 ]; then
+         rig_input="$1"; have_path=1; shift; continue
+       fi
+       bad "unknown argument: $1" ;;
+  esac
+  case "$1" in
+    *=*) value="${1#*=}" ;;
+    *) shift; value="${1:-}" ;;
+  esac
+  case "$value" in ''|--*) bad "$opt needs a value" ;; esac
+  case "$opt" in
+    --rig-path) rig_input="$value" ;;
+    --rig-name|--name) name_input="$value" ;;
+    --default-branch) branch_input="$value" ;;
+    --worktree-base) base_input="$value" ;;
+    --forge) forge_input="$value" ;;
+    --repo) repo_input="$value" ;;
+    --harness) [ "$setup_mode" = init ] || bad "the harness is configured for the city"
+               harness_input="$value" ;;
+    --mode) mode_input="$value" ;;
+  esac
+  shift
+done
+case "$noninteractive" in 0|1) ;; *) bad "BULLETFARM_INIT_YES must be 0 or 1" ;; esac
+
+ask() {
+  local prompt="$1" fallback="$2" reply
+  if [ "$noninteractive" -eq 1 ]; then
+    [ -n "$fallback" ] || bad "$prompt is required for non-interactive setup"
+    printf '%s\n' "$fallback"
+    return
+  fi
+  printf '%s%s: ' "$prompt" "${fallback:+ [$fallback]}" >&2
+  IFS= read -r reply || { bf_err "init cancelled"; return 1; }
+  printf '%s\n' "${reply:-$fallback}"
+}
+
+# Resolve existing ancestors, including symlinks, without creating anything.
+directory() {
+  local path="$1" parent leaf
+  case "$path" in
+    '') bad "directory is required" ;;
+    '~') path="$HOME" ;;
+    '~/'*) path="$HOME/${path#\~/}" ;;
+  esac
+  case "$path" in /*) ;; *) path="$PWD/$path" ;; esac
+  if [ -d "$path" ]; then (cd -P -- "$path" && pwd -P); return; fi
+  [ ! -e "$path" ] && [ ! -L "$path" ] || bad "expected a directory: $path"
+  path="${path%/}"
+  parent="$(directory "$(dirname "$path")")" || return
+  leaf="$(basename "$path")"
+  case "$leaf" in
+    .) printf '%s\n' "$parent" ;;
+    ..) dirname "$parent" ;;
+    *) printf '%s/%s\n' "${parent%/}" "$leaf" ;;
+  esac
+}
+
+if [ "$setup_mode" = init ]; then
+  city="$(ask 'New city directory' "$city_input")"
+  city="$(directory "$city")"
+  [[ "$(basename "$city")" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || bad "city directory name must use letters, digits, - or _"
+  [ ! -e "$city/city.toml" ] || bad "$city already contains a city"
+  if [ -d "$city" ] && [ -n "$(ls -A "$city")" ]; then
+    bad "choose an empty directory for the new city"
+  fi
+else
+  city="$(bf_city_dir)" || exit 2
+  city="$(directory "$city")"
+fi
+rig="$(ask 'Rig repository directory' "$rig_input")"
+rig="$(directory "$rig")"
+root="$(git -C "$rig" rev-parse --show-toplevel 2>/dev/null)" || bad "expected a Git working tree: $rig"
+rig="$(directory "$root")"
+case "$city/" in "$rig/"*) bad "city must be outside the rig" ;; esac
+case "$rig/" in "$city/"*) bad "rig must be outside the city" ;; esac
+name="$(ask 'Rig name' "${name_input:-$(basename "$rig")}")"
+[[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || bad "invalid rig name: $name"
+
+default_branch="$(git -C "$rig" symbolic-ref -q --short refs/remotes/origin/HEAD || true)"
+default_branch="${default_branch#origin/}"
+if [ -z "$default_branch" ]; then
+  default_branch="$(git -C "$rig" symbolic-ref -q --short HEAD || true)"
+fi
+branch="$(ask 'Default branch' "${branch_input:-${default_branch:-main}}")"
+git check-ref-format --branch "$branch" >/dev/null && [[ "$branch" != @\{* ]] || bad "invalid branch: $branch"
+base="$(ask 'Worktree base' "${base_input:-$city/worktrees/$name}")"
+base="$(directory "$base")"
+case "$base/" in "$rig/"*) bad "worktree base must be outside the rig" ;; esac
+forge="$(ask 'Forge (github or gitlab)' "$forge_input")"
+case "$forge" in github|gitlab) ;; *) bad "expected github or gitlab" ;; esac
+repo="$(ask 'Repository (namespace/project)' "$repo_input")"
+[[ "$repo" =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$ ]] || bad "invalid repository: $repo"
+case "/$repo/" in */../*|*/./*) bad "invalid repository: $repo" ;; esac
+case "$forge:$repo" in github:*/*/*) bad "GitHub repositories use owner/name" ;; esac
+harness="city default"
+if [ "$setup_mode" = init ]; then
+  harness="$(ask "Default harness ($BF_HARNESSES)" "$harness_input")"
+  bf_harness_valid "$harness" || bad "unknown harness: $harness"
+fi
+mode="$(ask 'Run mode (manual or automatic)' "$mode_input")"
+case "$mode" in manual|automatic) ;; *) bad "expected manual or automatic" ;; esac
+
+cat <<SUMMARY
+City:           $city
+Rig:            $name ($rig)
+Default branch: $branch
+Worktree base:  $base
+Forge:          $forge
+Repository:     $repo
+Harness:        $harness
+Run mode:       $mode
+SUMMARY
+if [ "$noninteractive" -eq 0 ]; then
+  confirm='Bind this rig to the city?'
+  [ "$setup_mode" = add ] || confirm='Create this city and bind the rig?'
+  answer="$(ask "$confirm" no)"
+  case "$answer" in y|Y|yes|YES|Yes) ;; *) bf_err "init cancelled"; exit 1 ;; esac
+fi
+
+# Only one setup may write a given city's settings and stores at a time.
+mkdir -p "$city"
+lock="$city/.bulletfarm-init.lock"
+mkdir "$lock" || { bf_err "another setup holds $lock"; exit 1; }
+tmp=""
+cleanup() {
+  [ -z "$tmp" ] || rm -f "$tmp"
+  rmdir "$lock"
+}
+trap cleanup EXIT
+if [ "$setup_mode" = init ]; then
+  [ ! -e "$city/city.toml" ] || bad "$city already contains a city"
+else
+  if bf_site_rigs "$city" | cut -f1 | grep -Fxq "$name" || bf_rig_at_dir "$city" "$rig" >/dev/null; then
+    bad "rig name or directory is already bound: $name ($rig)"
+  fi
+fi
+mkdir -p "$city/.gc"
+settings="$city/.gc/bulletfarm.conf"
+tmp="$(mktemp "$city/.gc/bulletfarm.conf.XXXXXX")"
+[ ! -f "$settings" ] || cp -f "$settings" "$tmp"
+git config --file "$tmp" "rig.$name.defaultBranch" "$branch"
+git config --file "$tmp" "rig.$name.worktreeBase" "$base"
+git config --file "$tmp" "rig.$name.forge" "$forge"
+git config --file "$tmp" "rig.$name.repository" "$repo"
+git config --file "$tmp" "rig.$name.runMode" "$mode"
+if [ "$setup_mode" = add ]; then
+  bf_register_rig "$city" "$name" "$rig" "$branch"
+  mv -f "$tmp" "$settings"
+  env -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE "$PACK_DIR/bin/bulletfarm" --city "$city" --rig "$name" preflight
+  exit
+fi
+mv -f "$tmp" "$settings"
+"$PACK_DIR/city/create.sh" --city "$city" --rig-name "$name" --rig-path "$rig" --harness "$harness" --default-branch "$branch" --preflight

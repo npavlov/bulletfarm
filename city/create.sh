@@ -46,7 +46,7 @@ PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/tiers.sh
 . "$PACK_DIR/lib/tiers.sh"
 # shellcheck source=lib/beads.sh
-. "$PACK_DIR/lib/beads.sh"
+. "$PACK_DIR/lib/rig-setup.sh"
 
 CITY_DIR="" RIG_NAME="" RIG_PATH="" HARNESS="claude" CITY_NAME=""
 HQ_PREFIX="hq" RIG_PREFIX="" RENDER_ONLY=0 DEFAULT_BRANCH="" PREFLIGHT=0
@@ -201,27 +201,11 @@ say "gc rig add $RIG_NAME (rig store, prefix $RIG_PREFIX)"
 # The rig is declared by gc rig add, not by the template: on gc 1.5.1 a rig
 # that is already declared makes gc rig add try to re-initialize a store whose
 # server is not up yet, and it refuses.
-rig_args=(--name "$RIG_NAME" --prefix "$RIG_PREFIX")
-if [ -n "$DEFAULT_BRANCH" ]; then rig_args+=(--default-branch "$DEFAULT_BRANCH"); fi
-( cd "$CITY_DIR" && gc rig add "$RIG_PATH" "${rig_args[@]}" )
-
-# gc versions differ in which runtime directories they add. Preserve the rig's
-# existing ignore rules and add any missing root entries.
-ignore="$RIG_PATH/.gitignore"
-for entry in .gc/ .claude/ .agents/; do
-  if [ -f "$ignore" ] && grep -Fxq -e "$entry" -e "/$entry" "$ignore" \
-      && git -C "$RIG_PATH" check-ignore -q --no-index -- "$entry"; then
-    continue
-  fi
-  if [ -s "$ignore" ] && [ -n "$(tail -c 1 "$ignore")" ]; then printf '\n' >> "$ignore"; fi
-  printf '/%s\n' "$entry" >> "$ignore"
-done
+bf_register_rig "$CITY_DIR" "$RIG_NAME" "$RIG_PATH" "$DEFAULT_BRANCH" "$RIG_PREFIX"
 
 # --- 3. durability pin -------------------------------------------------------
-say "pinning dolt.auto-commit: on in both stores"
-for store in "$CITY_DIR" "$RIG_PATH"; do
-  bf_store_pin "$store" || { bf_err "could not pin $store/.beads/config.yaml"; exit 1; }
-done
+say "pinning dolt.auto-commit: on in the city store"
+bf_store_pin "$CITY_DIR" || { bf_err "could not pin $CITY_DIR/.beads/config.yaml"; exit 1; }
 
 # --- 4. done -----------------------------------------------------------------
 say "city created: $CITY_DIR"

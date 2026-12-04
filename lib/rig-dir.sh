@@ -72,6 +72,10 @@ bf_rig_name() {
   local city="$1" rigs count
   if [ -n "${BULLETFARM_RIG:-}" ]; then printf '%s\n' "$BULLETFARM_RIG"; return 0; fi
   if [ -n "${BULLETFARM_RIG_DIR:-}" ] && bf_rig_at_dir "$city" "$BULLETFARM_RIG_DIR"; then return 0; fi
+  if [ -n "${BF_CLI_RIG_PATH:-}" ] && [ "$BF_CLI_RIG_PATH" = "${BULLETFARM_RIG_DIR:-}" ]; then
+    bf_err "no rig is bound at $BF_CLI_RIG_PATH in $city"
+    return 1
+  fi
   if [ -n "${GC_RIG:-}" ]; then printf '%s\n' "$GC_RIG"; return 0; fi
   rigs="$(bf_site_rigs "$city")"
   count=0
