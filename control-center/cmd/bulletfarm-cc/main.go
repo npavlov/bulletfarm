@@ -141,6 +141,9 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		log.Info("gc found", "version", v)
 	}
 
+	stopHistory := startHistoryImport(ctx, st, source, log)
+	defer stopHistory()
+
 	broker := events.NewBroker(0)
 	defer broker.Close()
 	poller := &events.Poller{Source: source, Broker: broker, Interval: cfg.PollInterval, Logger: log}

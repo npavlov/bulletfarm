@@ -1,0 +1,50 @@
+package store
+
+import (
+	"context"
+	"testing"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
+)
+
+func TestImportFinishedHistory(t *testing.T) {
+	ctx := context.Background()
+	s := openTemp(t)
+	f := gcexec.NewFake()
+	const prefix = "--rig demo bd list --json --limit 0 "
+	f.Set(prefix+"--type convoy --all", `[
+	  {"id":"c1","issue_type":"convoy","status":"open","metadata":{"bf.spec_path":"specs/example"},"dependencies":[{"type":"tracks","depends_on_id":"u1"}]},
+	  {"id":"c2","issue_type":"convoy","status":"open","metadata":{"bf.spec_path":"specs/later"}},
+	  {"id":"system","issue_type":"convoy","status":"closed","metadata":{"gc.synthetic":"true"}}]`)
+	const records = `[
+	  {"id":"workflow","status":"closed","closed_at":"2026-01-02T00:00:00Z","metadata":{"gc.kind":"workflow","gc.input_convoy_id":"c1","gc.outcome":"pass","gc.formula_name":"build"}},
+	  {"id":"u1","status":"closed","metadata":{"bf.unit_id":"storage","bf.unit_attempts":2}},
+	  {"id":"r1","status":"closed","metadata":{"bf.order_name":"review-example","bf.change_number":"17","bf.forge":"gitlab","bf.repository":"demo/store","bf.verdict":"pass","bf.findings_count":1,"bf.posted":true}}]`
+	f.Set(prefix+"--status closed", records)
+	for i := 0; i < 2; i++ {
+		if err := s.ImportHistory(ctx, f, "demo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{
+		"SELECT count(*) FROM runs",
+		"SELECT count(*) FROM runs WHERE id='c1' AND rig='demo' AND outcome='pass' AND formula='build'",
+		"SELECT count(*) FROM units WHERE run_id='c1' AND step_ref='storage' AND attempts=2",
+		"SELECT count(*) FROM reviews WHERE id='r1' AND change_number=17 AND posted=1 AND findings_count=1",
+	} {
+		var n int
+		if err := s.DB.QueryRow(q).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("%s: %d, %v", q, n, err)
+		}
+	}
+	f.Set(prefix+"--status closed", `[
+	  {"id":"r1","status":"closed","metadata":{"bf.order_name":"review-example","bf.verdict":"changed"}},
+	  {"id":"bad","status":"closed","metadata":{"bf.order_name":"review-other","bf.verdict":"pass","bf.change_number":"invalid"}}]`)
+	if err := s.ImportHistory(ctx, f, "demo"); err == nil {
+		t.Fatal("invalid historical record accepted")
+	}
+	var verdict string
+	if err := s.DB.QueryRow("SELECT verdict FROM reviews WHERE id='r1'").Scan(&verdict); err != nil || verdict != "pass" {
+		t.Fatalf("partial import: %q, %v", verdict, err)
+	}
+}

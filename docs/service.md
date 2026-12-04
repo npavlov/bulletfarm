@@ -143,3 +143,19 @@ file rendering and the command plans are pure functions with golden-file tests
 -update`). launchctl and systemctl run behind the `Runner` interface; tests use
 `service.Fake`, which simulates both service managers, and never touch the
 real launchd or systemd or the real home directory.
+
+### Recorded history
+
+At startup and once a minute the control center reads convoys and closed
+beads through `gc bd list` in the configured store. A closed build workflow
+with a final outcome identifies its run via `gc.input_convoy_id`. A closed
+Bullet Farm convoy also qualifies. The importer skips synthetic subconvoys,
+records finished tracked units and reads the review gate's verdict from the
+closed review intake bead. The intake carries the order name, forge,
+repository, change number and head SHA; the gate supplies the verdict,
+findings count and whether it posted findings.
+
+A pass updates SQLite in one transaction keyed by the source bead IDs.
+Re-reading the same source leaves one historical record per ID. A failed
+read or write preserves the previous import. Device credentials and token
+usage have their own sources and are left alone by this importer.
