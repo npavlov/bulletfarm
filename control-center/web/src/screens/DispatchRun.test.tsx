@@ -23,5 +23,5 @@ it("starts a feature from the chosen spec, mode and crew cap", async () => {
   await user.type(cap,"2");
   await user.click(button);
   expect(started).toHaveBeenCalledWith("demo-123");
-  expect(fetch.mock.calls[0][0]).toBe("/api/v1/runs");
+  expect(fetch.mock.calls[0]?.[0]).toBe("/api/v1/runs");
 });
