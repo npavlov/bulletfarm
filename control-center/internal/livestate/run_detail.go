@@ -1,0 +1,223 @@
+package livestate
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strconv"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+)
+
+// bd accepts native numbers and booleans as metadata values as well as
+// strings. Only scalar metadata is used in a run summary.
+type beadFields map[string]string
+
+func (m *beadFields) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	fields := make(beadFields)
+	for k, v := range raw {
+		if len(v) == 0 {
+			continue
+		}
+		switch v[0] {
+		case '"':
+			var s string
+			if err := json.Unmarshal(v, &s); err != nil {
+				return err
+			}
+			fields[k] = s
+		case '{', '[', 'n':
+		default:
+			fields[k] = string(v)
+		}
+	}
+	*m = fields
+	return nil
+}
+
+type runBead struct {
+	ID       string     `json:"id"`
+	Title    string     `json:"title"`
+	Status   string     `json:"status"`
+	Type     string     `json:"issue_type"`
+	Assignee string     `json:"assignee"`
+	Meta     beadFields `json:"metadata"`
+}
+
+func (c *Client) runBeads(ctx context.Context, filters ...string) ([]runBead, error) {
+	args := append(c.rigArgs(), "bd", "list", "--all", "--include-ephemeral", "--include-gates", "--limit", "0", "--json")
+	out, err := c.run(ctx, "gc bd list", append(args, filters...)...)
+	if err != nil {
+		return nil, err
+	}
+	var rows []runBead
+	if err := json.Unmarshal(out, &rows); err != nil {
+		return nil, asUpstream("gc bd list", err)
+	}
+	return rows, nil
+}
+
+// The main convoy owns a separate unit convoy. Native check beads also live
+// under their workflow roots, including one nested workflow per drained unit.
+func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error {
+	id := detail.Run.Id
+	rows, err := c.runBeads(ctx, "--id", id)
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 || rows[0].ID != id {
+		return nil
+	}
+	meta := rows[0].Meta
+	if meta["bf.flow"] == "" {
+		return nil
+	}
+	detail.Phase = meta["bf.phase"]
+	detail.ProposalUrl = meta["bf.pr_url"]
+	if meta["bf.flow"] == "full" {
+		design, err := c.RunDesign(ctx, "read", id, "", "", nil)
+		if err != nil {
+			return err
+		}
+		if design.Content != nil {
+			detail.Design = *design.Content
+		}
+	}
+	related, err := c.runBeads(ctx, "--metadata-field", "bf.run_id="+id)
+	if err != nil {
+		return err
+	}
+	roots := map[string]string{}
+	for _, key := range []string{"bf.plan_workflow", "bf.build_workflow"} {
+		if root := meta[key]; root != "" {
+			roots[root] = ""
+		}
+	}
+	var units []apigen.Unit
+	gates := map[string]apigen.RunGate{}
+	for _, row := range related {
+		m := row.Meta
+		if root := m["gc.root_bead_id"]; root != "" {
+			if _, known := roots[root]; !known {
+				roots[root] = m["bf.unit_id"]
+			}
+		}
+		if m["bf.unit_paths"] != "" && m["bf.unit_id"] != "" {
+			units = append(units, apigen.Unit{Id: row.ID, RunId: id, Assignee: row.Assignee, Status: row.Status, Title: row.Title, Type: row.Type})
+			nested, err := c.runBeads(ctx, "--metadata-field", "gc.drain_member_id="+row.ID)
+			if err != nil {
+				return err
+			}
+			for _, workflow := range nested {
+				if workflow.Meta["gc.kind"] == "workflow" {
+					roots[workflow.ID] = m["bf.unit_id"]
+				}
+			}
+		}
+	}
+	if len(units) > 0 {
+		sort.Slice(units, func(i, j int) bool { return units[i].Id < units[j].Id })
+		detail.Units = units
+		detail.Run.UnitIds = nil
+		for _, u := range units {
+			detail.Run.UnitIds = append(detail.Run.UnitIds, u.Id)
+		}
+	}
+	for root, unit := range roots {
+		steps, err := c.runBeads(ctx, "--metadata-field", "gc.root_bead_id="+root)
+		if err != nil {
+			return err
+		}
+		for _, row := range steps {
+			m := row.Meta
+			switch m["gc.kind"] {
+			case "check":
+				attempt, _ := strconv.Atoi(m["gc.attempt"])
+				retries, _ := strconv.Atoi(m["gc.check_infra_retry"])
+				g := apigen.RunGate{Id: row.ID, Step: m["gc.step_id"], Unit: unit, Attempt: attempt, Status: row.Status, Outcome: m["gc.outcome"], Stdout: m["gc.stdout"], Stderr: m["gc.stderr"], Truncated: m["gc.truncated"] == "true", InfrastructureRetries: retries}
+				gates[fmt.Sprintf("%s/%s/%d", root, g.Step, attempt)] = g
+			case "ralph":
+				// gc may reap individual check beads after workflow finalization.
+				// Its logical step retains the per-attempt verdict log.
+				var log []struct {
+					Attempt string
+					Outcome string
+				}
+				if raw := m["gc.attempt_log"]; raw != "" {
+					if err := json.Unmarshal([]byte(raw), &log); err != nil {
+						return asUpstream("gc.attempt_log", err)
+					}
+				}
+				for _, entry := range log {
+					n, err := strconv.Atoi(entry.Attempt)
+					if err != nil {
+						return asUpstream("gc.attempt_log", err)
+					}
+					key := fmt.Sprintf("%s/%s/%d", root, m["gc.step_id"], n)
+					if _, exists := gates[key]; !exists {
+						gates[key] = apigen.RunGate{Id: row.ID, Step: m["gc.step_id"], Unit: unit, Attempt: n, Status: "closed", Outcome: entry.Outcome}
+					}
+				}
+			}
+		}
+	}
+	// Ordinary attempt beads survive the engine reaping its ephemeral checks.
+	for _, row := range related {
+		m := row.Meta
+		if m["bf.kind"] != "gate_attempt" {
+			continue
+		}
+		attempt, err := strconv.Atoi(m["bf.gate_attempt"])
+		if err != nil {
+			return asUpstream("gate attempt", err)
+		}
+		exit, err := strconv.Atoi(m["bf.gate_exit"])
+		if err != nil {
+			return asUpstream("gate exit", err)
+		}
+		root, step := m["bf.gate_root"], m["bf.gate_step"]
+		key := fmt.Sprintf("%s/%s/%d", root, step, attempt)
+		g := gates[key]
+		g.Id, g.Attempt, g.Step, g.Unit = row.ID, attempt, step, m["bf.gate_unit"]
+		g.Status = row.Status
+		if value := m["bf.gate_infra_retries"]; value != "" {
+			retries, err := strconv.Atoi(value)
+			if err != nil {
+				return asUpstream("gate infrastructure retries", err)
+			}
+			g.InfrastructureRetries = retries
+		}
+		switch exit {
+		case 0:
+			g.Outcome = "pass"
+		case 75:
+			g.Outcome = "error"
+		default:
+			g.Outcome = "fail"
+		}
+		g.Stdout, g.Stderr, g.Truncated = m["bf.gate_stdout"], m["bf.gate_stderr"], m["bf.gate_truncated"] == "true"
+		gates[key] = g
+	}
+	for _, g := range gates {
+		detail.Gates = append(detail.Gates, g)
+	}
+	sort.Slice(detail.Gates, func(i, j int) bool {
+		a, b := detail.Gates[i], detail.Gates[j]
+		if a.Unit != b.Unit {
+			return a.Unit < b.Unit
+		}
+		if a.Step != b.Step {
+			return a.Step < b.Step
+		}
+		if a.Attempt != b.Attempt {
+			return a.Attempt < b.Attempt
+		}
+		return a.Id < b.Id
+	})
+	return nil
+}

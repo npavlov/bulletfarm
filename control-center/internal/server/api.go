@@ -83,6 +83,14 @@ func (a *api) GetRun(ctx context.Context, req apigen.GetRunRequestObject) (apige
 		}
 		return nil, err
 	}
+	if meter, ok := a.store.(interface {
+		RunTokens(context.Context, string) (*int64, error)
+	}); ok {
+		d.Tokens, err = meter.RunTokens(ctx, req.RunId)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return apigen.GetRun200JSONResponse(d), nil
 }
 

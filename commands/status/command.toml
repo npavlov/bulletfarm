@@ -1,0 +1,4 @@
+description = "List active runs and their progress"
+
+[bulletfarm]
+json = true

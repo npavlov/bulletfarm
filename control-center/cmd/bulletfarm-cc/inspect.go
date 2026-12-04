@@ -1,0 +1,84 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
+	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
+	"github.com/npavlov/bulletfarm/control-center/internal/store"
+)
+
+// inspect is the offline read path used by the status and show pack verbs.
+func inspect(args []string, stdout, stderr io.Writer) int {
+	f := flag.NewFlagSet("inspect", flag.ContinueOnError)
+	f.SetOutput(stderr)
+	city := f.String("city", "", "city directory")
+	rig := f.String("rig", "", "rig name")
+	dbPath := f.String("db", "", "derived database")
+	if err := f.Parse(args); err != nil || *city == "" || *rig == "" || f.NArg() > 1 {
+		return 2
+	}
+	bin := os.Getenv("GC_BIN")
+	if bin == "" {
+		bin = "gc"
+	}
+	ctx := context.Background()
+	client := livestate.Client{Runner: gcexec.Exec{Binary: bin, CityDir: *city}, Rig: *rig}
+	if f.NArg() == 0 {
+		runs, err := client.ListRuns(ctx)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		if err := json.NewEncoder(stdout).Encode(apigen.RunList{Runs: runs}); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
+	}
+	detail, err := client.GetRun(ctx, f.Arg(0))
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if *dbPath == "" {
+		*dbPath = filepath.Join(*city, store.DefaultRelPath)
+	}
+	if _, err := os.Stat(*dbPath); err == nil {
+		path, err := filepath.Abs(*dbPath)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		location := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}
+		db, err := sql.Open("sqlite", location.String())
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		defer db.Close()
+		detail.Tokens, err = (&store.Store{DB: db}).RunTokens(ctx, detail.Run.Id)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	if err := json.NewEncoder(stdout).Encode(detail); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}

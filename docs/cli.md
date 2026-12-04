@@ -115,3 +115,14 @@ request directly to the loopback service at `http://127.0.0.1:7788`.
 Set `BULLETFARM_API_URL` to the service's loopback HTTP origin when it
 uses a different port. A successful response goes to stdout. An HTTP
 refusal returns 1, and an unavailable service returns 2 with a diagnostic.
+
+### Run status and details
+
+`bulletfarm status --rig RIG` lists the open convoys in that rig.
+`bulletfarm show RUN --rig RIG` reads the plan, assigned units, gate
+attempts, recorded token total and draft link. Both accept `--json` and
+`--city DIR`. They share the control center's run reader and work while
+the server is stopped. A missing token total means the collector has no
+observations for that run. After cleanup, an older gate may retain only
+its verdict. Open Runs in the panel or use the `get_run` MCP tool for the
+same details.

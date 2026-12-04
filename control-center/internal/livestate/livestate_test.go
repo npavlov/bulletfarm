@@ -96,6 +96,7 @@ func TestListRunsBadOutput(t *testing.T) {
 func TestGetRun(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))
+	f.Set("bd list --all --include-ephemeral --include-gates --limit 0 --json --id bf-run-1", "[]")
 	d, err := (&Client{Runner: f}).GetRun(context.Background(), "bf-run-1")
 	if err != nil {
 		t.Fatal(err)
@@ -147,5 +148,21 @@ func TestListOrders(t *testing.T) {
 	}
 	if orders[0].Enabled || orders[0].Rig != "app" || orders[0].Schedule != "0 3 * * *" {
 		t.Fatalf("order: %+v", orders[0])
+	}
+}
+
+func TestGetRunIncludesDurableGateOutputAfterCleanup(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))
+	const prefix = "bd list --all --include-ephemeral --include-gates --limit 0 --json "
+	f.Set(prefix+"--id bf-run-1", `[{"id":"bf-run-1","metadata":{"bf.flow":"direct","bf.phase":"draft","bf.pr_url":"https://example.invalid/project/pull/8","bf.build_workflow":"wf-1","bf.tester":false}}]`)
+	f.Set(prefix+"--metadata-field bf.run_id=bf-run-1", `[{"id":"record-2","status":"closed","metadata":{"bf.kind":"gate_attempt","bf.gate_root":"wf-1","bf.gate_step":"solo","bf.gate_attempt":2,"bf.gate_exit":0,"bf.gate_stdout":"commands passed","bf.gate_truncated":false}}]`)
+	f.Set(prefix+"--metadata-field gc.root_bead_id=wf-1", `[{"id":"logical","status":"closed","metadata":{"gc.kind":"ralph","gc.step_id":"solo","gc.attempt_log":"[{\"attempt\":\"1\",\"outcome\":\"fail\"},{\"attempt\":\"2\",\"outcome\":\"pass\"}]"}}]`)
+	d, err := (&Client{Runner: f}).GetRun(context.Background(), "bf-run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Phase != "draft" || d.ProposalUrl == "" || len(d.Gates) != 2 || d.Gates[0].Outcome != "fail" || d.Gates[1].Stdout != "commands passed" || d.Gates[1].Id != "record-2" {
+		t.Fatalf("unexpected run detail: %+v", d)
 	}
 }

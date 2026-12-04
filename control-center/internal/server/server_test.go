@@ -36,6 +36,7 @@ func newFake() *gcexec.Fake {
 	f.Set("version --json", `{"ok":true,"schema_version":"1","version":"1.5.1"}`)
 	f.Set("convoy list --json", convoyList)
 	f.Set("convoy status bf-run-1 --json", convoyStatus)
+	f.Set("bd list --all --include-ephemeral --include-gates --limit 0 --json --id bf-run-1", "[]")
 	f.SetResponse("convoy status bf-missing --json", gcexec.Response{
 		Err: &gcexec.ExitError{ExitCode: 1, Stdout: []byte(failure), Stderr: "bead bf-missing not found"},
 	})

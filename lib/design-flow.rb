@@ -50,6 +50,10 @@ class DesignFlow
       lock.flock(File::LOCK_EX)
       @item = record(@run)
       @meta = @item.fetch('metadata', {}) || {}
+      if optional && @item['issue_type'] == 'convoy' && @item['status'] == 'closed' &&
+          @meta['bf.flow'] == 'full' && @meta['bf.rig'] == @name && @meta['bf.design_commit']
+        return completed_design
+      end
       if optional && (@meta['bf.flow'] != 'full' || @item['status'] == 'closed' || @meta['bf.rig'] != @name)
         return {'run_id' => @run, 'phase' => 'unavailable', 'design_path' => '', 'plan_generation' => 0}
       end
@@ -142,6 +146,19 @@ class DesignFlow
     gate_id = field('approval_id')
     command(*@bd, 'gate', 'resolve', gate_id) unless record(gate_id)['status'] == 'closed'
     start_units
+  end
+
+  # Completed worktrees may already be removed. Read the accepted design
+  # from its original commit in the rig's shared object store.
+  def completed_design
+    rev = field('design_commit')
+    spec = field('spec_dir')
+    raise 'invalid accepted design commit' unless /\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/.match?(rev)
+    raise 'invalid accepted design path' if spec.start_with?('/') || spec.split('/').include?('..')
+    path = Pathname.new(File.join(spec, 'design.md')).cleanpath.to_s
+    content = command('git', '-C', @rig, 'cat-file', 'blob', "#{rev}:#{path}")
+    {'run_id' => @run, 'phase' => 'closed', 'design_path' => path, 'content' => content,
+     'sha256' => Digest::SHA256.hexdigest(content), 'plan_generation' => field('plan_generation').to_i}
   end
 
   def read_design

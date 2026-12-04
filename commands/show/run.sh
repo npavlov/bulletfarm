@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -eu
+dir="$(cd "$(dirname "$0")" && pwd -P)"
+. "$dir/../../lib/cli.sh"
+. "$dir/../../lib/run-inspect.sh"
+bf_cli_parse "$@" || exit 2
+[ "$BF_HELP" = 0 ] || { cat "$dir/help.md"; exit 0; }
+set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
+[ "$#" -eq 1 ] && [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { cat "$dir/help.md" >&2; exit 2; }
+result="$(bf_run_inspect "$1")"
+if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
+  jq -r '"\(.run.id)  \(.run.title)  [\(.phase // .run.status)]",
+    "Tokens: \(.tokens // "unrecorded")", (.proposalUrl // empty),
+    (if .design then "\nDesign\n\(.design)" else empty end),
+    (.units[] | "Unit  \(.id)  \(.status)  \(.title)"),
+    (.gates[]? | "Gate  \(.unit // "") \(.step)  attempt \(.attempt)  \(.outcome // .status)",
+       (.stdout // empty), (.stderr // empty), (if .truncated then "[output truncated]" else empty end))' <<< "$result"
+fi

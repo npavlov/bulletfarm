@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Loader, PageHeader, Select, Stack } from "../design-system";
 import { DispatchRun } from "./DispatchRun";
+import { RunProgress } from "./RunProgress";
 import { RunDesign } from "./RunDesign";
 import { RunEnvironment } from "./RunEnvironment";
 
@@ -33,6 +34,7 @@ export function RunView({ id }: { id: string }) {
       options={runs.map(run => ({ value: run.id, label: run.title || run.id }))}
       onChange={value => { window.location.hash = "/runs/" + encodeURIComponent(value); }} />}
     {!selected && runs?.length === 0 && <Banner tone="idle">No active runs.</Banner>}
+    {selected && <RunProgress key={"progress-" + selected} run={selected} />}
     {selected && <RunDesign key={"design-" + selected} run={selected} />}
     {selected && <RunEnvironment key={selected} run={selected} />}
   </Stack>;

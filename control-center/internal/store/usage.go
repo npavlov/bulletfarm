@@ -52,3 +52,11 @@ func (s *Store) RecordUsage(ctx context.Context, records []UsageRecord) error {
 	}
 	return tx.Commit()
 }
+
+// RunTokens includes cached tokens. A nil result means nothing was observed.
+func (s *Store) RunTokens(ctx context.Context, run string) (*int64, error) {
+	var value *int64
+	err := s.DB.QueryRowContext(ctx, `SELECT sum(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens)
+		FROM token_usage WHERE run_id = ?`, run).Scan(&value)
+	return value, err
+}

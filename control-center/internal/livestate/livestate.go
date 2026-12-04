@@ -246,7 +246,11 @@ func (c *Client) GetRun(ctx context.Context, id string) (apigen.RunDetail, error
 	if len(ids) > 0 {
 		run.UnitIds = ids
 	}
-	return apigen.RunDetail{Run: run, Units: units}, nil
+	detail := apigen.RunDetail{Run: run, Units: units}
+	if err := c.enrichRun(ctx, &detail); err != nil {
+		return apigen.RunDetail{}, err
+	}
+	return detail, nil
 }
 
 // ListOrders returns the city's orders, sorted by scoped name, from
