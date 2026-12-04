@@ -30,6 +30,19 @@
         }
       }
     },
+    "manual_qa": {
+      "type": "array",
+      "description": "Integration and end-to-end criteria reserved for on-demand Manual QA.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion", "reason"],
+        "properties": {
+          "criterion": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "acceptance": {
       "type": "array",
       "items": {
@@ -58,10 +71,21 @@
     {
       "if": { "properties": { "status": { "const": "done" } } },
       "then": {
+        "anyOf": [
+          { "properties": { "acceptance": { "minItems": 1 }, "commands": { "minItems": 1 } } },
+          {
+            "required": ["manual_qa"],
+            "properties": {
+              "manual_qa": { "minItems": 1 },
+              "acceptance": { "maxItems": 0 },
+              "commands": { "maxItems": 0 }
+            }
+          }
+        ],
         "required": ["worktree", "branch", "head_sha", "commands", "acceptance"],
         "properties": {
-          "commands": { "minItems": 1, "items": { "properties": { "exit_code": { "const": 0 } } } },
-          "acceptance": { "minItems": 1, "items": { "properties": { "result": { "const": "pass" } } } }
+          "commands": { "items": { "properties": { "exit_code": { "const": 0 } } } },
+          "acceptance": { "items": { "properties": { "result": { "const": "pass" } } } }
         }
       }
     }

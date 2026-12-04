@@ -18,7 +18,13 @@ spec and solo's handoff. The spec's acceptance criteria apply in both flows.
 
 ## Exercise the implemented feature
 
-1. List the acceptance criteria as written and identify the observable result
+1. Classify each criterion by what can be observed in the assigned feature
+   worktree. Test feature-local behavior there. Put scenarios that require
+   another unit, integrated services or end-to-end interaction into
+   `manual_qa` with the criterion and the reason. Leave execution of these
+   scenarios to on-demand Manual QA. Keep branches separate and do not
+   request an automatic QA run.
+   For each feature-local check, list the acceptance criteria as written and identify the observable result
    that would demonstrate each one. Seek clarification via a blocked receipt
    if a material ambiguity prevents a meaningful assertion.
 2. Inspect the project's existing test conventions. Write tests for criteria
@@ -26,8 +32,9 @@ spec and solo's handoff. The spec's acceptance criteria apply in both flows.
    behaviour. Exercise the feature through its intended entry points,
    including error cases required by the spec. Make assertions that would
    fail if the specified behaviour were missing.
-3. Run the project's configured test command from the profile in its
-   configured directory. Check that each named test actually ran against the
+3. Run the relevant feature-local profile checks in their configured directories.
+   If the profile cannot run an appropriate focused check, report that
+   missing input instead of running an integration suite. Check that each named test actually ran against the
    implementation under test. A skipped test or a zero exit from an empty
    suite supplies no evidence for that criterion. If a test is faulty,
    correct the test and run it again. Keep the spec, design, product
@@ -46,10 +53,12 @@ Write JSON matching `agents/tester/receipt.schema.json` at the claimed
 bead's `bf.receipt_path` outside the worktree. Copy the run id, bead id and
 attempt from the claim (use 1 when `gc.attempt` is absent).
 
-Use `done` once every criterion has passing evidence and the reported profile
+Use `done` once every feature-local criterion has passing evidence and the reported profile
 commands have succeeded. Include the worktree, branch, full tested head SHA,
 profile commands with their actual exit codes, and an acceptance entry for
-each criterion. Use `blocked` when a product defect or missing input requires
+each tested criterion. If all criteria require Manual QA, record them in
+`manual_qa` with empty command and acceptance lists. This completes tester
+triage without claiming test coverage. Use `blocked` when a product defect or missing input requires
 a person's intervention. Describe the required action in `blocked_reason`,
 retain the command results and acceptance evidence you obtained, and name
 any untested criteria in the summary. Mark a criterion `fail` only when an

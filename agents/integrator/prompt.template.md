@@ -46,7 +46,8 @@ the new tip.
 Write a concise title and a Markdown description at the designated run
 artifact location outside the worktree. Explain the requested behavior,
 the chosen design, what each unit delivered and the acceptance evidence
-for it. Include the tester's evidence when available, the results on the
+for it. Distinguish the tester's observed results from its pending Manual QA scenarios.
+Include the results on the
 integrated branch, work the design judged unnecessary and any unresolved
 questions a reviewer needs to see. Leave the branch local. Only the
 integrate gate pushes it and opens the draft after its checks pass.

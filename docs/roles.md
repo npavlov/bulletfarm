@@ -425,13 +425,17 @@ the whole branch; then it pushes and opens the draft.
 The tester runs by default in full and direct flows. The operator can
 disable it per run with `--no-tester`. It reads the original acceptance
 criteria, the assigned implementation and the rig's profile. In a full
-run it also reads `design.md`. It exercises the feature, writes tests
-for uncovered criteria and runs the profile's test command. The tested
+run it also reads `design.md`. It exercises behavior observable in the assigned feature worktree and runs
+focused checks from the profile. Integration and end-to-end scenarios go to
+on-demand Manual QA, which exercises the finished feature hands-on. The tested
 revision must contain the implementation changes being evaluated.
 
 The receipt at `bf.receipt_path` follows `agents/tester/receipt.schema.json`.
 A successful receipt records the tested head SHA, command exit codes, and
-test identifiers, pass/fail result and observed evidence for every criterion.
+test identifiers, pass/fail result and observed evidence for each feature-local criterion. The optional `manual_qa` list records
+remaining integration or end-to-end criteria and why they require Manual QA.
+When all criteria fall there, the receipt includes empty test and command
+lists. The handoff does not start a QA run.
 An observed mismatch is evidence for a blocked receipt. Missing inputs or
 a skipped test cannot establish that a criterion passed. The tester keeps
 test changes on the assigned branch and leaves product fixes to implementers.

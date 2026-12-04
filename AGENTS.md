@@ -108,6 +108,10 @@ A file that fits none of these needs a new row here in the same change.
   acceptance criteria and checks the feature meets them (not merely adding or
   editing tests); integrator (`cheap`) merges the units into the run branch.
   Definitions and receipt schemas: `docs/roles.md`.
+- **Tester checks feature-local behavior in the assigned worktree.** It writes
+  and runs focused tests for criteria observable there. Integration and
+  end-to-end scenarios belong to **Manual QA**, which exercises the finished
+  feature hands-on when requested. Tester records those scenarios for handoff.
 - **The tester is on by default and can be switched off per run** (not every
   feature needs one).
 - **The integrate gate, not an agent, pushes and opens the draft PR/MR**, as
