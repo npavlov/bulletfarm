@@ -1,7 +1,7 @@
 // Package webui serves the web UI: the production build embedded in the
 // binary, or — in dev mode — a proxy to the Vite dev server.
 //
-// go:embed cannot reach outside its package directory, so `make build`
+// The embed directive cannot reach outside its package directory, so `make build`
 // copies control-center/web/dist into internal/webui/dist before compiling.
 // When no build was copied, a placeholder page explains how to make one;
 // the API keeps working either way.
