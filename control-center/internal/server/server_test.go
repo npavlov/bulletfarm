@@ -1,0 +1,252 @@
+package server
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/events"
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
+	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
+)
+
+const (
+	convoyList   = `{"schema_version":"1","ok":true,"convoys":[{"id":"bf-run-1","title":"Add a health page","status":"open","progress":{"closed":1,"total":3},"owned":true}],"summary":{"total":1}}`
+	convoyStatus = `{"schema_version":"1","ok":true,"convoy":{"id":"bf-run-1","title":"Add a health page","status":"open","owned":true},"progress":{"closed":1,"total":2},"children":[{"id":"bf-s1","title":"Plan","status":"closed","type":"task"},{"id":"bf-s2","title":"Build","status":"open","type":"task"}]}`
+	orderList    = `{"ok":true,"orders":[{"name":"review-app","scoped_name":"review-app","type":"formula","formula":"review","trigger":"cooldown","interval":"5m","enabled":true}],"summary":{"count":1},"schema_version":"1"}`
+	failure      = `{"schema_version":"1","ok":false,"error":{"code":"command_failed","message":"command failed; see stderr for diagnostics","exit_code":1}}`
+)
+
+type pinger struct{ err error }
+
+func (p pinger) Ping(context.Context) error { return p.err }
+
+func newFake() *gcexec.Fake {
+	f := gcexec.NewFake()
+	f.Set("version --json", `{"ok":true,"schema_version":"1","version":"1.5.1"}`)
+	f.Set("convoy list --json", convoyList)
+	f.Set("convoy status bf-run-1 --json", convoyStatus)
+	f.SetResponse("convoy status bf-missing --json", gcexec.Response{
+		Err: &gcexec.ExitError{ExitCode: 1, Stdout: []byte(failure), Stderr: "bead bf-missing not found"},
+	})
+	f.Set("order list --json", orderList)
+	return f
+}
+
+func newServer(t *testing.T, f *gcexec.Fake, store Pinger) (*httptest.Server, *events.Broker) {
+	t.Helper()
+	b := events.NewBroker(0)
+	h := Handler(Options{
+		Source: &livestate.Client{Runner: f},
+		Store:  store,
+		Broker: b,
+		UI: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, "ui")
+		}),
+	})
+	srv := httptest.NewServer(h)
+	t.Cleanup(func() { b.Close(); srv.Close() })
+	return srv, b
+}
+
+func getJSON(t *testing.T, url string, dst any) int {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("%s: content type %q", url, ct)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(dst); err != nil {
+		t.Fatalf("%s: %v", url, err)
+	}
+	return resp.StatusCode
+}
+
+func TestHealth(t *testing.T) {
+	srv, _ := newServer(t, newFake(), pinger{})
+	var h apigen.Health
+	if code := getJSON(t, srv.URL+"/api/v1/health", &h); code != 200 {
+		t.Fatalf("code %d", code)
+	}
+	if h.Status != apigen.Ok || !h.Gc.Ok || h.Gc.Version != "1.5.1" || !h.Store.Ok || h.Version == "" {
+		t.Fatalf("health %+v", h)
+	}
+}
+
+func TestHealthDegraded(t *testing.T) {
+	f := newFake()
+	f.Set("version --json", `{"ok":true,"version":"1.5.0"}`)
+	srv, _ := newServer(t, f, pinger{err: errors.New("disk gone")})
+	var h apigen.Health
+	getJSON(t, srv.URL+"/api/v1/health", &h)
+	if h.Status != apigen.Degraded || h.Gc.Ok || h.Store.Ok || !strings.Contains(h.Gc.Detail, "older") {
+		t.Fatalf("health %+v", h)
+	}
+}
+
+func TestListRuns(t *testing.T) {
+	srv, _ := newServer(t, newFake(), pinger{})
+	var l apigen.RunList
+	if code := getJSON(t, srv.URL+"/api/v1/runs", &l); code != 200 {
+		t.Fatalf("code %d", code)
+	}
+	if len(l.Runs) != 1 || l.Runs[0].Id != "bf-run-1" || l.Runs[0].Progress.Total != 3 {
+		t.Fatalf("runs %+v", l)
+	}
+}
+
+func TestGetRun(t *testing.T) {
+	srv, _ := newServer(t, newFake(), pinger{})
+	var d apigen.RunDetail
+	if code := getJSON(t, srv.URL+"/api/v1/runs/bf-run-1", &d); code != 200 {
+		t.Fatalf("code %d", code)
+	}
+	if d.Run.Id != "bf-run-1" || len(d.Units) != 2 || d.Units[1].Status != "open" {
+		t.Fatalf("detail %+v", d)
+	}
+	var e apigen.Error
+	if code := getJSON(t, srv.URL+"/api/v1/runs/bf-missing", &e); code != 404 || e.Error != "not_found" {
+		t.Fatalf("missing: %d %+v", code, e)
+	}
+}
+
+func TestUpstreamFailureIs502(t *testing.T) {
+	f := newFake()
+	f.SetResponse("convoy list --json", gcexec.Response{
+		Err: &gcexec.ExitError{Args: []string{"convoy", "list", "--json"}, ExitCode: 1, Stdout: []byte(failure), Stderr: "store unavailable"},
+	})
+	f.SetResponse("order list --json", gcexec.Response{Err: errors.New("gc: executable not found")})
+	srv, _ := newServer(t, f, pinger{})
+	for _, p := range []string{"/api/v1/runs", "/api/v1/orders"} {
+		var e apigen.Error
+		if code := getJSON(t, srv.URL+p, &e); code != 502 || e.Error != "gc_unavailable" || e.Message == "" {
+			t.Fatalf("%s: %d %+v", p, code, e)
+		}
+	}
+}
+
+func TestListOrders(t *testing.T) {
+	srv, _ := newServer(t, newFake(), pinger{})
+	var l apigen.OrderList
+	if code := getJSON(t, srv.URL+"/api/v1/orders", &l); code != 200 {
+		t.Fatalf("code %d", code)
+	}
+	if len(l.Orders) != 1 || l.Orders[0].ScopedName != "review-app" || l.Orders[0].Type != apigen.Formula {
+		t.Fatalf("orders %+v", l)
+	}
+}
+
+func TestUnknownAPIPathIsJSON404(t *testing.T) {
+	srv, _ := newServer(t, newFake(), pinger{})
+	var e apigen.Error
+	if code := getJSON(t, srv.URL+"/api/v1/nope", &e); code != 404 || e.Error != "not_found" {
+		t.Fatalf("%d %+v", code, e)
+	}
+}
+
+func TestUIFallback(t *testing.T) {
+	srv, _ := newServer(t, newFake(), pinger{})
+	resp, err := http.Get(srv.URL + "/runs/bf-run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if string(body) != "ui" {
+		t.Fatalf("body %q", body)
+	}
+}
+
+func TestRemoteRequestRefused(t *testing.T) {
+	h := Handler(Options{Source: &livestate.Client{Runner: newFake()}, Store: pinger{}, Broker: events.NewBroker(0)})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/runs", nil) // RemoteAddr 192.0.2.1
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "remote_access_disabled") {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestEventsThroughMiddleware(t *testing.T) {
+	srv, b := newServer(t, newFake(), pinger{})
+	resp, err := http.Get(srv.URL + "/api/v1/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("%d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	sc := bufio.NewScanner(resp.Body)
+	// Wait for the stream to open (retry line) before publishing.
+	for sc.Scan() && !strings.HasPrefix(sc.Text(), "retry:") {
+	}
+	b.Publish(apigen.StateEvent{Type: apigen.RunAdded, Key: "bf-run-2"})
+	for sc.Scan() {
+		if sc.Text() == "event: run.added" {
+			return
+		}
+	}
+	t.Fatal("event not delivered")
+}
+
+func TestServeShutsDownWithOpenStream(t *testing.T) {
+	b := events.NewBroker(0)
+	h := Handler(Options{Source: &livestate.Client{Runner: newFake()}, Store: pinger{}, Broker: b})
+	ctx, cancel := context.WithCancel(context.Background())
+	addrc := make(chan net.Addr, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- Serve(ctx, "127.0.0.1:0", h, 5*time.Second, slogDiscard(), func(a net.Addr) { addrc <- a })
+	}()
+	addr := <-addrc
+
+	resp, err := http.Get("http://" + addr.String() + "/api/v1/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Serve returned %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("shutdown blocked by an open event stream")
+	}
+}
+
+func TestVersionAtLeast(t *testing.T) {
+	for _, tc := range []struct {
+		have, want string
+		ok         bool
+	}{
+		{"1.4.2", "1.4.0", true},
+		{"1.4.0", "1.4.0", true},
+		{"v1.10.0", "1.4.0", true},
+		{"1.3.9", "1.4.0", false},
+		{"0.9", "1.4.0", false},
+		{"1.5.0-rc1", "1.4.0", true},
+		{"weird", "1.4.0", true},
+	} {
+		if got := versionAtLeast(tc.have, tc.want); got != tc.ok {
+			t.Errorf("versionAtLeast(%q, %q) = %v", tc.have, tc.want, got)
+		}
+	}
+}
+
+func slogDiscard() *slog.Logger { return slog.New(slog.DiscardHandler) }

@@ -1,0 +1,16 @@
+# Server-side code generated from api/openapi.yaml. Regenerate with `make generate`.
+package: apigen
+output: api.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output-options:
+  # The event stream is a long-lived text/event-stream response; it is
+  # written by hand in internal/events and only described in the spec.
+  exclude-operation-ids:
+    - streamEvents
+  # Keep schemas only the event stream references (StateEvent).
+  skip-prune: true
+  # Optional fields become plain values with omitempty instead of pointers.
+  prefer-skip-optional-pointer: true

@@ -1,0 +1,94 @@
+// Package gcexec runs the Gas City CLI. It is the only place the control
+// center starts a `gc` process; everything above it talks to the Runner
+// interface so tests can substitute a Fake.
+package gcexec
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// Runner runs one gc command and returns its standard output.
+//
+// args never include the binary name or the city selection; the Runner adds
+// those. Standard error is not part of the result: gc prints config warnings
+// there even on success, and they must not corrupt the JSON on stdout.
+type Runner interface {
+	Run(ctx context.Context, args ...string) ([]byte, error)
+}
+
+// ExitError is returned when gc ran and exited non-zero. Stdout is kept
+// because gc's --json commands write a failure envelope there.
+type ExitError struct {
+	Args     []string
+	ExitCode int
+	Stdout   []byte
+	Stderr   string
+}
+
+func (e *ExitError) Error() string {
+	msg := strings.TrimSpace(e.Stderr)
+	if len(msg) > 500 {
+		msg = msg[len(msg)-500:]
+	}
+	return fmt.Sprintf("gc %s: exit status %d: %s", strings.Join(e.Args, " "), e.ExitCode, msg)
+}
+
+// Exec runs the real gc binary.
+type Exec struct {
+	// Binary is the gc executable; "gc" resolves through PATH.
+	Binary string
+	// CityDir is passed as --city so results do not depend on the working
+	// directory of the control center.
+	CityDir string
+	// Timeout bounds one invocation. Zero means 30 seconds.
+	Timeout time.Duration
+}
+
+// Run implements Runner.
+func (e Exec) Run(ctx context.Context, args ...string) ([]byte, error) {
+	timeout := e.Timeout
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	bin := e.Binary
+	if bin == "" {
+		bin = "gc"
+	}
+	full := args
+	if e.CityDir != "" {
+		full = append([]string{"--city", e.CityDir}, args...)
+	}
+	cmd := exec.CommandContext(ctx, bin, full...)
+	if e.CityDir != "" {
+		cmd.Dir = e.CityDir
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err == nil {
+		return stdout.Bytes(), nil
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return stdout.Bytes(), &ExitError{
+			Args:     args,
+			ExitCode: exitErr.ExitCode(),
+			Stdout:   stdout.Bytes(),
+			Stderr:   stderr.String(),
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("gc %s: %w", strings.Join(args, " "), ctx.Err())
+	}
+	return nil, fmt.Errorf("gc %s: %w", strings.Join(args, " "), err)
+}
