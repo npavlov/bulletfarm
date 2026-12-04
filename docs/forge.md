@@ -1,0 +1,305 @@
+# The forge interface
+
+`lib/forge.sh` is the one place Bullet Farm talks to a forge. The pipeline
+opens draft PRs/MRs through it, and Witness reads PRs/MRs and posts comments
+through it. GitHub goes through the `gh` CLI and GitLab through `glab`; every
+call is `<cli> api -i`, so status codes, pagination and rate-limit headers are
+handled the same way on both.
+
+In Witness, only the gate calls the writing operations (`post_*`, labels).
+Reviewers record findings; they never call this library to write.
+
+## Selecting a forge
+
+| Variable | Meaning |
+|---|---|
+| `BULLETFARM_FORGE` | `github` or `gitlab` |
+| `BULLETFARM_FORGE_REPO` | GitHub `owner/name`; GitLab `group[/subgroup]/project` (URL-encoded for you) |
+| `BULLETFARM_FORGE_HOST` | optional: GitHub Enterprise or self-hosted GitLab host. Default `github.com` / `gitlab.com`. Always passed as `--hostname`, so the current directory's git remote never chooses the host |
+
+`bf_forge_use FORGE REPO [HOST]` sets all three. The rig's setup writes the
+rig's forge and repository (task bf-0bl.1.5); whatever reads that setting calls
+`bf_forge_use` before the first operation.
+
+Authentication is the CLI's own: `gh auth login` / `glab auth login`, or the
+tokens they read (`GH_TOKEN`, `GITLAB_TOKEN`, ...).
+
+## Calling it
+
+As a library:
+
+```bash
+. lib/forge.sh
+bf_forge_use gitlab example-group/tools/widgets
+bf_forge_list_prs | jq -r '.[] | select(.draft | not) | .number'
+```
+
+As a command, with the same operations in kebab case:
+
+```bash
+lib/forge.sh --forge github --repo example-org/widgets get-pr 7
+lib/forge.sh post-review 7 review.json      # forge from the environment
+```
+
+Every operation runs in a subshell with its own temp directory; nothing it
+sets leaks into the caller.
+
+## Operations
+
+`N` is the PR number on GitHub and the MR IID on GitLab. Body arguments are
+files, so text with quotes, backticks or newlines needs no escaping.
+
+| Function | Command | Prints |
+|---|---|---|
+| `bf_forge_list_prs` | `list-prs` | array of **PR** |
+| `bf_forge_get_pr N` | `get-pr N` | **PR** |
+| `bf_forge_changed_paths N` | `changed-paths N` | array of **File** |
+| `bf_forge_diff N [--raw]` | `diff N [--raw]` | `{number, diff}`; with `--raw` the plain unified diff |
+| `bf_forge_post_review N REVIEW_FILE` | `post-review N FILE` | **ReviewResult** |
+| `bf_forge_post_inline N PATH LINE SIDE BODY_FILE [KEY]` | `post-inline ...` | **ReviewResult** with one comment |
+| `bf_forge_post_summary N BODY_FILE [KEY]` | `post-summary ...` | **ReviewResult** with only a summary |
+| `bf_forge_add_label N LABEL` | `add-label N LABEL` | `{number, labels}` after the change |
+| `bf_forge_remove_label N LABEL` | `remove-label N LABEL` | `{number, labels}` after the change |
+| `bf_forge_open_draft SOURCE TITLE BODY_FILE [TARGET]` | `open-draft ...` | `{number, url, existing}` |
+| `bf_forge_read_issue N` | `read-issue N` | **Issue** |
+
+### Shapes
+
+**PR**
+
+```json
+{"number": 7, "title": "Add retry to the fetch client", "author": "alice-dev",
+ "labels": ["enhancement"], "draft": false, "state": "open",
+ "source_branch": "feature/retry", "target_branch": "main",
+ "head_sha": "3f1c2b7e…", "updated_at": "2026-11-30T10:00:00Z",
+ "changed_lines": 10, "url": "https://…/7"}
+```
+
+- `state` is `open`, `closed` or `merged` (a list holds only `open`).
+- `changed_lines` is added plus removed lines.
+- `title` has no draft prefix: GitLab marks drafts with `Draft:` in the title;
+  the shape strips it and reports `draft: true`.
+- `updated_at` is UTC, `YYYY-MM-DDTHH:MM:SSZ`.
+- `author` is `ghost` when the forge has no author (a deleted account).
+
+**File**
+
+```json
+{"path": "docs/fetching.md", "old_path": "docs/fetch.md", "status": "renamed",
+ "additions": 0, "deletions": 0}
+```
+
+`status` is `added`, `modified`, `deleted` or `renamed`; `old_path` equals
+`path` unless renamed.
+
+**Issue**
+
+```json
+{"number": 12, "title": "Export reports as CSV", "body": "…",
+ "labels": ["spec", "reports"], "state": "open", "url": "https://…/12"}
+```
+
+`state` is `open` or `closed`; `body` is `""` when empty.
+
+**Review file** (input of `post_review`)
+
+```json
+{"summary": "Two findings need attention before merge.",
+ "comments": [
+   {"path": "src/client/fetch.js", "line": 15, "side": "new",
+    "body": "Retry count is hard-coded.", "key": "f1"}]}
+```
+
+- `side` is `new` (the line number in the PR's version, the default) or `old`
+  (the line number before the change, for a removed line).
+- `summary` is a string, or `{"body": "…", "key": "…"}`, or absent.
+- `key` is optional; see idempotency below.
+
+**ReviewResult**
+
+```json
+{"number": 7, "head_sha": "3f1c2b7e…",
+ "comments": [
+   {"kind": "inline", "key": "f1", "status": "posted", "id": "9101",
+    "url": "https://…", "path": "src/client/fetch.js", "line": 15, "side": "new"}],
+ "summary": {"kind": "summary", "key": "summary", "status": "posted", "id": "…", "url": "…"},
+ "counts": {"posted": 1, "fallback": 0, "skipped": 0, "failed": 0}}
+```
+
+`status` per comment:
+
+| Status | Meaning |
+|---|---|
+| `posted` | posted where asked: an inline comment on its line, or the summary |
+| `fallback` | posted, but as a plain PR/MR comment starting with `` `path:line` ``, because the line is not in the diff or the forge refused the position |
+| `skipped` | a comment with the same key is already there; nothing was written |
+| `failed` | not posted; the entry carries `error: {kind, message}` |
+
+`summary` is `null` when the review file has none. One failed comment does
+not stop the rest; the exit code is that of the first failure.
+
+### Idempotency
+
+Every posted body ends with an invisible marker:
+
+```
+<!-- bulletfarm-review key=f1 -->
+```
+
+Before posting, `post_review` reads every existing comment on the PR/MR (all
+pages: review comments and conversation comments on GitHub, notes on GitLab)
+and skips any comment whose key is already present, so a rerun posts only
+what is new. The marker, not the author, decides: no need to know which
+account the CLI is logged in as.
+
+Keys may hold `A-Za-z0-9._:-`; anything else becomes `_`. Without a key, an
+inline comment's key is the first 16 hex digits of the SHA-1 of
+`path|side|line|body`, so rewording a finding posts it again. Callers that
+want a finding to stay one comment across reruns give it a stable key (a
+fingerprint of file, rule and line). The summary's default key is `summary`:
+one summary per PR/MR, unless the caller puts e.g. the head SHA in its key.
+
+### Inline positions
+
+The line is looked up in the file's hunks first:
+
+| Line is | GitHub | GitLab (`position[...]`) |
+|---|---|---|
+| added (`side: new`) | `line`, `side: RIGHT` | `new_line` |
+| context (either side) | `line`, `side: RIGHT` or `LEFT` | `old_line` and `new_line` |
+| removed (`side: old`) | `line`, `side: LEFT` | `old_line` |
+| not in the diff | fallback comment, no positioned attempt | same |
+
+GitHub comments are pinned to the PR's head commit (`commit_id`). GitLab
+positions carry `base_sha`, `start_sha` and `head_sha` from the MR's
+`diff_refs` and both `old_path` and `new_path` (they differ for a renamed
+file). A position refused by the forge (GitHub 422, GitLab 400) becomes a
+fallback comment, and so does a GitLab discussion that comes back as a plain
+note rather than a `DiffNote`.
+
+## Exit codes and errors
+
+| Code | Kind | When |
+|---|---|---|
+| 0 | | success |
+| 1 | `error` | anything else: a 4xx not listed here, 5xx after retries, an unexpected response |
+| 2 | `usage` | bad arguments, no or unknown forge, malformed repository, `gh`/`glab`/`jq` missing |
+| 3 | `not_found` | 404 or 410: no such PR/MR, issue or repository (GraphQL `NOT_FOUND` too) |
+| 4 | `auth` | 401; 403 that is not a rate limit; the CLI not logged in |
+| 5 | `rate_limited` | still rate limited after the retries, or the wait would exceed the cap |
+
+On failure stdout carries one error object and stderr one readable line:
+
+```json
+{"error": {"kind": "not_found", "code": 3, "http_status": 404,
+           "message": "not found: GET repos/example-org/widgets/pulls/404 (Not Found)"}}
+```
+
+`http_status` is `null` when no HTTP response came back (the CLI failed first).
+
+## Rate limits, retries, pagination
+
+- A rate limit is a 429, a 403 with `X-RateLimit-Remaining: 0` or
+  `Retry-After` or "rate limit" in the message, or a GraphQL `RATE_LIMITED`
+  error. The wait is `Retry-After` when given, else the reset header
+  (`X-RateLimit-Reset` on GitHub, `RateLimit-Reset` on GitLab) minus now, else
+  2, 4, 8 seconds.
+- 5xx responses are retried with the same 2, 4, 8 second backoff.
+- At most `BF_FORGE_RETRIES` retries (default 3). A wait longer than
+  `BF_FORGE_MAX_WAIT` seconds (default 60) is not slept: the call fails at
+  once with exit 5 and says when to try again. A scheduled order simply tries
+  on its next run.
+- Lists are read 100 per page, following `Link: rel="next"` (both forges) or
+  `X-Next-Page` (GitLab); the GitHub PR list follows GraphQL cursors. More
+  than `BF_FORGE_MAX_PAGES` pages (default 50) is an error, never a silently
+  short list.
+
+## What it calls
+
+| Operation | GitHub | GitLab |
+|---|---|---|
+| list | GraphQL `repository.pullRequests(states: OPEN)` | `GET projects/:id/merge_requests?state=opened`, then `…/:iid/diffs` per MR for the line count |
+| get | `GET repos/:r/pulls/:n` | `GET …/merge_requests/:iid` + `…/diffs` |
+| changed paths | `GET repos/:r/pulls/:n/files` | `GET …/merge_requests/:iid/diffs` |
+| diff | `GET repos/:r/pulls/:n` with `Accept: application/vnd.github.diff`; on 406 (too large) assembled from `…/files` | assembled from `…/diffs` |
+| existing comments | `GET …/pulls/:n/comments` and `GET …/issues/:n/comments` | `GET …/merge_requests/:iid/notes` |
+| inline comment | `POST …/pulls/:n/comments` | `POST …/merge_requests/:iid/discussions` |
+| summary, fallback | `POST …/issues/:n/comments` | `POST …/merge_requests/:iid/notes` |
+| add label | `GET labels/:name`, `POST labels` if missing, `POST issues/:n/labels` | `GET labels/:name`, `POST labels` if missing, `PUT merge_requests/:iid` `add_labels` |
+| remove label | `DELETE issues/:n/labels/:name` (404 = already absent) | `PUT merge_requests/:iid` `remove_labels` |
+| open draft | `POST repos/:r/pulls` `draft: true`; on 422 an open PR for the branch is returned with `existing: true` | `POST …/merge_requests` with a `Draft:` title; on 409 the open MR for the branch, `existing: true` |
+| issue | `GET repos/:r/issues/:n` | `GET projects/:id/issues/:iid` |
+
+Without `TARGET`, `open_draft` targets the repository's default branch. New
+labels get the colour `#ededed`. A label name may not contain a comma (GitLab
+takes label lists comma-separated).
+
+GitLab's list costs one extra `diffs` request per open MR, because the MR list
+carries no line counts. Very large files may come back from GitLab's `diffs`
+with an empty hunk (collapsed); they count as zero lines and cannot carry an
+inline comment.
+
+## Tests and fixtures
+
+`tests/lib/forge_test.sh` is the contract. One suite runs against both
+forges: it puts `tests/fixtures/forge/fake-cli.sh` on `PATH` as `gh` and
+`glab`, and the fake replays recorded responses — no network, no login. Both
+fixture sets describe the same invented repository (`example-org/widgets` on
+GitHub, `example-group/tools/widgets` on GitLab), so the expected shapes are
+written once.
+
+```
+tests/fixtures/forge/
+  fake-cli.sh          the fake gh / glab
+  record.sh            captures a real read-only response
+  github/routes        which response answers which request
+  github/*.http        responses as `gh api -i` prints them
+  gitlab/routes, gitlab/*.http
+```
+
+A `routes` line is `[@scenario] METHOD ENDPOINT RESPONSE...`. The endpoint
+matches exactly, query string included (`per_page=100&page=1` comes last).
+Several responses answer successive calls and the last one repeats: that is
+how a rate limit followed by success, or an empty comment list followed by
+one carrying our markers, is played. `@scenario` lines win when the test sets
+that scenario (`BF_FAKE_SCENARIO`), e.g. the same `PUT` answering differently
+for add and remove. A `.stderr` response stands for the CLI failing before
+any HTTP exchange. The fake logs each call to `$BF_FAKE_STATE/calls` and keeps
+each request body as `body.N.json`, so tests assert what would have been
+sent.
+
+### Recording fixtures
+
+1. Capture a real response, read-only, from a public repository:
+
+   ```bash
+   tests/fixtures/forge/record.sh github 'repos/OWNER/REPO/pulls/1' /tmp/pr.http
+   tests/fixtures/forge/record.sh gitlab 'projects/GROUP%2FPROJECT/merge_requests/1' /tmp/mr.http
+   ```
+
+   It only ever sends `GET`. Never record a write; write responses are
+   written by hand from the forge's API documentation, as the existing
+   `*-created.http` files were.
+2. **Anonymize.** Replace every real repository, group, user, email, URL,
+   numeric id, SHA and text with invented ones that match the existing
+   fixtures. Trim the body to the fields `lib/forge.sh` reads plus a few
+   neighbours, so the file stays readable. Nothing from a real employer,
+   customer or internal host may ever land here.
+3. Save it under `tests/fixtures/forge/<forge>/`, add a `routes` line, and
+   assert on it in `tests/lib/forge_test.sh` — for both forges when the
+   behaviour is shared.
+4. `tests/run.sh lib` must pass under `/bin/bash`.
+
+## Assumptions not verified against a live forge
+
+- `glab api -i` prints the status line and headers before the body, as
+  `gh api -i` does, including on error responses. If a response has no status
+  line, the library also takes `HTTP nnn` from the CLI's stderr.
+- GitLab's `X-Next-Page`, `Link`, `Retry-After` and `RateLimit-Reset` (epoch
+  seconds) headers are as documented; the GitLab fixtures were written from
+  the documentation, not recorded.
+- A GitLab discussion with a position it cannot anchor returns `400`; one it
+  accepts but cannot anchor comes back as a non-`DiffNote` note.
+- GitHub returns `422` when a draft PR already exists for the branch (and
+  also when drafts are not available for the repository; then no existing PR
+  is found and the call fails with exit 1).
