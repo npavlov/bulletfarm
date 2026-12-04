@@ -1,0 +1,41 @@
+/*
+ * The page ground. Imported once, by ./setup.ts. tokens.css is imported here
+ * and nowhere else.
+ */
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+  background: var(--bf-bg);
+  color: var(--bf-text);
+  font-family: var(--bf-font-text);
+  font-size: var(--bf-text-md);
+  line-height: var(--bf-leading);
+}
+
+/* A visible focus ring for anything focusable a component did not style. */
+:focus-visible {
+  outline: var(--bf-border-width) solid transparent;
+  box-shadow: var(--bf-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+  }
+}

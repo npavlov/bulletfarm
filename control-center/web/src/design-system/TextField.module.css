@@ -1,0 +1,56 @@
+.input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--bf-control-md);
+  margin: 0;
+  padding: var(--bf-space-1) var(--bf-space-3);
+  border: var(--bf-border-width) solid var(--bf-border-control);
+  border-radius: var(--bf-radius);
+  background: var(--bf-bg-sunken);
+  color: var(--bf-text);
+  font: 400 var(--bf-text-md) / var(--bf-leading) var(--bf-font-text);
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.input::placeholder {
+  color: var(--bf-text-muted);
+  opacity: 1;
+}
+
+.input:hover {
+  border-color: var(--bf-text-muted);
+}
+
+.input:focus-visible {
+  border-color: var(--bf-border-control);
+  box-shadow: var(--bf-focus-ring);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--bf-bad-text);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  border-color: var(--bf-border);
+  color: var(--bf-text-disabled);
+}
+
+.input[data-face="data"] {
+  font-family: var(--bf-font-data);
+  font-size: var(--bf-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+textarea.input {
+  min-height: calc(var(--bf-control-md) * 2);
+  padding-block: var(--bf-space-2);
+  resize: vertical;
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .input {
+    min-height: var(--bf-control-lg);
+  }
+}

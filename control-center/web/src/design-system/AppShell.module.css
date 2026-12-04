@@ -1,0 +1,83 @@
+.shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bf-bg);
+  color: var(--bf-text);
+}
+
+.skip {
+  position: absolute;
+  top: var(--bf-space-2);
+  left: var(--bf-space-2);
+  z-index: var(--bf-z-dialog);
+  padding: var(--bf-space-2) var(--bf-space-3);
+  background: var(--bf-accent);
+  color: var(--bf-on-accent);
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+
+.skip:focus-visible {
+  transform: none;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2) var(--bf-space-4);
+  padding: var(--bf-space-2) var(--bf-space-4);
+  background: var(--bf-surface);
+  border-bottom: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-3);
+}
+
+.name {
+  margin: 0;
+  color: var(--bf-text);
+  font: 400 var(--bf-display-sm) / 1 var(--bf-font-display);
+  white-space: nowrap;
+}
+
+.nav {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-5);
+  width: 100%;
+  max-width: var(--bf-content-max);
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--bf-space-5) var(--bf-space-4);
+  outline: none;
+}
+
+@media (max-width: 40rem) {
+  .bar {
+    padding: var(--bf-space-2) var(--bf-space-3);
+  }
+
+  .nav {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
+  .main {
+    gap: var(--bf-space-4);
+    padding: var(--bf-space-4) var(--bf-space-3);
+  }
+}

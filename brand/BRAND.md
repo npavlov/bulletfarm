@@ -21,6 +21,10 @@ All SVGs are generated — edit `generate.py` (bullet positions, sizes, colours)
 | `icon-imperator.svg` | Architect (the planning agent). |
 | `icon-witness.svg` | Code review track. |
 | `icon-guzzoline.svg` | Token spend. |
+| `icon-close.svg`, `icon-check.svg`, `icon-chevron-down.svg`, `icon-sort-up.svg`, `icon-sort-down.svg`, `icon-copy.svg`, `icon-more.svg`, `icon-alert.svg`, `icon-plus.svg` | Interface icons. The control center draws them in the current text colour, so they read in both themes. |
+
+All icons are 8 × 8 pixels and single-colour; the control center's `PixelIcon`
+takes their colour from design tokens, never from the SVG.
 
 ## Rules for the pixels
 

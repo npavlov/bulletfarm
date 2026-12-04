@@ -1,0 +1,38 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-1);
+  min-width: 0;
+}
+
+.label {
+  font: 600 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+  color: var(--bf-text);
+}
+
+.field[data-disabled="true"] .label {
+  color: var(--bf-text-disabled);
+}
+
+.required {
+  color: var(--bf-text-muted);
+  font-weight: 400;
+}
+
+.hint,
+.error {
+  margin: 0;
+  font-size: var(--bf-text-xs);
+  line-height: var(--bf-leading);
+}
+
+.hint {
+  color: var(--bf-text-muted);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bf-space-1);
+  color: var(--bf-bad-text);
+}

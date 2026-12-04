@@ -1,0 +1,40 @@
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2) var(--bf-space-3);
+  min-width: 0;
+  padding: var(--bf-space-2) var(--bf-space-4);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+  font-size: var(--bf-text-sm);
+  line-height: var(--bf-leading);
+}
+
+.banner[data-tone="wait"] {
+  background: var(--bf-wait);
+  color: var(--bf-on-wait);
+}
+
+.banner[data-tone="bad"] {
+  background: var(--bf-bad);
+  color: var(--bf-on-bad);
+}
+
+.banner[data-tone="idle"] {
+  background: var(--bf-idle);
+  color: var(--bf-on-idle);
+}
+
+.word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bf-space-1);
+  font: 600 var(--bf-text-xs) / 1 var(--bf-font-data);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.message {
+  flex: 1 1 16ch;
+  min-width: 0;
+}

@@ -1,0 +1,66 @@
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-1);
+  min-width: 0;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  min-height: var(--bf-control-md);
+  margin: 0;
+  padding: 0 var(--bf-space-3);
+  border: 0;
+  background: none;
+  color: var(--bf-text-muted);
+  font: 500 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+  cursor: pointer;
+  outline: var(--bf-border-width) solid transparent;
+  transition: background-color var(--bf-duration-fast) var(--bf-ease);
+}
+
+.tab:hover {
+  color: var(--bf-text);
+  background: var(--bf-surface-hover);
+}
+
+.tab:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+/* Selected: the fill, a heavier word and an inner outline, so it never rests on colour alone. */
+.list[data-variant="primary"] .tab[aria-selected="true"] {
+  background: var(--bf-accent);
+  color: var(--bf-on-accent);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 var(--bf-border-width) var(--bf-border-strong);
+}
+
+.list[data-variant="secondary"] {
+  border-bottom: var(--bf-border-width) solid var(--bf-border);
+}
+
+.list[data-variant="secondary"] .tab {
+  min-height: var(--bf-control-sm);
+  margin-bottom: calc(var(--bf-border-width) * -1);
+  border-bottom: var(--bf-border-width) solid transparent;
+}
+
+.list[data-variant="secondary"] .tab[aria-selected="true"] {
+  color: var(--bf-text);
+  border-bottom-color: var(--bf-accent);
+  font-weight: 600;
+}
+
+.list[data-variant] .tab:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .tab,
+  .list[data-variant="secondary"] .tab {
+    min-height: var(--bf-control-lg);
+  }
+}

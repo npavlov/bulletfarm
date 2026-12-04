@@ -1,0 +1,24 @@
+.bar {
+  display: flex;
+  gap: var(--bf-space-1);
+  min-width: 0;
+}
+
+.segment {
+  flex: 1 1 0;
+  min-width: var(--bf-border-width);
+  height: var(--bf-space-2);
+  background: var(--bf-idle);
+}
+
+.segment[data-tone="ok"] {
+  background: var(--bf-ok);
+}
+
+.segment[data-tone="wait"] {
+  background: var(--bf-wait);
+}
+
+.segment[data-tone="bad"] {
+  background: var(--bf-bad);
+}

@@ -1,0 +1,115 @@
+.root {
+  /* The box: a 16 px icon inside a 2 px border. */
+  --box: calc(var(--bf-icon-sm) + var(--bf-border-width) * 2);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-1);
+  min-width: 0;
+}
+
+.row {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--bf-space-2);
+  min-height: var(--bf-control-sm);
+  padding-block: var(--bf-space-1);
+  color: var(--bf-text);
+  font: 400 var(--bf-text-md) / var(--bf-leading-tight) var(--bf-font-text);
+  cursor: pointer;
+}
+
+/* The real input stays in place, invisible, so it is focusable and clickable. */
+.input {
+  position: absolute;
+  top: var(--bf-space-1);
+  left: 0;
+  width: var(--box);
+  height: var(--box);
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--box);
+  height: var(--box);
+  border: var(--bf-border-width) solid var(--bf-border-control);
+  background: var(--bf-bg-sunken);
+  color: var(--bf-on-accent);
+}
+
+.mark {
+  visibility: hidden;
+  display: flex;
+}
+
+.input:checked + .box,
+.input:indeterminate + .box {
+  background: var(--bf-accent);
+  border-color: var(--bf-border-strong);
+}
+
+.input:checked + .box .mark,
+.input:indeterminate + .box .mark {
+  visibility: visible;
+}
+
+.input:hover:not(:disabled) + .box {
+  border-color: var(--bf-text-muted);
+}
+
+.input:focus-visible + .box {
+  box-shadow: var(--bf-focus-ring);
+}
+
+.input[aria-invalid="true"] + .box {
+  border-color: var(--bf-bad-text);
+}
+
+.row[data-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--bf-text-disabled);
+}
+
+.input:disabled + .box {
+  border-color: var(--bf-border);
+  background: var(--bf-surface);
+  color: var(--bf-text-disabled);
+}
+
+.input:disabled:checked + .box {
+  background: var(--bf-surface);
+}
+
+.hint,
+.error {
+  margin: 0;
+  padding-left: calc(var(--box) + var(--bf-space-2));
+  font-size: var(--bf-text-xs);
+}
+
+.hint {
+  color: var(--bf-text-muted);
+}
+
+.error {
+  color: var(--bf-bad-text);
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .row {
+    min-height: var(--bf-control-lg);
+    align-items: center;
+  }
+
+  .input {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}

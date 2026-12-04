@@ -130,6 +130,30 @@ ICONS = {
     ),
 }
 
+# Interface icons, 8 x 8, single colour. The control center draws every icon in
+# the current text colour (currentColor), so the colour here is only for
+# looking at the SVG on its own.
+UI_ICONS = {
+    "close": ["........", ".X....X.", "..X..X..", "...XX...",
+              "...XX...", "..X..X..", ".X....X.", "........"],
+    "check": ["........", ".......X", "......XX", "X....XX.",
+              "XX..XX..", ".XXXX...", "..XX....", "........"],
+    "chevron-down": ["........", "........", "X......X", "XX....XX",
+                     ".XX..XX.", "..XXXX..", "...XX...", "........"],
+    "sort-up": ["........", "...XX...", "..XXXX..", ".XXXXXX.",
+                "XXXXXXXX", "........", "........", "........"],
+    "sort-down": ["........", "........", "........", "XXXXXXXX",
+                  ".XXXXXX.", "..XXXX..", "...XX...", "........"],
+    "copy": ["XXXXX...", "X...X...", "X..XXXXX", "X..X...X",
+             "XXXX...X", "...X...X", "...XXXXX", "........"],
+    "more": ["........", "........", "........", "XX.XX.XX",
+             "XX.XX.XX", "........", "........", "........"],
+    "alert": ["...XX...", "...XX...", "...XX...", "...XX...",
+              "...XX...", "........", "...XX...", "........"],
+    "plus": ["...XX...", "...XX...", "...XX...", "XXXXXXXX",
+             "XXXXXXXX", "...XX...", "...XX...", "...XX..."],
+}
+
 # 5 x 7 bitmap letters — only the ones the wordmark needs.
 FONT = {
     "B": ["XXXX.", "X...X", "X...X", "XXXX.", "X...X", "X...X", "XXXX."],
@@ -209,6 +233,9 @@ def build():
     }
     for name, (colour, grid) in ICONS.items():
         files["icon-%s.svg" % name] = svg(8, 8, cell_rects(chars(grid, colour)), name.capitalize())
+    for name, grid in UI_ICONS.items():
+        title = name.replace("-", " ").capitalize()
+        files["icon-%s.svg" % name] = svg(8, 8, cell_rects(chars(grid, "sand")), title)
     return files
 
 

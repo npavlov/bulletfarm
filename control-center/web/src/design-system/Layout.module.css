@@ -1,0 +1,50 @@
+/* Stack, Row and Grid: the layout primitives screens may use. Gaps come from the space scale. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+
+.row[data-wrap="false"] {
+  flex-wrap: nowrap;
+}
+
+.row[data-align="start"] { align-items: flex-start; }
+.row[data-align="end"] { align-items: flex-end; }
+.row[data-align="baseline"] { align-items: baseline; }
+.row[data-align="stretch"] { align-items: stretch; }
+.row[data-justify="between"] { justify-content: space-between; }
+.row[data-justify="end"] { justify-content: flex-end; }
+.row[data-justify="center"] { justify-content: center; }
+
+.grid {
+  --column: var(--bf-column-md);
+
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column)), 1fr));
+  min-width: 0;
+}
+
+.grid[data-min="sm"] { --column: var(--bf-column-sm); }
+.grid[data-min="lg"] { --column: var(--bf-column-lg); }
+
+/* A child that should not grow past its content inside a Row. */
+.stack > *,
+.grid > * {
+  min-width: 0;
+}
+
+[data-gap="1"] { gap: var(--bf-space-1); }
+[data-gap="2"] { gap: var(--bf-space-2); }
+[data-gap="3"] { gap: var(--bf-space-3); }
+[data-gap="4"] { gap: var(--bf-space-4); }
+[data-gap="5"] { gap: var(--bf-space-5); }
+[data-gap="6"] { gap: var(--bf-space-6); }
+[data-gap="7"] { gap: var(--bf-space-7); }

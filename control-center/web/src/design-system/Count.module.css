@@ -1,0 +1,11 @@
+.count {
+  display: inline-block;
+  min-width: calc(var(--bf-space-4) + var(--bf-space-1));
+  padding: var(--bf-border-width) var(--bf-space-1);
+  background: var(--bf-bg-sunken);
+  color: var(--bf-text);
+  font: 500 var(--bf-text-xs) / 1 var(--bf-font-data);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  vertical-align: middle;
+}

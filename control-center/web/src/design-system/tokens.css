@@ -7,13 +7,17 @@
  * data-theme="dark" | "light" on the root element; ThemeToggle switches it and
  * remembers the choice. Every semantic colour has a value in both themes.
  *
+ * The theme can also be set on any element (data-theme="light" on a <div>):
+ * the showcase uses this to render every component in both themes side by
+ * side. That is why the colour blocks below match [data-theme] as well as
+ * :root, and why tokens built from colours (shadows, the focus ring) are
+ * declared once more at the end, so they resolve inside such a scope.
+ *
  * Two layers:
  *   --bf-raw-*   the palette, straight from brand/BRAND.md. Components never use these.
  *   --bf-*       semantic roles. Components use only these.
  */
 :root {
-  color-scheme: dark;
-
   /* ── Raw palette ─────────────────────────────────────────────────────── */
   --bf-raw-ink: #16212b;
   --bf-raw-ink-deep: #0f1820;
@@ -33,39 +37,6 @@
   --bf-raw-sprout: #86c24f;
   --bf-raw-sprout-lo: #4d8a36;
   --bf-raw-paper: #fff4ea;
-
-  /* ── Surfaces ────────────────────────────────────────────────────────── */
-  --bf-bg: var(--bf-raw-ink);              /* the page */
-  --bf-bg-sunken: var(--bf-raw-ink-deep);  /* wells: logs, code, table bodies */
-  --bf-surface: var(--bf-raw-panel);       /* panels, cards, bars */
-  --bf-surface-hover: var(--bf-raw-panel-hi);
-  --bf-border: var(--bf-raw-steel-lo);          /* dividers inside a surface only */
-  --bf-border-control: var(--bf-raw-steel);     /* edges of inputs and switches: 3:1 or better */
-  --bf-border-strong: var(--bf-raw-line);  /* the pixel outline */
-
-  /* ── Text ────────────────────────────────────────────────────────────── */
-  --bf-text: var(--bf-raw-sand);
-  --bf-text-muted: var(--bf-raw-steel-hi);  /* 4.5:1 on bg and surface */
-  --bf-text-disabled: var(--bf-raw-steel-lo);
-
-  /* ── Accent: brass. The only decorative colour in the chrome. ────────── */
-  --bf-accent: var(--bf-raw-brass);
-  --bf-accent-hover: var(--bf-raw-brass-hi);
-  --bf-accent-pressed: var(--bf-raw-brass-lo);
-  --bf-on-accent: var(--bf-raw-ink);
-  --bf-accent-text: var(--bf-raw-brass);   /* the accent as text; darker in Day */
-  --bf-focus: var(--bf-raw-brass-hi);
-
-  /* ── State. Never used as decoration. ────────────────────────────────── */
-  --bf-ok: var(--bf-raw-sprout);           /* passed, merged, enabled */
-  --bf-on-ok: var(--bf-raw-ink);
-  --bf-wait: var(--bf-raw-brass);          /* running, awaiting approval */
-  --bf-on-wait: var(--bf-raw-ink);
-  --bf-bad: var(--bf-raw-rust-fill);       /* failed, over budget — as a fill */
-  --bf-on-bad: var(--bf-raw-paper);
-  --bf-bad-text: var(--bf-raw-rust-hi);    /* the same state as text on a dark surface */
-  --bf-idle: var(--bf-raw-steel-lo);       /* not started, disabled */
-  --bf-on-idle: var(--bf-raw-sand);
 
   /* ── Type ────────────────────────────────────────────────────────────── */
   --bf-font-display: "Press Start 2P", "Courier New", monospace;
@@ -95,9 +66,7 @@
   /* ── Shape: square corners, hard edges, no blur ──────────────────────── */
   --bf-radius: 0;
   --bf-border-width: 2px;
-  --bf-shadow-raised: 4px 4px 0 var(--bf-border-strong);   /* dialogs, menus, toasts */
-  --bf-shadow-pressable: 0 2px 0 var(--bf-border-strong);  /* buttons at rest */
-  --bf-focus-ring: 0 0 0 2px var(--bf-bg), 0 0 0 4px var(--bf-focus);
+  /* Shadows and the focus ring are colour-derived: see the end of the file. */
 
   /* ── Sizes ───────────────────────────────────────────────────────────── */
   --bf-control-sm: 28px;
@@ -108,11 +77,19 @@
   --bf-icon-lg: 32px;
   --bf-content-max: 1280px;
   --bf-measure: 65ch;
+  --bf-column-sm: 200px;   /* Grid: the narrowest a column may get before wrapping */
+  --bf-column-md: 280px;
+  --bf-column-lg: 360px;
+  /*
+   * The narrow layout (phones) starts below 40rem. Media queries cannot read
+   * custom properties, so components write "(max-width: 40rem)" literally.
+   */
 
   /* ── Motion: short and stepped, never eased slides ───────────────────── */
   --bf-duration-fast: 80ms;
   --bf-duration: 160ms;
   --bf-ease: steps(3, end);
+  --bf-duration-loop: 600ms;  /* one cycle of a looping indicator (Loader) */
 
   /* ── Layers ──────────────────────────────────────────────────────────── */
   --bf-z-sticky: 10;
@@ -121,8 +98,48 @@
   --bf-z-toast: 40;
 }
 
+/* ── Night theme, the default. ──────────────────────────────────────────── */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* ── Surfaces ────────────────────────────────────────────────────────── */
+  --bf-bg: var(--bf-raw-ink);              /* the page */
+  --bf-bg-sunken: var(--bf-raw-ink-deep);  /* wells: logs, code, table bodies */
+  --bf-surface: var(--bf-raw-panel);       /* panels, cards, bars */
+  --bf-surface-hover: var(--bf-raw-panel-hi);
+  --bf-border: var(--bf-raw-steel-lo);          /* dividers inside a surface only */
+  --bf-border-control: var(--bf-raw-steel);     /* edges of inputs and switches: 3:1 or better */
+  --bf-border-strong: var(--bf-raw-line);  /* the pixel outline */
+
+  /* ── Text ────────────────────────────────────────────────────────────── */
+  --bf-text: var(--bf-raw-sand);
+  --bf-text-muted: var(--bf-raw-steel-hi);  /* 4.5:1 on bg and surface */
+  --bf-text-disabled: var(--bf-raw-steel-lo);
+
+  /* ── Accent: brass. The only decorative colour in the chrome. ────────── */
+  --bf-accent: var(--bf-raw-brass);
+  --bf-accent-hover: var(--bf-raw-brass-hi);
+  --bf-accent-pressed: var(--bf-raw-brass-lo);
+  --bf-on-accent: var(--bf-raw-ink);
+  --bf-on-accent-pressed: var(--bf-raw-paper);  /* ink on brass-lo is under 4.5:1 */
+  --bf-accent-text: var(--bf-raw-brass);   /* the accent as text; darker in Day */
+  --bf-focus: var(--bf-raw-brass-hi);
+
+  /* ── State. Never used as decoration. ────────────────────────────────── */
+  --bf-ok: var(--bf-raw-sprout);           /* passed, merged, enabled */
+  --bf-on-ok: var(--bf-raw-ink);
+  --bf-wait: var(--bf-raw-brass);          /* running, awaiting approval */
+  --bf-on-wait: var(--bf-raw-ink);
+  --bf-bad: var(--bf-raw-rust-fill);       /* failed, over budget — as a fill */
+  --bf-on-bad: var(--bf-raw-paper);
+  --bf-bad-text: var(--bf-raw-rust-hi);    /* the same state as text on a dark surface */
+  --bf-idle: var(--bf-raw-steel-lo);       /* not started, disabled */
+  --bf-on-idle: var(--bf-raw-sand);
+}
+
 /* ── Day theme. Only colours change; type, space and shape are shared. ──── */
-:root[data-theme="light"] {
+[data-theme="light"] {
   color-scheme: light;
 
   --bf-bg: #f3ead0;
@@ -141,6 +158,7 @@
   --bf-accent-hover: #c98f28;
   --bf-accent-pressed: var(--bf-raw-brass-lo);
   --bf-on-accent: var(--bf-raw-ink);
+  --bf-on-accent-pressed: var(--bf-raw-paper);
   --bf-accent-text: #8a5a12;
   --bf-focus: var(--bf-raw-ink);
 
@@ -155,9 +173,18 @@
   --bf-on-idle: var(--bf-raw-paper);
 }
 
+/* ── Built from colours, so re-resolved inside every theme scope. ───────── */
+:root,
+[data-theme] {
+  --bf-shadow-raised: 4px 4px 0 var(--bf-border-strong);   /* dialogs, menus, toasts */
+  --bf-shadow-pressable: 0 2px 0 var(--bf-border-strong);  /* buttons at rest */
+  --bf-focus-ring: 0 0 0 2px var(--bf-bg), 0 0 0 4px var(--bf-focus);
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --bf-duration-fast: 0ms;
     --bf-duration: 0ms;
+    --bf-duration-loop: 0ms;
   }
 }

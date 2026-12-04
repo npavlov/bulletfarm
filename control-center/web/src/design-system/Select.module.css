@@ -1,0 +1,66 @@
+.wrap {
+  position: relative;
+  display: block;
+  min-width: 0;
+  color: var(--bf-text);
+}
+
+.select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--bf-control-md);
+  margin: 0;
+  padding: var(--bf-space-1) calc(var(--bf-space-3) * 2 + var(--bf-icon-sm)) var(--bf-space-1) var(--bf-space-3);
+  border: var(--bf-border-width) solid var(--bf-border-control);
+  border-radius: var(--bf-radius);
+  background: var(--bf-bg-sunken);
+  color: var(--bf-text);
+  font: 400 var(--bf-text-md) / var(--bf-leading) var(--bf-font-text);
+  appearance: none;
+  cursor: pointer;
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.select:hover {
+  border-color: var(--bf-text-muted);
+}
+
+.select:focus-visible {
+  border-color: var(--bf-border-control);
+  box-shadow: var(--bf-focus-ring);
+}
+
+.select[aria-invalid="true"] {
+  border-color: var(--bf-bad-text);
+}
+
+.select:disabled {
+  cursor: not-allowed;
+  border-color: var(--bf-border);
+  color: var(--bf-text-disabled);
+}
+
+.select option {
+  background: var(--bf-surface);
+  color: var(--bf-text);
+}
+
+.chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--bf-space-3);
+  display: flex;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.select:disabled + .chevron {
+  color: var(--bf-text-disabled);
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .select {
+    min-height: var(--bf-control-lg);
+  }
+}

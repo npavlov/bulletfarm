@@ -1,0 +1,85 @@
+import { useRef, type KeyboardEvent } from "react";
+import { Count } from "./Count";
+import { nextIndex, useControllable } from "./internal";
+import styles from "./Tabs.module.css";
+
+export interface TabItem<T extends string = string> {
+  id: T;
+  label: string;
+  /** A small number beside the label. */
+  count?: number;
+}
+
+export interface TabsProps<T extends string = string> {
+  /** Names the set of tabs: "Sections", "Run 0413". */
+  label: string;
+  items: readonly TabItem<T>[];
+  value?: T;
+  defaultValue?: T;
+  /** `primary` is the app's own navigation (AppShell); `secondary` switches inside one view. */
+  variant?: "primary" | "secondary";
+  onChange?: (id: T) => void;
+  /**
+   * Builds the id of the panel each tab shows, so tabs point at their panel
+   * (aria-controls). Give the panel that id, role="tabpanel" and
+   * aria-labelledby={tabId(id)}.
+   */
+  panelId?: (id: T) => string;
+  /** Builds each tab's own id. Default: derived from panelId. */
+  tabId?: (id: T) => string;
+}
+
+/** Moves between views. Arrow keys move between tabs; the focused tab is shown. */
+export function Tabs<T extends string = string>({
+  label,
+  items,
+  value,
+  defaultValue,
+  variant = "primary",
+  onChange,
+  panelId,
+  tabId,
+}: TabsProps<T>) {
+  const first = items[0]?.id;
+  const [selected, setSelected] = useControllable<T | undefined>(value, defaultValue ?? first, (id) => {
+    if (id !== undefined) onChange?.(id);
+  });
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const next = nextIndex(event.key, index, items.length);
+    const item = next === null ? undefined : items[next];
+    if (next === null || !item) return;
+    event.preventDefault();
+    setSelected(item.id);
+    refs.current[next]?.focus();
+  }
+
+  return (
+    <div role="tablist" aria-label={label} className={styles.list} data-variant={variant}>
+      {items.map((item, index) => {
+        const isSelected = item.id === selected;
+        return (
+          <button
+            key={item.id}
+            ref={(el) => {
+              refs.current[index] = el;
+            }}
+            type="button"
+            role="tab"
+            id={tabId?.(item.id) ?? (panelId ? `${panelId(item.id)}-tab` : undefined)}
+            aria-selected={isSelected}
+            aria-controls={panelId?.(item.id)}
+            tabIndex={isSelected ? 0 : -1}
+            className={styles.tab}
+            onClick={() => setSelected(item.id)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+          >
+            {item.label}
+            {item.count !== undefined ? <Count value={item.count} /> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

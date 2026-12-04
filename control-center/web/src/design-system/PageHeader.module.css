@@ -1,0 +1,23 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bf-space-3);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--bf-text);
+  font: 400 var(--bf-display-md) / var(--bf-leading) var(--bf-font-display);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-3);
+}
