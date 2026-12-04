@@ -1,7 +1,7 @@
 Check that this machine and city are ready for a Bullet Farm run.
 
 Checks: gc and bd versions; the tier table and every agent's tier; the
-default harness CLI; the rig binding; both bead stores (durability pin and a
+default harness CLI and Claude Code authentication; the rig binding; both bead stores (durability pin and a
 read); the worktree base is writable; the forge CLI (gh or glab) is logged in
 for the rig's remote.
 

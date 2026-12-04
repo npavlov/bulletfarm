@@ -7,9 +7,9 @@
 #   2  preflight could not run: bad usage, or the city cannot be found
 #
 # Checks: gc and bd versions; the tier table and the agents' tiers; the
-# default harness CLI; the rig is bound; both bead stores carry the
-# durability pin and answer a read; the worktree base is writable; the forge
-# CLI (gh or glab) is logged in for the rig's remote.
+# default harness CLI and Claude authentication; rig binding; reachable,
+# durability-pinned bead stores; a writable worktree base; forge CLI login
+# (gh or glab) for the rig's remote.
 #
 # Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
 # {"city", "ready", "checks": [{"name", "ok", "detail"}]}); see docs/cli.md.
@@ -113,6 +113,14 @@ elif ! command -v "$HARNESS" >/dev/null 2>&1; then
   fail harness "default harness '$HARNESS' is not on PATH"
 else
   pass harness "$HARNESS ($(command -v "$HARNESS"))"
+  if [ "$HARNESS" = claude ]; then
+    # auth status reads the CLI's login state without starting a model session.
+    if "$HARNESS" auth status </dev/null >/dev/null 2>&1; then
+      pass harness-auth "Claude Code is authenticated"
+    else
+      fail harness-auth "Claude Code could not confirm authentication (run: claude auth status or claude auth login)"
+    fi
+  fi
 fi
 
 # --- rig ------------------------------------------------------------------------

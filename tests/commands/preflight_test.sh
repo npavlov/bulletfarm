@@ -32,7 +32,12 @@ echo "\$*" > "$S/$cli.args"
 exit \${FAKE_AUTH_RC:-0}
 EOF
 done
-printf '#!/bin/sh\nexit 0\n' > "$S/bin/claude"
+cat > "$S/bin/claude" <<'EOF'
+#!/bin/sh
+[ "$*" = 'auth status' ] || exit 3
+echo 'private harness output'
+exit "${FAKE_CLAUDE_AUTH_RC:-0}"
+EOF
 printf '#!/bin/sh\nexit 0\n' > "$S/bin/codex"
 chmod +x "$S/bin/"*
 
@@ -65,7 +70,7 @@ preflight_args() {
 
 # Everything in order.
 t_status "ready" 0 run_preflight
-for check in gc-version bd-version tiers agent-tiers harness rig store-city store-rig worktree-base forge; do
+for check in gc-version bd-version tiers agent-tiers harness harness-auth rig store-city store-rig worktree-base forge; do
   t_contains "check $check passes" "ok    $check" "$T_OUT"
 done
 t_contains "says ready" "preflight: ready" "$T_OUT"
@@ -73,6 +78,11 @@ t_eq "forge host from an scp-style remote" "auth status --hostname github.com" "
 t_eq "worktree base created" "yes" "$([ -d "$S/city/worktrees/widget" ] && echo yes)"
 
 # Each failure is reported, and the exit code is 1.
+t_status "Claude authentication unavailable" 1 run_preflight FAKE_CLAUDE_AUTH_RC=1
+t_contains "harness auth failure" "FAIL  harness-auth" "$T_OUT"
+t_contains "harness login instruction" "claude auth login" "$T_OUT"
+t_not_contains "harness output stays private" "private harness output" "$T_OUT"
+
 t_status "old gc" 1 run_preflight FAKE_GC_VERSION=1.4.2
 t_contains "names the floor" "FAIL  gc-version       1.4.2 is older than 1.5.1" "$T_OUT"
 t_contains "says not ready" "preflight: not ready" "$T_OUT"
@@ -121,6 +131,9 @@ t_contains "tier failure" "FAIL  tiers" "$T_OUT"
 cp -f "$S/providers.bak" "$S/city/providers.toml"
 
 cp -f "$S/city/city.toml" "$S/city.bak"
+sed 's/^provider = "claude"/provider = "codex"/' "$S/city.bak" > "$S/city/city.toml"
+t_status "Codex city checks CLI presence" 0 run_preflight FAKE_CLAUDE_AUTH_RC=1
+t_not_contains "Claude auth check only runs for Claude" "harness-auth" "$T_OUT"
 sed 's/^provider = "claude"/provider = "gemini"/' "$S/city.bak" > "$S/city/city.toml"
 t_status "unsupported harness" 1 run_preflight
 t_contains "harness failure" "FAIL  harness" "$T_OUT"

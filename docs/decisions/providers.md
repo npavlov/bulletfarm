@@ -96,7 +96,7 @@ Neither is built yet.
 | Readiness | prompt prefix `❯`, gc waits 10 s | prompt prefix `›`, 3 s | gc's built-ins. |
 | Hooks | gc passes `--settings <city>/.gc/settings.json` | Codex hooks file; gc has a `codex-hooks-drift` doctor check | gc's built-ins. |
 | ACP transport | supported | not supported | Default tmux transport for both. |
-| Login | `claude` login or `ANTHROPIC_*` env | `codex login` (ChatGPT) or `OPENAI_*` env | Preflight checks the CLI is on PATH, not that it is logged in (open). |
+| Login | `claude` login or `ANTHROPIC_*` env | `codex login` (ChatGPT) or `OPENAI_*` env | Preflight checks the active CLI is on PATH. For Claude Code it also checks the exit status of `claude auth status` without starting a model session. |
 
 ## Observed side effects to deal with later
 
