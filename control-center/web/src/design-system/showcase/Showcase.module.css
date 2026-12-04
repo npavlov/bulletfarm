@@ -1,0 +1,97 @@
+/* The showcase is part of the design system, so it may style itself with tokens. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-6);
+  max-width: var(--bf-content-max);
+  margin: 0 auto;
+  padding: var(--bf-space-5) var(--bf-space-4) var(--bf-space-7);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bf-space-4);
+}
+
+.intro {
+  max-width: var(--bf-measure);
+  margin: 0;
+  color: var(--bf-text-muted);
+}
+
+.link {
+  color: var(--bf-accent-text);
+  font-weight: 600;
+}
+
+.link:focus-visible {
+  outline: var(--bf-border-width) solid transparent;
+  box-shadow: var(--bf-focus-ring);
+}
+
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-1) var(--bf-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--bf-text-sm);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  scroll-margin-top: var(--bf-space-4);
+}
+
+.name {
+  margin: 0;
+  font: 400 var(--bf-display-md) / var(--bf-leading) var(--bf-font-display);
+}
+
+.note {
+  max-width: var(--bf-measure);
+  margin: 0;
+  color: var(--bf-text-muted);
+  font-size: var(--bf-text-sm);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--bf-column-lg)), 1fr));
+  gap: var(--bf-space-3);
+}
+
+/* One theme scope: tokens re-resolve inside it (see tokens.css). */
+.frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  min-width: 0;
+  padding: var(--bf-space-4);
+  background: var(--bf-bg);
+  color: var(--bf-text);
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+}
+
+.frameName {
+  color: var(--bf-text-muted);
+  font: 500 var(--bf-text-xs) / 1 var(--bf-font-data);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+@media (max-width: 40rem) {
+  .page {
+    padding: var(--bf-space-4) var(--bf-space-3) var(--bf-space-6);
+  }
+
+  .frame {
+    padding: var(--bf-space-3);
+  }
+}

@@ -1,0 +1,649 @@
+/*
+ * Every component in the states it can be in. The showcase renders each
+ * specimen twice, in a Night and a Day scope. Example data only.
+ */
+import { useState, type ReactNode } from "react";
+import {
+  AppShell,
+  Banner,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Count,
+  DataTable,
+  Dialog,
+  Divider,
+  EmptyState,
+  Field,
+  Grid,
+  IconButton,
+  KeyValue,
+  Loader,
+  Logo,
+  Meter,
+  Mono,
+  OrderCard,
+  PageHeader,
+  Panel,
+  Pill,
+  PixelIcon,
+  pixelIconNames,
+  Row,
+  RunCard,
+  SegmentBar,
+  SegmentedControl,
+  Select,
+  Stack,
+  Stat,
+  Switch,
+  Tabs,
+  TextField,
+  ThemeToggle,
+  Toast,
+  useToast,
+  type DataTableColumn,
+} from "..";
+
+export interface Specimen {
+  name: string;
+  note: string;
+  render: () => ReactNode;
+}
+
+interface UnitRow {
+  id: string;
+  role: string;
+  tier: string;
+  state: "ok" | "wait" | "bad" | "idle";
+  word: string;
+  tokens: number;
+}
+
+const unitRows: UnitRow[] = [
+  { id: "u0", role: "Imperator", tier: "strong", state: "ok", word: "planned", tokens: 21904 },
+  { id: "u1", role: "Hand 1 · api", tier: "cheap", state: "ok", word: "passed", tokens: 58310 },
+  { id: "u2", role: "Hand 2 · web", tier: "cheap", state: "wait", word: "running", tokens: 44102 },
+  { id: "u3", role: "Hand 3 · tests", tier: "cheap", state: "idle", word: "queued", tokens: 0 },
+];
+
+const unitColumns: DataTableColumn<UnitRow>[] = [
+  { key: "role", label: "Role", sortable: true },
+  { key: "tier", label: "Tier" },
+  { key: "state", label: "State", render: (r) => <Pill tone={r.state}>{r.word}</Pill>, sortValue: (r) => r.word },
+  {
+    key: "tokens",
+    label: "Tokens",
+    numeric: true,
+    sortable: true,
+    render: (r) => r.tokens.toLocaleString("en-US"),
+  },
+];
+
+function SwitchDemo() {
+  const [on, setOn] = useState(true);
+  return (
+    <Stack>
+      <Switch label="Review new merge requests" checked={on} onChange={setOn} />
+      <Switch label="Post comments" />
+      <Switch label="Remote terminal" disabled />
+      <Switch label="Automatic mode" defaultChecked disabled />
+    </Stack>
+  );
+}
+
+function OrderDemo() {
+  const [enabled, setEnabled] = useState(true);
+  return (
+    <Stack>
+      <OrderCard
+        repo="acme/storefront"
+        forge="GitHub"
+        mode="post"
+        enabled={enabled}
+        onEnabledChange={setEnabled}
+        filters={["target: main", "skip drafts", "paths: src/**", "label: needs-review"]}
+        actions={
+          <>
+            <Button size="sm">Edit</Button>
+            <Button size="sm" tone="ghost">
+              Remove
+            </Button>
+          </>
+        }
+      />
+      <OrderCard repo="acme/billing-service" forge="GitLab" mode="report" enabled={false} filters={[]} />
+    </Stack>
+  );
+}
+
+function DialogDemo() {
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <Row>
+      <Button onClick={() => setOpen(true)}>Open dialog</Button>
+      <Button tone="danger" onClick={() => setConfirm(true)}>
+        Abort run
+      </Button>
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title="EDIT ORDER"
+        actions={
+          <>
+            <Button onClick={() => setOpen(false)}>Cancel</Button>
+            <Button tone="primary" onClick={() => setOpen(false)}>
+              Save order
+            </Button>
+          </>
+        }
+      >
+        <TextField label="Repository" data defaultValue="acme/storefront" hint="owner/name on the forge" />
+        <TextField label="Path filter" data placeholder="src/**" />
+      </Dialog>
+      <ConfirmDialog
+        open={confirm}
+        tone="danger"
+        title="ABORT RUN 0413?"
+        confirmLabel="Abort run"
+        onConfirm={() => setConfirm(false)}
+        onCancel={() => setConfirm(false)}
+      >
+        The three hands stop now. The worktree and the plan are kept, so the run can be dispatched again.
+      </ConfirmDialog>
+    </Row>
+  );
+}
+
+function ToastDemo() {
+  const toast = useToast();
+  return (
+    <Stack>
+      <Toast tone="ok" onDismiss={() => undefined}>
+        Review order for acme/storefront enabled.
+      </Toast>
+      <Toast tone="bad" onDismiss={() => undefined}>
+        Gate failed on run 0414: tests did not pass.
+      </Toast>
+      <Toast tone="idle">Plan saved to specs/passwordless-sign-in.md.</Toast>
+      <Row>
+        <Button size="sm" onClick={() => toast.show("ok", "Plan approved. Three hands are starting.")}>
+          Show a toast
+        </Button>
+      </Row>
+    </Stack>
+  );
+}
+
+export const specimens: Specimen[] = [
+  {
+    name: "ThemeToggle",
+    note: "Night / Day for the whole app. Sets data-theme on the root element, so it switches the page around these frames.",
+    render: () => <ThemeToggle />,
+  },
+  {
+    name: "Button",
+    note: "Tones primary, secondary, danger, ghost; sizes sm, md, lg; loading and disabled. One primary per view.",
+    render: () => (
+      <Stack>
+        <Row>
+          <Button tone="primary">Approve plan</Button>
+          <Button>Open worktree</Button>
+          <Button tone="danger">Abort run</Button>
+          <Button tone="ghost">Details</Button>
+        </Row>
+        <Row>
+          <Button size="sm">Retry gate</Button>
+          <Button size="lg" tone="primary" icon="plus">
+            Dispatch spec
+          </Button>
+          <Button tone="primary" loading>
+            Dispatching
+          </Button>
+          <Button disabled>Approve plan</Button>
+        </Row>
+        <Row>
+          <Button>A long label that wraps onto a second line when the screen is narrow</Button>
+        </Row>
+      </Stack>
+    ),
+  },
+  {
+    name: "IconButton",
+    note: "A square button with a pixel icon. The label is required and becomes its name.",
+    render: () => (
+      <Row>
+        <IconButton label="Copy run id" icon="copy" />
+        <IconButton label="More actions" icon="more" tone="ghost" />
+        <IconButton label="Add order" icon="plus" tone="primary" />
+        <IconButton label="Remove order" icon="close" tone="danger" size="sm" />
+        <IconButton label="Close" icon="close" size="lg" />
+        <IconButton label="Refresh" icon="more" loading />
+        <IconButton label="Remove" icon="close" disabled />
+      </Row>
+    ),
+  },
+  {
+    name: "Field",
+    note: "Label, hint and error around any control. kind=\"group\" names a control made of buttons.",
+    render: () => (
+      <Stack>
+        <Field label="Forge" kind="group" hint="Where the repository lives.">
+          <SegmentedControl
+            label="Forge"
+            options={[
+              { value: "github", label: "GitHub" },
+              { value: "gitlab", label: "GitLab" },
+            ]}
+          />
+        </Field>
+        <Field label="Run mode" kind="group" error="Choose a mode before dispatching." required>
+          <SegmentedControl
+            label="Run mode"
+            options={[
+              { value: "manual", label: "Manual" },
+              { value: "auto", label: "Automatic" },
+            ]}
+          />
+        </Field>
+      </Stack>
+    ),
+  },
+  {
+    name: "TextField",
+    note: "Text, number, search and multiline; data face for ids and paths; hint, error, disabled.",
+    render: () => (
+      <Stack>
+        <TextField label="Repository" data defaultValue="acme/storefront" hint="owner/name on the forge" />
+        <TextField label="Path filter" data placeholder="src/**" />
+        <TextField label="Daily budget" defaultValue="two million" error="Enter a number of tokens, for example 2000000." />
+        <TextField label="Hands" type="number" defaultValue="3" required />
+        <TextField label="Search runs" type="search" placeholder="Search runs" labelHidden />
+        <TextField label="Notes for the Imperator" type="multiline" rows={3} placeholder="Anything the plan should know" />
+        <TextField label="Worktree" data defaultValue="~/farm/worktrees/run-0413" disabled />
+      </Stack>
+    ),
+  },
+  {
+    name: "Switch",
+    note: "On/off that applies at once. The word on or off is always shown.",
+    render: () => <SwitchDemo />,
+  },
+  {
+    name: "SegmentedControl",
+    note: "Two to four exclusive choices. Arrow keys move between them.",
+    render: () => (
+      <Stack>
+        <SegmentedControl
+          label="Run mode"
+          options={[
+            { value: "manual", label: "Manual" },
+            { value: "auto", label: "Automatic" },
+          ]}
+        />
+        <SegmentedControl
+          label="Period"
+          size="sm"
+          defaultValue="week"
+          options={[
+            { value: "day", label: "Day" },
+            { value: "week", label: "Week" },
+            { value: "month", label: "Month" },
+            { value: "all", label: "All", disabled: true },
+          ]}
+        />
+        <SegmentedControl
+          label="Forge"
+          disabled
+          options={[
+            { value: "github", label: "GitHub" },
+            { value: "gitlab", label: "GitLab" },
+          ]}
+        />
+      </Stack>
+    ),
+  },
+  {
+    name: "Checkbox",
+    note: "A yes/no saved with a form. Checked, indeterminate, error and disabled.",
+    render: () => (
+      <Stack gap={2}>
+        <Checkbox label="Skip draft merge requests" defaultChecked />
+        <Checkbox label="Review only these paths" hint="Set the globs below." />
+        <Checkbox label="All authors" indeterminate />
+        <Checkbox label="I have read the plan" error="Read the plan before approving it." />
+        <Checkbox label="Post comments" disabled />
+        <Checkbox label="Report-only" disabled defaultChecked />
+      </Stack>
+    ),
+  },
+  {
+    name: "Select",
+    note: "One choice from more than four. Native, so it works with every keyboard and screen reader.",
+    render: () => (
+      <Stack>
+        <Select
+          label="Repository"
+          placeholder="Choose a repository"
+          options={[
+            { value: "storefront", label: "acme/storefront" },
+            { value: "billing", label: "acme/billing-service" },
+            { value: "docs", label: "acme/docs" },
+            { value: "mobile", label: "acme/mobile-app" },
+            { value: "infra", label: "acme/infra", disabled: true },
+          ]}
+        />
+        <Select
+          label="Tier"
+          defaultValue="cheap"
+          error="The strong tier has no model for this provider."
+          options={[
+            { value: "strong", label: "Strong" },
+            { value: "cheap", label: "Cheap" },
+          ]}
+        />
+        <Select label="Provider" disabled defaultValue="a" options={[{ value: "a", label: "Default provider" }]} />
+      </Stack>
+    ),
+  },
+  {
+    name: "Pill",
+    note: "The state vocabulary: ok, wait, bad, idle. Always a word.",
+    render: () => (
+      <Row gap={2}>
+        <Pill tone="ok">harvested</Pill>
+        <Pill tone="ok">merged</Pill>
+        <Pill tone="wait">running</Pill>
+        <Pill tone="wait">awaiting approval</Pill>
+        <Pill tone="bad">gate failed</Pill>
+        <Pill tone="bad">over budget</Pill>
+        <Pill tone="idle">queued</Pill>
+        <Pill tone="idle">report-only</Pill>
+      </Row>
+    ),
+  },
+  {
+    name: "Count",
+    note: "A small number on a tab or a row.",
+    render: () => (
+      <Row gap={2}>
+        <Count value={3} label="runs" />
+        <Count value={42} />
+        <Count value={1500} />
+        <Count value={0} />
+      </Row>
+    ),
+  },
+  {
+    name: "Stat",
+    note: "One figure with its label, unit and note.",
+    render: () => (
+      <Grid min="sm">
+        <Stat label="Spent today" value="1,204,880" unit="tok" note="61% of the daily budget" />
+        <Stat label="Runs harvested" value="12" note="this week" />
+        <Stat label="Reviews posted" value="37" />
+      </Grid>
+    ),
+  },
+  {
+    name: "Meter",
+    note: "Budget against its limit. Within budget, close to limit from 80%, over budget at 100%.",
+    render: () => (
+      <Stack>
+        <Meter label="Run 0412" value={184220} max={400000} unit="tok" />
+        <Meter label="Today" value={1704880} max={2000000} unit="tok" />
+        <Meter label="Witness, this week" value={910400} max={800000} unit="tok" />
+      </Stack>
+    ),
+  },
+  {
+    name: "SegmentBar",
+    note: "A run's units, one segment each. The summary in words is its accessible name.",
+    render: () => (
+      <Stack>
+        <SegmentBar segments={["ok", "ok", "wait", "idle", "idle"]} />
+        <SegmentBar segments={["ok", "bad"]} />
+        <SegmentBar segments={["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok"]} />
+      </Stack>
+    ),
+  },
+  {
+    name: "KeyValue",
+    note: "Label and value pairs. Stacks on a phone.",
+    render: () => (
+      <KeyValue
+        items={[
+          { label: "Run", value: "run 0413", data: true },
+          { label: "Spec", value: <Mono>specs/passwordless-sign-in.md</Mono> },
+          { label: "Mode", value: "Manual: waits for approval after the plan" },
+          { label: "Started", value: "14:02 · 18 min ago", data: true },
+          { label: "State", value: <Pill tone="wait">awaiting approval</Pill> },
+        ]}
+      />
+    ),
+  },
+  {
+    name: "Mono",
+    note: "Ids, paths and commands. Inline, or a block with a copy button that scrolls inside itself.",
+    render: () => (
+      <Stack>
+        <span>
+          Worktree at <Mono>~/farm/worktrees/run-0413</Mono>
+        </span>
+        <Mono variant="block" label="Command">
+          bulletfarm dispatch specs/passwordless-sign-in.md --mode manual --rig storefront --budget 400000
+        </Mono>
+      </Stack>
+    ),
+  },
+  {
+    name: "DataTable",
+    note: "Sortable columns, numbers right-aligned in the data face, compact density, empty state. Scrolls inside itself.",
+    render: () => (
+      <Stack>
+        <DataTable label="Units of run 0413" columns={unitColumns} rows={unitRows} />
+        <DataTable label="Units, compact" columns={unitColumns} rows={unitRows.slice(0, 2)} density="compact" />
+        <DataTable label="Units of a new run" columns={unitColumns} rows={[]} empty="No units yet: the plan is being written." />
+      </Stack>
+    ),
+  },
+  {
+    name: "Tabs",
+    note: "Primary for the app's sections, secondary inside a view. Arrow keys move between tabs.",
+    render: () => (
+      <Stack>
+        <Tabs
+          label="Sections"
+          items={[
+            { id: "runs", label: "Runs", count: 3 },
+            { id: "witness", label: "Witness" },
+            { id: "guzzoline", label: "Guzzoline" },
+            { id: "orders", label: "Orders" },
+          ]}
+        />
+        <Tabs
+          label="Run 0413"
+          variant="secondary"
+          defaultValue="units"
+          items={[
+            { id: "plan", label: "Plan" },
+            { id: "units", label: "Units", count: 4 },
+            { id: "diff", label: "Diff" },
+            { id: "tokens", label: "Tokens" },
+          ]}
+        />
+      </Stack>
+    ),
+  },
+  {
+    name: "Panel",
+    note: "The one container: plain, or titled with actions. Panels do not nest.",
+    render: () => (
+      <Stack>
+        <Panel title="PLAN" actions={<Button size="sm" tone="primary">Approve plan</Button>}>
+          <span>Three hands: api, web, tests. No migration is needed, so no schema hand.</span>
+        </Panel>
+        <Panel>
+          <span>A plain panel without a title.</span>
+        </Panel>
+      </Stack>
+    ),
+  },
+  {
+    name: "PageHeader",
+    note: "The view's title in the display face, its actions on the right.",
+    render: () => <PageHeader title="RUNS" actions={<Button tone="primary">Dispatch spec</Button>} />,
+  },
+  {
+    name: "Stack, Row, Grid",
+    note: "The layout primitives screens may use. Gaps from the space scale. Divider separates groups.",
+    render: () => (
+      <Stack gap={4}>
+        <Row gap={2}>
+          <Pill tone="idle">row</Pill>
+          <Pill tone="idle">gap 2</Pill>
+          <Pill tone="idle">wraps</Pill>
+        </Row>
+        <Divider />
+        <Grid min="sm" gap={3}>
+          <Stat label="Grid" value="1" />
+          <Stat label="Columns" value="2" />
+          <Stat label="Fit" value="3" />
+        </Grid>
+      </Stack>
+    ),
+  },
+  {
+    name: "AppShell",
+    note: "The frame of every screen: mark, name, sections, theme, an optional banner, then the view.",
+    render: () => (
+      <AppShell
+        defaultActive="runs"
+        tabs={[
+          { id: "runs", label: "Runs", count: 3 },
+          { id: "witness", label: "Witness" },
+          { id: "orders", label: "Orders" },
+        ]}
+        banner={<Banner tone="idle">Connected from another device.</Banner>}
+      >
+        <PageHeader title="RUNS" />
+      </AppShell>
+    ),
+  },
+  {
+    name: "EmptyState",
+    note: "What a view shows before it has anything, and the first action.",
+    render: () => (
+      <EmptyState title="NO REVIEW ORDERS" icon="witness" action={<Button tone="primary">Create order</Button>}>
+        An order tells Witness which repository to watch and which merge requests to review. Create one to start
+        automatic review.
+      </EmptyState>
+    ),
+  },
+  {
+    name: "Banner",
+    note: "A standing condition: wait, bad, idle. Events that pass are toasts.",
+    render: () => (
+      <Stack>
+        <Banner tone="idle">Connected from another device. The terminal is available on the host only.</Banner>
+        <Banner tone="wait">Daily budget is 85% used.</Banner>
+        <Banner tone="bad" action={<Button size="sm">Retry</Button>}>
+          The supervisor is not running. Start it with gc start.
+        </Banner>
+      </Stack>
+    ),
+  },
+  {
+    name: "Loader",
+    note: "Three pixels in steps; still under reduced motion.",
+    render: () => (
+      <Stack>
+        <span>
+          Saving <Loader label="Saving the order" />
+        </span>
+        <Loader variant="block" label="Loading runs" />
+      </Stack>
+    ),
+  },
+  {
+    name: "Dialog, ConfirmDialog",
+    note: "A modal window; the confirm dialog names the thing and the consequence. Escape closes.",
+    render: () => <DialogDemo />,
+  },
+  {
+    name: "Toast",
+    note: "Something that just happened: ok, bad, idle. Failures stay until dismissed.",
+    render: () => <ToastDemo />,
+  },
+  {
+    name: "Logo",
+    note: "Mark, lockup and favicon from brand/, at whole-number scales. The lockup's first word follows the text colour.",
+    render: () => (
+      <Row align="end">
+        <Logo variant="lockup" scale={2} />
+        <Logo variant="mark" scale={2} />
+        <Logo variant="mark" />
+        <Logo variant="favicon" />
+      </Row>
+    ),
+  },
+  {
+    name: "PixelIcon",
+    note: "Named icons from brand/, coloured from tokens. Track icons keep their brand colour; the rest follow the text.",
+    render: () => (
+      <Stack>
+        <Row>
+          {pixelIconNames.map((name) => (
+            <PixelIcon key={name} name={name} size="lg" label={name} />
+          ))}
+        </Row>
+        <Row>
+          <PixelIcon name="imperator" size="sm" />
+          <PixelIcon name="imperator" size="md" />
+          <PixelIcon name="imperator" size="lg" />
+        </Row>
+      </Stack>
+    ),
+  },
+  {
+    name: "RunCard",
+    note: "One run in a list: title, id, crew, tokens, state and units.",
+    render: () => (
+      <Stack>
+        <RunCard
+          title="Export invoices as CSV"
+          runId="run 0412"
+          crew="Imperator + 3 hands"
+          tokens={184220}
+          tone="ok"
+          status="harvested"
+          segments={["ok", "ok", "ok", "ok"]}
+        />
+        <RunCard
+          title="Passwordless sign-in"
+          runId="run 0413"
+          crew="plan written to spec"
+          tokens={21904}
+          tone="wait"
+          status="awaiting approval"
+          segments={["ok", "wait", "idle", "idle", "idle"]}
+          actions={<Button size="sm" tone="primary">Review plan</Button>}
+        />
+        <RunCard
+          title="Rate limit the public API so that a single client cannot exhaust the shared worker pool"
+          runId="run 0414"
+          crew="1 hand, whole spec"
+          tokens={96310}
+          tone="bad"
+          status="gate failed"
+          segments={["ok", "bad"]}
+        />
+      </Stack>
+    ),
+  },
+  {
+    name: "OrderCard",
+    note: "A review order: forge, repository, filters and its switch.",
+    render: () => <OrderDemo />,
+  },
+];

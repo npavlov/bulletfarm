@@ -69,15 +69,16 @@ One vocabulary for runs, units, gates, reviews, orders and devices.
 
 ## Inventory
 
-Status: **planned** until the component exists in this directory; update the
-row when it lands.
+Status: **planned** until the component exists in this directory, **done**
+once it is here with its states, tests and a place in the showcase. Update the
+row when it lands or changes.
 
 ### Actions
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `Button` | tone: primary, secondary, danger, ghost · size: sm, md, lg · loading, disabled | One primary per view. Danger asks for confirmation through `ConfirmDialog`. | planned |
-| `IconButton` | same tones and sizes | Requires an accessible label. | planned |
+| `Button` | tone: primary, secondary, danger, ghost · size: sm, md, lg · loading, disabled | One primary per view. Danger asks for confirmation through `ConfirmDialog`. | done |
+| `IconButton` | same tones and sizes | Requires an accessible label. Icons come from `PixelIcon`. | done |
 | `Link` | inline, standalone | External links say where they go. | planned |
 | `Menu` | — | Actions behind a "more" button. | planned |
 
@@ -85,28 +86,28 @@ row when it lands.
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `Field` | — | Label, hint and error around any control. Every control sits in one. | planned |
-| `TextField` | text, number, search, multiline | | planned |
-| `Select` | — | | planned |
-| `Checkbox` | — | | planned |
-| `Switch` | — | For on/off that applies at once: enable a review order, auto mode. | planned |
-| `SegmentedControl` | — | Two to four exclusive choices: manual / automatic, GitHub / GitLab. | planned |
-| `ThemeToggle` | — | Night / Day. One instance, in the top bar. | planned |
+| `Field` | kind: control, group | Label, hint and error around any control. Every control sits in one. `TextField` and `Select` bring their own. | done |
+| `TextField` | text, number, search, multiline | | done |
+| `Select` | — | | done |
+| `Checkbox` | — | | done |
+| `Switch` | — | For on/off that applies at once: enable a review order, auto mode. | done |
+| `SegmentedControl` | — | Two to four exclusive choices: manual / automatic, GitHub / GitLab. | done |
+| `ThemeToggle` | — | Night / Day. One instance, in the top bar. | done |
 | `TagInput` | — | Lists in filters: authors, labels, path globs. | planned |
 
 ### Status and data
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `Pill` | tone: ok, wait, bad, idle | The state vocabulary above. Always has a word. | planned |
-| `Count` | — | A small number on a tab or row. | planned |
-| `Stat` | — | One big figure with a label and unit. | planned |
-| `Meter` | tone follows value | Budget used against its limit. | planned |
-| `SegmentBar` | — | A run's units as coloured segments. | planned |
-| `DataTable` | density: regular, compact · sortable columns | Numeric columns right-aligned in the data face. Scrolls inside itself. | planned |
-| `KeyValue` | — | Label and value pairs: run details. | planned |
+| `Pill` | tone: ok, wait, bad, idle | The state vocabulary above. Always has a word. | done |
+| `Count` | — | A small number on a tab or row. | done |
+| `Stat` | — | One big figure with a label and unit. | done |
+| `Meter` | tone follows value | Budget used against its limit: within budget, close to limit from 80 %, over budget at 100 %. | done |
+| `SegmentBar` | — | A run's units as coloured segments. | done |
+| `DataTable` | density: regular, compact · sortable columns | Numeric columns right-aligned in the data face. Scrolls inside itself. | done |
+| `KeyValue` | — | Label and value pairs: run details. | done |
 | `Chart` | bar, line, stacked bar | Token spend over time, by role, by model. Colours from tokens only. | planned |
-| `Mono` | inline, block | Ids, paths, commands. Block has a copy button. | planned |
+| `Mono` | inline, block | Ids, paths, commands. Block has a copy button and scrolls inside itself. | done |
 | `Diff` | — | A file's changes. | planned |
 | `LogView` | — | Streaming text in a sunken well. | planned |
 | `Markdown` | — | A spec and the plan written into it. | planned |
@@ -115,37 +116,66 @@ row when it lands.
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `AppShell` | — | Top bar with the mark, primary tabs, content area. | planned |
-| `Tabs` | primary (app), secondary (inside a view) | | planned |
-| `Panel` | plain, titled | The one container. No nested panels. | planned |
-| `Stack`, `Row`, `Grid` | gap from space tokens | Layout primitives screens are allowed to use. | planned |
-| `PageHeader` | — | Title in the display face, actions on the right. | planned |
-| `Divider` | — | | planned |
-| `EmptyState` | — | Says what will appear here and offers the first action. | planned |
+| `AppShell` | — | Top bar with the mark, primary tabs, content area. | done |
+| `Tabs` | primary (app), secondary (inside a view) | | done |
+| `Panel` | plain, titled | The one container. No nested panels. | done |
+| `Stack`, `Row`, `Grid` | gap from space tokens | Layout primitives screens are allowed to use. | done |
+| `PageHeader` | — | Title in the display face, actions on the right. | done |
+| `Divider` | — | | done |
+| `EmptyState` | — | Says what will appear here and offers the first action. | done |
 
 ### Feedback and overlays
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `Dialog` | — | | planned |
-| `ConfirmDialog` | regular, danger | Names the thing and the consequence. | planned |
-| `Toast` | tone: ok, bad, idle | Says what happened. | planned |
-| `Banner` | tone: wait, bad, idle | Persistent: "connected read-only", "supervisor is not running". | planned |
+| `Dialog` | — | | done |
+| `ConfirmDialog` | regular, danger | Names the thing and the consequence. | done |
+| `Toast` | tone: ok, bad, idle | Says what happened. Shown through `ToastProvider` and `useToast()`; failures stay until dismissed. | done |
+| `Banner` | tone: wait, bad, idle | Persistent: "connected read-only", "supervisor is not running". | done |
 | `Tooltip` | — | Never the only place information lives. | planned |
-| `Loader` | inline, block | Pixel animation, stepped. | planned |
+| `Loader` | inline, block | Pixel animation, stepped. | done |
 | `Skeleton` | — | For lists that load. | planned |
 
 ### Brand and product pieces
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `Logo` | mark, lockup, favicon | From `brand/`. Never redrawn in a screen. | planned |
-| `PixelIcon` | size: sm, md, lg | Named icons from one sprite set. New icons are drawn on the 8 px grid and added to the set. | planned |
-| `RunCard` | — | One run in a list: title, id, crew, tokens, `Pill`, `SegmentBar`. | planned |
+| `Logo` | mark, lockup, favicon | From `brand/`, parsed from the generated SVGs. The lockup's first word takes `--bf-text`, which reproduces both brand lockups. Never redrawn in a screen. | done |
+| `PixelIcon` | size: sm, md, lg | Named icons from `brand/` (track icons and interface icons). Colour from tokens. New icons are drawn on the 8 px grid in `brand/generate.py`. | done |
+| `RunCard` | — | One run in a list: title, id, crew, tokens, `Pill`, `SegmentBar`. | done |
 | `PlanView` | — | The architect's plan: units, crew size, what was not needed. | planned |
-| `OrderCard` | — | A review order: forge, repository, filters, `Switch`. | planned |
+| `OrderCard` | — | A review order: forge, repository, filters, `Switch`. | done |
 | `PairDevice` | — | QR code, link with copy, countdown of the one-time code. | planned |
 | `DeviceRow` | — | A paired device with revoke. | planned |
+
+## Working on it
+
+From `control-center/web/`:
+
+```bash
+pnpm install
+pnpm dev          # the showcase at http://localhost:5173/#/showcase
+pnpm test         # render, keyboard and axe checks per component, token contrast, the rules above
+pnpm typecheck && pnpm lint && pnpm build   # build writes dist/, which the Go service embeds
+```
+
+`#/showcase` renders every component in a Night and a Day scope side by side;
+`#/showcase/screen` is a whole screen composed from the components.
+
+- **Styles** live in one CSS module per component (`Button.module.css`), next to
+  its `.tsx`. States are styled from attributes (`data-tone`, `aria-checked`),
+  so tests and assistive technology read the same thing the styles do.
+- **Components accept no `className` or `style`**; their props types leave them
+  out, which is rule 7 enforced by TypeScript. State tones are typed too
+  (`StateTone`, `BannerTone`, `ToastTone`).
+- **Narrow screens** start below `40rem`, written literally in media queries
+  because they cannot read custom properties. There and on touch screens
+  controls grow to `--bf-control-lg`.
+- **Contrast** is checked in `tokens.test.ts` over the pairs components draw,
+  in both themes. A new colour pair is added there in the same change.
+- **The rules** above that can be read from source (no raw colours, no
+  `--bf-raw-*`, no pixel font sizes or font names outside `tokens.css`, no
+  hand-made controls in screens) are checked in `rules.test.ts`.
 
 ## Adding a component
 
@@ -155,5 +185,7 @@ row when it lands.
    disabled, loading, error, empty, and long content.
 4. Keyboard and screen reader: reachable, operable, labelled, focus ring from
    `--bf-focus-ring`.
-5. Add it to the showcase page so it can be looked at in isolation.
-6. Add or update its row in the inventory above.
+5. Add it to the showcase (`showcase/specimens.tsx`) in all its states.
+6. Test it in `__tests__/`: its states, its keyboard use, and
+   `expectNoA11yViolations`.
+7. Export it from `index.ts`, and add or update its row in the inventory above.
