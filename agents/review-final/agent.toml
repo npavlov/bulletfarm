@@ -1,0 +1,7 @@
+description = "Witness final reviewer: verifies specialist evidence and decides which findings are ready to publish."
+scope = "rig"
+option_defaults = { model = "strong" }
+min_active_sessions = 0
+max_active_sessions = 2
+wake_mode = "fresh"
+idle_timeout = "30m"
