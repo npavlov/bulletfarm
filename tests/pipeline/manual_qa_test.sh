@@ -78,5 +78,6 @@ t_contains 'gate passed' 'action=pass' "$T_OUT"
 t_eq 'preview stopped' stopped "$(bf env status "$qa" --json | jq -r .state)"
 t_status 'feature history contains every result and original published head' 0 jq -e --arg head "$head" \
   '.reports[0] | .state=="done" and .headSha==$head and (.criteria|map(.result))==["pass","untested"]' <<< "$(bf qa reports "$source_id" --json)"
+t_contains 'human-readable QA history is also available through the pack CLI' '[untested] Graphical control is keyboard accessible.'   "$(engine bulletfarm qa reports "$source_id")"
 t_eq 'source checkout unchanged' "$source_status" "$(git -C "$rig" status --porcelain --untracked-files=no)"
 t_done

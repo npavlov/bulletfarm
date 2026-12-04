@@ -263,7 +263,21 @@ if $PROGRAM_NAME == __FILE__
     when 'gate' then flow.with_source_lock { flow.finish(qa) }; exit 0
     else abort 'unknown QA action'
     end
-    puts(json == '1' ? JSON.generate(state) : JSON.pretty_generate(state))
+    if json == '1'
+      puts JSON.generate(state)
+    else
+      reports = state.fetch('reports') { [state] }
+      puts "No Manual QA runs for #{source}." if reports.empty?
+      reports.each do |report|
+        puts "Manual QA #{report.fetch('qaRunId')}  #{report.fetch('state')}  #{report.fetch('headSha')}"
+        puts report['summary'] if report['summary']
+        puts report['blockedReason'] if report['blockedReason']
+        report.fetch('criteria', []).each do |entry|
+          puts "  [#{entry.fetch('result')}] #{entry.fetch('criterion')}"
+          puts "    #{entry.fetch('action')} — #{entry.fetch('evidence')}"
+        end
+      end
+    end
   rescue QAInfrastructureError => e
     warn "qa: #{e.message}"
     exit(action == 'gate' ? 75 : 1)
