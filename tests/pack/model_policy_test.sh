@@ -24,4 +24,37 @@ PATCH
 resolved="$(config)" || exit 1
 t_eq 'city config sets the tier for the whole Hand role' standard "$(tier implementer)"
 t_eq 'another role keeps its tier' strong "$(tier architect)"
+
+# The scratch city's file store runs the native control loop without a
+# controller daemon, durable bead server, or model session.
+sed 's/provider = "bd"/provider = "file"/' "$city/city.toml" > "$city/city.next" && mv -f "$city/city.next" "$city/city.toml" || exit 1
+mkdir -p "$city/agents/control-dispatcher" "$city/.gc/bulletfarm/gates"
+printf 'scope="rig"\nstart_command="gc convoy control --serve"\n' > "$city/agents/control-dispatcher/agent.toml"
+gate="$city/.gc/bulletfarm/gates/fail"
+printf '#!/bin/bash\nexit 1\n' > "$gate"
+chmod +x "$gate"
+engine() { gc --city "$city" --rig demo "$@" 2>/dev/null; }
+store="$city/.gc/beads.json"
+
+check_retry() {
+  local formula="$1" step="$2" role="$3" expected="$4" convoy recipe worker control target retry
+  shift 4
+  convoy="$(engine convoy create fixture --json | jq -er .convoy_id)" || return 1
+  recipe="$(engine formula cook "$formula" --attach "$convoy" "$@" --json)" || return 1
+  worker="$(jq -er --arg key "$formula.$step.iteration.1" '.id_mapping[$key]' <<< "$recipe")" || return 1
+  control="$(jq -er --arg key "$formula.$step" '.id_mapping[$key]' <<< "$recipe")" || return 1
+  target="$(jq -er --arg id "$worker" '.beads[] | select(.id==$id) | .metadata["gc.routed_to"]' "$store")" || return 1
+  t_eq "$formula starts in the assigned pool" "demo/bulletfarm.$role" "$target"
+  # Stand in only for the worker finishing its first attempt. The real gc
+  # control command then runs the failing gate and creates the next attempt.
+  jq --arg id "$worker" '(.beads[]|select(.id==$id)).status="closed"' "$store" > "$store.next" && mv -f "$store.next" "$store" || return 1
+  t_status "$formula runs its native control step" 0 engine convoy control "$control"
+  t_contains "$formula failed check triggers retry" "action=retry" "$T_OUT"
+  retry="$(jq -cer --arg ctl "$control" '.beads[] | select(.metadata["gc.control_for"]==$ctl and .metadata["gc.attempt"]=="2") | .metadata' "$store")" || return 1
+  t_eq "$formula retry claims the original pool" "$target" "$(jq -r '.["gc.routed_to"]' <<< "$retry")"
+  t_eq "$formula retry has the original tier" "$expected" "$(tier "${target##*.}")"
+  t_status "$formula retry does not inject a model override" 0 jq -e     '(has("opt_model") or has("gc.opt_model")) | not' <<< "$retry"
+}
+check_retry bulletfarm-unit implement implementer standard --var implementer=demo/bulletfarm.implementer --var "unit_gate=$gate" || exit 1
+check_retry bulletfarm-plan plan architect strong --var architect=demo/bulletfarm.architect --var run_id=demo-run --var assignment=demo-assignment --var "plan_gate=$gate" || exit 1
 t_done
