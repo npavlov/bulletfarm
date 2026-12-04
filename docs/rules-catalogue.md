@@ -3,9 +3,19 @@
 Bullet Farm gives every agent the rig's rules, whichever harness runs it
 (see "Reads every harness's rules" in `AGENTS.md`). This page lists, for each
 harness, which files hold those rules, how the harness finds them, how they
-import other files and how they are scoped to paths. The collector
-(bf-0bl.2.2 to bf-0bl.2.5) is built from this page. The last sections define
-the normalized model the collector produces.
+import other files and how they are scoped to paths.
+
+Run `lib/rules.sh /path/to/worktree` at any location to print the normalized
+rules as a JSON array. Pack scripts can source `lib/rules.sh` and call
+`bf_rules_collect WORKTREE`. Pass the worktree root. The collector reads the
+working copies of tracked files and writes diagnostics to stderr on failure.
+It needs Git and Ruby 2.6 or newer with its standard YAML and JSON libraries.
+
+The four settings files in R10 are read from the worktree root. For Codex,
+the collector reads the root TOML key `project_doc_fallback_filenames` as an
+array of single- or double-quoted filenames, including comments, trailing
+commas and arrays split over lines. For Aider, `read` accepts a single
+repository-relative path or a YAML list of such paths.
 
 Researched on 2026-12-04 against the official documentation linked under each
 harness. Where the documentation is silent or two official pages disagree, the
@@ -33,10 +43,9 @@ The last column of every table is what Bullet Farm does with the file:
 
 ## Rules for the collector that hold for every harness
 
-These are the decisions that make one bundle out of many harnesses. Each is a
-proposal derived from the harness behaviour below. **R3, R4, R5, R6 and R10,
-and a few per-file choices, are open for the owner to confirm** (see
-[Open questions](#open-questions)).
+These decisions define how the collector combines files from different
+harnesses. The [accepted proposals](#decided-proposals) record the choices
+where those harnesses differ.
 
 - **R1. Read the run's worktree, tracked files only.** List candidates with
   `git ls-files` in the worktree. Untracked and ignored files are never rules.
