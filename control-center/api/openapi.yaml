@@ -595,6 +595,41 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/qa:
+    parameters:
+      - name: runId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: listManualQaReports
+      tags: [runs]
+      summary: Read hands-on QA reports for one finished feature.
+      responses:
+        "200":
+          description: QA attempts and observed results, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManualQAHistory" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    post:
+      operationId: startManualQa
+      tags: [runs]
+      summary: Request hands-on QA against the finished feature's published head.
+      responses:
+        "200":
+          description: The isolated QA run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManualQAReport" }
+        "409":
+          description: The feature or its preview is unavailable for QA.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/environment:
     parameters:
       - name: runId
@@ -769,6 +804,33 @@ components:
         output: { type: string }
         cacheRead: { type: string }
         cacheWrite: { type: string }
+    ManualQAHistory:
+      type: object
+      required: [sourceRunId, reports]
+      properties:
+        sourceRunId: { type: string }
+        reports: { type: array, items: { $ref: "#/components/schemas/ManualQAReport" } }
+    ManualQAReport:
+      type: object
+      required: [sourceRunId, qaRunId, headSha, state]
+      properties:
+        sourceRunId: { type: string }
+        qaRunId: { type: string }
+        headSha: { type: string }
+        state: { type: string, enum: [preparing, running, done, blocked] }
+        summary: { type: string }
+        blockedReason: { type: string }
+        criteria:
+          type: array
+          items:
+            type: object
+            required: [criterion, result, action, evidence]
+            properties:
+              criterion: { type: string }
+              result: { type: string, enum: [pass, fail, untested] }
+              action: { type: string }
+              evidence: { type: string }
+              interaction_ids: { type: array, items: { type: string } }
     RunEnvironment:
       type: object
       required: [runId, state, url, message, log]

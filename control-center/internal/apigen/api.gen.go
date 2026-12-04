@@ -105,6 +105,51 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for ManualQAReportCriteriaResult.
+const (
+	Fail     ManualQAReportCriteriaResult = "fail"
+	Pass     ManualQAReportCriteriaResult = "pass"
+	Untested ManualQAReportCriteriaResult = "untested"
+)
+
+// Valid indicates whether the value is a known member of the ManualQAReportCriteriaResult enum.
+func (e ManualQAReportCriteriaResult) Valid() bool {
+	switch e {
+	case Fail:
+		return true
+	case Pass:
+		return true
+	case Untested:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManualQAReportState.
+const (
+	ManualQAReportStateBlocked   ManualQAReportState = "blocked"
+	ManualQAReportStateDone      ManualQAReportState = "done"
+	ManualQAReportStatePreparing ManualQAReportState = "preparing"
+	ManualQAReportStateRunning   ManualQAReportState = "running"
+)
+
+// Valid indicates whether the value is a known member of the ManualQAReportState enum.
+func (e ManualQAReportState) Valid() bool {
+	switch e {
+	case ManualQAReportStateBlocked:
+		return true
+	case ManualQAReportStateDone:
+		return true
+	case ManualQAReportStatePreparing:
+		return true
+	case ManualQAReportStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrderType.
 const (
 	Exec    OrderType = "exec"
@@ -254,25 +299,25 @@ func (e RunDispatchMode) Valid() bool {
 
 // Defines values for RunEnvironmentState.
 const (
-	Failed   RunEnvironmentState = "failed"
-	Running  RunEnvironmentState = "running"
-	Starting RunEnvironmentState = "starting"
-	Stopped  RunEnvironmentState = "stopped"
-	Stopping RunEnvironmentState = "stopping"
+	RunEnvironmentStateFailed   RunEnvironmentState = "failed"
+	RunEnvironmentStateRunning  RunEnvironmentState = "running"
+	RunEnvironmentStateStarting RunEnvironmentState = "starting"
+	RunEnvironmentStateStopped  RunEnvironmentState = "stopped"
+	RunEnvironmentStateStopping RunEnvironmentState = "stopping"
 )
 
 // Valid indicates whether the value is a known member of the RunEnvironmentState enum.
 func (e RunEnvironmentState) Valid() bool {
 	switch e {
-	case Failed:
+	case RunEnvironmentStateFailed:
 		return true
-	case Running:
+	case RunEnvironmentStateRunning:
 		return true
-	case Starting:
+	case RunEnvironmentStateStarting:
 		return true
-	case Stopped:
+	case RunEnvironmentStateStopped:
 		return true
-	case Stopping:
+	case RunEnvironmentStateStopping:
 		return true
 	default:
 		return false
@@ -461,6 +506,35 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// ManualQAHistory defines model for ManualQAHistory.
+type ManualQAHistory struct {
+	Reports     []ManualQAReport `json:"reports"`
+	SourceRunId string           `json:"sourceRunId"`
+}
+
+// ManualQAReport defines model for ManualQAReport.
+type ManualQAReport struct {
+	BlockedReason string `json:"blockedReason,omitempty"`
+	Criteria      []struct {
+		Action         string                       `json:"action"`
+		Criterion      string                       `json:"criterion"`
+		Evidence       string                       `json:"evidence"`
+		InteractionIds []string                     `json:"interaction_ids,omitempty"`
+		Result         ManualQAReportCriteriaResult `json:"result"`
+	} `json:"criteria,omitempty"`
+	HeadSha     string              `json:"headSha"`
+	QaRunId     string              `json:"qaRunId"`
+	SourceRunId string              `json:"sourceRunId"`
+	State       ManualQAReportState `json:"state"`
+	Summary     string              `json:"summary,omitempty"`
+}
+
+// ManualQAReportCriteriaResult defines model for ManualQAReport.Criteria.Result.
+type ManualQAReportCriteriaResult string
+
+// ManualQAReportState defines model for ManualQAReport.State.
+type ManualQAReportState string
 
 // ModelPrice USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places.
 type ModelPrice struct {
@@ -973,6 +1047,12 @@ type ServerInterface interface {
 	// Start the verified local build and wait for readiness.
 	// (PUT /api/v1/runs/{runId}/environment)
 	StartRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
+	// Read hands-on QA reports for one finished feature.
+	// (GET /api/v1/runs/{runId}/qa)
+	ListManualQaReports(w http.ResponseWriter, r *http.Request, runId string)
+	// Request hands-on QA against the finished feature's published head.
+	// (POST /api/v1/runs/{runId}/qa)
+	StartManualQa(w http.ResponseWriter, r *http.Request, runId string)
 	// Return the design to the Architect with a note.
 	// (POST /api/v1/runs/{runId}/send-back)
 	SendBackRunDesign(w http.ResponseWriter, r *http.Request, runId string)
@@ -1879,6 +1959,72 @@ func (siw *ServerInterfaceWrapper) StartRunEnvironment(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListManualQaReports operation middleware
+func (siw *ServerInterfaceWrapper) ListManualQaReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListManualQaReports(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartManualQa operation middleware
+func (siw *ServerInterfaceWrapper) StartManualQa(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartManualQa(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SendBackRunDesign operation middleware
 func (siw *ServerInterfaceWrapper) SendBackRunDesign(w http.ResponseWriter, r *http.Request) {
 
@@ -2140,6 +2286,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StopRunEnvironment)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.GetRunEnvironment)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StartRunEnvironment)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.ListManualQaReports)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.StartManualQa)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/send-back", wrapper.SendBackRunDesign)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/usage", wrapper.GetUsage)
@@ -3044,6 +3192,67 @@ func (response StartRunEnvironment502JSONResponse) VisitStartRunEnvironmentRespo
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListManualQaReportsRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type ListManualQaReportsResponseObject interface {
+	VisitListManualQaReportsResponse(w http.ResponseWriter) error
+}
+
+type ListManualQaReports200JSONResponse ManualQAHistory
+
+func (response ListManualQaReports200JSONResponse) VisitListManualQaReportsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListManualQaReports502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListManualQaReports502JSONResponse) VisitListManualQaReportsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartManualQaRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type StartManualQaResponseObject interface {
+	VisitStartManualQaResponse(w http.ResponseWriter) error
+}
+
+type StartManualQa200JSONResponse ManualQAReport
+
+func (response StartManualQa200JSONResponse) VisitStartManualQaResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartManualQa409JSONResponse Error
+
+func (response StartManualQa409JSONResponse) VisitStartManualQaResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StartManualQa502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response StartManualQa502JSONResponse) VisitStartManualQaResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type SendBackRunDesignRequestObject struct {
 	RunId string `json:"runId"`
 	Body  *SendBackRunDesignJSONRequestBody
@@ -3238,6 +3447,12 @@ type StrictServerInterface interface {
 	// Start the verified local build and wait for readiness.
 	// (PUT /api/v1/runs/{runId}/environment)
 	StartRunEnvironment(ctx context.Context, request StartRunEnvironmentRequestObject) (StartRunEnvironmentResponseObject, error)
+	// Read hands-on QA reports for one finished feature.
+	// (GET /api/v1/runs/{runId}/qa)
+	ListManualQaReports(ctx context.Context, request ListManualQaReportsRequestObject) (ListManualQaReportsResponseObject, error)
+	// Request hands-on QA against the finished feature's published head.
+	// (POST /api/v1/runs/{runId}/qa)
+	StartManualQa(ctx context.Context, request StartManualQaRequestObject) (StartManualQaResponseObject, error)
 	// Return the design to the Architect with a note.
 	// (POST /api/v1/runs/{runId}/send-back)
 	SendBackRunDesign(ctx context.Context, request SendBackRunDesignRequestObject) (SendBackRunDesignResponseObject, error)
@@ -4138,6 +4353,58 @@ func (sh *strictHandler) StartRunEnvironment(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartRunEnvironmentResponseObject); ok {
 		if err := validResponse.VisitStartRunEnvironmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListManualQaReports operation middleware
+func (sh *strictHandler) ListManualQaReports(w http.ResponseWriter, r *http.Request, runId string) {
+	var request ListManualQaReportsRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListManualQaReports(ctx, request.(ListManualQaReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListManualQaReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListManualQaReportsResponseObject); ok {
+		if err := validResponse.VisitListManualQaReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartManualQa operation middleware
+func (sh *strictHandler) StartManualQa(w http.ResponseWriter, r *http.Request, runId string) {
+	var request StartManualQaRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartManualQa(ctx, request.(StartManualQaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartManualQa")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartManualQaResponseObject); ok {
+		if err := validResponse.VisitStartManualQaResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

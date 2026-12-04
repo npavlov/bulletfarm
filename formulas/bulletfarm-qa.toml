@@ -1,0 +1,37 @@
+formula = "bulletfarm-qa"
+description = "Exercise one finished feature after an explicit operator request."
+
+[requires]
+formula_compiler = ">=2.0.0"
+[vars.reviewer]
+required = true
+[vars.qa_run]
+required = true
+[vars.source_run]
+required = true
+[vars.head]
+required = true
+[vars.tree]
+required = true
+[vars.spec]
+required = true
+[vars.criteria]
+required = true
+[vars.url]
+required = true
+[vars.receipts]
+required = true
+[vars.gate]
+required = true
+
+[[steps]]
+id = "exercise"
+title = "Exercise the finished feature from {{source_run}}"
+description = "Read the pinned spec at {{spec}} and criteria at {{criteria}}. Exercise the feature on its isolated preview at {{url}}. Write the report to {{receipts}}/<iteration-id>.json."
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.run_id" = "{{qa_run}}", "bf.qa_source" = "{{source_run}}", "bf.qa_head" = "{{head}}", "bf.worktree" = "{{tree}}", "bf.spec_dir" = "{{spec}}", "bf.qa_criteria" = "{{criteria}}", "bf.qa_url" = "{{url}}", "bf.receipt_dir" = "{{receipts}}", "bf.role" = "manual-qa", "bf.unit_id" = "qa" }
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "2m"

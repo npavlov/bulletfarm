@@ -1,0 +1,240 @@
+require 'tempfile'
+require_relative '../../lib/design-flow'
+require_relative '../env/preview'
+
+class ManualQA < DesignFlow
+  def initialize(city, name, rig, base, run)
+    super
+    @pack = File.expand_path('../..', __dir__)
+  end
+
+  def runs
+    raw = command(*@bd, 'list', '--all', '--type', 'convoy', '--limit', '0', '--metadata-field', "bf.qa_source=#{@run}", '--json')
+    JSON.parse(raw).select { |row| row.dig('metadata', 'bf.qa_source') == @run }
+                   .sort_by { |row| [row['created_at'].to_s, row.fetch('id')] }.reverse
+  end
+
+  def view(row)
+    m = row.fetch('metadata')
+    out = {'sourceRunId'=>@run, 'qaRunId'=>row.fetch('id'), 'headSha'=>m.fetch('bf.qa_head'), 'state'=>m.fetch('bf.qa_state')}
+    out['summary'] = m['bf.qa_message'] if m['bf.qa_message']
+    if (raw = m['bf.qa_report'])
+      report = raw.is_a?(String) ? JSON.parse(raw) : raw
+      out['summary'] = report.fetch('summary')
+      out['criteria'] = report['criteria'] if report.key?('criteria')
+      out['blockedReason'] = report['blocked_reason'] if report.key?('blocked_reason')
+    end
+    out
+  end
+
+  def history
+    {'sourceRunId'=>@run, 'reports'=>runs.map { |row| view(row) }}
+  end
+
+  def write(path, bytes)
+    Tempfile.create('qa', File.dirname(path)) do |tmp|
+      tmp.write(bytes)
+      tmp.close
+      File.rename(tmp.path, path)
+    end
+  end
+
+  def set(id, fields)
+    command(*@bd, 'update', id, '--metadata', JSON.generate(fields))
+  end
+
+  def qa_dir(id)
+    File.join(@city, '.gc/bulletfarm/receipts', id)
+  end
+
+  def handoff(file, role)
+    raise 'missing QA handoff receipt' unless file && File.file?(file) && !File.symlink?(file) &&
+      File.dirname(File.realpath(file)) == File.realpath(qa_dir(@run))
+    r = JSON.parse(File.binread(file))
+    raise 'QA handoff belongs to another run' unless r['role'] == role && r['run_id'] == @run && r['status'] == 'done'
+    r
+  end
+
+  def criteria(m, tree, spec)
+    if m.fetch('bf.flow') == 'full'
+      design = File.join(spec, 'design.md')
+      raise 'published design differs from accepted design' unless File.file?(design) && !File.symlink?(design) &&
+        Digest::SHA256.file(design).hexdigest == m.fetch('bf.design_sha256')
+      plan = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/plan.sh'), 'json', @city, @name, tree, spec, m.fetch('bf.max_hands').to_s))
+      expected = plan.fetch('units').flat_map { |unit| unit.fetch('acceptance') }
+      files = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json')).map do |row|
+        row.fetch('metadata', {})['bf.tester_receipt']
+      end.compact
+    else
+      solo = handoff(m.fetch('bf.solo_receipt'), 'solo')
+      expected = solo.fetch('acceptance').map { |entry| entry.fetch('criterion') }
+      files = [m['bf.tester_receipt']].compact
+    end
+    scenarios = files.uniq.flat_map { |path| handoff(path, 'tester').fetch('manual_qa', []) }
+    expected = (expected + scenarios.map { |s| s.fetch('criterion') }).uniq
+    raise 'finished feature has no acceptance criteria' unless expected.any? && expected.all? { |s| s.is_a?(String) && !s.strip.empty? }
+    {'criteria'=>expected, 'testerScenarios'=>scenarios}
+  end
+
+  def worktree(qa, sha)
+    tree = command('/bin/bash', '-c', '
+      . "$1/worktree.sh"; target="$(_bf_worktree_path "$2" "$3" "$4/run")" || exit 1
+      branch="bulletfarm/run-$4"
+      if _bf_worktree_owned "$2" "$target" "$branch"; then printf "%s\n" "$target"
+      else _bf_worktree_add "$2" "$target" "$branch" "$5"; fi
+    ', 'qa-worktree', File.join(@pack, 'lib'), @rig, @base, qa, sha).strip
+    raise 'QA worktree has moved off the published commit' unless command('git', '-C', tree, 'rev-parse', 'HEAD').strip == sha
+    tree
+  end
+
+  def with_source_lock
+    lock_dir = File.join(@city, '.gc/bulletfarm/qa-locks', @name)
+    FileUtils.mkdir_p(lock_dir, mode: 0700)
+    File.open(File.join(lock_dir, @run), 'a', 0600) do |lock|
+      lock.flock(File::LOCK_EX)
+      yield
+    end
+  end
+
+  def dispatch
+    with_source_lock do
+      source = record(@run)
+      m = source.fetch('metadata')
+      sha = m.fetch('bf.published_head', '')
+      unless source['issue_type'] == 'convoy' && source['status'] == 'closed' && m['bf.phase'] == 'draft' &&
+             m['bf.rig'] == @name && %w[full direct].include?(m['bf.flow']) && /\A[a-f0-9]{40}([a-f0-9]{24})?\z/.match?(sha)
+        raise 'Manual QA requires a finished feature with a published revision on this rig'
+      end
+      active = runs.find { |row| row['status'] != 'closed' && row.dig('metadata','bf.qa_head') == sha }
+      return view(active) if active && active.dig('metadata','bf.qa_state') == 'running'
+      qa = active && active.fetch('id')
+      unless qa
+        attrs = {'bf.rig'=>@name, 'bf.qa_source'=>@run, 'bf.qa_head'=>sha, 'bf.qa_state'=>'preparing'}
+        qa = command(*@bd, 'create', "Manual QA: #{source.fetch('title')}", '--type', 'convoy', '--labels', 'owned',
+                     '--metadata', JSON.generate(attrs), '--silent').strip
+      end
+      raise 'invalid QA convoy id' unless /\A[a-z0-9][a-z0-9-]*\z/.match?(qa)
+      begin
+        prepare(qa, sha, m)
+      rescue StandardError => e
+        # Once cooked, a native workflow can be executing immediately. Preserve
+        # its live environment and let the next request reconcile the attachment.
+        assignment = "#{qa}-exercise"
+        edges = JSON.parse(command(*@bd, 'list', '--all', '--id', assignment, '--json')).first
+        unless edges && record(assignment).fetch('dependencies', []).any? { |d| d['dependency_type'] == 'blocks' }
+          Preview.new(@city, @name, qa).stop
+          set(qa, 'bf.qa_state'=>'blocked', 'bf.qa_message'=>e.message)
+          command(*@bd, 'close', qa, '--reason', 'QA could not start')
+        end
+        raise
+      end
+      view(record(qa))
+    end
+  end
+
+  def prepare(qa, sha, source)
+    tree = worktree(qa, sha)
+    rel = source.fetch('bf.spec_dir')
+    spec = File.realpath(File.expand_path(rel, tree))
+    raise 'expected a spec folder inside the QA checkout' unless File.directory?(spec) && spec.start_with?(tree + '/')
+    dir = qa_dir(qa)
+    FileUtils.mkdir_p(dir, mode: 0700)
+    inputs = criteria(source, tree, spec)
+    expected = File.join(dir, 'criteria.json')
+    write(expected, JSON.generate(inputs))
+    profile = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/profile.sh'), 'confirmed', @city, @name, tree))
+    raise 'the confirmed profile needs an isolated preview for Manual QA' unless profile['environment']
+    preview = Preview.new(@city, @name, qa).start(tree, profile)
+    raise "QA preview could not start: #{preview['message']}" unless preview['state'] == 'running'
+    gate = command('/bin/bash', File.join(__dir__, 'gate.sh'), 'install', @city, @name, @rig, @base, qa, @run).strip
+    assign = "#{qa}-exercise"
+    rows = JSON.parse(command(*@bd, 'list', '--all', '--id', assign, '--json'))
+    if rows.empty?
+      command(*@bd, 'create', "Exercise #{@run}", '--id', assign, '--silent', '--metadata', JSON.generate('bf.run_id'=>qa))
+    end
+    row = record(assign)
+    raise 'unrelated QA assignment' unless row.dig('metadata', 'bf.run_id') == qa
+    roots = row.fetch('dependencies', []).select { |d| d['dependency_type'] == 'blocks' }
+    raise 'unexpected extra QA workflow' if roots.size > 1
+    set(qa, 'bf.qa_tree'=>tree, 'bf.qa_expected'=>Digest::SHA256.file(expected).hexdigest)
+    if roots.empty?
+      vars = {'reviewer'=>"#{@name}/bulletfarm.manual-qa", 'source_run'=>@run,'qa_run'=>qa, 'head'=>sha,'tree'=>tree,
+              'spec'=>spec,'criteria'=>expected,'url'=>preview.fetch('url'),'receipts'=>dir,'gate'=>gate}
+      root = JSON.parse(command(*@gc, 'formula', 'cook', 'bulletfarm-qa', '--attach', assign,
+        *vars.flat_map { |k,v| ['--var', "#{k}=#{v}"] }, '--json')).fetch('root_id')
+    else
+      root = roots.first.fetch('id')
+      raise 'unexpected attached workflow' unless record(root).dig('metadata','gc.formula_name') == 'bulletfarm-qa'
+    end
+    set(qa, 'bf.qa_state'=>'running','bf.qa_workflow'=>root)
+  end
+
+  def finish(qa)
+    row = record(qa)
+    m = row.fetch('metadata')
+    raise 'wrong QA source' unless m['bf.qa_source'] == @run
+    if row['status'] == 'closed'
+      return if m['bf.qa_state'] == 'done'
+      raise view(row)['blockedReason'] || view(row)['summary'] || 'QA run is closed'
+    end
+    id = ENV.fetch('GC_BEAD_ID')
+    raise 'invalid QA iteration' unless /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/.match?(id)
+    it = record(id).fetch('metadata')
+    raise 'QA gate was invoked for a different iteration' unless it['bf.run_id'] == qa && it['bf.qa_source'] == @run && it['bf.role'] == 'manual-qa'
+    dir = qa_dir(qa)
+    path = File.join(dir, id + '.json')
+    begin
+      receipt = check_report(path, it, m, dir, qa, id)
+    rescue StandardError => e
+      Preview.new(@city, @name, qa).stop
+      set(qa, 'bf.qa_state'=>'blocked','bf.qa_message'=>e.message)
+      command(*@bd, 'close', qa, '--reason', 'QA report validation failed')
+      raise
+    end
+    Preview.new(@city, @name, qa).stop
+    set(qa, 'bf.qa_report'=>JSON.generate(receipt),'bf.qa_state'=>receipt.fetch('status'))
+    command(*@bd, 'close', qa, '--reason', receipt.fetch('summary'))
+    raise receipt.fetch('blocked_reason') if receipt['status'] == 'blocked'
+  end
+
+  def check_report(path, iteration, m, dir, qa, id)
+    raise 'missing regular QA receipt' unless File.file?(path) && !File.symlink?(path)
+    raw = File.binread(path)
+    raise 'QA receipt exceeds 64 KiB' if raw.bytesize > 65_536
+    r = JSON.parse(raw)
+    binary = ENV['BULLETFARM_CC_BIN'] || (File.executable?(File.join(@pack,'control-center/bin/bulletfarm-cc')) ? File.join(@pack,'control-center/bin/bulletfarm-cc') : 'bulletfarm-cc')
+    Tempfile.create('qa-receipt', dir) do |tmp|
+      tmp.write(raw); tmp.flush
+      _out, error, code = Open3.capture3(binary, 'check-receipt', File.join(@pack,'agents/manual-qa/receipt.schema.json'), tmp.path)
+      raise "invalid QA receipt: #{error.strip}" unless code.exitstatus == (r['status'] == 'blocked' ? 3 : 0)
+    end
+    raise 'QA receipt identity differs from the assignment' unless r['source_run_id'] == @run && r['run_id'] == qa &&
+      r['bead_id'] == id && r['head_sha'] == m.fetch('bf.qa_head') && r['attempt'] == Integer(iteration.fetch('gc.attempt', 1))
+    return r if r['status'] == 'blocked'
+    tree = m.fetch('bf.qa_tree')
+    raise 'QA checkout moved or tracked source changed' unless command('git', '-C', tree, 'rev-parse', 'HEAD').strip == r['head_sha'] &&
+      command('git', '-C', tree, 'status', '--porcelain', '--untracked-files=no').empty?
+    expected = File.join(dir, 'criteria.json')
+    raise 'QA criteria changed' unless File.file?(expected) && !File.symlink?(expected) && Digest::SHA256.file(expected).hexdigest == m.fetch('bf.qa_expected')
+    wanted = JSON.parse(File.binread(expected)).fetch('criteria')
+    raise 'QA report must cover every assigned criterion exactly once' unless r.fetch('criteria').map { |item| item.fetch('criterion') }.sort == wanted.sort
+    r
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  begin
+    action, city, rig, root, base, source, json, qa = ARGV
+    flow = ManualQA.new(city, rig, root, base, source)
+    case action
+    when 'start' then state = flow.dispatch
+    when 'reports' then state = flow.history
+    when 'gate' then flow.with_source_lock { flow.finish(qa) }; exit 0
+    else abort 'unknown QA action'
+    end
+    puts(json == '1' ? JSON.generate(state) : JSON.pretty_generate(state))
+  rescue StandardError => e
+    warn "qa: #{e.message}"
+    exit 1
+  end
+end

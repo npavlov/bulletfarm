@@ -1,0 +1,4 @@
+description = "Check a finished feature with on-demand Manual QA"
+
+[bulletfarm]
+json = true

@@ -396,6 +396,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/qa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        /** Read hands-on QA reports for one finished feature. */
+        get: operations["listManualQaReports"];
+        put?: never;
+        /** Request hands-on QA against the finished feature's published head. */
+        post: operations["startManualQa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{runId}/environment": {
         parameters: {
             query?: never;
@@ -534,6 +554,27 @@ export interface components {
             output: string;
             cacheRead: string;
             cacheWrite: string;
+        };
+        ManualQAHistory: {
+            sourceRunId: string;
+            reports: components["schemas"]["ManualQAReport"][];
+        };
+        ManualQAReport: {
+            sourceRunId: string;
+            qaRunId: string;
+            headSha: string;
+            /** @enum {string} */
+            state: "preparing" | "running" | "done" | "blocked";
+            summary?: string;
+            blockedReason?: string;
+            criteria?: {
+                criterion: string;
+                /** @enum {string} */
+                result: "pass" | "fail" | "untested";
+                action: string;
+                evidence: string;
+                interaction_ids?: string[];
+            }[];
         };
         RunEnvironment: {
             runId: string;
@@ -1697,6 +1738,61 @@ export interface operations {
             };
             /** @description Invalid input or the run cannot accept this action. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    listManualQaReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description QA attempts and observed results, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualQAHistory"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    startManualQa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The isolated QA run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualQAReport"];
+                };
+            };
+            /** @description The feature or its preview is unavailable for QA. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
