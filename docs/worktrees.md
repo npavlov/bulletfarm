@@ -1,0 +1,15 @@
+# Run and unit worktrees
+
+Pipeline steps source `lib/worktree.sh`. With the resolved rig directory,
+worktree base, run ID and rig default branch, call
+`bf_worktree_run RIG BASE RUN DEFAULT_BRANCH`. The helper fetches the
+default branch from origin and creates `bulletfarm/run-RUN` in `BASE/RUN/run`.
+It prints the assigned worktree path on stdout.
+
+After the design has been committed on the run branch, call
+`bf_worktree_unit RIG BASE RUN UNIT` for each unit. Each Hand starts on
+`bulletfarm/unit-RUN/UNIT` at the current run commit, in its own
+`BASE/RUN/units/UNIT`. Repeating creation returns the existing assignment
+without resetting its edits or commits. Existing paths must belong to the
+expected repository and branch. Run and unit IDs use lowercase letters,
+digits and hyphens and start with a letter or digit.
