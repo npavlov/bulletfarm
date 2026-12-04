@@ -62,3 +62,19 @@ include them before they exist. Globs also match these planned additions.
 For example, `commands/download/**` claims tracked descendants and would
 conflict with another unit claiming a new `commands/download/route`.
 Every entry must resolve and each file may have only one owning unit.
+
+## Check a design
+
+Run the checker with the maximum Hand count configured for this run:
+
+```bash
+bash lib/plan.sh json CITY RIG_NAME WORKTREE SPEC_DIR MAX_HANDS
+bash lib/plan.sh files CITY RIG_NAME WORKTREE SPEC_DIR MAX_HANDS
+```
+
+Both forms validate the design against the confirmed profile in that
+worktree. `SPEC_DIR` may be absolute or relative to the worktree. On
+success, `json` returns the plan object in authored unit order and `files`
+returns a map from each unit ID to its sorted writable file paths. Save
+that ownership at dispatch so later work cannot change another unit's
+assignment. A refused plan prints its reason on stderr.
