@@ -227,4 +227,13 @@ fi
 # verb's own arguments go through verbatim.
 [ "$JSON" -eq 1 ] && { GLOBAL[$g]=--json; g=$((g + 1)); }
 
-exec "$BASH" "$PACK_DIR/commands/$VERB/run.sh" ${GLOBAL[@]+"${GLOBAL[@]}"} "$@"
+"$BASH" "$PACK_DIR/commands/$VERB/run.sh" ${GLOBAL[@]+"${GLOBAL[@]}"} "$@"
+status=$?
+case "$status" in
+  0|1|2) exit "$status" ;;
+esac
+# Keep signals recognizable to the calling shell. Translate a helper's
+# unexpected failure (including a missing executable) to "could not run".
+[ "$status" -lt 128 ] || exit "$status"
+bf_err "$VERB could not run (helper exited $status)"
+exit 2

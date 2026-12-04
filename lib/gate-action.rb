@@ -135,9 +135,12 @@ begin
     parser.on('--operator NAME') { |name_arg| actor = name_arg }
     parser.on('--reason TEXT') { |text| reason = text } if action == 'skip'
   end.parse!(flags)
-  raise 'expected RUN and ITERATION' unless run && iteration && flags.empty?
+  raise OptionParser::InvalidArgument, 'expected RUN and ITERATION' unless run && iteration && flags.empty?
   result = GateAction.new(city, name, rig, base, run, iteration, action, actor, reason).perform
   puts(json == '1' ? JSON.generate(result) : "#{action.capitalize} #{iteration} attempt #{result['attempt']}: #{result['outcome']} (#{result['operator']})")
+rescue OptionParser::ParseError => e
+  warn "gate action: #{e.message}"
+  exit 2
 rescue StandardError => e
   warn "gate action: #{e.message}"
   exit 1

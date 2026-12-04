@@ -18,6 +18,12 @@ Put it on your `PATH` with a symlink. It finds the pack through the link:
 ln -s ~/src/bulletfarm/bin/bulletfarm ~/bin/bulletfarm
 ```
 
+## Shell completion
+
+Add `source <(bulletfarm completion bash)` to Bash startup. In Zsh run
+`autoload -Uz compinit && compinit` before `source <(bulletfarm completion zsh)`.
+Both complete installed verbs, subcommands, flags, enum values and paths.
+
 ## How a verb is found and run
 
 A verb is a directory `commands/<verb>/` holding:
@@ -92,8 +98,8 @@ The rules for a read verb's `--json` output:
 | 1 | The verb ran and the answer is no: a check or gate failed, or the action was refused. The output says which and why. |
 | 2 | Could not run: bad usage, an unknown verb, `--json` on a verb without JSON, or the city or rig cannot be found. |
 
-`bulletfarm` passes the verb's exit code through unchanged. Verbs use only
-0, 1 and 2.
+The CLI maps unexpected helper failures, including a missing executable, to
+exit 2. Signals keep their conventional shell status, such as 130 for Ctrl-C.
 
 ## Unknown verbs
 

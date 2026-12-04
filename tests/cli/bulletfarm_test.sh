@@ -129,6 +129,9 @@ t_contains "not JSON" "json=0" "$T_OUT"
 
 t_status "exit 1 passes through" 1 env FAKE_RC=1 "$BASH" "$P/bin/bulletfarm" status
 t_status "exit 2 passes through" 2 env FAKE_RC=2 "$BASH" "$P/bin/bulletfarm" status
+t_status "dependency errors map to could not run" 2 env FAKE_RC=75 "$BASH" "$P/bin/bulletfarm" status
+t_contains "dependency diagnosis" "helper exited 75" "$T_OUT"
+t_status "interrupt remains an interrupt" 130 env FAKE_RC=130 "$BASH" "$P/bin/bulletfarm" status
 t_status "a foreign GC_PACK_DIR is replaced" 0 env GC_PACK_DIR="$S/city" "$BASH" "$P/bin/bulletfarm" status
 t_contains "own pack" "pack=$P" "$T_OUT"
 
