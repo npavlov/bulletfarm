@@ -1,0 +1,49 @@
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bf-border-width);
+  flex: none;
+}
+
+.dot {
+  width: var(--bf-space-1);
+  height: var(--bf-space-1);
+  background: currentColor;
+  animation: blink var(--bf-duration-loop) steps(2, end) infinite;
+}
+
+.dot:nth-child(2) {
+  animation-delay: calc(var(--bf-duration-loop) / 3);
+}
+
+.dot:nth-child(3) {
+  animation-delay: calc(var(--bf-duration-loop) * 2 / 3);
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bf-text-muted);
+}
+
+.block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bf-space-3);
+  padding: var(--bf-space-5) var(--bf-space-4);
+  color: var(--bf-text-muted);
+  font-size: var(--bf-text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}

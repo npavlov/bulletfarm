@@ -1,0 +1,94 @@
+.switch {
+  /* Track: 40 × 20 px; knob: 12 px. */
+  --track-w: calc(var(--bf-space-6) + var(--bf-space-2));
+  --track-h: calc(var(--bf-space-5) - var(--bf-space-1));
+  --knob: var(--bf-space-3);
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bf-space-3);
+  width: fit-content;
+  min-height: var(--bf-control-sm);
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bf-text);
+  font: 500 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+  text-align: left;
+  cursor: pointer;
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: var(--track-w);
+  height: var(--track-h);
+  padding: var(--bf-border-width);
+  border: var(--bf-border-width) solid var(--bf-border-control);
+  background: var(--bf-bg-sunken);
+}
+
+.knob {
+  width: var(--knob);
+  height: var(--knob);
+  background: var(--bf-border-control);
+  transition: margin-left var(--bf-duration-fast) var(--bf-ease);
+}
+
+.state {
+  font: 500 var(--bf-text-xs) / 1 var(--bf-font-data);
+  color: var(--bf-text-muted);
+  min-width: 3ch;
+}
+
+.switch[aria-checked="true"] .track {
+  background: var(--bf-ok);
+  border-color: var(--bf-border-strong);
+}
+
+.switch[aria-checked="true"] .knob {
+  margin-left: auto;
+  background: var(--bf-on-ok);
+}
+
+.switch:hover .track {
+  border-color: var(--bf-text-muted);
+}
+
+.switch[aria-checked="true"]:hover .track {
+  border-color: var(--bf-border-strong);
+}
+
+.switch:focus-visible .track {
+  box-shadow: var(--bf-focus-ring);
+}
+
+.switch:disabled {
+  cursor: not-allowed;
+  color: var(--bf-text-disabled);
+}
+
+.switch:disabled .track,
+.switch[aria-checked="true"]:disabled .track {
+  background: var(--bf-surface);
+  border-color: var(--bf-border);
+}
+
+.switch:disabled .knob,
+.switch[aria-checked="true"]:disabled .knob {
+  background: var(--bf-border);
+}
+
+.switch:disabled .state {
+  color: var(--bf-text-disabled);
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .switch {
+    min-height: var(--bf-control-lg);
+  }
+}

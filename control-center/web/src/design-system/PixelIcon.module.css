@@ -1,0 +1,31 @@
+.icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  width: var(--bf-icon-md);
+  height: var(--bf-icon-md);
+  color: inherit;
+}
+
+.icon[data-size="sm"] {
+  width: var(--bf-icon-sm);
+  height: var(--bf-icon-sm);
+}
+
+.icon[data-size="lg"] {
+  width: var(--bf-icon-lg);
+  height: var(--bf-icon-lg);
+}
+
+/* Track icons carry their brand meaning in colour, from tokens of both themes. */
+.icon[data-color="imperator"] {
+  color: var(--bf-accent-text);
+}
+
+.icon[data-color="witness"] {
+  color: var(--bf-text);
+}
+
+.icon[data-color="guzzoline"] {
+  color: var(--bf-bad-text);
+}
