@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# run-demo.sh — build a throwaway city, dispatch example-spec.md's plan twice,
+# run-demo.sh — build a throwaway city, dispatch example-spec.md's plan and a one-unit plan,
 # drive both runs with script workers, and check what happened. No model runs.
 #
 #   run 1 "retry": the handlers unit fails its gate once, then passes.
 #   run 2 "fail":  the storage unit fails every attempt.
+#   run 3 "single": one Hand implements the whole feature, then integrate runs.
 #
 # Usage: run-demo.sh [city-dir]     (default /tmp/bf-roster-demo; it is wiped)
 #
@@ -39,6 +40,13 @@ mkdir -p assets/roster
 cp -f "$here/scripts/"*.sh assets/roster/
 cp -f "$here/example-spec.md" spec-retry.md
 cp -f "$here/example-spec.md" spec-fail.md
+cat > spec-single.md <<'SPEC'
+# Feature: list stored notes
+
+```roster
+notes | Implement the whole notes feature |
+```
+SPEC
 gc config show >/dev/null 2>&1 || { echo "config does not compile" >&2; gc config show; exit 1; }
 
 # The control dispatcher normally runs as a managed session; run its loop here.
@@ -61,8 +69,10 @@ run() {
   echo "$out"
   convoy=$(printf '%s\n' "$out" | sed -n 's/^convoy=\([^ ]*\) root=.*/\1/p')
   root=$(printf '%s\n' "$out" | sed -n 's/^convoy=[^ ]* root=\([^ ]*\).*/\1/p')
-  unit_bead=$(printf '%s\n' "$out" | sed -n "s/^unit $2 = //p")
-  gc bd update "$unit_bead" --set-metadata "$3=1" >/dev/null 2>&1
+  if [ "$#" -eq 3 ]; then
+    unit_bead=$(printf '%s\n' "$out" | sed -n "s/^unit $2 = //p")
+    gc bd update "$unit_bead" --set-metadata "$3=1" >/dev/null 2>&1
+  fi
   : > ".gc/worker-$name.log"; : > .gc/roster-checks.log
   echo "== run $name: work"
   for _ in $(seq 1 40); do
@@ -98,6 +108,13 @@ expect "fail: convoy shows the failed unit still open" 'gc convoy status "$convo
 # A known gap, asserted so it stays visible: a unit whose blocker FAILED is
 # still handed to a hand, because a closed blocker unblocks it whatever its outcome.
 expect "fail: (known gap) handlers still ran after storage failed" 'grep -q "unit=handlers" $w'
+
+run single
+w=.gc/worker-single.log
+expect "single: workflow passed" '[ "$(status_of "$root")" = "closed pass" ]'
+expect "single: convoy contained exactly one unit" 'gc convoy status "$convoy" 2>/dev/null | grep -q "Progress: 1/1 closed"'
+expect "single: one Hand completed the whole unit" '[ "$(grep -c "hand: closed .*unit=notes" "$w")" = 1 ]'
+expect "single: integrate ran after the unit" 'tail -n 1 "$w" | grep -q "architect: closed .*Integrate"'
 
 expect "no worker was ever handed a workflow root" '! grep -q REFUSED .gc/worker-*.log'
 expect "control dispatcher quarantined nothing" '! grep -q quarantined .gc/control.log'
