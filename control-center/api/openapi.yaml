@@ -1,0 +1,270 @@
+openapi: 3.0.3
+info:
+  title: Bullet Farm control center API
+  version: 0.1.0
+  description: |
+    The one description of the control center's HTTP contract. Go server
+    types are generated from this file (`make generate`); client types for the
+    web UI are generated from it too.
+
+    Live state (runs, units, orders) is read from Gas City and beads on every
+    request or poll; the control center is never its authority. Requests from
+    the same machine need no authentication. Requests from any other device are
+    refused until device pairing exists.
+servers:
+  - url: http://127.0.0.1:7788
+tags:
+  - name: system
+  - name: runs
+  - name: orders
+  - name: events
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      tags: [system]
+      summary: Service health, including whether gc is reachable.
+      responses:
+        "200":
+          description: The service is up. `status` says whether its dependencies are.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /api/v1/runs:
+    get:
+      operationId: listRuns
+      tags: [runs]
+      summary: Open runs (Gas City convoys) with progress.
+      responses:
+        "200":
+          description: The open runs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunList" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}:
+    get:
+      operationId: getRun
+      tags: [runs]
+      summary: One run with its units (step beads).
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          description: The convoy bead id.
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: The run and its units.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunDetail" }
+        "404":
+          description: No such run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: Orders known to the city (scheduled and event-driven tracks).
+      responses:
+        "200":
+          description: The orders.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderList" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/events:
+    get:
+      operationId: streamEvents
+      tags: [events]
+      summary: Server-sent events describing changes to live state.
+      description: |
+        A `text/event-stream`. Every event carries an `id`; a client that
+        reconnects sends the last one it saw in the `Last-Event-ID` header (or
+        the `lastEventId` query parameter) and receives the events it missed.
+        When the server no longer holds those events it sends one `resync`
+        event, and the client should refetch the lists. The `data` of every
+        event is a `StateEvent` encoded as JSON; the SSE `event` field equals
+        its `type`. A comment line is sent periodically as a keep-alive.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema: { type: string }
+        - name: lastEventId
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/StateEvent" }
+components:
+  responses:
+    UpstreamError:
+      description: Gas City could not be read (gc failed or returned something unreadable).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: A stable, machine-readable code.
+        message:
+          type: string
+          description: A sentence for a person.
+    Health:
+      type: object
+      required: [status, version, gc, store]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        version:
+          type: string
+          description: The control center's own version.
+        gc:
+          $ref: "#/components/schemas/DependencyStatus"
+        store:
+          $ref: "#/components/schemas/DependencyStatus"
+    DependencyStatus:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        version:
+          type: string
+        detail:
+          type: string
+    Progress:
+      type: object
+      required: [closed, total]
+      properties:
+        closed: { type: integer }
+        total: { type: integer }
+    Run:
+      type: object
+      description: A run is a Gas City convoy; `id` is the convoy bead id.
+      required: [id, title, status, progress, owned]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        status: { type: string }
+        progress: { $ref: "#/components/schemas/Progress" }
+        owned: { type: boolean }
+        owner: { type: string }
+        target:
+          type: string
+          description: The target branch, when the convoy has one.
+        unitIds:
+          type: array
+          items: { type: string }
+    RunList:
+      type: object
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/Run" }
+    Unit:
+      type: object
+      description: A unit is one step bead of a run.
+      required: [id, runId, title, status, type]
+      properties:
+        id: { type: string }
+        runId: { type: string }
+        title: { type: string }
+        status: { type: string }
+        type: { type: string }
+        assignee: { type: string }
+    RunDetail:
+      type: object
+      required: [run, units]
+      properties:
+        run: { $ref: "#/components/schemas/Run" }
+        units:
+          type: array
+          items: { $ref: "#/components/schemas/Unit" }
+    Order:
+      type: object
+      required: [name, scopedName, type, trigger, enabled]
+      properties:
+        name: { type: string }
+        scopedName: { type: string }
+        rig: { type: string }
+        description: { type: string }
+        type:
+          type: string
+          enum: [formula, exec]
+        formula: { type: string }
+        trigger:
+          type: string
+          description: cooldown, cron, condition, event or manual.
+        interval: { type: string }
+        schedule: { type: string }
+        "on": { type: string }
+        target: { type: string }
+        enabled: { type: boolean }
+    OrderList:
+      type: object
+      required: [orders]
+      properties:
+        orders:
+          type: array
+          items: { $ref: "#/components/schemas/Order" }
+    StateEvent:
+      type: object
+      required: [id, type, at]
+      properties:
+        id:
+          type: string
+          description: Monotonic within one server process; send it back as Last-Event-ID.
+        type:
+          type: string
+          enum:
+            - resync
+            - run.added
+            - run.updated
+            - run.removed
+            - unit.added
+            - unit.updated
+            - unit.removed
+            - order.added
+            - order.updated
+            - order.removed
+            - source.error
+            - source.recovered
+        at:
+          type: string
+          format: date-time
+        run:
+          allOf: [{ $ref: "#/components/schemas/Run" }]
+          x-go-type-skip-optional-pointer: false
+        unit:
+          allOf: [{ $ref: "#/components/schemas/Unit" }]
+          x-go-type-skip-optional-pointer: false
+        order:
+          allOf: [{ $ref: "#/components/schemas/Order" }]
+          x-go-type-skip-optional-pointer: false
+        key:
+          type: string
+          description: |
+            The id of the item the event is about (run or unit id, or the
+            order's scoped name); the only payload of `*.removed` events.
+        message:
+          type: string
+          description: Detail for `source.error` and `resync`.
