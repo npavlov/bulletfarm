@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/runs/{runId}/gates/{gateId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the same gate verification again without starting a new agent attempt. */
+        post: operations["retryGate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}/gates/{gateId}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Skip one pending gate and record the operator and reason. */
+        post: operations["skipGate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{runId}/abort": {
         parameters: {
             query?: never;
@@ -763,6 +797,15 @@ export interface components {
             tokens?: number;
             gates?: components["schemas"]["RunGate"][];
         };
+        GateActionResult: {
+            runId: string;
+            gateId: string;
+            attempt: number;
+            action: string;
+            outcome: string;
+            operator: string;
+            reason?: string;
+        };
         RunGate: {
             /** @description Native check bead ID. */
             id: string;
@@ -776,6 +819,12 @@ export interface components {
             stderr?: string;
             truncated?: boolean;
             infrastructureRetries?: number;
+            /** @description Iteration bead ID for operator actions while its gate is pending. */
+            controlId?: string;
+            /** @description Operator who last intervened in this attempt. */
+            operator?: string;
+            operatorAction?: string;
+            operatorReason?: string;
         };
         ReviewOrderFilters: {
             authors?: string[];
@@ -933,6 +982,78 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    retryGate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                gateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded gate action. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateActionResult"];
+                };
+            };
+            /** @description This gate or attempt is no longer eligible. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    skipGate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+                gateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded gate action. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateActionResult"];
+                };
+            };
+            /** @description This gate or attempt is no longer eligible. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
     abortRun: {
         parameters: {
             query?: never;

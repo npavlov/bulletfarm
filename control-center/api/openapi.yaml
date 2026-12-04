@@ -24,6 +24,55 @@ tags:
   - name: orders
   - name: events
 paths:
+  /api/v1/runs/{runId}/gates/{gateId}/retry:
+    post:
+      operationId: retryGate
+      summary: Run the same gate verification again without starting a new agent attempt.
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+        - { name: gateId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Recorded gate action.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GateActionResult" }
+        "409":
+          description: This gate or attempt is no longer eligible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/gates/{gateId}/skip:
+    post:
+      operationId: skipGate
+      summary: Skip one pending gate and record the operator and reason.
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+        - { name: gateId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 2048 }
+      responses:
+        "200":
+          description: Recorded gate action.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GateActionResult" }
+        "409":
+          description: This gate or attempt is no longer eligible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/abort:
     post:
       operationId: abortRun
@@ -1065,6 +1114,17 @@ components:
         gates:
           type: array
           items: { $ref: "#/components/schemas/RunGate" }
+    GateActionResult:
+      type: object
+      required: [runId, gateId, attempt, action, outcome, operator]
+      properties:
+        runId: { type: string }
+        gateId: { type: string }
+        attempt: { type: integer, minimum: 1 }
+        action: { type: string }
+        outcome: { type: string }
+        operator: { type: string }
+        reason: { type: string }
     RunGate:
       type: object
       required: [id, step, attempt, status]
@@ -1079,6 +1139,10 @@ components:
         stderr: { type: string }
         truncated: { type: boolean }
         infrastructureRetries: { type: integer }
+        controlId: { type: string, description: Iteration bead ID for operator actions while its gate is pending. }
+        operator: { type: string, description: Operator who last intervened in this attempt. }
+        operatorAction: { type: string }
+        operatorReason: { type: string }
     ReviewOrderFilters:
       type: object
       properties:

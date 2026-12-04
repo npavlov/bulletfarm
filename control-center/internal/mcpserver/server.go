@@ -37,6 +37,21 @@ func reviewHistory(in apigen.ListReviewHistoryParams) (string, any) {
 type runID struct {
 	ID string `json:"id" jsonschema:"Run convoy id"`
 }
+type gateRequest struct {
+	ID   string `json:"id" jsonschema:"Feature run id"`
+	Gate string `json:"gate" jsonschema:"Gate attempt controlId shown by get_run"`
+}
+
+type skipGateRequest struct {
+	ID     string `json:"id" jsonschema:"Feature run id"`
+	Gate   string `json:"gate" jsonschema:"Gate attempt controlId shown by get_run"`
+	Reason string `json:"reason" jsonschema:"Why this verification is being skipped"`
+}
+
+func gateRoute(run, gate, action string) string {
+	return "/api/v1/runs/" + url.PathEscape(run) + "/gates/" + url.PathEscape(gate) + "/" + action
+}
+
 type reworkRequest struct {
 	ID    string   `json:"id" jsonschema:"Finished run convoy id"`
 	Note  string   `json:"note" jsonschema:"Feedback to address"`
@@ -86,6 +101,10 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_model_prices", "List USD rates per million tokens for configured models.", "GET", noArgs("/api/v1/prices"))
 	bind(server, api, "set_model_price", "Set the four USD rates per million tokens for a model, including historical usage.", "PUT", func(in apigen.ModelPrice) (string, any) { return "/api/v1/prices", in })
 	bind(server, api, "get_health", "Read service health and dependency status.", "GET", noArgs("/api/v1/health"))
+	bind(server, api, "retry_gate", "Re-run a pending gate verification on the same agent attempt.", "POST", func(in gateRequest) (string, any) { return gateRoute(in.ID, in.Gate, "retry"), nil })
+	bind(server, api, "skip_gate", "Record an operator skip for a pending gate with a reason.", "POST", func(in skipGateRequest) (string, any) {
+		return gateRoute(in.ID, in.Gate, "skip"), apigen.SkipGateJSONRequestBody{Reason: in.Reason}
+	})
 	bind(server, api, "abort_run", "Stop an active pipeline, Witness or Manual QA run. Unarchived worktrees are retained.", "POST", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/abort", nil })
 	bind(server, api, "dispatch_run", "Dispatch a spec folder or link and return the new run.", "POST",
 		func(in apigen.DispatchRunJSONRequestBody) (string, any) { return "/api/v1/runs", in })

@@ -96,6 +96,8 @@ func TestMCPOperatorActions(t *testing.T) {
 	for _, action := range []string{"start", "stop", "status"} {
 		f.Set("bulletfarm env "+action+" bf-run-1 --json", `{"runId":"bf-run-1","state":"stopped","log":"","url":"","message":""}`)
 	}
+	f.Set("bulletfarm retry-gate bf-run-1 gate-1 --operator admin --json", `{"runId":"bf-run-1","gateId":"gate-1","attempt":1,"action":"retry","outcome":"error","operator":"admin"}`)
+	f.Set("bulletfarm skip-gate bf-run-1 gate-1 --operator admin --reason Fixture outage --json", `{"runId":"bf-run-1","gateId":"gate-1","attempt":1,"action":"skip","outcome":"skipped","operator":"admin","reason":"Fixture outage"}`)
 	f.Set("bulletfarm rework bf-run-1 --note Fix formatting --unit format --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/design.md","plan_generation":1}`)
 	f.Set("bulletfarm qa bf-run-1 --json", `{"sourceRunId":"bf-run-1","qaRunId":"bf-qa","headSha":"abcd","state":"running"}`)
 	f.Set("bulletfarm qa reports bf-run-1 --json", `{"sourceRunId":"bf-run-1","reports":[]}`)
@@ -172,6 +174,8 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("dispatch_run", map[string]any{"spec": "specs/example"})
 	call("dispatch_run", map[string]any{"spec": "specs/example", "mode": "automatic", "max_hands": 2})
 	call("dispatch_run", map[string]any{"spec": "specs/example", "flow": "direct", "tester": false})
+	call("retry_gate", map[string]any{"id": "bf-run-1", "gate": "gate-1"})
+	call("skip_gate", map[string]any{"id": "bf-run-1", "gate": "gate-1", "reason": "Fixture outage"})
 	call("abort_run", map[string]any{"id": "bf-run-1"})
 	call("approve_run_design", map[string]any{"id": "bf-run-1"})
 	call("send_back_run_design", map[string]any{"id": "bf-run-1", "note": "Add acceptance checks"})

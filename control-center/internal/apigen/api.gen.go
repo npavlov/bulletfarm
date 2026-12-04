@@ -529,6 +529,17 @@ type Error struct {
 	Message string `json:"message"`
 }
 
+// GateActionResult defines model for GateActionResult.
+type GateActionResult struct {
+	Action   string `json:"action"`
+	Attempt  int    `json:"attempt"`
+	GateId   string `json:"gateId"`
+	Operator string `json:"operator"`
+	Outcome  string `json:"outcome"`
+	Reason   string `json:"reason,omitempty"`
+	RunId    string `json:"runId"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Gc     DependencyStatus `json:"gc"`
@@ -833,9 +844,17 @@ type RunEnvironmentState string
 type RunGate struct {
 	Attempt int `json:"attempt"`
 
+	// ControlId Iteration bead ID for operator actions while its gate is pending.
+	ControlId string `json:"controlId,omitempty"`
+
 	// Id Native check bead ID.
 	Id                    string `json:"id"`
 	InfrastructureRetries int    `json:"infrastructureRetries,omitempty"`
+
+	// Operator Operator who last intervened in this attempt.
+	Operator       string `json:"operator,omitempty"`
+	OperatorAction string `json:"operatorAction,omitempty"`
+	OperatorReason string `json:"operatorReason,omitempty"`
 
 	// Outcome gc verdict such as pass, fail, error or timeout.
 	Outcome   string `json:"outcome,omitempty"`
@@ -952,6 +971,11 @@ type ApproveRunDesignParams struct {
 	XDesignSHA256 *string `json:"X-Design-SHA256,omitempty"`
 }
 
+// SkipGateJSONBody defines parameters for SkipGate.
+type SkipGateJSONBody struct {
+	Reason string `json:"reason"`
+}
+
 // GetUsageParams defines parameters for GetUsage.
 type GetUsageParams struct {
 	Group GetUsageParamsGroup `form:"group,omitempty" json:"group,omitempty"`
@@ -992,6 +1016,9 @@ type DispatchRunJSONRequestBody = RunDispatch
 
 // EditRunDesignJSONRequestBody defines body for EditRunDesign for application/json ContentType.
 type EditRunDesignJSONRequestBody = DesignEdit
+
+// SkipGateJSONRequestBody defines body for SkipGate for application/json ContentType.
+type SkipGateJSONRequestBody SkipGateJSONBody
 
 // ReworkRunJSONRequestBody defines body for ReworkRun for application/json ContentType.
 type ReworkRunJSONRequestBody = ReworkRequest
@@ -1100,6 +1127,12 @@ type ServerInterface interface {
 	// Start the verified local build and wait for readiness.
 	// (PUT /api/v1/runs/{runId}/environment)
 	StartRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
+	// Run the same gate verification again without starting a new agent attempt.
+	// (POST /api/v1/runs/{runId}/gates/{gateId}/retry)
+	RetryGate(w http.ResponseWriter, r *http.Request, runId string, gateId string)
+	// Skip one pending gate and record the operator and reason.
+	// (POST /api/v1/runs/{runId}/gates/{gateId}/skip)
+	SkipGate(w http.ResponseWriter, r *http.Request, runId string, gateId string)
 	// Read hands-on QA reports for one finished feature.
 	// (GET /api/v1/runs/{runId}/qa)
 	ListManualQaReports(w http.ResponseWriter, r *http.Request, runId string)
@@ -2048,6 +2081,90 @@ func (siw *ServerInterfaceWrapper) StartRunEnvironment(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// RetryGate operation middleware
+func (siw *ServerInterfaceWrapper) RetryGate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "gateId" -------------
+	var gateId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "gateId", r.PathValue("gateId"), &gateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "gateId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryGate(w, r, runId, gateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SkipGate operation middleware
+func (siw *ServerInterfaceWrapper) SkipGate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "gateId" -------------
+	var gateId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "gateId", r.PathValue("gateId"), &gateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "gateId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SkipGate(w, r, runId, gateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListManualQaReports operation middleware
 func (siw *ServerInterfaceWrapper) ListManualQaReports(w http.ResponseWriter, r *http.Request) {
 
@@ -2409,6 +2526,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StopRunEnvironment)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.GetRunEnvironment)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StartRunEnvironment)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/gates/{gateId}/retry", wrapper.RetryGate)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/gates/{gateId}/skip", wrapper.SkipGate)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.ListManualQaReports)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.StartManualQa)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/rework", wrapper.ReworkRun)
@@ -3351,6 +3470,79 @@ func (response StartRunEnvironment502JSONResponse) VisitStartRunEnvironmentRespo
 	return json.NewEncoder(w).Encode(response)
 }
 
+type RetryGateRequestObject struct {
+	RunId  string `json:"runId"`
+	GateId string `json:"gateId"`
+}
+
+type RetryGateResponseObject interface {
+	VisitRetryGateResponse(w http.ResponseWriter) error
+}
+
+type RetryGate200JSONResponse GateActionResult
+
+func (response RetryGate200JSONResponse) VisitRetryGateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RetryGate409JSONResponse Error
+
+func (response RetryGate409JSONResponse) VisitRetryGateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RetryGate502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response RetryGate502JSONResponse) VisitRetryGateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SkipGateRequestObject struct {
+	RunId  string `json:"runId"`
+	GateId string `json:"gateId"`
+	Body   *SkipGateJSONRequestBody
+}
+
+type SkipGateResponseObject interface {
+	VisitSkipGateResponse(w http.ResponseWriter) error
+}
+
+type SkipGate200JSONResponse GateActionResult
+
+func (response SkipGate200JSONResponse) VisitSkipGateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SkipGate409JSONResponse Error
+
+func (response SkipGate409JSONResponse) VisitSkipGateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SkipGate502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response SkipGate502JSONResponse) VisitSkipGateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListManualQaReportsRequestObject struct {
 	RunId string `json:"runId"`
 }
@@ -3645,6 +3837,12 @@ type StrictServerInterface interface {
 	// Start the verified local build and wait for readiness.
 	// (PUT /api/v1/runs/{runId}/environment)
 	StartRunEnvironment(ctx context.Context, request StartRunEnvironmentRequestObject) (StartRunEnvironmentResponseObject, error)
+	// Run the same gate verification again without starting a new agent attempt.
+	// (POST /api/v1/runs/{runId}/gates/{gateId}/retry)
+	RetryGate(ctx context.Context, request RetryGateRequestObject) (RetryGateResponseObject, error)
+	// Skip one pending gate and record the operator and reason.
+	// (POST /api/v1/runs/{runId}/gates/{gateId}/skip)
+	SkipGate(ctx context.Context, request SkipGateRequestObject) (SkipGateResponseObject, error)
 	// Read hands-on QA reports for one finished feature.
 	// (GET /api/v1/runs/{runId}/qa)
 	ListManualQaReports(ctx context.Context, request ListManualQaReportsRequestObject) (ListManualQaReportsResponseObject, error)
@@ -4580,6 +4778,67 @@ func (sh *strictHandler) StartRunEnvironment(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartRunEnvironmentResponseObject); ok {
 		if err := validResponse.VisitStartRunEnvironmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryGate operation middleware
+func (sh *strictHandler) RetryGate(w http.ResponseWriter, r *http.Request, runId string, gateId string) {
+	var request RetryGateRequestObject
+
+	request.RunId = runId
+	request.GateId = gateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RetryGate(ctx, request.(RetryGateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryGate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryGateResponseObject); ok {
+		if err := validResponse.VisitRetryGateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SkipGate operation middleware
+func (sh *strictHandler) SkipGate(w http.ResponseWriter, r *http.Request, runId string, gateId string) {
+	var request SkipGateRequestObject
+
+	request.RunId = runId
+	request.GateId = gateId
+
+	var body SkipGateJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SkipGate(ctx, request.(SkipGateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SkipGate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SkipGateResponseObject); ok {
+		if err := validResponse.VisitSkipGateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
