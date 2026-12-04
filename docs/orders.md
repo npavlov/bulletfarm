@@ -23,6 +23,20 @@ and `order remove NAME` to delete it. Changes appear on gc's next scan.
 The command uses a directory lock and a same-filesystem rename
 so concurrent commands validate against the current order files.
 
+In the control center, open **Witness** and select **Create watch**. Choose a
+forge and repository, then enter any filters, review limits and schedule.
+Select **Create disabled watch** and use the switch on the repository card
+to start reviewing. **Edit watch** preserves the switch setting. **Remove
+watch** asks for confirmation and keeps the repository's review history.
+
+The panel lists watches with `GET /api/v1/review-orders`. It creates,
+updates and removes a named watch with `POST`, `PUT` and `DELETE` on
+`/api/v1/review-orders/{name}`. To change only the switch, send
+`{"enabled":true}` or `{"enabled":false}` to the same path with
+`/enabled` appended, using `PUT`. Create and edit pass the settings to
+`bulletfarm order create|edit NAME --settings JSON`, which validates them
+with the same checker as file-based edits.
+
 ## Where orders live, and why
 
 **One file per watched repository, in the city: `<city>/orders/review-<name>.toml`.**

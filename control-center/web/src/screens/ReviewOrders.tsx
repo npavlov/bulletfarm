@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { components } from "../api/schema";
-import { Banner, EmptyState, Link, Loader, OrderCard, PageHeader, Stack } from "../design-system";
+import { Banner, Button, ConfirmDialog, EmptyState, Link, Loader, OrderCard, PageHeader, Row, Stack } from "../design-system";
+
+import { ReviewOrderEditor } from "./ReviewOrderEditor";
 
 type Order = components["schemas"]["ReviewOrder"];
 
@@ -32,6 +34,8 @@ export function ReviewOrders() {
   const [orders, setOrders] = useState<Order[]>();
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editor, setEditor] = useState<Order | "new">();
+  const [removing, setRemoving] = useState<Order>();
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const response = await request("", { signal });
@@ -56,7 +60,11 @@ export function ReviewOrders() {
         headers: body === undefined ? undefined : { "Content-Type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        setProblem("The change was saved. Refresh to read the updated watches.");
+      }
       return true;
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "Could not update the watch.");
@@ -66,10 +74,22 @@ export function ReviewOrders() {
     }
   }
 
+  if (editor) return <ReviewOrderEditor
+    order={editor === "new" ? undefined : editor}
+    error={problem}
+    busy={busy}
+    onCancel={() => { setProblem(""); setEditor(undefined); }}
+    onSave={async (name, settings) => {
+      const saved = await change("/" + encodeURIComponent(name), editor === "new" ? "POST" : "PUT", settings);
+      if (saved) setEditor(undefined);
+    }}
+  />;
   return <Stack>
-    <PageHeader title="WITNESS" />
+    <PageHeader title="WITNESS" actions={<Button tone="primary" disabled={busy} onClick={() => { setProblem(""); setEditor("new"); }}>Create watch</Button>} />
     <Link href="#/showcase">Control center</Link>
-    {problem && <Banner tone="bad">{problem}</Banner>}
+    {problem && <Banner tone="bad" action={<Button size="sm" onClick={() => {
+      refresh().then(() => setProblem("")).catch((err: Error) => setProblem(err.message));
+    }}>Refresh</Button>}>{problem}</Banner>}
     {!orders && !problem && <Loader label="Reading review watches" />}
     {orders?.length === 0 && <EmptyState title="No review watches">Create a watch to review new pull or merge requests.</EmptyState>}
     {orders?.map((order) => <OrderCard
@@ -80,7 +100,21 @@ export function ReviewOrders() {
       filters={filterLabels(order)}
       enabled={order.enabled}
       disabled={busy}
+      actions={<Row>
+        <Button size="sm" disabled={busy} onClick={() => { setProblem(""); setEditor(order); }}>Edit watch</Button>
+        <Button size="sm" tone="danger" disabled={busy} onClick={() => setRemoving(order)}>Remove watch</Button>
+      </Row>}
       onEnabledChange={(enabled) => { void change("/" + encodeURIComponent(order.name) + "/enabled", "PUT", { enabled }); }}
     />)}
+    <ConfirmDialog open={!!removing} title="Remove watch?" confirmLabel="Remove watch" tone="danger" loading={busy}
+      onCancel={() => { if (!busy) setRemoving(undefined); }}
+      onConfirm={async () => {
+        if (removing) {
+          await change("/" + encodeURIComponent(removing.name), "DELETE");
+          setRemoving(undefined);
+        }
+      }}>
+      Stop watching {removing?.repository}. Existing review history stays available.
+    </ConfirmDialog>
   </Stack>;
 }
