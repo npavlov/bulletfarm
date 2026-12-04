@@ -67,17 +67,30 @@ The model ids were checked by a one-line non-interactive call to each:
 `claude-haiku-5-5`; `codex exec --model <id>` for `gpt-5.6-sol`,
 `gpt-5.6-terra`, `gpt-5.6-luna`.
 
-## Per-run tier and harness: not available yet
+## Fixed role assignments
 
-gc copies `opt_<option>` metadata from a session's **in-progress** work bead
-onto that session's launch command. A Bullet Farm pool session is launched
-first and claims its bead afterwards, so the metadata arrives too late:
-a bead carrying `opt_model = "strong"` slung to the implementer pool was
-claimed and done by a session launched with the `cheap` model. Per-run tier
-selection therefore needs another mechanism (for example a dedicated pool per
-tier, or a session created for the run with the option set). The harness is
-not an option at all; per-run harness selection needs per-harness agents.
-Neither is built yet.
+The default Architect uses `strong`. Hands, Integrator, Scout and Witness
+triage use `cheap`. Solo and Tester use `standard`. Witness triage assigns
+lanes to the fixed `reviewer-cheap`, `reviewer` or `reviewer-strong` pool
+before a review starts. These pools use `cheap`, `standard` and `strong`
+respectively.
+
+For a rig-wide role override, add a patch to the city's `city.toml`. For
+example, this sets the tier for newly started Hand sessions in the
+`example` rig:
+
+```toml
+[[patches.agent]]
+dir = "example"
+name = "bulletfarm.implementer"
+option_defaults = { model = "standard" }
+```
+
+The role's tier resolves through the active harness in `providers.toml`.
+A pool session starts before it claims work. Its model therefore stays
+fixed while it processes a unit, including attempts after a failed gate.
+The Architect controls the number of Hands through the work plan;
+operators configure the role's tier at the city level.
 
 ## What the pack has to absorb: Claude Code vs Codex
 
