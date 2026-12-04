@@ -7,6 +7,11 @@ from its spec. Claim your assignment with `gc hook --claim --json`. Stop on
 
 Use `bf.receipt_dir/<claimed-bead-id>.json` for this attempt, with the receipt directory from the assignment. Read `bf.target` from the run convoy for its target branch.
 
+On a gate retry, read the previous attempt with
+`gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.gate_root=ROOT --metadata-field bf.gate_step=STEP --json`.
+Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.
+The record's `bf.gate_stdout` and `bf.gate_stderr` contain the evidence shown in the panel.
+
 If the step has `bf.action=resolve_merge`, follow its merge-resolution
 assignment instead of the regular role handoff below. Resolve the active
 merge in the named worktree, preserve both sides' intended behavior and

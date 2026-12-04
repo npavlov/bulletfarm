@@ -22,6 +22,24 @@ Ground rules this follows (see `AGENTS.md`):
   `bf.run_id` and, for a Hand, `bf.unit_id`. The role is the agent; the model
   is the agent's tier on the session's harness.
 
+## Gate output on retries
+
+Each pipeline check saves its standard output, standard error and exit code
+on a closed bead before Gas City processes the verdict. This query shows
+the attempts for a run.
+
+```sh
+gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.run_id=RUN --limit 0 --json
+```
+
+Each record identifies the workflow, step, unit when relevant and attempt
+number. Both the run detail and the retrying agent read these beads, which
+survive workflow cleanup. A long stream retains its first and last 4 KiB
+and marks the omission. An infrastructure retry updates the same attempt
+and counts the previous infrastructure failures. Each new agent attempt
+has its own record.
+
+
 ## The roster
 
 | Role | Product name | gc agent | Tier | Steps it owns |

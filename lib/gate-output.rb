@@ -59,8 +59,8 @@ class GateOutput
   end
 
   def bd(*args)
-    out, status = Open3.capture2(*@bd, *args)
-    raise "cannot #{args.first} gate evidence (exit #{status.exitstatus})" unless status.success?
+    out, diagnostic, status = Open3.capture3(*@bd, *args)
+    raise "cannot #{args.first} gate evidence (exit #{status.exitstatus}): #{diagnostic.strip[0, 400]}" unless status.success?
     out
   end
 
