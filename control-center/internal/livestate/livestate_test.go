@@ -245,3 +245,27 @@ func TestListFeaturesFindsOnlyActiveFeatureRootsAcrossRigs(t *testing.T) {
 		t.Fatalf("empty rig = %+v, error %v, calls %v", got, err, f.Calls())
 	}
 }
+
+func TestGetRunUnitsReadsOnlyCurrentPlannedUnitsOrConvoyChildren(t *testing.T) {
+	const prefix = "bd list --all --include-ephemeral --include-gates --limit 0 --json "
+	const selected = prefix + "--metadata-field bf.run_id=bf-run-1 --has-metadata-key bf.unit_paths --brief --skip-labels"
+	f := gcexec.NewFake()
+	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))
+	f.Set(prefix+"--id bf-run-1", `[{"id":"bf-run-1","metadata":{"bf.flow":"full","bf.plan_workflow":"design","bf.build_workflow":"build","bf.rework_generation":2}}]`)
+	f.Set(selected, `[
+		{"id":"past","metadata":{"bf.unit_id":"api","bf.unit_paths":"[]","bf.rework_generation":1}},
+		{"id":"current","assignee":"crew","title":"Implement API","issue_type":"task","status":"open","metadata":{"bf.unit_id":"api","bf.unit_paths":"[]","bf.rework_generation":2,"bf.implementation_role":"backend","bf.tester":true,"bf.phase":"implementing"}}
+	]`)
+	c := Client{Runner: f}
+	units, err := c.GetRunUnits(context.Background(), "bf-run-1")
+	tester := true
+	want := []apigen.Unit{{Id: "current", RunId: "bf-run-1", Title: "Implement API", Status: "implementing", Type: "task", Assignee: "crew", ImplementationRole: "backend", Tester: &tester}}
+	if err != nil || !reflect.DeepEqual(units, want) || len(f.Calls()) != 3 {
+		t.Fatalf("units = %+v, error %v, calls %v", units, err, f.Calls())
+	}
+	f.Set(selected, "[]")
+	units, err = c.GetRunUnits(context.Background(), "bf-run-1")
+	if err != nil || len(units) != 2 || units[0].Id != "bf-s1" {
+		t.Fatalf("native convoy units = %+v, error %v", units, err)
+	}
+}

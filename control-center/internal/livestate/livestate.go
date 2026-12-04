@@ -29,7 +29,7 @@ var ErrNotFound = errors.New("not found")
 // against.
 const MinGCVersion = "1.5.1"
 
-// Source is what the HTTP API and the poller read live state from.
+// Source exposes the live state used by the HTTP API.
 type Source interface {
 	GCVersion(ctx context.Context) (string, error)
 	ListRuns(ctx context.Context) ([]apigen.Run, error)
@@ -198,15 +198,29 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 // run). A formula run whose step beads are not tracked by the convoy would
 // need a bead query on gc.root_bead_id instead.
 func (c *Client) GetRun(ctx context.Context, id string) (apigen.RunDetail, error) {
-	return c.getRun(ctx, id, true)
+	return c.getRun(ctx, id, runWithDesign)
 }
 
 // GetRunProgress supplies the progress view without opening the design document.
 func (c *Client) GetRunProgress(ctx context.Context, id string) (apigen.RunDetail, error) {
-	return c.getRun(ctx, id, false)
+	return c.getRun(ctx, id, runProgress)
 }
 
-func (c *Client) getRun(ctx context.Context, id string, includeDesign bool) (apigen.RunDetail, error) {
+// GetRunUnits returns the unit records used by the event stream.
+func (c *Client) GetRunUnits(ctx context.Context, id string) ([]apigen.Unit, error) {
+	detail, err := c.getRun(ctx, id, runUnitsOnly)
+	return detail.Units, err
+}
+
+type runProjection int
+
+const (
+	runWithDesign runProjection = iota
+	runProgress
+	runUnitsOnly
+)
+
+func (c *Client) getRun(ctx context.Context, id string, projection runProjection) (apigen.RunDetail, error) {
 	const op = "gc convoy status"
 	if id == "" || strings.HasPrefix(id, "-") {
 		return apigen.RunDetail{}, ErrNotFound
@@ -258,7 +272,7 @@ func (c *Client) getRun(ctx context.Context, id string, includeDesign bool) (api
 		run.UnitIds = ids
 	}
 	detail := apigen.RunDetail{Run: run, Units: units}
-	if err := c.enrichRun(ctx, &detail, includeDesign); err != nil {
+	if err := c.enrichRun(ctx, &detail, projection); err != nil {
 		return apigen.RunDetail{}, err
 	}
 	return detail, nil

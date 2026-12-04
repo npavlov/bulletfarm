@@ -96,7 +96,7 @@ func (c *Client) ListFeatures(ctx context.Context) ([]apigen.Run, error) {
 
 // The main convoy owns a separate unit convoy. Native check beads also live
 // under their workflow roots, including one nested workflow per drained unit.
-func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, includeDesign bool) error {
+func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projection runProjection) error {
 	id := detail.Run.Id
 	rows, err := c.runBeads(ctx, "--id", id)
 	if err != nil {
@@ -113,7 +113,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, includ
 	detail.Flow = meta["bf.flow"]
 	detail.Mode = meta["bf.mode"]
 	detail.ProposalUrl = meta["bf.pr_url"]
-	if includeDesign && meta["bf.flow"] == "full" {
+	if projection == runWithDesign && meta["bf.flow"] == "full" {
 		design, err := c.RunDesign(ctx, "read", id, "", "", nil)
 		if err != nil {
 			return err
@@ -122,9 +122,17 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, includ
 			detail.Design = *design.Content
 		}
 	}
-	related, err := c.runBeads(ctx, "--metadata-field", "bf.run_id="+id)
+	filters := []string{"--metadata-field", "bf.run_id=" + id}
+	if projection == runUnitsOnly {
+		filters = append(filters, "--has-metadata-key", "bf.unit_paths", "--brief", "--skip-labels")
+	}
+	related, err := c.runBeads(ctx, filters...)
 	if err != nil {
 		return err
+	}
+	setPlannedUnits(detail, related, meta["bf.rework_generation"])
+	if projection == runUnitsOnly {
+		return nil
 	}
 	roots := map[string]string{}
 	for _, key := range []string{"bf.plan_workflow", "bf.build_workflow"} {
@@ -132,7 +140,6 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, includ
 			roots[root] = ""
 		}
 	}
-	var units []apigen.Unit
 	gates := map[string]apigen.RunGate{}
 	for _, row := range related {
 		m := row.Meta
@@ -142,19 +149,6 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, includ
 			}
 		}
 		if m["bf.unit_paths"] != "" && m["bf.unit_id"] != "" {
-			status := m["bf.phase"]
-			if status == "" {
-				status = row.Status
-			}
-			if m["bf.rework_generation"] == meta["bf.rework_generation"] {
-				unit := apigen.Unit{Id: row.ID, RunId: id, Assignee: row.Assignee, Status: status, Title: row.Title, Type: row.Type,
-					ImplementationRole: m["bf.implementation_role"]}
-				if value := m["bf.tester"]; unit.ImplementationRole != "" && (value == "true" || value == "false") {
-					selected := value == "true"
-					unit.Tester = &selected
-				}
-				units = append(units, unit)
-			}
 			nested, err := c.runBeads(ctx, "--metadata-field", "gc.drain_member_id="+row.ID)
 			if err != nil {
 				return err
@@ -164,14 +158,6 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, includ
 					roots[workflow.ID] = m["bf.unit_id"]
 				}
 			}
-		}
-	}
-	if len(units) > 0 {
-		sort.Slice(units, func(i, j int) bool { return units[i].Id < units[j].Id })
-		detail.Units = units
-		detail.Run.UnitIds = nil
-		for _, u := range units {
-			detail.Run.UnitIds = append(detail.Run.UnitIds, u.Id)
 		}
 	}
 	for root, unit := range roots {
@@ -329,5 +315,36 @@ func addPendingGateControls(root, unit string, steps []runBead, gates map[string
 		}
 		g.ControlId = row.ID
 		gates[key] = g
+	}
+}
+
+// A feature publishes its current generation of planned units when available.
+// Ordinary convoys and features awaiting a plan retain native convoy children.
+func setPlannedUnits(detail *apigen.RunDetail, rows []runBead, generation string) {
+	var units []apigen.Unit
+	for _, row := range rows {
+		m := row.Meta
+		if m["bf.unit_paths"] == "" || m["bf.unit_id"] == "" || m["bf.rework_generation"] != generation {
+			continue
+		}
+		status := m["bf.phase"]
+		if status == "" {
+			status = row.Status
+		}
+		unit := apigen.Unit{Id: row.ID, RunId: detail.Run.Id, Assignee: row.Assignee, Status: status, Title: row.Title, Type: row.Type,
+			ImplementationRole: m["bf.implementation_role"]}
+		if value := m["bf.tester"]; unit.ImplementationRole != "" && (value == "true" || value == "false") {
+			selected := value == "true"
+			unit.Tester = &selected
+		}
+		units = append(units, unit)
+	}
+	if len(units) > 0 {
+		sort.Slice(units, func(i, j int) bool { return units[i].Id < units[j].Id })
+		detail.Units = units
+		detail.Run.UnitIds = nil
+		for _, u := range units {
+			detail.Run.UnitIds = append(detail.Run.UnitIds, u.Id)
+		}
 	}
 }

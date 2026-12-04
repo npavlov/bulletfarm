@@ -12,6 +12,13 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
 )
 
+// Source exposes the native collections that can appear in stream events.
+type Source interface {
+	ListRuns(context.Context) ([]apigen.Run, error)
+	GetRunUnits(context.Context, string) ([]apigen.Unit, error)
+	ListOrders(context.Context) ([]apigen.Order, error)
+}
+
 // Poller reads live state on an interval and publishes what changed.
 //
 // It keeps only the previous read, in memory, to diff against. That copy
@@ -19,7 +26,7 @@ import (
 // become a second authority. The first successful read sets the baseline
 // and publishes nothing; clients load lists over HTTP, then follow changes.
 type Poller struct {
-	Source   livestate.Source
+	Source   Source
 	Broker   *Broker
 	Interval time.Duration
 	Logger   *slog.Logger
@@ -108,21 +115,14 @@ func (p *Poller) read(ctx context.Context) (map[string]apigen.Run, map[string]ap
 	units := map[string]apigen.Unit{}
 	for _, r := range runList {
 		runs[r.Id] = r
-		// One gc call per open run. Fine for a handful of runs. Upgrade
-		// path (gc 1.5.1): `gc graph <convoy-id...> --json` takes several
-		// convoys at once and expands each to its children, returning
-		// nodes {id, title, status, type, parent_id, blocked_by, ready}.
-		// Its nodes do not say which convoy expanded them and carry no
-		// assignee, so mapping units back to runs would still need each
-		// convoy's child_ids from `gc convoy list --json`.
-		d, err := p.Source.GetRun(ctx, r.Id)
+		unitList, err := p.Source.GetRunUnits(ctx, r.Id)
 		switch {
 		case errors.Is(err, livestate.ErrNotFound):
 			continue // closed between the two reads
 		case err != nil:
 			return nil, nil, nil, err
 		}
-		for _, u := range d.Units {
+		for _, u := range unitList {
 			units[u.Id] = u
 		}
 	}

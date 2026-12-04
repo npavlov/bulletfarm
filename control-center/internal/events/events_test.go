@@ -209,7 +209,7 @@ func TestSSEHandlerKeepAlive(t *testing.T) {
 	t.Fatal("no keep-alive comment")
 }
 
-// fakeSource is an in-memory livestate.Source.
+// fakeSource holds the native records a poll can publish.
 type fakeSource struct {
 	mu     sync.Mutex
 	runs   []apigen.Run
@@ -218,45 +218,27 @@ type fakeSource struct {
 	err    error
 }
 
-func (f *fakeSource) GCVersion(context.Context) (string, error) { return "1.5.1", nil }
-
 func (f *fakeSource) ListRuns(context.Context) ([]apigen.Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]apigen.Run(nil), f.runs...), f.err
 }
 
-func (f *fakeSource) ListFeatures(ctx context.Context) ([]apigen.Run, error) {
-	return f.ListRuns(ctx)
-}
-
-func (f *fakeSource) GetRun(_ context.Context, id string) (apigen.RunDetail, error) {
+func (f *fakeSource) GetRunUnits(_ context.Context, id string) ([]apigen.Unit, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, r := range f.runs {
-		if r.Id == id {
-			return apigen.RunDetail{Run: r, Units: f.units[id]}, nil
+	for _, run := range f.runs {
+		if run.Id == id {
+			return f.units[id], nil
 		}
 	}
-	return apigen.RunDetail{}, livestate.ErrNotFound
-}
-
-func (f *fakeSource) GetRunProgress(ctx context.Context, id string) (apigen.RunDetail, error) {
-	return f.GetRun(ctx, id)
+	return nil, livestate.ErrNotFound
 }
 
 func (f *fakeSource) ListOrders(context.Context) ([]apigen.Order, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]apigen.Order(nil), f.orders...), f.err
-}
-
-func (f *fakeSource) ListReviewOrders(context.Context, bool) ([]apigen.ReviewOrder, error) {
-	return nil, nil
-}
-
-func (f *fakeSource) ChangeReviewOrder(context.Context, string, string, *apigen.ReviewOrderSettings) error {
-	return nil
 }
 
 func drain(sub *Subscription) []apigen.StateEvent {
