@@ -45,3 +45,20 @@ The shell functions `bf_profile_validate FILE` and `bf_profile_json FILE`
 provide the same operations to gates and setup commands. Both return 0 on
 success, 1 for an invalid profile and 2 when the file is unavailable or
 the checker cannot run. Reading a profile leaves every command as data.
+
+## Setup scout
+
+The setup scout is a rig-scoped agent on the cheap tier. Its assignment
+identifies an inspection worktree, a draft profile outside that worktree
+and a receipt path. Discovery uses the project's tracked CI definitions,
+manifests, scripts and instructions. The scout records the source and
+required executables for each proposed command in its receipt.
+
+```bash
+bash lib/profile.sh tools DRAFT WORKTREE RECEIPT
+```
+
+This check reads the draft, checks shell syntax, verifies that evidence comes
+from files tracked in the worktree and looks up the declared executables.
+A missing program or missing source returns 1. The check leaves the rig
+and its approved profile untouched.

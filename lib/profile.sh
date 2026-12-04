@@ -46,7 +46,16 @@ bf_profile_json() {
 
 bf_profile_validate() { bf_profile_json "$@" >/dev/null; }
 
+# bf_profile_check_tools PROFILE WORKTREE RECEIPT
+bf_profile_check_tools() {
+  local profile
+  [ "$#" -eq 3 ] || { bf_err "expected PROFILE WORKTREE RECEIPT"; return 2; }
+  profile="$(bf_profile_json "$1")" || return
+  printf '%s\n' "$profile" | ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-tools.rb" "$@"
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  if [ "${1:-}" = tools ]; then shift; bf_profile_check_tools "$@"; exit $?; fi
   [ "$#" -eq 2 ] || { bf_err "usage: bash lib/profile.sh validate|json FILE"; exit 2; }
   case "$1" in
     validate) bf_profile_validate "$2" ;;

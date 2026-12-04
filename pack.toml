@@ -41,5 +41,9 @@ agent = "solo"
 scope = "rig"
 agent = "tester"
 
+[[pack.requires]]
+scope = "rig"
+agent = "scout"
+
 [agent_defaults]
 append_fragments = ["bulletfarm-rig-rules"]

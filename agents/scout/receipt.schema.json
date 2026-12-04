@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/scout/v1",
+  "title": "Setup scout receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "receipt",
+    "role",
+    "run_id",
+    "bead_id",
+    "attempt",
+    "status",
+    "summary"
+  ],
+  "properties": {
+    "receipt": {
+      "const": "bulletfarm/scout/v1"
+    },
+    "role": {
+      "const": "scout"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "bf.run_id of the claimed bead."
+    },
+    "bead_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The claimed step bead."
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "gc.attempt of the claimed bead; 1 when absent."
+    },
+    "status": {
+      "enum": [
+        "done",
+        "blocked"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "blocked_reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "profile_path": {
+      "type": "string",
+      "pattern": "^/"
+    },
+    "evidence": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "build",
+          "test",
+          "lint",
+          "typecheck",
+          "format",
+          "start",
+          "stop"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "reason",
+          "programs"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "programs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "done"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "profile_path",
+          "evidence"
+        ]
+      },
+      "else": {
+        "required": [
+          "blocked_reason"
+        ]
+      }
+    }
+  ]
+}

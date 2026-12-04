@@ -1,0 +1,7 @@
+description = "Scout: inspects the rig and proposes a project profile for the operator."
+scope = "rig"
+option_defaults = { model = "cheap" }
+min_active_sessions = 0
+max_active_sessions = 2
+wake_mode = "fresh"
+idle_timeout = "30m"

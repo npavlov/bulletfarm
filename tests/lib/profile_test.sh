@@ -44,4 +44,26 @@ t_status "duplicate fails" 1 bf_profile_json "$f"
 t_contains "duplicate line reported" 'is set twice' "$T_OUT"
 t_status "unreadable input distinct" 2 bf_profile_json "$T_SCRATCH/absent"
 t_status "command entry point" 0 /bin/bash "$T_ROOT/lib/profile.sh" validate "$example"
+rig="$T_SCRATCH/rig"
+git init -q "$rig"
+printf 'run the build script\n' > "$rig/BUILDING.md"
+git -C "$rig" add BUILDING.md
+cat > "$f" <<EOF
+schema = 1
+languages = []
+[surfaces]
+docs = ["*"]
+[commands]
+test = "touch ./executed"
+EOF
+receipt="$T_SCRATCH/receipt.json"
+jq -n --arg path "$f" '{receipt:"bulletfarm/scout/v1",status:"done",profile_path:$path,
+  evidence:{test:{source:"BUILDING.md",reason:"Documented local check",programs:["touch"]}}}' > "$receipt"
+t_status "scout command and tracked evidence" 0 bf_profile_check_tools "$f" "$rig" "$receipt"
+t_eq "evidence check leaves executable unrun" no "$([ -e "$rig/executed" ] && echo yes || echo no)"
+sed 's/touch .\/executed/missing-profile-utility run/' "$f" > "$f.next" && mv -f "$f.next" "$f"
+t_status "undisclosed missing executable" 1 bf_profile_check_tools "$f" "$rig" "$receipt"
+t_contains "absent name diagnosed" missing-profile-utility "$T_OUT"
+git -C "$rig" rm --cached -q BUILDING.md
+t_status "command evidence must be tracked" 1 bf_profile_check_tools "$f" "$rig" "$receipt"
 t_done
