@@ -44,6 +44,11 @@ or the local terminal emulator on a graphical Linux desktop. On a headless
 host, use the CLI from your host shell. The terminal route checks the request
 peer and host, and the worktree is validated before tmux starts.
 
+To watch an agent, open **Agents**, choose its session and open its local
+terminal, or run `bulletfarm --rig RIG agents attach SESSION` on the host.
+The viewer attaches read-only to the selected agent's existing tmux session.
+It verifies the city's socket, session ID and city path before attachment.
+
 The panel's **Maintenance** page at `/#/settings/maintenance` lists stale
 worktrees for the service's configured rig and asks before cleanup.
 The MCP tools are `list_stale_worktrees` and `clean_stale_worktrees`.

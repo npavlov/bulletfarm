@@ -28,3 +28,27 @@ func (a *api) OpenRunTerminal(ctx context.Context, req apigen.OpenRunTerminalReq
 	}
 	return apigen.OpenRunTerminal204Response{}, err
 }
+
+func (a *api) OpenAgentTerminal(ctx context.Context, req apigen.OpenAgentTerminalRequestObject) (apigen.OpenAgentTerminalResponseObject, error) {
+	id, ok := auth.FromContext(ctx)
+	if !ok || id.Kind != "local" {
+		return apigen.OpenAgentTerminal403JSONResponse{Error: "local_terminal_only", Message: "View the agent terminal from the host machine."}, nil
+	}
+	source, ok := a.source.(interface {
+		OpenAgentTerminal(context.Context, string) error
+	})
+	if !ok {
+		return apigen.OpenAgentTerminal409JSONResponse{Error: "unavailable", Message: "The terminal service is unavailable."}, nil
+	}
+	err := source.OpenAgentTerminal(ctx, req.AgentId)
+	switch {
+	case errors.Is(err, livestate.ErrTerminalUnavailable):
+		return apigen.OpenAgentTerminal409JSONResponse{Error: "terminal_unavailable", Message: err.Error()}, nil
+	case errors.Is(err, livestate.ErrNotFound):
+		return apigen.OpenAgentTerminal404JSONResponse{Error: "not_found", Message: "No such agent session on this rig."}, nil
+	}
+	if body, ok := upstream(err); ok {
+		return apigen.OpenAgentTerminal502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(body)}, nil
+	}
+	return apigen.OpenAgentTerminal204Response{}, err
+}

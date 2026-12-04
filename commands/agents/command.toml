@@ -1,0 +1,4 @@
+description = "List, inspect, suspend or view the current rig's agent sessions"
+
+[bulletfarm]
+json = true

@@ -19,6 +19,14 @@ Put it on your `PATH` with a symlink. It finds the pack through the link:
 ln -s ~/src/bulletfarm/bin/bulletfarm ~/bin/bulletfarm
 ```
 
+## Agent sessions
+
+Use `bulletfarm agents list` to find the durable session ID on the selected
+rig. `agents show ID` prints its current assignment and `agents stop ID`
+suspends that one session. `agents attach ID` opens the existing live tmux
+session read-only on the host. Detach with the tmux prefix and **d**. The
+local panel opens a host terminal window for the same action.
+
 ## Shell completion
 
 Add `source <(bulletfarm completion bash)` to Bash startup. In Zsh run

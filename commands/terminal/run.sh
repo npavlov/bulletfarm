@@ -5,6 +5,7 @@ dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$dir/../../lib/city-dir.sh"
 . "$dir/../../lib/rig-dir.sh"
 . "$dir/../../lib/worktree.sh"
+. "$dir/../../lib/host-terminal.sh"
 bf_cli_parse "$@" || exit 2
 set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 if [ "$BF_HELP" = 1 ]; then cat "$dir/help.md"; exit 0; fi
@@ -25,27 +26,7 @@ if ! tmux has-session -t "=$session" 2>/dev/null; then
   tmux new-session -d -s "$session" -n shell -c "$path" || tmux has-session -t "=$session" || exit 1
 fi
 if [ "$desktop" = 1 ]; then
-  case "$(uname -s)" in
-    Darwin)
-      # Terminal runs a plain .command file and attaches on the host.
-      scripts="$city/.gc/bulletfarm/terminals"
-      mkdir -p "$scripts" || exit 1
-      tempdir="$(mktemp -d "$scripts/open.XXXXXX")" || exit 1
-      launcher="$tempdir/attach.command"
-      {
-        printf '#!/bin/bash\nrm -f %q\nrmdir %q\n' "$launcher" "$tempdir"
-        printf 'exec %q attach-session -t %q\n' "$(command -v tmux)" "=$session"
-      } > "$launcher" && chmod 700 "$launcher" && open -a Terminal "$launcher" || {
-        rm -f "$launcher"; rmdir "$tempdir"; exit 1;
-      }
-      ;;
-    Linux)
-      if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then bf_err "terminal: no local graphical display; use bulletfarm terminal $run on the host"; exit 1; fi
-      emulator="$(command -v x-terminal-emulator || command -v xterm)" || { bf_err 'terminal: install a local terminal emulator'; exit 1; }
-      "$emulator" -e tmux attach-session -t "=$session" </dev/null >/dev/null 2>&1 &
-      ;;
-    *) bf_err "terminal: use bulletfarm terminal $run from a host shell"; exit 1 ;;
-  esac
+  bf_terminal_desktop "$city" "$(command -v tmux)" attach-session -t "=$session" || exit 1
   printf 'Opened %s\n' "$session"
 elif [ -n "${TMUX:-}" ]; then
   exec tmux switch-client -t "=$session"

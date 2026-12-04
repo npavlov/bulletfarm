@@ -18,11 +18,25 @@ func (c *Client) OpenTerminal(ctx context.Context, runID string) error {
 	if !runName.MatchString(runID) {
 		return ErrNotFound
 	}
-	args := []string{}
-	if c.Rig != "" {
-		args = append(args, "--rig", c.Rig)
+	return c.openHostTerminal(ctx, "terminal", "--desktop", runID)
+}
+
+// OpenAgentTerminal requests a host window for an existing agent. The pack
+// rechecks the exact native tmux identity before attaching its read-only client.
+func (c *Client) OpenAgentTerminal(ctx context.Context, id string) error {
+	agent, err := c.GetAgent(ctx, id)
+	if err != nil {
+		return err
 	}
-	_, err := c.Runner.Run(ctx, append(args, "bulletfarm", "terminal", "--desktop", runID)...)
+	if agent.State != "active" || agent.SessionName == "" {
+		return ErrTerminalUnavailable
+	}
+	return c.openHostTerminal(ctx, "agents", "--desktop", "attach", agent.Id)
+}
+
+func (c *Client) openHostTerminal(ctx context.Context, args ...string) error {
+	cmd := append(c.rigArgs(), "bulletfarm")
+	_, err := c.Runner.Run(ctx, append(cmd, args...)...)
 	var exitErr *gcexec.ExitError
 	if errors.As(err, &exitErr) {
 		return fmt.Errorf("%w: %s", ErrTerminalUnavailable, exitErr.Stderr)

@@ -12,14 +12,16 @@ import (
 // handlers on this route inherit the peer check independently of token auth.
 func guardTerminal(next http.Handler, log *slog.Logger) http.Handler {
 	routes := http.NewServeMux()
-	routes.Handle("/api/v1/runs/{runId}/terminal", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	hostOnly := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := (auth.Loopback{}).Authorize(r); err != nil {
 			log.Warn("remote terminal request refused", "peer", r.RemoteAddr)
 			writeError(w, http.StatusForbidden, "local_terminal_only", "Open the terminal from the host machine.")
 			return
 		}
 		next.ServeHTTP(w, r)
-	}))
+	})
+	routes.Handle("/api/v1/runs/{runId}/terminal", hostOnly)
+	routes.Handle("/api/v1/agents/{agentId}/terminal", hostOnly)
 	routes.Handle("/", next)
 	return routes
 }

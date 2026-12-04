@@ -5,6 +5,10 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 
 | HTTP operation | CLI command |
 |---|---|
+| `listAgents` | `agents list` |
+| `getAgent` | `agents show SESSION` |
+| `stopAgent` | `agents stop SESSION` |
+| `openAgentTerminal` | `agents attach SESSION` |
 | `dispatchRun` | `dispatch SPEC` |
 | `listRuns` | `status` |
 | `getRun` | `show RUN` |

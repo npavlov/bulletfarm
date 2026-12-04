@@ -47,6 +47,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "serve":
 		return serve(args, stderr)
+	case "agents":
+		return agentAction(args, stdout, stderr)
 	case "inspect":
 		return inspect(args, stdout, stderr)
 	case "finish-budget-step":
