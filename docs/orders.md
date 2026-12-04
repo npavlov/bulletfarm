@@ -1,0 +1,320 @@
+# Review orders
+
+A review order switches Witness on for one repository on one forge. It says
+which forge and repository to watch, how often to look, whether findings are
+posted or only recorded, which pull/merge requests qualify, and how much one
+order may do at once. This page is the file format. `lib/orders.sh` reads and
+checks it.
+
+## Where orders live, and why
+
+**One file per watched repository, in the city: `<city>/orders/review-<name>.toml`.**
+Each file is a real Gas City order. gc runs it on its schedule; Bullet Farm
+adds its own tables to the same file.
+
+- **gc does the scheduling.** gc scans `<city>/orders/*.toml` as city-level
+  orders and picks up a new or changed file within a minute, without a
+  restart. Every review order is an `exec` order with a `cooldown` trigger: on
+  each interval gc runs `gc bulletfarm review-sweep <name>`, and the sweep
+  reads the rest of the file. We write no scheduler of our own.
+- **One place holds each setting.** `enabled` and `interval` are gc's own
+  `[order]` fields. Bullet Farm keeps no copy of them. When gc says an order
+  is off, it is off. Nothing has to be generated or kept in sync.
+- **The city holds it, not the pack.** Operators create, edit, enable, disable
+  and remove orders while the city runs, from the CLI, the panel or MCP. The
+  pack is a shared, versioned, public directory that operators never write to.
+  gc also runs a pack's `orders/` in every city that imports the pack, once for
+  every rig. That suits a housekeeping track, not "watch acme/storefront". The
+  city is also where the operator's other configuration lives (`city.toml`,
+  `providers.toml`), and the city may be committed and shared.
+- **Not in the rig.** gc can read a rig's own `orders/`, but that directory
+  is inside the repository under review, and a run never modifies a rig.
+
+gc 1.5.1 decodes an order file loosely: it reads `[order]` and ignores other
+tables. A `[review]` table next to it is accepted without a warning by
+`gc order list`, `gc order show`, `gc config show --validate` and `gc lint`.
+The test suite checks this against the installed gc.
+
+### What gc does with a bad file
+
+- **A file that is not valid TOML makes gc drop every order in the city.**
+  That includes gc's own housekeeping orders. Whatever writes an order file
+  must check it first and then rename it into place (see
+  [Writing an order file](#writing-an-order-file)).
+- An `[order]` table that parses but is wrong, such as a bad interval, is
+  skipped. gc shows an error and keeps the other orders.
+- `gc config show --validate` does not look at orders at all.
+
+`lib/orders.sh` therefore checks more than gc does. It reads only a strict
+subset of TOML, so every file it accepts is one gc can parse too.
+
+## The format
+
+```toml
+[order]                      # gc's own table
+description = "Witness: review new pull requests of acme/storefront (GitHub)"
+trigger = "cooldown"
+interval = "5m"
+exec = "gc bulletfarm review-sweep review-github-acme-storefront"
+enabled = true
+
+[review]                     # Bullet Farm: what to watch
+forge = "github"
+repository = "acme/storefront"
+mode = "report"
+
+[review.filters]             # which PRs/MRs qualify (all optional)
+labels_exclude = ["no-ai-review"]
+
+[review.caps]                # how much one order may do (all optional)
+max_reviews_per_sweep = 5
+```
+
+### The file name is the order's name
+
+gc names an order after its file: `review-github-acme-storefront.toml` is the
+order `review-github-acme-storefront`. That name is used everywhere: in
+`gc order list`, on the command line, in history and in the panel.
+
+- The name is `review-` followed by lowercase letters, digits and `-`. It is
+  at most 64 characters and does not end in `-`. Regular expression:
+  `^review-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$`.
+- The file ends in `.toml`. gc also accepts `<name>.order.toml`; review orders
+  do not use that form.
+- By convention the name is `review-<forge>-<repository>`, with `/` and any
+  character outside `a-z0-9-` replaced by `-`. If that name is already taken,
+  pick another. The convention only helps people. Nothing reads the name back
+  into a forge or repository.
+- Every file in `orders/` whose name starts with `review-` is a review order
+  and must pass the check. Other files there belong to the operator or to gc,
+  and Bullet Farm ignores them.
+
+### `[order]`: gc's table
+
+Only these keys are allowed. Every other gc order key (`formula`, `pool`,
+`schedule`, `scope`, `env`, ...) is refused, because a review order does not
+use it.
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `description` | string | `""` | Free text, shown by `gc order list/show`. |
+| `trigger` | string | required | Exactly `"cooldown"`: a sweep runs `interval` after the last one. |
+| `interval` | duration | required | How often to look for new PRs/MRs: from `1m` to `24h`. The commands write `5m` when not told otherwise. |
+| `exec` | string | required | Exactly `gc bulletfarm review-sweep <name>`, where `<name>` is this file's order name. |
+| `enabled` | boolean | `true` | `false` turns the order off. gc then leaves it out of `gc order list` and never runs it. Creating an order writes `false` (task bf-asb.2.2). |
+| `timeout` | duration | gc: `300s` | How long one sweep may run before gc kills it: from `10s` to `1h`. The city's `[orders] max_timeout` caps it further. |
+
+A **duration** is a string of whole numbers with the units `h`, `m` and `s`,
+in that order: `"90s"`, `"5m"`, `"1h30m"`. This is a subset of Go durations,
+which is what gc parses.
+
+### `[review]`: what to watch
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `forge` | string | required | `"github"` or `"gitlab"`. |
+| `repository` | string | required | GitHub: `owner/name`. GitLab: `group[/subgroup...]/project`. Each part uses only letters, digits, `.`, `_` and `-`. No URL, no `.git` suffix, no `.` or `..` parts. This is the value `lib/forge.sh` takes. |
+| `host` | string | `github.com` / `gitlab.com` | For GitHub Enterprise or self-hosted GitLab: a host name with an optional `:port`, without a scheme or path. |
+| `mode` | string | `"report"` | `"post"`: the review gate posts findings and the reviewed label to the PR/MR. `"report"`: findings are recorded in review history and nothing is written to the forge. Reviewers never write to the forge in either mode. |
+| `rig` | string | `""` | The rig whose Bullet Farm agents run the reviews and whose checkout they read. Empty means the city's only rig, and the sweep fails if the city has several. Letters, digits, `-` and `_`. |
+| `reviewed_label` | string | `"ai-reviewed"` | In post mode, the gate adds this label after posting. The sweep skips any PR/MR that carries it, in either mode. A person can therefore add it to stop a review. 1–50 characters, no comma, no leading or trailing space. |
+
+Two orders in one city may not watch the same repository: the same `forge`,
+the same host (after defaults) and the same `repository`, compared without
+regard to case. `bf_order_validate_dir` checks this across the directory.
+
+### `[review.filters]`: which PRs/MRs qualify
+
+The table and each key are optional. An empty list means "no restriction".
+A PR/MR is reviewed only when it passes **every** filter:
+
+| Key | Type | Default | Passes when | Entry rule |
+|---|---|---|---|---|
+| `authors` | list of strings | `[]` | the author is in the list (case-insensitive) | a user name: no space or comma (`renovate[bot]` is fine) |
+| `labels_include` | list of strings | `[]` | it carries **at least one** of these labels (case-insensitive) | no comma |
+| `labels_exclude` | list of strings | `[]` | it carries **none** of these labels (case-insensitive) | no comma; not also in `labels_include` |
+| `target_branches` | list of globs | `[]` | its target branch matches **at least one** glob | no space |
+| `paths` | list of globs | `[]` | **at least one** changed file (its path, or its old path if renamed) matches at least one glob | relative to the repository root: no leading `/` or `./` |
+| `skip_drafts` | boolean | `true` | it is not a draft, or this is `false` | |
+| `max_changed_lines` | integer | `0` | `0`, or its added plus removed lines are at most this | 0 – 1,000,000 |
+
+For every list, no entry may be empty or start or end with a space, and no
+entry may appear twice (case-insensitive).
+
+The **globs** follow shell `case` rules and match the whole string. `*` is
+any run of characters, including `/`. `?` is one character. `[...]` is one
+character from a set. So `release/*` matches `release/1.4/rc1`, `src/*`
+matches everything under `src/`, and `**` means the same as `*`.
+
+The values are compared with the fields of the forge interface's **PR** shape
+(`author`, `labels`, `draft`, `target_branch`, `changed_lines`) and **File**
+shape (`path`, `old_path`); see [forge.md](forge.md). `paths` needs one more
+forge call for each PR/MR, so the sweep applies it last.
+
+### `[review.caps]`: how much one order may do
+
+The table and each key are optional.
+
+| Key | Type | Default | Range | Meaning |
+|---|---|---|---|---|
+| `max_reviews_per_sweep` | integer | `5` | 1 – 50 | The most reviews one sweep starts. Qualifying PRs/MRs beyond the cap wait for the next sweep. |
+| `max_parallel_reviews` | integer | `2` | 1 – 10 | The most reviews of this order in flight at once. A sweep starts none while the order is at the limit. |
+| `max_inline_comments` | integer | `20` | 0 – 100 | The most inline comments the gate posts on one PR/MR. The rest go into the summary. `0` means a summary only. |
+| `pause_after_failures` | integer | `3` | 0 – 20 | After this many failures in a row, the order pauses and the panel shows a banner. `0` means it never pauses. Task bf-asb.2.4 defines what counts as a failure and how a pause is recorded. |
+
+## Examples
+
+Both repositories are invented, and both orders are report-only. The files
+are also kept as test fixtures in `tests/fixtures/orders/`, and the tests
+check that these blocks match them.
+
+<!-- example: review-github-acme-storefront.toml -->
+```toml
+# Witness review order for acme/storefront on GitHub (docs/orders.md).
+# Report-only: findings are recorded, nothing is posted to the forge.
+
+[order]
+description = "Witness: review new pull requests of acme/storefront (GitHub)"
+trigger = "cooldown"
+interval = "5m"
+exec = "gc bulletfarm review-sweep review-github-acme-storefront"
+enabled = true
+
+[review]
+forge = "github"
+repository = "acme/storefront"
+mode = "report"
+
+[review.filters]
+authors = []
+labels_include = []
+labels_exclude = ["no-ai-review", "dependencies"]
+target_branches = ["main", "release/*"]
+paths = ["src/*", "web/*"]
+skip_drafts = true
+max_changed_lines = 1500
+
+[review.caps]
+max_reviews_per_sweep = 5
+max_parallel_reviews = 2
+max_inline_comments = 20
+pause_after_failures = 3
+```
+
+<!-- example: review-gitlab-acme-billing.toml -->
+```toml
+# Witness review order for acme/billing on GitLab (docs/orders.md).
+# Report-only, and created disabled: enable it once the filters look right.
+
+[order]
+description = "Witness: review new merge requests of acme/billing (GitLab)"
+trigger = "cooldown"
+interval = "15m"
+exec = "gc bulletfarm review-sweep review-gitlab-acme-billing"
+enabled = false
+
+[review]
+forge = "gitlab"
+repository = "acme/billing"
+mode = "report"
+
+[review.filters]
+authors = ["dana-dev", "erik-dev"]
+labels_include = ["ready-for-review"]
+target_branches = ["develop"]
+skip_drafts = true
+
+[review.caps]
+max_reviews_per_sweep = 3
+max_parallel_reviews = 1
+```
+
+## The TOML subset
+
+A review order is written in this subset of TOML. Anything outside it is
+refused with a message that names the line:
+
+- `# comments`, either on their own line or after a value;
+- `[table]` and `[table.sub]` headers; each table appears once;
+- `key = value` with a bare key (letters, digits, `_`, `-`), once per table;
+- values: `"basic strings"` with the escapes `\" \\ \n \t \r \b \f \uXXXX`;
+  `'literal strings'`; whole numbers without leading zeros; `true` or
+  `false`; and lists of strings, `["a", 'b']`, which may span lines and may
+  hold comments and a trailing comma.
+
+The following are not used: dotted or quoted keys, `[[arrays of tables]]`,
+`{ inline tables }`, multi-line strings, floats, dates, `\U` escapes and
+numbers with `_`, `+`, hex, octal or binary forms. CRLF line endings are
+accepted.
+
+## Checking and reading orders
+
+```bash
+. lib/orders.sh
+bf_order_validate "$CITY/orders/review-github-acme-storefront.toml"   # 0 / 1 / 2
+bf_order_json "$CITY/orders/review-github-acme-storefront.toml"       # normalized JSON
+bf_order_validate_dir "$CITY/orders"                                  # all of them, no duplicates
+```
+
+The same checks run as a command:
+
+```bash
+lib/orders.sh validate FILE...
+lib/orders.sh json FILE
+lib/orders.sh validate-dir DIR
+```
+
+| Exit | Meaning |
+|---|---|
+| 0 | valid |
+| 1 | invalid: one line per problem on stderr, `FILE:LINE: [table] key: what is wrong`. Every problem is listed, except after a syntax error, where reading stops. |
+| 2 | cannot run: the file is missing, unreadable or a directory, jq is missing, or the arguments are wrong |
+
+`bf_order_json` prints the order with every default filled in. The sweep, the
+commands and the control center read this shape, so none of them repeats the
+defaults:
+
+```json
+{"name": "review-gitlab-acme-billing", "file": ".../review-gitlab-acme-billing.toml",
+ "description": "Witness: review new merge requests of acme/billing (GitLab)",
+ "enabled": false, "interval": "15m", "interval_seconds": 900, "timeout": "",
+ "forge": "gitlab", "host": "gitlab.com", "repository": "acme/billing",
+ "mode": "report", "rig": "", "reviewed_label": "ai-reviewed",
+ "filters": {"authors": ["dana-dev", "erik-dev"], "labels_include": ["ready-for-review"],
+             "labels_exclude": [], "target_branches": ["develop"], "paths": [],
+             "skip_drafts": true, "max_changed_lines": 0},
+ "caps": {"max_reviews_per_sweep": 3, "max_parallel_reviews": 1,
+          "max_inline_comments": 20, "pause_after_failures": 3}}
+```
+
+`host` is always filled in, so it can be passed straight to
+`bf_forge_use FORGE REPO HOST`. `timeout` is `""` when gc's default applies.
+
+## Writing an order file
+
+Whatever writes an order file must follow these rules. That means the
+order commands (task bf-asb.2.2), the control center and MCP alike.
+
+1. **Check before it lands.** Write the new content to a temporary directory
+   under the order's real file name, and run `bf_order_validate` on it. Also
+   run `bf_order_validate_dir` on the orders directory with the new file in
+   it, to catch a second order for the same repository.
+2. **Then rename it into place.** Copy the checked file into `orders/` under a
+   name gc does not scan, such as `.review-<name>.toml.tmp` (gc reads only
+   names that end in `.toml`). Then `mv -f` it onto `review-<name>.toml`. A
+   rename within one directory is atomic, so gc never reads half a file.
+3. **Leave `[orders]` in `city.toml` alone.** gc's `[orders] skip` and
+   `[[orders.overrides]]` can change `enabled` and `interval` without touching
+   the file. A review order's file is its only authority, so never point
+   either of them at a `review-*` order.
+4. **Removing** an order is deleting its file. gc drops it within a minute.
+   Its history stays in the review history.
+
+## How the sweep uses it
+
+gc runs `gc bulletfarm review-sweep <name>` from the city directory, with
+`ORDER_DIR` set to the directory that holds the file. The sweep reads
+`$ORDER_DIR/<name>.toml` (or `<city>/orders/<name>.toml` when it is run by
+hand) with `bf_order_json`. A file that fails the check fails the sweep, and
+gc records the failure. Task bf-asb.2.3 builds the sweep and bf-asb.2.4 its
+failure handling.

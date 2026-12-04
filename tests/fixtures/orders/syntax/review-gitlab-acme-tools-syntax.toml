@@ -1,0 +1,37 @@
+# Every TOML form a review order may use, in one file. Invented data.
+
+  [order]   # indented header, trailing comment
+description = 'Witness: "quoted" \no escape in a literal string'
+trigger="cooldown"
+interval = "1h30m"
+exec	=	"gc bulletfarm review-sweep review-gitlab-acme-tools-syntax"
+enabled = false
+timeout = "10m"
+
+[review]
+forge = "gitlab"
+repository = "acme/platform/tools"
+host = "git.example.com:8443"
+mode = "post"
+rig = "tools_rig-2"
+reviewed_label = "bot: reviewed ✓"
+
+[review.filters]
+authors = [
+  "renovate[bot]",   # a bot account
+  'dana.dev',
+  # a comment line inside the list
+  "erik_dev",
+]
+labels_include = []
+labels_exclude = ["do not review", "WIP"]
+target_branches = ["main", "release/*", "hotfix-[0-9]*"]
+paths = ["src/*.go", "docs/**", "web/app/[a-z]?.ts"]
+skip_drafts = false
+max_changed_lines = 0
+
+[review.caps]
+max_reviews_per_sweep = 50
+max_parallel_reviews = 10
+max_inline_comments = 0
+pause_after_failures = 0

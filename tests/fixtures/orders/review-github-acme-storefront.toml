@@ -1,0 +1,29 @@
+# Witness review order for acme/storefront on GitHub (docs/orders.md).
+# Report-only: findings are recorded, nothing is posted to the forge.
+
+[order]
+description = "Witness: review new pull requests of acme/storefront (GitHub)"
+trigger = "cooldown"
+interval = "5m"
+exec = "gc bulletfarm review-sweep review-github-acme-storefront"
+enabled = true
+
+[review]
+forge = "github"
+repository = "acme/storefront"
+mode = "report"
+
+[review.filters]
+authors = []
+labels_include = []
+labels_exclude = ["no-ai-review", "dependencies"]
+target_branches = ["main", "release/*"]
+paths = ["src/*", "web/*"]
+skip_drafts = true
+max_changed_lines = 1500
+
+[review.caps]
+max_reviews_per_sweep = 5
+max_parallel_reviews = 2
+max_inline_comments = 20
+pause_after_failures = 3

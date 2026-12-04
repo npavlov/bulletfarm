@@ -1,0 +1,24 @@
+# Witness review order for acme/billing on GitLab (docs/orders.md).
+# Report-only, and created disabled: enable it once the filters look right.
+
+[order]
+description = "Witness: review new merge requests of acme/billing (GitLab)"
+trigger = "cooldown"
+interval = "15m"
+exec = "gc bulletfarm review-sweep review-gitlab-acme-billing"
+enabled = false
+
+[review]
+forge = "gitlab"
+repository = "acme/billing"
+mode = "report"
+
+[review.filters]
+authors = ["dana-dev", "erik-dev"]
+labels_include = ["ready-for-review"]
+target_branches = ["develop"]
+skip_drafts = true
+
+[review.caps]
+max_reviews_per_sweep = 3
+max_parallel_reviews = 1
