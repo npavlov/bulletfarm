@@ -1,0 +1,154 @@
+# frozen_string_literal: true
+
+require 'json'
+require 'open3'
+require 'set'
+
+class SweepError < StandardError; end
+
+class ReviewSweep
+  LIB = File.expand_path('../../lib', __dir__)
+
+  def initialize(city, directory, name, rigs)
+    @city, @directory, @name = city, directory, name
+    @rigs = rigs.lines.map { |line| line.chomp.split("\t", 2).first }
+    @gc = ENV.fetch('GC_BIN', 'gc')
+  end
+
+  def command(*args)
+    output, status = Open3.capture2(*args)
+    raise SweepError, "#{File.basename(args.first)} #{args[1]} exited #{status.exitstatus}" unless status.success?
+    output
+  end
+
+  def run
+    # Order writers take an exclusive directory lock then validate and rename.
+    # Readers can sweep distinct orders concurrently. The file lock prevents
+    # scheduled and manual sweeps for the same watch from overbooking slots.
+    File.open(@directory) do |dir|
+      dir.flock(File::LOCK_SH)
+      path = File.join(@directory, @name + '.toml')
+      File.open(path) do |lock|
+        return 'already sweeping' unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+        @order = JSON.parse(command('/bin/bash', File.join(LIB, 'orders.sh'), 'json', path))
+        return 'disabled' unless @order.fetch('enabled')
+        @rig = @order.fetch('rig')
+        @rig = @rigs.first if @rig.empty? && @rigs.size == 1
+        raise SweepError, 'order must select a bound rig' unless @rigs.include?(@rig)
+        @watch = %w[forge host repository].map { |key| @order.fetch(key).downcase }.join('/')
+        sweep
+      end
+    end
+  end
+
+  def beads(*args)
+    command(@gc, '--city', @city, 'bd', '--rig', @rig, *args)
+  end
+
+  def forge(*args)
+    JSON.parse(command('/bin/bash', File.join(LIB, 'forge.sh'), '--forge', @order.fetch('forge'),
+                       '--repo', @order.fetch('repository'), '--host', @order.fetch('host'), *args))
+  end
+
+  # The source bead reserves the PR before a cook. The attachment edge and
+  # root verdict are durable even if this process dies before printing success.
+  def reviews
+    rows = JSON.parse(beads('list', '--metadata-field', "bf.review_watch=#{@watch}",
+                            '--all', '--limit', '0', '--json'))
+    completed, active, pending = Set.new, Set.new, {}
+    rows.each do |row|
+      id = row.fetch('id')
+      meta = row.fetch('metadata')
+      number = Integer(meta.fetch('bf.change_number'))
+      if row.fetch('status') == 'closed'
+        completed.add(number) if meta['bf.review_outcome'] == 'pass'
+        next
+      end
+      # gc stamps every formula input onto its root when inserting it. This
+      # also finds a workflow if the cook was interrupted before its reply.
+      roots = JSON.parse(beads('list', '--metadata-field', "gc.var.review_bead=#{id}",
+                               '--metadata-field', 'gc.kind=workflow', '--include-ephemeral',
+                               '--all', '--limit', '0', '--json'))
+      raise SweepError, "multiple review roots for #{id}" if roots.size > 1
+      root = roots.first
+      if root.nil?
+        pending[number] = id
+      elsif root.fetch('status') != 'closed'
+        active.add(number)
+      else
+        outcome = root.fetch('metadata').fetch('gc.outcome', 'fail')
+        beads('update', id, '--status', 'closed', '--set-metadata', "bf.review_outcome=#{outcome}",
+              '--set-metadata', "bf.workflow_id=#{root.fetch('id')}")
+        completed.add(number) if outcome == 'pass'
+      end
+    end
+    [completed, active, pending]
+  end
+
+  def matches?(pr)
+    f = @order.fetch('filters')
+    return false unless pr.fetch('state') == 'open'
+    return false if f.fetch('skip_drafts') && pr.fetch('draft')
+    return false if f.fetch('max_changed_lines').positive? && pr.fetch('changed_lines') > f['max_changed_lines']
+    authors = f.fetch('authors').map(&:downcase)
+    return false unless authors.empty? || authors.include?(pr.fetch('author').downcase)
+    labels = pr.fetch('labels').map(&:downcase)
+    return false if labels.include?(@order.fetch('reviewed_label').downcase)
+    needed = f.fetch('labels_include').map(&:downcase)
+    return false unless needed.empty? || !(needed & labels).empty?
+    return false unless (f.fetch('labels_exclude').map(&:downcase) & labels).empty?
+    branches = f.fetch('target_branches')
+    return false unless branches.empty? || branches.any? { |p| glob?(p, pr.fetch('target_branch')) }
+    paths = f.fetch('paths')
+    return true if paths.empty?
+    forge('changed-paths', pr.fetch('number').to_s).any? do |file|
+      paths.any? { |p| glob?(p, file.fetch('path')) || glob?(p, file.fetch('old_path')) }
+    end
+  end
+
+  def glob?(pattern, value)
+    File.fnmatch?(pattern, value, File::FNM_DOTMATCH)
+  end
+
+  def dispatch(pr, pending)
+    number = pr.fetch('number')
+    id = pending[number]
+    unless id
+      metadata = { 'bf.review_watch' => @watch, 'bf.order_name' => @name, 'bf.change_number' => number,
+                   'bf.head_sha' => pr.fetch('head_sha'), 'bf.max_inline_comments' => @order.fetch('caps').fetch('max_inline_comments') }
+      %w[forge host repository mode reviewed_label].each { |key| metadata["bf.#{key}"] = @order.fetch(key) }
+      id = beads('create', "Witness #{@order.fetch('repository')} ##{number}", '--silent',
+                 '--status', 'in_progress', '--description', 'Source of a Witness review workflow.',
+                 '--metadata', JSON.generate(metadata)).strip
+      raise SweepError, 'no review bead ID from gc bd create' unless id.match?(/\A[\w.-]+\z/)
+    end
+    out = JSON.parse(command(@gc, '--city', @city, '--rig', @rig, 'formula', 'cook', 'bulletfarm-review',
+                             '--attach', id, '--var', "review_bead=#{id}", '--json'))
+    raise SweepError, 'gc did not return a review workflow root' if !out['ok'] || out['root_id'].to_s.empty?
+    puts "#{@name}: ##{number} -> #{out.fetch('root_id')}"
+  end
+
+  def sweep
+    completed, active, pending = reviews
+    caps = @order.fetch('caps')
+    slots = [caps.fetch('max_parallel_reviews') - active.size, caps.fetch('max_reviews_per_sweep')].min
+    return 'parallel limit reached' if slots <= 0
+    started = 0
+    forge('list-prs').each do |pr|
+      number = pr.fetch('number')
+      next if completed.include?(number) || active.include?(number) || !matches?(pr)
+      dispatch(pr, pending)
+      active.add(number)
+      started += 1
+      break if started >= slots
+    end
+    "started #{started}"
+  end
+end
+
+begin
+  puts "#{ARGV.fetch(2)}: #{ReviewSweep.new(*ARGV).run}"
+rescue SweepError, JSON::ParserError, ArgumentError, KeyError, SystemCallError => e
+  warn "review-sweep: #{e.message}"
+  exit 1
+end

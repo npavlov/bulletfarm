@@ -337,5 +337,29 @@ gc runs `gc bulletfarm review-sweep <name>` from the city directory, with
 `ORDER_DIR` set to the directory that holds the file. The sweep reads
 `$ORDER_DIR/<name>.toml` (or `<city>/orders/<name>.toml` when it is run by
 hand) with `bf_order_json`. A file that fails the check fails the sweep, and
-gc records the failure. Task bf-asb.2.3 builds the sweep and bf-asb.2.4 its
-failure handling.
+gc records the failure. A disabled order exits before contacting the forge.
+Scheduled and manual sweeps for the same order take the same lock. Each
+sweep checks the rig's bead store for active reviews and successful reviews
+(including report-only reviews), then calls the forge interface. It applies
+the metadata filters before asking for changed paths and stops when either
+cap is reached.
+
+For each eligible change the sweep creates a rig bead with the ordered
+review inputs. Its metadata contains `bf.order_name`, `bf.forge`, `bf.host`,
+`bf.repository`, `bf.change_number`, `bf.head_sha`, `bf.mode`,
+`bf.max_inline_comments`, `bf.reviewed_label`, and `bf.review_watch` (the
+lowercase forge, host and repository, joined with slashes). The sweep calls
+`gc --rig RIG formula cook bulletfarm-review --attach ID --var review_bead=ID --json`.
+Gas City gives a v2 attachment an input convoy and stamps the durable
+workflow root with `gc.var.review_bead`. A repeated sweep can find the
+workflow from that field even if the previous sweep lost its reply.
+An interrupted dispatch with no root reuses the existing intake bead.
+
+The Witness formula (bf-asb.4.1) takes the `review_bead` input, reads its
+metadata, routes its steps and reports the final outcome on the workflow
+root. When a root closes, the sweep records `bf.review_outcome` and
+`bf.workflow_id` on the intake bead and closes it. A `pass` skips that
+change on subsequent sweeps even if its head changes. The gate owns forge
+writes and the resulting review summary (`bf.verdict`, `bf.findings_count`
+and `bf.posted`). A city without the review formula reports a dispatch
+error when it encounters an eligible PR or MR.
