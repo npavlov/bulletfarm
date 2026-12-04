@@ -61,14 +61,30 @@ export BF_FIXTURE_DB="$T_SCRATCH/records" GC_BIN="$T_ROOT/tests/fixtures/pipelin
 jq -n --arg file "$source_receipts/test.json" '{unit:{id:"unit",metadata:{"bf.run_id":"demo-source","bf.unit_id":"encoder","bf.unit_paths":"[]","bf.tester_receipt":$file}}}' > "$BF_FIXTURE_DB"
 full() {
   ruby -r "$T_ROOT/commands/qa/qa.rb" -e '
-    city, rig, spec, digest=ARGV
+    city, rig, spec, digest, policy=ARGV
     flow=ManualQA.new(city,"demo",rig,"/unused","demo-source")
-    puts JSON.generate(flow.criteria({"bf.flow"=>"full","bf.max_hands"=>4,"bf.design_sha256"=>digest},rig,spec))
-  ' "$city" "$rig" "$spec" "$1"
+    metadata = {"bf.flow"=>"full", "bf.design_sha256"=>digest}
+    metadata.merge!(policy == "legacy" ? {"bf.max_hands"=>4} : {"bf.crew_policy"=>"specialists"})
+    puts JSON.generate(flow.criteria(metadata,rig,spec))
+  ' "$city" "$rig" "$spec" "$1" "${2:-specialists}"
 }
 design_sha="$(shasum -a 256 "$spec/design.md" | cut -d' ' -f1)"
 t_status 'full-flow accepted design and Tester handoff readable' 0 full "$design_sha"
 t_status 'both planned unit criteria and deferred QA scenario retained' 0 jq -e '
   (.criteria|length)>2 and (.criteria|index("Two clients observe the same result."))!=null' <<< "$T_OUT"
 t_status 'unaccepted design cannot replace criteria' 1 full incorrect
+# Retained runs keep their approved plan and the cap recorded at dispatch.
+ruby -rjson -e '
+  path = ARGV.fetch(0)
+  design = File.read(path).sub(/^```bulletfarm-plan\n(.*?)\n```/m) do
+    plan = JSON.parse($1)
+    plan["schema"] = 1
+    plan["crew"] = plan["units"].length
+    plan["units"].each { |unit| unit.delete("role"); unit.delete("tester") }
+    "```bulletfarm-plan\n#{JSON.generate(plan)}\n```"
+  end
+  File.write(path, design)
+' "$spec/design.md"
+legacy_sha="$(shasum -a 256 "$spec/design.md" | cut -d' ' -f1)"
+t_status 'published legacy design still supplies Manual QA criteria' 0 full "$legacy_sha" legacy
 t_done
