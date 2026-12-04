@@ -1,0 +1,54 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+// UsageRecord is one model response in a harness session. SourceRef is the
+// stable response ID. Counters describe this response, not session totals.
+type UsageRecord struct {
+	SessionID, SourceRef                                string
+	RunID, UnitID, Role, Harness, Provider, Model, Tier string
+	Input, Output, CacheRead, CacheWrite                int64
+	OccurredAt                                          time.Time
+}
+
+// RecordUsage applies the observations for a transcript in one transaction.
+// A replay may add assignment metadata that was unavailable to an earlier
+// import. Empty assignment fields must not erase a known attribution.
+func (s *Store) RecordUsage(ctx context.Context, records []UsageRecord) error {
+	if len(records) == 0 {
+		return nil
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO token_usage
+		(session_id,source_ref,run_id,unit_id,role,harness,provider,model,tier,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,occurred_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(session_id,source_ref) DO UPDATE SET
+		run_id=COALESCE(NULLIF(excluded.run_id,''),token_usage.run_id),unit_id=COALESCE(NULLIF(excluded.unit_id,''),token_usage.unit_id),
+		role=COALESCE(NULLIF(excluded.role,''),token_usage.role),tier=COALESCE(NULLIF(excluded.tier,''),token_usage.tier),
+		provider=COALESCE(NULLIF(excluded.provider,''),token_usage.provider),harness=excluded.harness,model=excluded.model,
+		input_tokens=excluded.input_tokens,output_tokens=excluded.output_tokens,cache_read_tokens=excluded.cache_read_tokens,
+		cache_write_tokens=excluded.cache_write_tokens,occurred_at=excluded.occurred_at`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, r := range records {
+		if r.SessionID == "" || r.SourceRef == "" || r.Harness == "" || r.Model == "" || r.OccurredAt.IsZero() ||
+			r.Input < 0 || r.Output < 0 || r.CacheRead < 0 || r.CacheWrite < 0 {
+			return fmt.Errorf("invalid usage observation for session %q response %q", r.SessionID, r.SourceRef)
+		}
+		_, err = stmt.ExecContext(ctx, r.SessionID, r.SourceRef, r.RunID, r.UnitID, r.Role, r.Harness, r.Provider, r.Model, r.Tier, r.Input, r.Output, r.CacheRead, r.CacheWrite, r.OccurredAt.UTC().Format(time.RFC3339Nano))
+		if err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

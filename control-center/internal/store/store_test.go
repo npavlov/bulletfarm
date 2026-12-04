@@ -32,7 +32,7 @@ func TestOpenAppliesSchemaInWAL(t *testing.T) {
 		}
 	}
 	v, err := SchemaVersion(ctx, s.DB)
-	if err != nil || v != 1 {
+	if err != nil || v != 2 {
 		t.Fatalf("schema version %d, %v", v, err)
 	}
 }
@@ -59,7 +59,7 @@ func TestReopenIsIdempotent(t *testing.T) {
 	}
 	var applied int
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied)
-	if applied != 1 {
+	if applied != 2 {
 		t.Fatalf("migrations recorded %d times", applied)
 	}
 }
@@ -89,18 +89,19 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 	ctx := context.Background()
 	s := openTemp(t)
 	bad := fstest.MapFS{
-		"migrations/0001_initial.sql": {Data: []byte("SELECT 1;")},
-		"migrations/0002_half.sql":    {Data: []byte("CREATE TABLE half_done(x); THIS IS NOT SQL;")},
+		"migrations/0001_initial.sql":  {Data: []byte("SELECT 1;")},
+		"migrations/0002_existing.sql": {Data: []byte("SELECT 1;")},
+		"migrations/0003_half.sql":     {Data: []byte("CREATE TABLE half_done(x); THIS IS NOT SQL;")},
 	}
-	if err := Migrate(ctx, s.DB, bad); err == nil || !strings.Contains(err.Error(), "0002_half") {
-		t.Fatalf("want error naming 0002_half, got %v", err)
+	if err := Migrate(ctx, s.DB, bad); err == nil || !strings.Contains(err.Error(), "0003_half") {
+		t.Fatalf("want error naming 0003_half, got %v", err)
 	}
 	var n int
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name='half_done'`).Scan(&n)
 	if n != 0 {
 		t.Fatal("partial migration left a table behind")
 	}
-	if v, _ := SchemaVersion(ctx, s.DB); v != 1 {
+	if v, _ := SchemaVersion(ctx, s.DB); v != 2 {
 		t.Fatalf("schema version moved to %d", v)
 	}
 }
