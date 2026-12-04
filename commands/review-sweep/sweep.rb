@@ -3,6 +3,9 @@
 require 'json'
 require 'open3'
 require 'set'
+require 'fileutils'
+require 'shellwords'
+require 'tempfile'
 require_relative '../order/manage'
 
 class SweepError < StandardError; end
@@ -147,6 +150,22 @@ class ReviewSweep
     File.fnmatch?(pattern, value, File::FNM_DOTMATCH)
   end
 
+  # Gas City runs a check in a stripped environment. Bind the trusted pack,
+  # city, and precise rig store in a local, atomically installed executable.
+  def gate_script
+    dir = File.join(@city, '.gc', 'bulletfarm', 'review-gates')
+    FileUtils.mkdir_p(dir, mode: 0700)
+    target = File.join(dir, @rig + '.sh')
+    Tempfile.create('gate', dir) do |tmp|
+      args = [RbConfig.ruby, '--disable-gems', File.join(__dir__, 'check.rb'), @city, @rig]
+      tmp.write("#!/bin/sh\nexec #{args.shelljoin}\n")
+      tmp.flush
+      tmp.chmod(0700)
+      File.rename(tmp.path, target)
+    end
+    target
+  end
+
   def dispatch(pr, pending)
     number = pr.fetch('number')
     id = pending[number]
@@ -160,8 +179,11 @@ class ReviewSweep
       raise SweepError, 'no review bead ID from gc bd create' unless id.match?(/\A[\w.-]+\z/)
     end
     begin
+      workspace = File.join(@city, '.gc', 'bulletfarm', 'reviews', @rig, id)
+      FileUtils.mkdir_p(File.join(workspace, 'findings'), mode: 0700)
       out = JSON.parse(command(@gc, '--city', @city, '--rig', @rig, 'formula', 'cook', 'bulletfarm-review',
-                               '--attach', id, '--var', "review_bead=#{id}", '--json'))
+                               '--attach', id, '--var', "review_bead=#{id}", '--var', "rig=#{@rig}", '--var', "workspace=#{workspace}",
+                               '--var', "gate=#{gate_script}", '--json'))
       raise SweepError, 'gc did not return a review workflow root' if !out['ok'] || out['root_id'].to_s.empty?
     rescue SweepError, JSON::ParserError
       # A lost response can hide a successful dispatch. Consult the rig store

@@ -2,8 +2,19 @@
 
 You are **{{ .AgentName }}**. Claim one step with `gc hook --claim --json`.
 Stop on `action: drain`. Read the claimed step with `gc bd show ID --json`.
-Use the review ID, pinned head, review worktree, city, rig, changed-file
-list, diff and receipt path supplied by the assignment. Apply the rig's
+If `bf.review_phase` is `publish`, the lane dependency has settled. Close
+this handoff step. The exec gate independently verifies the lane outcomes
+and handles publication. For `triage`, read `bf.review_id`, `bf.rig` and
+`bf.workspace` from the step, then read that intake bead's `bf.head_sha`.
+Prepare the immutable inputs using the pack helper:
+
+```bash
+bash "{{ .ConfigDir }}/commands/review-sweep/checkout.sh" "$GC_CITY" "$rig" "$review_id" "$workspace"
+```
+
+Use `$workspace/inputs/checkout`, `$workspace/inputs/changes.json`, `$workspace/inputs/diff.patch`
+and `$workspace/triage.json` as worktree, changed-file list, diff and receipt.
+Set `city` to `$GC_CITY`. Apply the rig's
 review rules to all relevant changed paths, including both ends of renames.
 
 Read the criteria at `{{ .ConfigDir }}/docs/witness.md`. Load the confirmed

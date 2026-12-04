@@ -1,0 +1,132 @@
+formula = "bulletfarm-review-lanes"
+description = "Review the selected lanes for one pinned Witness change."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.intake_id]
+required = true
+[vars.reviewer]
+required = true
+[vars.review_run]
+required = true
+[vars.workspace]
+required = true
+[vars.rig]
+required = true
+[vars.tier]
+required = true
+[vars.gate]
+required = true
+[vars.select_correctness]
+default = "false"
+[vars.select_tests]
+default = "false"
+[vars.select_security]
+default = "false"
+[vars.select_concurrency_data]
+default = "false"
+[vars.select_migrations_schema]
+default = "false"
+[vars.select_docs]
+default = "false"
+[vars.select_dependencies]
+default = "false"
+
+[[steps]]
+id = "correctness"
+title = "Review correctness for {{intake_id}}"
+description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/correctness.json."
+condition = "{{select_correctness}}"
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "correctness", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "correctness", "bf.tier" = "{{tier}}" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "1m"
+
+[[steps]]
+id = "tests"
+title = "Review tests for {{intake_id}}"
+description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/tests.json."
+condition = "{{select_tests}}"
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "tests", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "tests", "bf.tier" = "{{tier}}" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "1m"
+
+[[steps]]
+id = "security"
+title = "Review security for {{intake_id}}"
+description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/security.json."
+condition = "{{select_security}}"
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "security", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "security", "bf.tier" = "{{tier}}" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "1m"
+
+[[steps]]
+id = "concurrency-data"
+title = "Review concurrency-data for {{intake_id}}"
+description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/concurrency-data.json."
+condition = "{{select_concurrency_data}}"
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "concurrency-data", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "concurrency-data", "bf.tier" = "{{tier}}" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "1m"
+
+[[steps]]
+id = "migrations-schema"
+title = "Review migrations-schema for {{intake_id}}"
+description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/migrations-schema.json."
+condition = "{{select_migrations_schema}}"
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "migrations-schema", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "migrations-schema", "bf.tier" = "{{tier}}" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "1m"
+
+[[steps]]
+id = "docs"
+title = "Review docs for {{intake_id}}"
+description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/docs.json."
+condition = "{{select_docs}}"
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "docs", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "docs", "bf.tier" = "{{tier}}" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "1m"
+
+[[steps]]
+id = "dependencies"
+title = "Review dependencies for {{intake_id}}"
+description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/dependencies.json."
+condition = "{{select_dependencies}}"
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "dependencies", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "dependencies", "bf.tier" = "{{tier}}" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "1m"

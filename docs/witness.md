@@ -30,3 +30,38 @@ Each lane receives the pinned change, applicable rig rules and review
 scope. Findings identify changed code or documentation and explain a
 specific consequence. Reviewers record findings for the gate. The order's
 posting mode controls what the gate sends to the forge.
+
+## Review workflow
+
+The sweep attaches `bulletfarm-review` to one intake bead per attempt. The
+triage worker prepares inputs in the city's private
+`.gc/bulletfarm/reviews/RIG/INTAKE/` directory. Its isolated Git repository
+fetches the forge's PR or MR head ref, verifies the immutable SHA and
+checks out that commit detached. The helper compares the forge head before
+and after collecting the file list and diff. It installs the three inputs
+together under `inputs/` with write permissions removed. The rig checkout
+and its branches are untouched.
+
+The triage check validates `triage.json`, chooses the matching fixed-tier
+pool and cooks `bulletfarm-review-lanes` with the selected lanes enabled.
+Gas City compiles only those steps and can schedule them in parallel. It
+attaches their workflow root as a blocking dependency of the publication
+iteration. All steps attribute usage to the initial review convoy.
+Reviewers write `findings/LANE.json` outside the read-only input directory.
+The checker binds each receipt to its lane and head and records its digest
+on the intake. An empty findings array is a completed review. A blocked
+receipt fails the attempt with its stated reason and uses no retry.
+
+The publication check requires a successful lane workflow and the exact
+checked receipts. It discards low-severity findings and merges duplicate
+claims at the same file, side and line, retaining the highest severity.
+Findings are ordered by severity and location. The inline comment cap
+limits individually posted comments. The summary includes overflow
+findings. `report.json` remains in the review workspace in both modes.
+
+In post mode the gate passes the expected head to the forge adapter, posts
+with stable per-head comment keys and rechecks the head before applying
+the order's reviewed label. The gate's forge CLI needs a login available
+to the check process. Gas City runs exec checks with the city directory
+as HOME. Configure that city's CLI login for the repository's forge when
+post mode is enabled. Report mode records the result locally.

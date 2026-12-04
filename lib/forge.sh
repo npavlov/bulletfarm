@@ -641,6 +641,10 @@ _bf_forge_post_review_impl() {
   fi
   f="$(_bf_forge_short)"
   "_bf_${f}_pr_context" "$n" || return
+  if ! jq -e --arg head "$_BF_HEAD" '(.head_sha == null or .head_sha == $head)' "$file" >/dev/null; then
+    bf_err "post_review: change head differs from the reviewed commit"
+    return 1
+  fi
   "_bf_${f}_files" "$n" "$_BF_T/files.json" || return
   "_bf_${f}_existing_keys" "$n" || return
   : > "$_BF_T/results"

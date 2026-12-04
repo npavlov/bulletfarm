@@ -1,0 +1,41 @@
+formula = "bulletfarm-review"
+description = "Triage and review one Witness intake."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.review_bead]
+required = true
+[vars.rig]
+required = true
+[vars.workspace]
+required = true
+[vars.gate]
+required = true
+
+[[steps]]
+id = "triage"
+title = "Select lanes for {{review_bead}}"
+description = "Prepare the pinned inputs and write {{workspace}}/triage.json for review {{review_bead}} on rig {{rig}}."
+metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-triage", "bf.review_phase" = "triage", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "triage", "bf.tier" = "cheap" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "2m"
+
+[[steps]]
+id = "publish"
+title = "Finish Witness review {{review_bead}}"
+description = "Close this receipt handoff after its lane dependencies finish. The exec gate validates the review and publishes according to the order."
+needs = ["triage"]
+metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-triage", "bf.review_phase" = "publish", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "publish", "bf.tier" = "cheap" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "5m"

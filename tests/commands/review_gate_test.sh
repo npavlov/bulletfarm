@@ -1,0 +1,65 @@
+# Contract: checkout and gate use a local Git remote and the recorded forge
+# adapter responses. Every forge write below is captured by the fake CLI.
+. "$(dirname "$0")/../helpers.sh"
+t_scratch
+city="$T_SCRATCH/city"; work="$city/.gc/bulletfarm/reviews/demo/review-1"
+mkdir -p "$work" "$T_SCRATCH/bin" "$T_SCRATCH/requests"
+cp -Rf "$T_ROOT/tests/fixtures/forge/gitlab" "$T_SCRATCH/forge"
+export BF_FAKE_DIR="$T_SCRATCH/forge" BF_FAKE_STATE="$T_SCRATCH/requests" BF_FAKE_SCENARIO=label_add
+: > "$BF_FAKE_STATE/calls"
+ln -s "$T_ROOT/tests/fixtures/forge/fake-cli.sh" "$T_SCRATCH/bin/glab"
+export PATH="$T_SCRATCH/bin:$PATH" GIT_CONFIG_GLOBAL="$T_SCRATCH/gitconfig" GIT_CONFIG_NOSYSTEM=1
+remote="$T_SCRATCH/upstream"; git init -q "$remote"
+printf 'guide\n' > "$remote/guide"; git -C "$remote" add guide
+git -C "$remote" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'Fixture input'
+sha="$(git -C "$remote" rev-parse HEAD)"
+git -C "$remote" update-ref refs/merge-requests/7/head "$sha"
+git config --file "$GIT_CONFIG_GLOBAL" "url.file://$remote.insteadOf" https://gitlab.com/example-group/tools/widgets.git
+sed "s/3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d/$sha/g" "$BF_FAKE_DIR/mr-7.http" > "$T_SCRATCH/mr"
+mv -f "$T_SCRATCH/mr" "$BF_FAKE_DIR/mr-7.http"
+export GC_BIN="$T_SCRATCH/bin/gc" BF_REVIEW_META="$T_SCRATCH/intake" BF_REVIEW_UPDATES="$T_SCRATCH/updates"
+cat > "$GC_BIN" <<'FAKE'
+#!/bin/sh
+case " $* " in
+  *' bd show '*) cat "$BF_REVIEW_META" ;;
+  *' bd update '*) printf '%s\n' "$*" >> "$BF_REVIEW_UPDATES" ;;
+  *) exit 1 ;;
+esac
+FAKE
+chmod +x "$GC_BIN"
+jq -n --arg sha "$sha" '[{id:"review-1",metadata:{"bf.head_sha":$sha,"bf.forge":"gitlab","bf.host":"gitlab.com",
+ "bf.repository":"example-group/tools/widgets","bf.change_number":7,"bf.mode":"report","bf.max_inline_comments":1,"bf.reviewed_label":"needs review"}}]' > "$BF_REVIEW_META"
+checkout() { "$T_ROOT/commands/review-sweep/checkout.sh" "$city" demo review-1 "$work"; }
+t_status "isolated checkout uses immutable forge ref" 0 checkout
+t_eq "exact pinned checkout HEAD" "$sha" "$(git -C "$work/inputs/checkout" rev-parse HEAD)"
+t_status "snapshot contains a diff" 0 test -s "$work/inputs/diff.patch"
+t_status "snapshot contains changed paths" 0 jq -e 'length > 0' "$work/inputs/changes.json"
+t_eq "checkout has no writable tracked files" "" "$(find "$work/inputs/checkout" -type f -perm -0200 -print | head -1)"
+t_status "reuses the verified snapshot" 0 checkout
+t_eq "fixture source checkout stays on its original branch" "$sha" "$(git -C "$remote" rev-parse HEAD)"
+cat > "$T_SCRATCH/run.rb" <<'RUBY'
+require ARGV.shift
+city,workspace,source,mode,head=ARGV
+meta=JSON.parse(File.read(source)).fetch(0).fetch('metadata').merge('bf.mode'=>mode,'bf.head_sha'=>head)
+f={'file'=>'src/client/fetch.js','side'=>'new','line'=>15,'severity'=>'medium','claim'=>'Empty result is discarded.',
+   'evidence'=>'The updated return at line 15 drops the observable result.','suggested_fix'=>'Preserve the result.'}
+reviews=[{'lane'=>'tests','findings'=>[f,f.merge('severity'=>'low','line'=>12)]},
+         {'lane'=>'correctness','findings'=>[f.merge('severity'=>'high'),f.merge('line'=>16,'claim'=>'Retry limit is ignored.')] }]
+WitnessPublication.new(city,'demo','review-1',workspace,meta).run(reviews)
+RUBY
+publish() { ruby "$T_SCRATCH/run.rb" "$T_ROOT/commands/review-sweep/publish.rb" "$city" "$work" "$BF_REVIEW_META" "$1" "$2"; }
+before="$(wc -l < "$BF_FAKE_STATE/calls")"
+t_status "report gate combines validated receipts" 0 publish report "$sha"
+t_eq "report gate makes zero forge calls" "$before" "$(wc -l < "$BF_FAKE_STATE/calls")"
+t_status "strongest duplicate kept, low omitted, inline cap spills to summary" 0 jq -e \
+  '(.comments|length)==1 and (.comments[0].body|startswith("High:")) and (.summary.body|contains("2 findings") and contains("Retry limit is ignored."))' "$work/report.json"
+t_contains "report history records lanes" 'bf.review_lanes=["tests","correctness"]' "$(cat "$BF_REVIEW_UPDATES")"
+t_status "post gate sends comments then labels the change" 0 publish post "$sha"
+t_contains "records posted status" 'bf.posted=true' "$(cat "$BF_REVIEW_UPDATES")"
+t_contains "reviewed label on the request" 'PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7' "$(cat "$BF_FAKE_STATE/calls")"
+writes="$(grep -Ec ' (POST|PUT) ' "$BF_FAKE_STATE/calls")"
+t_status "stale head refuses publication" 1 publish post 1111111111111111111111111111111111111111
+t_eq "stale head writes nothing" "$writes" "$(grep -Ec ' (POST|PUT) ' "$BF_FAKE_STATE/calls")"
+# Scratch cleanup must be able to remove the intentionally read-only snapshot.
+find "$work/inputs" -type d -exec chmod u+w {} +
+t_done

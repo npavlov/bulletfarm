@@ -111,6 +111,8 @@ files, so text with quotes, backticks or newlines needs no escaping.
     "body": "Retry count is hard-coded.", "key": "f1"}]}
 ```
 
+- An optional top-level `head_sha` pins the review to its observed commit.
+  The adapter checks it before writing comments.
 - `side` is `new` (the line number in the PR's version, the default) or `old`
   (the line number before the change, for a removed line).
 - `summary` is a string, or `{"body": "…", "key": "…"}`, or absent.
