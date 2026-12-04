@@ -396,3 +396,20 @@ automatically paused watch. The control center reads these watches through
 again, run `bulletfarm order enable NAME`. This clears the banner and
 starts a new failure-counting interval. Editing a paused order preserves
 the pause until explicitly enabled.
+
+## Completed review history
+
+The Witness panel lists completed reviews with a link to the pull or merge
+request, the verdict, selected lanes, finding count and whether the gate
+posted the review. Measured usage includes input, output and cache tokens.
+Cost is shown in USD when every recorded response has a price. A review
+without attributed responses shows unrecorded usage.
+
+Read the same pages with `bulletfarm review-history --json` or the MCP tool
+`list_review_history`. The HTTP endpoint is `GET /api/v1/review-history`.
+Use `limit` (1–100, default 50) and `offset` (default 0) to paginate.
+
+The importer reads `bf.review_lanes` as a JSON array of lane names on the
+closed intake bead alongside the gate's verdict, findings count and posting
+status. It follows `bf.workflow_id` to the workflow root's
+`gc.input_convoy_id` to total the corresponding transcript records.

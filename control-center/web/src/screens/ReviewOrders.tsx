@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, ConfirmDialog, EmptyState, Link, Loader, OrderCard, PageHeader, Row, Stack } from "../design-system";
 
+import { ReviewHistory } from "./ReviewHistory";
 import { ReviewOrderEditor } from "./ReviewOrderEditor";
 
 type Order = components["schemas"]["ReviewOrder"];
@@ -106,6 +107,7 @@ export function ReviewOrders() {
       </Row>}
       onEnabledChange={(enabled) => { void change("/" + encodeURIComponent(order.name) + "/enabled", "PUT", { enabled }); }}
     />)}
+    <ReviewHistory />
     <ConfirmDialog open={!!removing} title="Remove watch?" confirmLabel="Remove watch" tone="danger" loading={busy}
       onCancel={() => { if (!busy) setRemoving(undefined); }}
       onConfirm={async () => {

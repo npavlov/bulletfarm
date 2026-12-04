@@ -7,7 +7,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("lists a disabled watch and enables it through the control center", async () => {
   let enabled = false;
-  const fetch = vi.fn(async (_url: string, options: RequestInit = {}) => {
+  const fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+    if (url.startsWith("/api/v1/review-history")) return { ok: true, json: async () => ({ reviews: [], hasMore: false }) };
     if (options.method === "PUT") enabled = JSON.parse(String(options.body)).enabled;
     return {
       ok: true,
@@ -27,7 +28,8 @@ it("lists a disabled watch and enables it through the control center", async () 
 it("creates a disabled watch, edits its filter and confirms removal", async () => {
   const user = userEvent.setup();
   let orders: Record<string, unknown>[] = [];
-  const fetch = vi.fn(async (_url: string, options: RequestInit = {}) => {
+  const fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+    if (url.startsWith("/api/v1/review-history")) return { ok: true, json: async () => ({ reviews: [], hasMore: false }) };
     if (options.method === "POST" || options.method === "PUT") {
       orders = [{ ...JSON.parse(String(options.body)), name: "review-demo", enabled: false }];
     } else if (options.method === "DELETE") orders = [];
