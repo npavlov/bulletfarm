@@ -94,31 +94,6 @@ func (c *Client) ListFeatures(ctx context.Context) ([]apigen.Run, error) {
 	return features, nil
 }
 
-func (c *Client) rigFeatures(ctx context.Context) ([]apigen.Run, error) {
-	runs, err := c.ListRuns(ctx)
-	if err != nil || len(runs) == 0 {
-		return runs, err
-	}
-	rows, err := c.runBeads(ctx, "--type", "convoy", "--has-metadata-key", "bf.flow")
-	if err != nil {
-		return nil, err
-	}
-	roots := make(map[string]bool, len(rows))
-	for _, row := range rows {
-		flow := row.Meta["bf.flow"]
-		if row.Meta["bf.rig"] == c.Rig && (flow == "full" || flow == "direct") {
-			roots[row.ID] = true
-		}
-	}
-	features := runs[:0]
-	for _, run := range runs {
-		if roots[run.Id] {
-			features = append(features, run)
-		}
-	}
-	return features, nil
-}
-
 // The main convoy owns a separate unit convoy. Native check beads also live
 // under their workflow roots, including one nested workflow per drained unit.
 func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, includeDesign bool) error {

@@ -6,6 +6,7 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
@@ -210,12 +211,37 @@ func TestOnlyLatestCompletedIterationCanReceiveGateActions(t *testing.T) {
 func TestListFeaturesFindsOnlyActiveFeatureRootsAcrossRigs(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set("rig list --json", `{"ok":true,"rigs":[{"name":"city","hq":true},{"name":"app"}]}`)
-	f.Set("convoy list --json --rig app", fixture(t, "convoy_list.json"))
-	f.Set("--rig app bd list --all --include-ephemeral --include-gates --limit 0 --json --type convoy --has-metadata-key bf.flow",
-		`[{"id":"bf-run-2","metadata":{"bf.rig":"app","bf.flow":"direct"}},{"id":"bf-closed","metadata":{"bf.rig":"app","bf.flow":"full"}}]`)
+	const query = "bd list --type convoy --metadata-field bf.rig=app --has-metadata-key bf.flow --brief --limit 0 --json"
+	f.Set("--rig app "+query, `[
+		{"id":"b","metadata":{"bf.rig":"app","bf.flow":"direct"}},
+		{"id":"closed","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full"}},
+		{"id":"wrong","metadata":{"bf.rig":"other","bf.flow":"full"}},
+		{"id":"qa","metadata":{"bf.rig":"app","bf.flow":"qa"}},
+		{"id":"a","metadata":{"bf.rig":"app","bf.flow":"full"},"dependencies":[{"type":"tracks","depends_on_id":"missing"}]}
+	]`)
+	f.Set("--rig app bd show --include-dependents --json --id=a --id=b", `[
+		{"id":"b","title":"Direct","status":"blocked"},
+		{"id":"a","title":"Full","status":"open","labels":["owned"],"metadata":{"convoy.owner":"crew","target":"release"},
+		 "dependencies":[{"id":"live","dependency_type":"tracks","status":"open","created_at":"2025-01-01T00:00:00Z"},
+		                 {"id":"blocked-by","dependency_type":"blocks","status":"closed"}],
+		 "dependents":[{"id":"live","dependency_type":"parent-child","status":"open","created_at":"2025-01-01T00:00:00Z"},
+		               {"id":"old","dependency_type":"parent-child","status":"tombstone","created_at":"2024-01-01T00:00:00Z"},
+		               {"id":"done","dependency_type":"parent-child","status":"closed","created_at":"2024-01-01T00:00:00Z"},
+		               {"id":"tracked-by","dependency_type":"tracks","status":"open"}]}
+	]`)
 	client := &Client{Runner: f}
 	got, err := client.ListFeatures(context.Background())
-	if err != nil || len(got) != 1 || got[0].Id != "bf-run-2" || got[0].Progress.Total != 3 {
+	want := []apigen.Run{
+		{Id: "a", Title: "Full", Status: "open", Owned: true, Owner: "crew", Target: "release", Progress: apigen.Progress{Closed: 2, Total: 4}, UnitIds: []string{"missing", "done", "old", "live"}},
+		{Id: "b", Title: "Direct", Status: "blocked"},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %+v, error %v", got, err)
+	}
+	f = gcexec.NewFake()
+	f.Set("--rig app "+query, "[]")
+	got, err = (&Client{Runner: f, Rig: "app"}).ListFeatures(context.Background())
+	if err != nil || got == nil || len(got) != 0 || len(f.Calls()) != 1 {
+		t.Fatalf("empty rig = %+v, error %v, calls %v", got, err, f.Calls())
 	}
 }
