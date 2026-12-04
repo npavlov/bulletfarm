@@ -55,6 +55,7 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
   show="$T_OUT"
   t_contains "architect is a rig agent" 'name = "architect"' "$show"
   t_contains "implementer is a rig agent" 'name = "implementer"' "$show"
+  t_contains "tester is a rig agent" 'name = "tester"' "$show"
   t_contains "solo is a rig agent" 'name = "solo"' "$show"
   t_contains "integrator is a rig agent" 'name = "integrator"' "$show"
   t_contains "agents are stamped with the rig" 'dir = "Widget-Shop"' "$show"

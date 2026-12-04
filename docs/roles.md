@@ -28,6 +28,7 @@ Ground rules this follows (see `AGENTS.md`):
 |---|---|---|---|---|
 | Architect | Architect | `agents/architect` → `<rig>/bulletfarm.architect` | `strong` | design (and, in automatic mode, dispatch) |
 | Implementer | Hand(s) | `agents/implementer` → `<rig>/bulletfarm.implementer` | `cheap` | one unit |
+| Tester | Tester | `agents/tester` → `<rig>/bulletfarm.tester` | `standard` | acceptance tests in either flow |
 | Solo implementer | Solo | `agents/solo` → `<rig>/bulletfarm.solo` | `standard` | whole spec in a direct run |
 | Integrator | Integrator | `agents/integrator` → `<rig>/bulletfarm.integrator` | `cheap` | integrate |
 
@@ -37,12 +38,11 @@ directory names listed above.
 ## How a run uses them
 
 ```
-spec folder ──► architect ──► design.md ──┬─ manual:    stop; a person reads, edits, approves ─► dispatch
-                 [gate]                    └─ automatic: the architect runs dispatch itself
-dispatch: one unit bead per unit of design.md, blocks edges, one convoy, sling the build formula
-build:    drain ─┬─ Hand(unit a) [unit gate] ─┐
-                 ├─ Hand(unit b) [unit gate] ─┼─► integrator ──► [integrate gate: verdict, profile
-                 └─ Hand(unit c) [unit gate] ─┘                    commands, push, open the draft]
+Full     spec → architect → design.md → dispatch → Hands and unit gates
+         → tester (when enabled) → integrator → integrate gate → draft
+Direct   spec → solo → tester (when enabled) → publication gate → draft
+Manual   dispatch waits for approval of design.md
+Automatic   the architect invokes dispatch after writing design.md
 ```
 
 The build mechanism (unit beads, convoy, `drain`, verdict gate on integrate)
@@ -58,7 +58,7 @@ The claimed bead names everything; a role never guesses a path.
 | Input | What it is | Who reads it |
 |---|---|---|
 | Spec folder | Absolute path of a folder of one or more files (text, notes, images) describing one feature. For a linked spec the folder holds `source.md` with the link, and the harness opens it. | all |
-| `design.md` | The architect's design, in the spec folder. | Hands, integrator (architect writes it; on a re-plan it reads the old one and the send-back note) |
+| `design.md` | The architect's design, in the spec folder. | Hands, tester in full flow, integrator (architect writes it; on a re-plan it reads the old one and the send-back note) |
 | Rules bundle | The rig's instructions from every harness's files (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules`, …), normalized by the rules loader (bf-0bl.2) and injected into every prompt. Path-scoped rules stay path-scoped. | all |
 | Project profile | The rig's profile (bf-0bl.3): surfaces (paths → area) and the build, test, lint, typecheck and format commands. Roles run these commands and no others. | all |
 | Worktree | The run's worktree and branch, outside the rig (`lib/rig-dir.sh`). The rig's own checkout is never touched. | all (the architect only reads code there) |
@@ -420,35 +420,23 @@ the whole branch; then it pushes and opens the draft.
 
 ---
 
-## Optional roles: test writer, doc writer
+## Tester
 
-**Recommendation: out.** Neither becomes a role or an agent. Judged against
-"the architect decides how many hands and what they do, not which model each
-one uses":
+The tester runs by default in full and direct flows. The operator can
+disable it per run with `--no-tester`. It reads the original acceptance
+criteria, the assigned implementation and the rig's profile. In a full
+run it also reads `design.md`. It exercises the feature, writes tests
+for uncovered criteria and runs the profile's test command. The tested
+revision must contain the implementation changes being evaluated.
 
-- **A role is a tier, not a task.** Roles exist to fix the model per step.
-  A test writer and a doc writer would both run on `cheap`, the Hands' tier, so
-  they add no model decision; they only add a prompt. "What a Hand does" is
-  already the architect's to decide: a unit can be "tests for the import
-  path" or "operator docs for the new flag", with that surface and those
-  acceptance criteria.
-- **Tests belong with the code they prove.** A unit's acceptance is checked
-  by its gate running the project's tests. If tests come from a separate role,
-  either the implementing unit's gate passes without its tests, or the units
-  depend on each other in both directions. A Hand writes the tests for its
-  own unit; the architect may still plan a tests-only unit (e.g. raising
-  coverage of existing code) as an ordinary Hand unit.
-- **The engine charges per role.** The drain runs one formula, with one
-  routing, for every unit (dynamic-roster risk 5); a second implementing role
-  means a second drain per run and a second agent pool, plus a role field per
-  unit that the plan checker must validate.
-- **Docs are a surface.** Where a project keeps docs is in its profile's
-  surfaces. A doc change is part of the unit whose behaviour it documents, or
-  its own unit when the design says so.
+The receipt at `bf.receipt_path` follows `agents/tester/receipt.schema.json`.
+A successful receipt records the tested head SHA, command exit codes, and
+test identifiers, pass/fail result and observed evidence for every criterion.
+An observed mismatch is evidence for a blocked receipt. Missing inputs or
+a skipped test cannot establish that a criterion passed. The tester keeps
+test changes on the assigned branch and leaves product fixes to implementers.
 
-Revisit if the Hand prompt turns out to need materially different instructions
-for test-only or doc-only units. Then add a unit `kind` that selects a section
-of the Hand prompt — still the same agent, the same tier.
+Documentation work can be assigned as an ordinary unit.
 
 ## Single-agent path
 
@@ -480,6 +468,7 @@ a gate action.
 |---|---|---|---|---|
 | Architect | `agents/architect/` | `<rig>/bulletfarm.architect` | 0–2 | existing; prompt and description updated |
 | Hand | `agents/implementer/` | `<rig>/bulletfarm.implementer` | 0–4 | existing; prompt updated |
+| Tester | `agents/tester/` | `<rig>/bulletfarm.tester` | 0–2 | both flows, enabled by default |
 | Solo | `agents/solo/` | `<rig>/bulletfarm.solo` | 0–2 | direct flow |
 | Integrator | `agents/integrator/` | `<rig>/bulletfarm.integrator` | 0–2 | new; needs a `[[pack.requires]]` entry in `pack.toml` |
 
