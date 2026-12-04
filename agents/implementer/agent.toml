@@ -1,0 +1,12 @@
+description = "Hands: implements one unit of the plan in the run's worktree."
+scope = "rig"
+
+# Tier, never a model. See agents/architect/agent.toml.
+option_defaults = { model = "cheap" }
+
+# Pool: demand comes from the engine's default probe on gc.routed_to
+# (<rig>/bulletfarm.implementer). Do not add a scale_check that re-implements it.
+min_active_sessions = 0
+max_active_sessions = 4
+wake_mode = "fresh"
+idle_timeout = "30m"

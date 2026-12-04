@@ -1,0 +1,41 @@
+# Contract: the pack's own rules, checked on the files.
+#   - every agent is rig-scoped and names a tier;
+#   - no agent hand-sets gc.routed_to or replaces the default demand probe;
+#   - no model id appears outside city/providers.toml;
+#   - every shell script parses, and uses no bash 4+ construct.
+. "$(dirname "$0")/../helpers.sh"
+
+cd "$T_ROOT" || exit 1
+
+for f in agents/*/agent.toml; do
+  role="$(basename "$(dirname "$f")")"
+  body="$(grep -v '^[[:space:]]*#' "$f")"
+  t_contains "agent $role is rig-scoped" 'scope = "rig"' "$body"
+  t_eq "agent $role has a prompt" "yes" "$([ -f "agents/$role/prompt.template.md" ] && echo yes)"
+  t_not_contains "agent $role keeps the default demand probe" "scale_check" "$body"
+  t_not_contains "agent $role keeps the default work query" "work_query" "$body"
+done
+
+# gc.routed_to is derived by the engine; only comments may mention it.
+hits="$(grep -rn 'gc\.routed_to' agents formulas orders commands lib city pack.toml 2>/dev/null \
+  | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true)"
+t_eq "nothing sets gc.routed_to" "" "$hits"
+
+# Model ids live in one file.
+hits="$(grep -rnE 'claude-(opus|sonnet|haiku|fable)|gpt-[0-9]|"(opus|sonnet|haiku)"' \
+  agents formulas orders commands lib pack.toml city/*.in 2>/dev/null || true)"
+t_eq "no model id outside city/providers.toml" "" "$hits"
+
+# Every script parses and avoids bash 4+.
+scripts="$(find . -name '*.sh' -not -path './.git/*' -not -path './control-center/*' | sort)"
+for s in $scripts; do
+  t_status "bash -n $s" 0 /bin/bash -n "$s"
+done
+# (This file names the constructs, so it is left out of the scan.)
+bash4="$(grep -nE 'declare -A|mapfile|readarray|\$\{[A-Za-z_]+,,\}|\$\{[A-Za-z_]+\^\^\}|&>>|wait -n|\[\[ -v ' $scripts \
+  | grep -v '^\./tests/pack/layout_test\.sh:' | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true)"
+t_eq "no bash 4+ constructs" "" "$bash4"
+interactive="$(grep -nE '(^|[;&|[:space:]])(cp|mv|rm)[[:space:]]+-[a-zA-Z]*i' $scripts || true)"
+t_eq "no interactive cp/mv/rm" "" "$interactive"
+
+t_done

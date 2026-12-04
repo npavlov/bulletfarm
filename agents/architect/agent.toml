@@ -1,0 +1,20 @@
+description = "Imperator: reads the spec, writes the plan into it, decides how many implementers to engage."
+scope = "rig"
+
+# Tier, never a model. The tier -> model table is the city's providers.toml.
+# The harness is not set here: it comes from [workspace] provider, chosen when
+# the city is created. To run this role on another harness, patch the agent in
+# city.toml (see docs/decisions/providers.md).
+option_defaults = { model = "strong" }
+
+# A pool of zero or more sessions. scale_check is deliberately unset: the
+# engine's default demand probe counts ready, unassigned beads whose
+# gc.routed_to equals this agent's qualified name
+# (<rig>/bulletfarm.architect). Formula steps set metadata.gc.run_target; the
+# engine derives gc.routed_to. Never set gc.routed_to by hand.
+# Two, so two runs can plan at once (one would also make gc warn about a
+# draining singleton).
+min_active_sessions = 0
+max_active_sessions = 2
+wake_mode = "fresh"
+idle_timeout = "30m"

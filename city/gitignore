@@ -1,0 +1,8 @@
+# Bullet Farm city. Installed as .gitignore by city/create.sh.
+# Machine-local runtime state and the city's bead store.
+.gc/
+.beads/*
+!.beads/identity.toml
+.beads.gate.lock
+# Run worktrees (the default worktree base is worktrees/<rig>).
+worktrees/
