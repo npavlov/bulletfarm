@@ -1,0 +1,27 @@
+formula = "bulletfarm-unit"
+description = "Implement one member of the approved plan convoy."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.implementer]
+description = "Rig-scoped Hand pool."
+required = true
+
+[vars.unit_gate]
+description = "Absolute city-local executable installed by lib/unit-gate.sh."
+required = true
+
+[[steps]]
+id = "implement"
+title = "Implement the unit in {{convoy_id}}"
+description = "Read the unit assignment from the single member of convoy {{convoy_id}}. Work in the assigned unit checkout and follow the Hand receipt contract."
+metadata = { "gc.run_target" = "{{implementer}}" }
+
+[steps.check]
+max_attempts = 3
+
+[steps.check.check]
+mode = "exec"
+path = "{{unit_gate}}"
+timeout = "30m"

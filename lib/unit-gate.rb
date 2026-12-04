@@ -1,0 +1,44 @@
+require 'open3'
+require_relative 'profile-commands'
+
+def capture(*argv)
+  output, status = Open3.capture2(*argv)
+  raise IOError, "#{argv.first} could not read gate inputs" unless status.success?
+  output
+end
+
+begin
+  city, rig_name, tree = ARGV
+  metadata = JSON.parse(STDIN.read)
+  base = metadata.fetch('bf.base_commit')
+  raise ArgumentError, 'expected full base commit' unless /\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/.match?(base)
+  paths = JSON.parse(metadata.fetch('bf.unit_paths'))
+  raise ArgumentError, 'expected a nonempty unit path list' unless paths.is_a?(Array) && !paths.empty? && paths.all? { |p| p.is_a?(String) }
+  git = ['git', '-C', tree]
+  capture(*git, 'cat-file', '-e', "#{base}^{commit}")
+  unless system(*git, 'merge-base', '--is-ancestor', base, 'HEAD')
+    abort 'unit branch no longer contains its assigned base'
+  end
+  changes = capture(*git, 'status', '--porcelain', '-z', '--untracked-files=all')
+  abort 'commit the remaining unit changes before closing the step' unless changes.empty?
+  tip = capture(*git, 'rev-parse', 'HEAD').strip
+  # --no-renames lists both sides of a rename. NULs preserve every valid filename.
+  changed = capture(*git, 'diff', '--no-renames', '--name-only', '-z', base, tip, '--').split("\0")
+  profile = capture('/bin/bash', File.join(__dir__, 'profile.sh'), 'confirmed', city, rig_name, tree)
+  profile_checks(JSON.parse(profile), (paths + changed).uniq).each do |entry|
+    puts "Checking #{entry[:name]}: #{entry[:command]}"
+    STDOUT.flush
+    system('/bin/bash', '-c', entry[:command], chdir: tree)
+    status = $?
+    if [126, 127].include?(status.exitstatus)
+      warn "#{entry[:name]} could not execute (exit #{status.exitstatus})"
+      exit 75
+    end
+    abort "#{entry[:name]} failed (exit #{status.exitstatus || 128 + status.termsig})" unless status.success?
+  end
+  abort 'unit changed during verification' unless tip == capture(*git, 'rev-parse', 'HEAD').strip &&
+    capture(*git, 'status', '--porcelain', '-z', '--untracked-files=all').empty?
+rescue IOError, SystemCallError, ArgumentError, KeyError, JSON::ParserError => e
+  warn "Unit gate unavailable: #{e.message}"
+  exit 75
+end
