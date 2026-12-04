@@ -1,0 +1,9 @@
+HTTP/2.0 422 Unprocessable Entity
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+X-Ratelimit-Resource: core
+
+{"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"custom","message":"A pull request already exists for example-org:feature/retry."}],"status":"422"}

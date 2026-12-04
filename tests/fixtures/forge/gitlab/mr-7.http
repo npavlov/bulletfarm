@@ -1,0 +1,7 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+Ratelimit-Limit: 2000
+Ratelimit-Remaining: 1990
+Ratelimit-Reset: 1796400000
+
+{"id":3307,"iid":7,"project_id":1001,"title":"Add retry to the fetch client","description":"See the linked issue.","state":"opened","author":{"id":57,"username":"alice-dev","name":"alice-dev"},"labels":["enhancement"],"draft":false,"work_in_progress":false,"source_branch":"feature/retry","target_branch":"main","sha":"3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d","updated_at":"2026-11-30T10:00:00.000Z","web_url":"https://gitlab.com/example-group/tools/widgets/-/merge_requests/7","diff_refs":{"base_sha":"1111111111111111111111111111111111111111","head_sha":"3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d","start_sha":"2222222222222222222222222222222222222222"}}

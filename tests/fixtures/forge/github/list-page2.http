@@ -1,0 +1,9 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+X-Ratelimit-Resource: graphql
+
+{"data":{"repository":{"pullRequests":{"pageInfo":{"hasNextPage":false,"endCursor":"Y3Vyc29yOnYyOjM="},"nodes":[{"number":9,"title":"Fix typo in README","url":"https://github.com/example-org/widgets/pull/9","isDraft":false,"additions":1,"deletions":1,"updatedAt":"2026-11-28T08:15:00Z","headRefName":"fix/readme-typo","baseRefName":"develop","headRefOid":"c0ffee1234567890abcdef1234567890abcdef12","author":{"login":"carol-dev"},"labels":{"nodes":[{"name":"docs"},{"name":"small"}]}}]}}}}

@@ -1,0 +1,10 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+X-Ratelimit-Resource: core
+Link: <https://api.github.com/repositories/1001/pulls/7/comments?per_page=100&page=2>; rel="next", <https://api.github.com/repositories/1001/pulls/7/comments?per_page=100&page=2>; rel="last"
+
+[{"id":7001,"body":"Retry count is hard-coded.\n\n<!-- bulletfarm-review key=f1 -->","user":{"login":"review-bot"},"html_url":"https://github.com/example-org/widgets/pull/7#discussion_r7001","path":"src/client/fetch.js","line":15},{"id":7002,"body":"A human reply without a marker.","user":{"login":"review-bot"},"html_url":"https://github.com/example-org/widgets/pull/7#discussion_r7002","path":"src/client/fetch.js","line":15}]

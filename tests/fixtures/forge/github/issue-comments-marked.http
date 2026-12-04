@@ -1,0 +1,9 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+X-Ratelimit-Resource: core
+
+[{"id":7006,"body":"`src/client/fetch.js:40`\n\nx\n\n<!-- bulletfarm-review key=f4 -->","user":{"login":"review-bot"},"html_url":"https://github.com/example-org/widgets/pull/7#discussion_r7006"},{"id":7007,"body":"x\n\n<!-- bulletfarm-review key=f6 -->","user":{"login":"review-bot"},"html_url":"https://github.com/example-org/widgets/pull/7#discussion_r7007"},{"id":7008,"body":"Summary\n\n<!-- bulletfarm-review key=summary -->","user":{"login":"review-bot"},"html_url":"https://github.com/example-org/widgets/pull/7#discussion_r7008"}]

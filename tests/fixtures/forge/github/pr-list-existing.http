@@ -1,0 +1,9 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+X-Ratelimit-Resource: core
+
+[{"url":"https://api.github.com/repos/example-org/widgets/pulls/7","id":900007,"number":7,"state":"open","title":"Add retry to the fetch client","user":{"login":"alice-dev","type":"User"},"body":"See the linked issue.","labels":[{"id":500,"name":"enhancement","color":"ededed"}],"draft":false,"head":{"ref":"feature/retry","sha":"3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d"},"base":{"ref":"main","sha":"1111111111111111111111111111111111111111"},"merged_at":null,"updated_at":"2026-11-30T10:00:00Z","html_url":"https://github.com/example-org/widgets/pull/7","additions":8,"deletions":2,"changed_files":3}]

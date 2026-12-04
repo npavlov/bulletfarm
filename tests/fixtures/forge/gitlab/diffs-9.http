@@ -1,0 +1,10 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+Ratelimit-Limit: 2000
+Ratelimit-Remaining: 1990
+Ratelimit-Reset: 1796400000
+X-Page: 1
+X-Per-Page: 100
+X-Next-Page: 
+
+[{"old_path":"README.md","new_path":"README.md","a_mode":"100644","b_mode":"100644","new_file":false,"renamed_file":false,"deleted_file":false,"diff":"@@ -4,3 +4,3 @@\n ## Usage\n-Run `widgets serv` to start.\n+Run `widgets serve` to start.\n \n"}]

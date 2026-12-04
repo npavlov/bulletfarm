@@ -1,0 +1,9 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+X-Ratelimit-Resource: core
+
+{"id":4400012,"number":12,"title":"Export reports as CSV","body":"Users want to download any report as a CSV file.\n\n- one row per line item\n- UTF-8 with a header row","state":"open","labels":[{"id":1,"name":"spec","color":"0e8a16"},{"id":2,"name":"reports","color":"1d76db"}],"user":{"login":"alice-dev"},"html_url":"https://github.com/example-org/widgets/issues/12"}

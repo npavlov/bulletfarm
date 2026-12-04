@@ -1,0 +1,42 @@
+# GitHub fixtures for tests/lib/forge_test.sh. Format: tests/fixtures/forge/fake-cli.sh
+# Repository: example-org/widgets (invented).
+
+# list: two GraphQL pages
+POST graphql list-page1.http list-page2.http
+@auth POST graphql auth.http
+@nologin POST graphql nologin.stderr
+
+GET repos/example-org/widgets/pulls/7 pr-7.http
+@diff GET repos/example-org/widgets/pulls/7 diff-7.http
+GET repos/example-org/widgets/pulls/404 not-found.http
+GET repos/example-org/widgets/pulls/7/files?per_page=100&page=1 files-7.http
+GET repos/example-org/widgets/pulls/404/files?per_page=100&page=1 not-found.http
+@diff_too_large GET repos/example-org/widgets/pulls/7 diff-too-large.http
+
+# review comments: nothing on the first run, our markers on the rerun
+GET repos/example-org/widgets/pulls/7/comments?per_page=100&page=1 comments-empty.http review-comments-marked-p1.http
+GET repos/example-org/widgets/pulls/7/comments?per_page=100&page=2 review-comments-marked-p2.http
+GET repos/example-org/widgets/issues/7/comments?per_page=100&page=1 comments-empty.http issue-comments-marked.http
+POST repos/example-org/widgets/pulls/7/comments inline-created.http inline-created.http inline-created.http inline-created.http inline-refused.http
+POST repos/example-org/widgets/issues/7/comments note-created.http
+
+# issues: plain, rate limited once, rate limited for an hour, a 502 once
+GET repos/example-org/widgets/issues/12 rate-limited.http issue-12.http
+GET repos/example-org/widgets/issues/13 rate-limited-long.http
+GET repos/example-org/widgets/issues/14 bad-gateway.http issue-12.http
+GET repos/example-org/widgets/issues/404 not-found.http
+
+# labels
+GET repos/example-org/widgets/issues/7 issue-7.http
+GET repos/example-org/widgets/labels/needs%20review label-missing.http
+POST repos/example-org/widgets/labels label-created.http
+POST repos/example-org/widgets/issues/7/labels labels-after-add.http
+DELETE repos/example-org/widgets/issues/7/labels/enhancement labels-after-remove.http
+DELETE repos/example-org/widgets/issues/7/labels/absent label-not-on-issue.http
+GET repos/example-org/widgets/issues/404 not-found.http
+
+# draft PRs
+GET repos/example-org/widgets repo.http
+POST repos/example-org/widgets/pulls pr-created.http
+@draft_exists POST repos/example-org/widgets/pulls pr-exists.http
+GET repos/example-org/widgets/pulls?state=open&head=example-org%3Afeature%2Fretry pr-list-existing.http

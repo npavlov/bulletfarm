@@ -1,0 +1,7 @@
+HTTP/2.0 409 Conflict
+Content-Type: application/json
+Ratelimit-Limit: 2000
+Ratelimit-Remaining: 1990
+Ratelimit-Reset: 1796400000
+
+{"message":["Another open merge request already exists for this source branch: !7"]}
