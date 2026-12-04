@@ -1,0 +1,80 @@
+{
+  "agents-md": {
+    "AGENTS.md": "Use long branch names.",
+    "module/AGENT.md": "Use short branch names for this module.",
+    "module/sub/AGENTS.override.md": "Prefer the override.",
+    "module/sub/AGENTS.md": "Superseded text.",
+    "guides/AGENTS.local.md": "Personal text."
+  },
+  "claude": {
+    "CLAUDE.md": "Write tests.\n@notes/outer.md\n<!-- internal comment -->\n```text\n@notes/code.md\n<!-- keep example -->\n```",
+    "notes/outer.md": "Outer text with @inner\\ note.md.",
+    "notes/inner note.md": "Imported note",
+    "notes/code.md": "Hidden body of example import.",
+    "module/.claude/rules/doc.md": "---\npaths: [\"*.{md,txt}\", \"/README\"]\n---\nCheck module text.",
+    ".claude/skills/demo/AGENTS.md": "Ignored tool file."
+  },
+  "codex": {
+    ".codex/config.toml": "project_doc_fallback_filenames = [\n 'TEAM.md', # first choice\n 'ALT.md',\n]\n[other]\nkey = true",
+    "part/TEAM.md": "First fallback.",
+    "part/ALT.md": "Second fallback.",
+    ".codex/rules/policy.rules": "Excluded command policy."
+  },
+  "cursor": {
+    ".cursorrules": "Legacy style.",
+    ".cursor/rules/typed.mdc": "---\nglobs: *.code\n---\nTyped files.",
+    ".cursor/rules/always.md": "Plain guidance.",
+    ".cursor/rules/index.mdc": "---\ndescription: Handwritten guidance\n---\nIndex body.",
+    ".cursor/rules/manual.mdc": "---\nalwaysApply: false\n---\nManual text."
+  },
+  "gemini": {
+    ".gemini/settings.json": "{\"context\":{\"fileName\":\"CONTEXT.md\"}}",
+    "GEMINI.md": "Global Gemini instructions.",
+    "module/CONTEXT.md": "Special context. @../notes/context.md",
+    "notes/context.md": "Context import."
+  },
+  "copilot": {
+    ".github/copilot-instructions.md": "Copilot imports @../notes/shared.md.",
+    "notes/shared.md": "Common notes.",
+    "REVIEW.md": "Check migration compatibility.",
+    ".github/instructions/nested/review.instructions.md": "---\napplyTo: \"**/*.sql\"\nexcludeAgent: cloud-agent\n---\nCheck schema changes."
+  },
+  "windsurf": {
+    ".windsurfrules": "Legacy windsurf rules.",
+    ".windsurf/global_rules.md": "Replaced global text.",
+    ".devin/global_rules.md": "Active global text.",
+    "module/.devin/rules/source.md": "---\ntrigger: glob\nglobs: \"**/src/*.code\"\n---\nScoped code rules.",
+    ".windsurf/rules/names.md": "---\ntrigger: model_decision\ndescription: Naming guide\n---\nNames index body.",
+    ".windsurf/rules/local.md": "---\ntrigger: manual\n---\nManual rule."
+  },
+  "cline": {
+    ".cline/rules/base.md": "Common Cline prose.",
+    ".clinerules/docs.md": "---\npaths: [\"docs/**/*.md\"]\n---\nDocs prose.",
+    ".clinerules/none.md": "---\npaths: []\n---\nDisabled rule."
+  },
+  "zed": {
+    ".rules": "Use long branch names."
+  },
+  "junie": {
+    ".junie/AGENTS.md": "Junie instructions.",
+    ".junie/playbook.md": "Replaced playbook.",
+    ".junie/rules/extra.md": "Replaced Junie rule."
+  },
+  "kiro": {
+    ".kiro/steering/context.md": "Lines #[[file:notes/range.md:2-3]].",
+    "notes/range.md": "Skip first.\nUse second.\nUse third\nSkip last.",
+    ".kiro/steering/auto.md": "---\ninclusion: auto\ndescription: Architecture\n---\nAuto body.",
+    ".kiro/steering/api.md": "---\ninclusion: fileMatch\nfileMatchPattern: \"api/**\"\n---\nAPI guidance."
+  },
+  "grok": {
+    "module/.grok/rules/general.md": "Module guidance."
+  },
+  "aider": {
+    ".aider.conf.yml": "read: [CONVENTIONS.md]",
+    "CONVENTIONS.md": "Aider conventions."
+  },
+  "contributing": {
+    ".github/contrIbuting.txt": "Contribution guide.",
+    "docs/CONTRIBUTING.md": "Secondary guide."
+  }
+}
