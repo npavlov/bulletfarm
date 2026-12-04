@@ -1,3 +1,4 @@
+import { AbortRun } from "./AbortRun";
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, DataTable, Link, Loader, Meter, Panel, Row, Select, Stack, TextField } from "../design-system";
@@ -88,6 +89,7 @@ export function Budgets() {
     {meters ? <>
       <DataTable label="Token budget limits" columns={[{key:"name",label:"Budget"},{key:"used",label:"Tokens used"},{key:"limit",label:"Limit"},{key:"status",label:"Status"}]}
         rows={meters.map(m => ({id:m.scope,name:labels[m.scope] + (m.run ? ` · ${m.run}` : ""),used:m.used.toLocaleString(),limit:m.limit ? m.limit.toLocaleString() : "Unlimited",status:m.status}))} />
+      {selected && meters.some(m => m.status === "exhausted") && <AbortRun key={selected} id={selected} />}
       {meters.filter(m => m.limit > 0 && (m.scope !== "run" || selected)).map(m => <Meter key={m.scope} label={labels[m.scope]} value={m.used} max={m.limit} unit="tokens" />)}
     </> : !error && <Loader label="Reading token limits" />}
     <Select label="Budget to change" options={[{value:"run",label:selected ? `Run ${selected}` : "Default for each run"},

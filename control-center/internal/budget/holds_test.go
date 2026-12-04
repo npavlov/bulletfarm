@@ -26,12 +26,17 @@ func TestWitnessLimitDoesNotFreezePipelineOrRestartAbortedSteps(t *testing.T) {
 	st := usageTotals{0, 17, 10}
 	f := gcexec.NewFake()
 	f.Set("--rig demo bd close unit", "")
-	f.Set("--rig demo bd update review --status deferred --set-metadata bf.budget_hold=true --set-metadata bf.budget_run=w --set-metadata bf.budget_track=witness --set-metadata bf.budget_reason=witness 10/10", "")
+	f.Set("--rig demo bd show review --json", `[{"id":"review","status":"in_progress"}]`)
+	f.Set("--rig demo bd update review --if-status in_progress --status deferred --set-metadata bf.budget_hold=true --set-metadata bf.budget_run=w --set-metadata bf.budget_track=witness --set-metadata bf.budget_reason=witness 10/10", "")
 	if reason, err := Finish(ctx, f, st, cfg, "demo", "r", "unit", "pipeline"); err != nil || reason != "" {
 		t.Fatal(reason, err)
 	}
 	if reason, err := Finish(ctx, f, st, cfg, "demo", "w", "review", "witness"); err != nil || reason != "witness 10/10" {
 		t.Fatal(reason, err)
+	}
+	f.Set("--rig demo bd show canceled --json", `[{"id":"canceled","status":"closed"}]`)
+	if reason, err := Finish(ctx, f, st, cfg, "demo", "w", "canceled", "witness"); err != nil || reason != "" {
+		t.Fatal("aborted subject reopened", reason, err)
 	}
 	f.Set("--rig demo bd list --status deferred --include-ephemeral --limit 0 --metadata-field bf.budget_hold=true --json", `[
  {"id":"manual","status":"deferred"},{"id":"aborted","status":"closed","metadata":{"bf.budget_hold":true,"bf.budget_run":"w","bf.budget_track":"witness"}},

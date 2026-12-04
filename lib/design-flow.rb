@@ -50,6 +50,7 @@ class DesignFlow
       lock.flock(File::LOCK_EX)
       @item = record(@run)
       @meta = @item.fetch('metadata', {}) || {}
+      raise 'run is being aborted' if !optional && @meta['bf.abort_requested'].to_s == 'true'
       if optional && @item['issue_type'] == 'convoy' && @item['status'] == 'closed' &&
           @meta['bf.flow'] == 'full' && @meta['bf.rig'] == @name && @meta['bf.design_commit']
         return completed_design

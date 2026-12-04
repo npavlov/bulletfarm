@@ -71,6 +71,7 @@ class ReviewSweep
                             '--all', '--limit', '0', '--json'))
     @outcomes = []
     completed, active, pending = Set.new, Set.new, {}
+    @canceled_heads = Set.new
     rows.each do |row|
       id = row.fetch('id')
       meta = row.fetch('metadata')
@@ -79,6 +80,7 @@ class ReviewSweep
         outcome = meta['bf.review_outcome']
         record_outcome(row['id'], outcome, meta['bf.review_finished_at'] || row['closed_at'])
         completed.add(number) if outcome == 'pass'
+        @canceled_heads << [number, meta['bf.head_sha']] if %w[cancel canceled].include?(outcome)
         next
       end
       # gc stamps every formula input onto its root when inserting it. This
@@ -229,7 +231,7 @@ class ReviewSweep
       pr = forge('get-pr', number.to_s)
       return result('skipped', [], 'The change is closed.') unless pr.fetch('state') == 'open'
       reviewed = pr.fetch('labels').any? { |label| label.casecmp(@order.fetch('reviewed_label')).zero? }
-      if !intent[:force] && (completed.include?(number) || reviewed)
+      if !intent[:force] && (completed.include?(number) || reviewed || @canceled_heads.include?([number, pr['head_sha']]))
         return result('skipped', [], 'Already reviewed. Use force for a new review.')
       end
       return result('preview', [summary(pr)]) if preview
@@ -241,7 +243,7 @@ class ReviewSweep
       return result('skipped', [], e.message)
     end
     cap = [slots, @order.fetch('caps').fetch('max_reviews_per_sweep')].min
-    changes = forge('list-prs').lazy.reject { |pr| completed.include?(pr['number']) || active.include?(pr['number']) }.
+    changes = forge('list-prs').lazy.reject { |pr| completed.include?(pr['number']) || active.include?(pr['number']) || @canceled_heads.include?([pr['number'], pr['head_sha']]) }.
       select { |pr| matches?(pr) }.take(cap).map { |pr| summary(pr) }.to_a
     result('preview', changes)
   end
@@ -255,7 +257,7 @@ class ReviewSweep
     started = 0
     forge('list-prs').each do |pr|
       number = pr.fetch('number')
-      next if completed.include?(number) || active.include?(number) || !matches?(pr)
+      next if completed.include?(number) || active.include?(number) || @canceled_heads.include?([number, pr['head_sha']]) || !matches?(pr)
       review = dispatch(pr, pending)
       puts "#{@name}: ##{number} -> #{review.fetch(:workflowId)}"
       active.add(number)

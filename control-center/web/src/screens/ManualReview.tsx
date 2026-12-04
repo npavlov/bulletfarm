@@ -1,3 +1,4 @@
+import { AbortRun } from "./AbortRun";
 import { useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, Checkbox, Link, Panel, Row, Stack, TextField } from "../design-system";
@@ -40,7 +41,9 @@ export function ManualReview({ order, onClose }: { order: string; onClose: () =>
     {result && <Stack>
       <Banner tone="idle">{result.reason || (result.status === "started"
         ? "Review started." : `${result.changes.length} eligible ${result.changes.length === 1 ? "change" : "changes"}.`)}</Banner>
-      {result.changes.map((item) => <Link key={item.number} href={item.url}>#{item.number} {item.title}</Link>)}
+      {result.changes.map((item) => <Stack key={item.number}><Link href={item.url}>#{item.number} {item.title}</Link>
+        {result.status === "started" && item.beadId && <AbortRun id={item.beadId} />}
+      </Stack>)}
     </Stack>}
   </Stack></Panel>;
 }

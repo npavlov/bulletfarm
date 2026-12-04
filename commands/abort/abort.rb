@@ -1,0 +1,225 @@
+require 'set'
+require 'time'
+require_relative '../../lib/design-flow'
+require_relative '../env/preview'
+
+class RunAbort < DesignFlow
+  ID = /\A[a-z0-9][a-z0-9-]*\z/
+  ROOT_BINDINGS = %w[gc.var.run_id gc.var.qa_run gc.var.review_bead gc.var.intake_id].freeze
+
+  def rows
+    JSON.parse(command(*@bd, 'list', '--all', '--include-ephemeral', '--include-gates', '--limit', '0', '--json'))
+  end
+
+  def fields(row)
+    row.fetch('metadata', {}) || {}
+  end
+
+  def identify(requested)
+    source = record(requested)
+    m = fields(source)
+    if m['gc.kind'] == 'workflow' && %w[bulletfarm-review bulletfarm-review-lanes].include?(m['gc.formula_name'])
+      @run = m['gc.var.review_bead'] || m.fetch('gc.var.intake_id')
+      source = record(@run)
+    elsif source['issue_type'] == 'convoy' && m['gc.synthetic'].to_s == 'true'
+      roots = rows.select { |r| fields(r)['gc.formula_name'] == 'bulletfarm-review' && fields(r)['gc.input_convoy_id'] == requested }
+      raise 'expected one Witness workflow for this convoy' unless roots.size == 1
+      @run = fields(roots.first).fetch('gc.var.review_bead')
+      source = record(@run)
+    end
+    raise 'invalid source ID' unless ID.match?(@run)
+    m = fields(source)
+    if source['issue_type'] == 'convoy' && m['bf.rig'] == @name
+      return ['pipeline', @run] if %w[full direct].include?(m['bf.flow'])
+      return ['qa', m['bf.qa_source']] if ID.match?(m['bf.qa_source'].to_s) && m['bf.qa_head']
+    elsif m['bf.review_watch'] && m['bf.order_name'] && m['bf.change_number'] && m['bf.head_sha']
+      return ['witness', @run]
+    end
+    raise 'expected a Bullet Farm feature, Witness review or Manual QA run on this rig'
+  end
+
+  # Follow only the pack's run identity and gc's native membership/source
+  # relations. A QA source points to its finished feature in the opposite direction.
+  def members(all, source)
+    ids = Set[@run]
+    m = fields(source)
+    if @track == 'pipeline'
+      source.fetch('dependencies', []).each do |dep|
+        ids << dep['id'] if dep['issue_type'] == 'gate' && dep['title'] == "Approve design for #{@run}"
+      end
+      # A crash can leave the unit convoy created but its workflow unattached.
+      # Validate the actual tracked assignments before accepting a candidate.
+      assignments = all.select { |row| fields(row)['bf.run_id'] == @run && fields(row)['bf.unit_id'] }.map { |row| row['id'] }.to_set
+      all.select { |row| row['issue_type'] == 'convoy' && /\AUnits for #{Regexp.escape(@run)}(?:, rework \d+)?\z/.match?(row['title'].to_s) }.each do |convoy|
+        tracked = record(convoy['id']).fetch('dependencies', []).select { |d| d['dependency_type'] == 'tracks' }
+        ids << convoy['id'] if !tracked.empty? && tracked.all? { |dep| assignments.include?(dep['id']) }
+      end
+    end
+    all.each do |row|
+      meta = fields(row)
+      ids << row['id'] if meta['bf.run_id'] == @run || meta['bf.budget_run'] == @run ||
+        (meta['gc.kind'] == 'workflow' && meta['gc.formula_name'].to_s.start_with?('bulletfarm-') && ROOT_BINDINGS.any? { |k| meta[k] == @run })
+    end
+    loop do
+      before = ids.size
+      all.each do |row|
+        meta = fields(row)
+        if meta['gc.kind'] == 'workflow' && meta['gc.formula_name'].to_s.start_with?('bulletfarm-') && (ids.include?(meta['gc.drain_member_id']) || ids.include?(meta['gc.input_convoy_id']))
+          ids << row['id']
+        end
+        ids << row['id'] if ids.include?(meta['gc.root_bead_id'])
+        if meta['gc.kind'] == 'workflow' && ids.include?(row['id'])
+          parent = meta['gc.input_convoy_id']
+          input = all.find { |r| r['id'] == parent }
+          if input && input['issue_type'] == 'convoy' && (fields(input)['gc.synthetic'].to_s == 'true' || parent == m['bf.unit_convoy'])
+            ids << parent
+          end
+        end
+      end
+      break if ids.size == before
+    end
+    all.select { |r| ids.include?(r['id']) }
+  end
+
+  def session_id(row)
+    meta = fields(row)
+    meta['gc.session_id'] || meta['session_id'] || meta['gc.sessionId'] || row['assignee']
+  end
+
+  def stop_sessions(all, owned)
+    owned_ids = owned.map { |r| r.fetch('id') }.to_set
+    sessions = all.select { |r| r['status'] == 'in_progress' && owned_ids.include?(r['id']) }.map { |r| session_id(r) }.compact.uniq
+    return if sessions.empty?
+    directory = JSON.parse(command(*@gc, 'session', 'list', '--state', 'all', '--json')).fetch('sessions')
+    sessions.each do |id|
+      # Pool slot names can be reused. Only an exact durable session ID can
+      # authorize a stop, including the legacy direct-assignment form.
+      session = directory.find { |candidate| candidate['id'] == id }
+      next unless session && session['rig'] == @name && !session['closed'] && session['state'] == 'active'
+      next unless File.basename(session.fetch('template', '')).start_with?('bulletfarm.')
+      claims = rows.select { |r| r['status'] == 'in_progress' && session_id(r) == id }
+      next unless claims.any? { |r| owned_ids.include?(r['id']) }
+      if claims.any? { |r| !owned_ids.include?(r['id']) }
+        raise "session #{id} also holds work on another run; retained its runtime and worktrees"
+      end
+      command(*@gc, 'session', 'suspend', id, '--json')
+      @stopped << id
+    end
+  end
+
+  def close_bead(row, extra = [])
+    command(*@bd, 'update', row.fetch('id'), '--status', 'closed', '--force',
+      '--if-status', row.fetch('status'), '--set-metadata', 'gc.outcome=canceled', *extra)
+  rescue StandardError
+    raise unless record(row.fetch('id'))['status'] == 'closed'
+  end
+
+  def cancel_graph(source)
+    4.times do
+      all = rows
+      active = members(all, source).reject { |r| r['status'] == 'closed' || r['id'] == @run }
+      return if active.empty?
+      # gc checks cancellation on each workflow root before dispatching work.
+      active.select { |r| fields(r)['gc.kind'] == 'workflow' }.each do |root|
+        command(*@bd, 'update', root['id'], '--set-metadata', 'gc.cancel_requested=true')
+      end
+      stop_sessions(all, active)
+      active.sort_by { |r| fields(r)['gc.kind'] == 'workflow' ? 0 : 1 }.each { |row| close_bead(row) }
+    end
+    raise 'run graph changed during cancellation; retry abort to finish'
+  end
+
+  def clean_worktrees
+    return [] if @track == 'witness' # Its immutable review inputs and receipts are city history.
+    lib = File.expand_path('../../lib/worktree.sh', __dir__)
+    path = command('/bin/bash', '-c', '. "$1"; _bf_worktree_path "$2" "$3" "$4/run"', 'abort-path', lib, @rig, @base, @run).strip
+    unit_dir = File.join(File.dirname(path), 'units')
+    prefix = "bulletfarm/unit-#{@run}/"
+    branches = command('git', '-C', @rig, 'for-each-ref', '--format=%(refname:short)', "refs/heads/#{prefix}").lines.map(&:strip)
+    units = Dir.glob(File.join(unit_dir, '*'))
+    branches.each do |branch|
+      unit = branch.delete_prefix(prefix)
+      units << File.join(unit_dir, unit) if ID.match?(unit)
+    end
+    units.uniq!
+    retained = []
+    (units + [path]).each do |tree|
+      args = [lib, @rig, @base, @run]
+      args << File.basename(tree) if tree != path
+      out, result = Open3.capture2e('/bin/bash', '-c', '. "$1"; shift; bf_worktree_remove "$@"', 'abort-clean', *args)
+      unless result.success?
+        warn out.strip
+        retained << tree
+      end
+    end
+    retained
+  end
+
+  # Match the sweep's directory/file lock order. An order can be renamed
+  # by an editor, or removed while an existing intake is still active.
+  def with_order(name)
+    return yield unless @track == 'witness'
+    raise 'invalid review order name' unless /\Areview-[a-z0-9][a-z0-9-]*\z/.match?(name.to_s)
+    dir = ENV.fetch('ORDER_DIR', File.join(@city, 'orders'))
+    return yield unless File.directory?(dir)
+    File.open(dir) do |directory|
+      directory.flock(File::LOCK_SH)
+      path = File.join(dir, name + '.toml')
+      return yield unless File.file?(path)
+      File.open(path) do |order|
+        order.flock(File::LOCK_EX)
+        yield
+      end
+    end
+  end
+
+  def abort
+    @track, lock_id = identify(@run)
+    dir = File.join(@city, '.gc', 'bulletfarm', @track == 'qa' ? 'qa-locks' : 'run-locks', @name)
+    FileUtils.mkdir_p(dir, mode: 0700)
+    with_order(fields(record(@run))['bf.order_name']) do
+      File.open(File.join(dir, lock_id), 'a', 0600) do |lock|
+        lock.flock(File::LOCK_EX)
+        settle
+      end
+    end
+  end
+
+  def settle
+    source = record(@run)
+    meta = fields(source)
+    @stopped = []
+    if source['status'] == 'closed' && meta['bf.abort_requested'].to_s != 'true'
+      raise 'run already finished'
+    end
+    unless meta['bf.abort_finished'].to_s == 'true'
+      command(*@bd, 'update', @run, '--if-status', source.fetch('status'), '--set-metadata', 'bf.abort_requested=true')
+      cancel_graph(source)
+      Preview.new(@city, @name, @run).stop unless @track == 'witness'
+      extra = case @track
+      when 'qa' then ['--set-metadata','bf.qa_state=aborted','--set-metadata','bf.qa_message=Aborted by operator']
+      when 'witness' then ['--set-metadata','bf.review_outcome=cancel','--set-metadata','bf.verdict=cancel','--set-metadata',"bf.review_finished_at=#{Time.now.utc.iso8601}"]
+      else ['--set-metadata','bf.phase=aborted']
+      end
+      close_bead(record(@run), extra + ['--set-metadata', 'bf.abort_finished=true'])
+      raise 'run changed while closing; retry abort to finish' unless fields(record(@run))['bf.abort_finished'].to_s == 'true'
+    end
+    {'runId'=>@run,'track'=>@track,'stoppedSessions'=>@stopped.uniq,'retainedWorktrees'=>clean_worktrees}
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  begin
+    city, name, rig, base, id, json = ARGV
+    result = RunAbort.new(city, name, rig, base, id).abort
+    if json == '1'
+      puts JSON.generate(result)
+    else
+      puts "Aborted #{result.fetch('track')} #{result.fetch('runId')}."
+      result.fetch('retainedWorktrees').each { |tree| puts "Retained worktree: #{tree}" }
+    end
+  rescue StandardError => e
+    warn "abort: #{e.message}"
+    exit 1
+  end
+end

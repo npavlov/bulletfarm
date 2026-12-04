@@ -23,7 +23,21 @@ func Finish(ctx context.Context, runner gcexec.Runner, usage Usage, cfg config.C
 	if reason == "" {
 		_, err = runner.Run(ctx, append(args, "close", bead)...)
 	} else {
-		_, err = runner.Run(ctx, append(args, "update", bead, "--status", "deferred", "--set-metadata", "bf.budget_hold=true", "--set-metadata", "bf.budget_run="+run, "--set-metadata", "bf.budget_track="+track, "--set-metadata", "bf.budget_reason="+reason)...)
+		out, readErr := runner.Run(ctx, append(args, "show", bead, "--json")...)
+		if readErr != nil {
+			return "", readErr
+		}
+		var rows []heldStep
+		if err := json.Unmarshal(out, &rows); err != nil {
+			return "", err
+		}
+		if len(rows) != 1 || rows[0].ID != bead {
+			return "", fmt.Errorf("missing budget subject %s", bead)
+		}
+		if rows[0].Status == "closed" {
+			return "", nil
+		}
+		_, err = runner.Run(ctx, append(args, "update", bead, "--if-status", rows[0].Status, "--status", "deferred", "--set-metadata", "bf.budget_hold=true", "--set-metadata", "bf.budget_run="+run, "--set-metadata", "bf.budget_track="+track, "--set-metadata", "bf.budget_reason="+reason)...)
 	}
 	return reason, err
 }

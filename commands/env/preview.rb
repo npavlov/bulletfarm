@@ -54,6 +54,7 @@ class Preview
     File.open(File.join(@dir, 'command.lock'), 'a', 0600) do |control|
       control.flock(File::LOCK_EX)
       unless live?
+        raise 'run has finished or is being aborted' if closed_run?
         lease = File.open(@lease, 'a', 0600)
         lease.flock(File::LOCK_EX)
         FileUtils.rm_f(@stop)
@@ -156,7 +157,8 @@ class Preview
       out.rewind
       bead = JSON.parse(out.read)
       bead = bead.first if bead.is_a?(Array)
-      bead.is_a?(Hash) && bead['id'] == @run && bead['issue_type'] == 'convoy' && bead['status'] == 'closed'
+      bead.is_a?(Hash) && bead['id'] == @run && bead['issue_type'] == 'convoy' &&
+        (bead['status'] == 'closed' || bead.dig('metadata', 'bf.abort_requested').to_s == 'true')
     end
   rescue SystemCallError, JSON::ParserError
     false # An unavailable store is not evidence of closure.

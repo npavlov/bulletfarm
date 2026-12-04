@@ -170,3 +170,20 @@ A daily limit can also clear at midnight UTC. A blocked pipeline receipt still
 stops immediately for human review. The checker imports available observations
 before comparing usage to limits. Missing transcripts are reported in the
 accounting log.
+
+### Abort an active run
+
+`bulletfarm abort RUN [--json]` cancels the run's native assignments, including
+steps held at their token budget. Use the feature convoy, the Manual QA run
+ID, or the Witness intake or workflow ID. The panel asks for confirmation
+under Runs, Manual QA, Review now, or an exhausted run's Guzzoline budget.
+The MCP tool is `abort_run`.
+
+Abort suspends active Bullet Farm sessions assigned exclusively to the run,
+stops its preview and removes its safely archived worktrees. The command
+reports any checkouts with local files or unpublished commits. After saving
+those changes, repeat the command to retry cleanup. When a session also
+holds unrelated work, abort reports the conflict and leaves its runtime and
+checkouts available. Witness keeps its audit files and skips the canceled
+revision on scheduled sweeps. To request that revision again, use
+`bulletfarm review --order ORDER --force CHANGE`.

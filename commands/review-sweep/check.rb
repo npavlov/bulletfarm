@@ -2,6 +2,7 @@
 # the triage check attaches a lane graph to its still-blocked final review
 # iteration. The engine materializes and schedules only the selected lanes.
 require 'digest'
+require 'fileutils'
 require 'tempfile'
 require 'json'
 require 'open3'
@@ -147,6 +148,18 @@ class WitnessCheck
   end
 
   def run
+    dir = File.join(@city, '.gc', 'bulletfarm', 'run-locks', @rig)
+    FileUtils.mkdir_p(dir, mode: 0700)
+    File.open(File.join(dir, @id), 'a', 0600) do |lock|
+      lock.flock(File::LOCK_EX)
+      intake = show(@id)
+      raise 'review was aborted' if intake.dig('metadata','bf.abort_requested').to_s == 'true'
+      @intake = intake.fetch('metadata')
+      run_phase
+    end
+  end
+
+  def run_phase
     case @meta.fetch('bf.review_phase')
     when 'triage' then triage
     when 'lane'

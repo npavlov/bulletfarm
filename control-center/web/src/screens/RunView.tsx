@@ -1,3 +1,4 @@
+import { AbortRun } from "./AbortRun";
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Loader, PageHeader, Select, Stack } from "../design-system";
@@ -34,7 +35,9 @@ export function RunView({ id }: { id: string }) {
       options={runs.map(run => ({ value: run.id, label: run.title || run.id }))}
       onChange={value => { window.location.hash = "/runs/" + encodeURIComponent(value); }} />}
     {!selected && runs?.length === 0 && <Banner tone="idle">No active runs.</Banner>}
-    {selected && <RunProgress key={"progress-" + selected} run={selected} />}
+    {selected && <RunProgress key={"progress-" + selected + "/" + revision} run={selected} />}
+    {selected && <AbortRun key={"abort-" + selected} id={selected} enabled={runs?.some(run => run.id === selected) ?? false}
+      onAborted={() => { window.location.hash = "/runs/" + encodeURIComponent(selected); setRevision(v => v + 1); }} />}
     {selected && <RunDesign key={"design-" + selected} run={selected} />}
     {selected && <RunEnvironment key={selected} run={selected} />}
   </Stack>;

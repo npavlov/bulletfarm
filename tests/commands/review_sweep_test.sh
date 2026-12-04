@@ -104,4 +104,15 @@ t_eq 'prior success reason' skipped "$(printf '%s' "$T_OUT" | jq -r '.status')"
 t_status 'force starts a fresh review' 0 manual --order review-demo --force 7
 t_eq 'second intake' 2 "$(jq '.sources|length' "$BF_SWEEP_STATE")"
 t_status 'numeric change requires watch' 2 manual 7
+jq '(.sources[]) |= (.status="closed" | .metadata["bf.review_outcome"]="cancel")' "$BF_SWEEP_STATE" > "$T_SCRATCH/canceled"
+mv -f "$T_SCRATCH/canceled" "$BF_SWEEP_STATE"
+t_status 'enable watch after cancellation' 0 "$T_ROOT/bin/bulletfarm" --city "$city" order enable review-demo
+t_status 'a scheduled sweep skips the canceled head' 0 sweep
+t_contains 'same revision stays canceled' 'started 0' "$T_OUT"
+t_status 'manual review skips the canceled revision' 0 manual --order review-demo 7
+t_eq 'operator gets a skipped result' skipped "$(printf '%s' "$T_OUT" | jq -r '.status')"
+jq '(.sources[].metadata["bf.head_sha"])="previous"' "$BF_SWEEP_STATE" > "$T_SCRATCH/previous"
+mv -f "$T_SCRATCH/previous" "$BF_SWEEP_STATE"
+t_status 'new revision is eligible for review' 0 sweep
+t_contains 'new head starts again' 'started 1' "$T_OUT"
 t_done

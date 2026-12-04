@@ -1,0 +1,4 @@
+description = "Abort a feature run, Witness review or Manual QA run"
+
+[bulletfarm]
+json = true

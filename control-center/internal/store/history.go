@@ -140,6 +140,9 @@ func (s *Store) ImportHistory(ctx context.Context, runner gcexec.Runner, rig str
 		verdict := b.field("bf.verdict")
 		if outcome != "" && (outcome != "pass" || verdict == "") {
 			verdict = outcome
+			if verdict == "canceled" {
+				verdict = "cancel"
+			}
 		}
 		if err := recordReview(ctx, tx, b, root.field("gc.input_convoy_id"), verdict); err != nil {
 			return fmt.Errorf("review %s: %w", b.ID, err)

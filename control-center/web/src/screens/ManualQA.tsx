@@ -1,3 +1,4 @@
+import { AbortRun } from "./AbortRun";
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, DataTable, KeyValue, Loader, Panel, Stack } from "../design-system";
@@ -79,6 +80,7 @@ export function ManualQA({ run, onRework }: { run: string; onRework?(): void }) 
           { label: "Tested revision", value: report.headSha, data: true },
           ...(report.summary ? [{ label: "Summary", value: report.summary }] : []),
         ]} />
+        <AbortRun id={report.qaRunId} enabled={report.state === "preparing" || report.state === "running"} onAborted={() => setRevision(v => v + 1)} />
         {report.blockedReason && <Banner tone="bad">{report.blockedReason}</Banner>}
         {!!report.criteria?.length && <DataTable label="QA acceptance results" rows={report.criteria.map(c => ({ ...c, id: c.criterion }))}
           columns={[{ key: "criterion", label: "Criterion" }, { key: "result", label: "Result" },
