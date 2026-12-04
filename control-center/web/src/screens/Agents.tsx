@@ -57,24 +57,24 @@ function FeatureLink({ id }: { id: string }) {
 
 export function Agents() {
   const { data, error, refresh } = useAgentResource<components["schemas"]["AgentSessionList"]>("/api/v1/agents", "Could not read agent sessions.");
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState("active");
   const states = [...new Set([...(data?.agents.map(agent => agent.state) || []), ...(filter ? [filter] : [])])].sort();
   return <Stack>
     <PageHeader title="Agents" actions={<Button onClick={refresh}>Refresh</Button>} />
     {error && <Banner tone="bad">{error}</Banner>}
     {!data && !error && <Loader label="Reading agent sessions" />}
     {data && <Panel title="Sessions"><Stack>
-      {(states.length > 1 || filter) && <Select label="Session state" value={filter} onChange={setFilter}
+      {data.agents.length > 0 && <Select label="Session state" value={filter} onChange={setFilter}
         options={[{value: "", label: "All states"}, ...states.map(value => ({ value, label: value }))]} />}
       <DataTable label="Agent sessions" defaultSort={{ key: "name", direction: "ascending" }}
         rows={data.agents.filter(session => !filter || session.state === filter)}
-        empty={filter ? "No sessions in this state." : "No agent sessions on this rig."} columns={[
+        empty={data.agents.length === 0 ? "No agent sessions on this rig." : filter === "active" ? "No agents running." : "No sessions in this state."} columns={[
           { key: "name", label: "Session", sortable: true, render: session =>
             <Link href={`#/agents/${encodeURIComponent(session.id)}`}>{session.name || session.id}</Link> },
           { key: "role", label: "Role", sortable: true },
           { key: "state", label: "State", sortable: true, render: session => <SessionState state={session.state} /> },
           { key: "rig", label: "Rig", sortable: true },
-          { key: "runId", label: "Run", render: session => session.runId ? <FeatureLink id={session.runId} /> : "—" },
+          { key: "runId", label: "Feature", render: session => session.runId ? <FeatureLink id={session.runId} /> : "—" },
           { key: "unitId", label: "Unit", render: session => session.unitId || "—" },
         ]} />
     </Stack></Panel>}
@@ -135,7 +135,7 @@ function SessionDetails({ id }: { id: string }) {
           { label: "Template", value: session.template, data: true },
           ...(session.provider ? [{ label: "Provider", value: session.provider }] : []),
           ...(session.title ? [{ label: "Task", value: session.title }] : []),
-          ...(session.runId ? [{ label: "Run", value: <FeatureLink id={session.runId} /> }] : []),
+          ...(session.runId ? [{ label: "Feature", value: <FeatureLink id={session.runId} /> }] : []),
           ...(session.unitId ? [{ label: "Unit", value: session.unitId, data: true }] : []),
           ...(session.beadId ? [{ label: "Bead", value: session.beadId, data: true }] : []),
           ...(session.workDir ? [{ label: "Working directory", value: session.workDir, data: true }] : []),

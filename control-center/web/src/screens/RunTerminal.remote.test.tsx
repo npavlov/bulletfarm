@@ -6,7 +6,7 @@ import { RunTerminal } from "./RunTerminal";
 it("explains host-only access without loading runs or rendering a launch control", () => {
   const request = vi.spyOn(globalThis, "fetch");
   try {
-    render(<RunTerminal />);
+    render(<RunTerminal id="demo-42" />);
     expect(screen.getByText(/open the panel on the host/i)).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(request).not.toHaveBeenCalled();

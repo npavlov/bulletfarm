@@ -136,13 +136,14 @@ refusal returns 1, and an unavailable service returns 2 with a diagnostic.
 
 ### Run status and details
 
-`bulletfarm status --rig RIG` lists the open convoys in that rig.
+`bulletfarm status --rig RIG` lists the open convoys in that rig. Add
+`--features-only` to show the pipeline roots listed under **Features**.
 `bulletfarm show RUN --rig RIG` reads the plan, assigned units, gate
 attempts, recorded token total and draft link. Both accept `--json` and
 `--city DIR`. They share the control center's run reader and work while
 the server is stopped. A missing token total means the collector has no
 observations for that run. After cleanup, an older gate may retain only
-its verdict. Open Runs in the panel or use the `get_run` MCP tool for the
+its verdict. Open the feature in the panel or use the `get_run` MCP tool for the
 same details.
 
 ### Manual QA of a finished feature
@@ -194,7 +195,7 @@ accounting log.
 `bulletfarm abort RUN [--json]` cancels the run's native assignments, including
 steps held at their token budget. Use the feature convoy, the Manual QA run
 ID, or the Witness intake or workflow ID. The panel asks for confirmation
-under Runs, Manual QA, Review now, or an exhausted run's Guzzoline budget.
+under Features, Manual QA, Review now, or an exhausted run's Guzzoline budget.
 The MCP tool is `abort_run`.
 
 Abort suspends active Bullet Farm sessions assigned exclusively to the run,

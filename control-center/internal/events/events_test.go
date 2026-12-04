@@ -226,6 +226,10 @@ func (f *fakeSource) ListRuns(context.Context) ([]apigen.Run, error) {
 	return append([]apigen.Run(nil), f.runs...), f.err
 }
 
+func (f *fakeSource) ListFeatures(ctx context.Context) ([]apigen.Run, error) {
+	return f.ListRuns(ctx)
+}
+
 func (f *fakeSource) GetRun(_ context.Context, id string) (apigen.RunDetail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

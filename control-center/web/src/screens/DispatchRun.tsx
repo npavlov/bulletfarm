@@ -20,7 +20,7 @@ export function DispatchRun({ onStarted }: { onStarted: (id: string) => void }) 
       const run: components["schemas"]["DesignActionResult"] = body;
       onStarted(run.run_id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not dispatch the run.");
+      setError(err instanceof Error ? err.message : "Could not start the feature.");
     } finally { setBusy(false); }
   }
 
@@ -35,6 +35,6 @@ export function DispatchRun({ onStarted }: { onStarted: (id: string) => void }) 
     {flow === "direct" && <Checkbox label="Run Tester" checked={tester} onChange={setTester} disabled={busy} />}
     {error && <Banner tone="bad">{error}</Banner>}
     <Row><Button tone="primary" loading={busy} disabled={!spec.trim()}
-      onClick={() => void start()}>Start run</Button></Row>
+      onClick={() => void start()}>Start feature</Button></Row>
   </Stack></Panel>;
 }

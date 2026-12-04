@@ -91,7 +91,7 @@ assignment. A refused plan prints its reason on stderr.
 
 ## Review and revise
 
-Open the run under **Runs** in the panel. Its technical design is editable
+Open the feature under **Features** in the panel. Its technical design is editable
 while the run awaits approval. Save edits before approving or include a
 revision note to send the design back to the Architect. Equivalent CLI
 operations are available for the same rig:
@@ -111,7 +111,7 @@ attempt. Automatic runs proceed directly from the Architect's validated design.
 
 ## Start a run
 
-Choose the rig in the CLI or open the Runs panel and enter a spec path or
+Choose the rig in the CLI or select **Features → New feature** in the panel and enter a spec path or
 link. Dispatch runs preflight, opens an isolated worktree at the rig's
 configured default branch, checks the confirmed project profile and
 queues the Architect. The run ID is its owned convoy in the rig's bead

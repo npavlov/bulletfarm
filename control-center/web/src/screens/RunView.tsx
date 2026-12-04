@@ -10,6 +10,8 @@ import { RunDesign } from "./RunDesign";
 import { RunEnvironment } from "./RunEnvironment";
 import { RunProgress } from "./RunProgress";
 
+import { RunTerminal } from "./RunTerminal";
+
 type Run = components["schemas"]["Run"];
 
 export function RunView({ id, view }: { id: string; view: string }) {
@@ -19,8 +21,8 @@ export function RunView({ id, view }: { id: string; view: string }) {
   useEffect(() => {
     const controller = new AbortController();
     async function read() {
-      const response = await fetch("/api/v1/runs", { signal: controller.signal });
-      if (!response.ok) throw new Error("Could not list active runs.");
+      const response = await fetch(id ? "/api/v1/runs" : "/api/v1/runs?featuresOnly=true", { signal: controller.signal });
+      if (!response.ok) throw new Error("Could not list active features.");
       const list: components["schemas"]["RunList"] = await response.json();
       if (!controller.signal.aborted) {
         setRuns(list.runs);
@@ -34,44 +36,45 @@ export function RunView({ id, view }: { id: string; view: string }) {
   const refresh = () => setRevision(n => n + 1);
   const problem = error && <Banner tone="bad" action={<Button size="sm" onClick={refresh}>Retry</Button>}>{error}</Banner>;
   if (id) {
-    const base = "/runs/" + encodeURIComponent(id);
+    const base = "/features/" + encodeURIComponent(id);
     const selected = runs?.find(run => run.id === id);
     return <Stack gap={5}>
-      <Row gap={2}><Link href="#/runs">All runs</Link><Mono>{id}</Mono></Row>
+      <Row gap={2}><Link href="#/features">All features</Link><Mono>{id}</Mono></Row>
       <PageHeader title={selected?.title || id} />
-      <Tabs label="Run views" variant="secondary" value={view}
-        items={[{ id: "progress", label: "Progress" }, { id: "design", label: "Design" }, { id: "environment", label: "Local build" }]}
+      <Tabs label="Feature views" variant="secondary" value={view}
+        items={[{ id: "progress", label: "Progress" }, { id: "design", label: "Design" }, { id: "environment", label: "Local build" },
+          ...(isLocalOrigin(window.location.hostname) ? [{ id: "terminal", label: "Terminal" }] : [])]}
         onChange={tab => { window.location.hash = tab === "progress" ? base : base + "/" + tab; }} />
       {problem}
       {view === "progress" && <>
         <RunProgress key={id + "/" + revision} run={id} />
         <AbortRun key={id} id={id} enabled={Boolean(selected)} onAborted={refresh} />
       </>}
+      {view === "terminal" && <RunTerminal key={id} id={id} />}
       {view === "design" && <RunDesign key={id} run={id} />}
       {view === "environment" && <RunEnvironment key={id} run={id} />}
     </Stack>;
   }
 
   return <Stack gap={5}>
-    <PageHeader title="Runs" actions={<Row>
-      {isLocalOrigin(window.location.hostname) && <Link href="#/terminal">Host terminal</Link>}
-      <Button tone="primary" icon="plus" onClick={() => { window.location.hash = "/runs/new"; }}>New run</Button>
+    <PageHeader title="Features" actions={<Row>
+      <Button tone="primary" icon="plus" onClick={() => { window.location.hash = "/features/new"; }}>New feature</Button>
     </Row>} />
     {problem}
-    {!runs && !error && <Loader label="Reading active runs" />}
+    {!runs && !error && <Loader label="Reading active features" />}
     {runs && <>
       <Panel><Grid min="sm">
-        <Stat label="Active runs" value={runs.length} />
+        <Stat label="Active features" value={runs.length} />
         <Stat label="Tracked units" value={runs.reduce((sum, run) => sum + run.progress.total, 0)} />
         <Stat label="Closed units" value={runs.reduce((sum, run) => sum + run.progress.closed, 0)} />
       </Grid></Panel>
-      <Panel title="Active runs" actions={<Button size="sm" onClick={refresh}>Refresh</Button>}>
-        {runs.length === 0 ? <EmptyState title="No active runs">Start a run to build a feature from its spec.</EmptyState>
-          : <DataTable label="Active runs" rows={runs} columns={[
-            { key: "title", label: "Run", sortable: true, render: run => <Link href={"#/runs/" + encodeURIComponent(run.id)}>{run.title || run.id}</Link> },
+      <Panel title="Active features" actions={<Button size="sm" onClick={refresh}>Refresh</Button>}>
+        {runs.length === 0 ? <EmptyState title="No active features">Start a feature from its specification.</EmptyState>
+          : <DataTable label="Active features" rows={runs} columns={[
+            { key: "title", label: "Feature", sortable: true, render: run => <Link href={"#/features/" + encodeURIComponent(run.id)}>{run.title || run.id}</Link> },
             { key: "status", label: "Status", sortable: true, render: run => <Pill tone={run.status === "in_progress" ? "wait" : "idle"}>{run.status.replaceAll("_", " ")}</Pill> },
             { key: "progress", label: "Units closed", numeric: true, render: run => run.progress.closed + " / " + run.progress.total },
-            { key: "id", label: "Run ID", render: run => <Mono>{run.id}</Mono> },
+            { key: "id", label: "Feature ID", render: run => <Mono>{run.id}</Mono> },
           ]} />}
       </Panel>
     </>}

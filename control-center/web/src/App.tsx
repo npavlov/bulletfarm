@@ -9,13 +9,15 @@ import { NetworkSettings } from "./screens/NetworkSettings";
 import { ReviewHistory } from "./screens/ReviewHistory";
 import { ReviewOrders } from "./screens/ReviewOrders";
 import { ReviewPauseBanners } from "./screens/ReviewPauseBanners";
-import { RunTerminal } from "./screens/RunTerminal";
+import { Agents, AgentSession } from "./screens/Agents";
+import { Automatizations } from "./screens/Automatizations";
 import { RunView } from "./screens/RunView";
 import { DispatchRun } from "./screens/DispatchRun";
 
 const sections = [
-  { id: "runs", label: "Runs", icon: "architect" },
-  { id: "witness", label: "Witness", icon: "witness" },
+  { id: "features", label: "Features", icon: "copy" },
+  { id: "agents", label: "Agents", icon: "architect" },
+  { id: "automatizations", label: "Automatizations", icon: "witness" },
   { id: "guzzoline", label: "Guzzoline", icon: "guzzoline" },
   { id: "settings", label: "Settings", icon: "more" },
 ] as const;
@@ -35,24 +37,33 @@ export function App() {
   if (hash === "#/showcase") return <Showcase />;
   if (hash === "#/showcase/screen") return <ExampleScreen />;
 
-  const path = hash.replace(/^#\/?/, "") || "runs";
-  const run = /^runs\/([a-z0-9][a-z0-9-]*)(?:\/(progress|design|environment))?$/.exec(path);
-  let active = path.split("/")[0];
+  const bookmark = hash.replace(/^#\/?/, "");
+  const path = bookmark === "terminal" || !bookmark ? "features"
+    : bookmark.replace(/^runs(?=\/|$)/, "features").replace(/^witness(?=\/|$)/, "automatizations/code-review");
+  const run = /^features\/([a-z0-9][a-z0-9-]*)(?:\/(progress|design|environment|terminal))?$/.exec(path);
+  const session = /^agents\/([^/]+)$/.exec(path);
+  let sessionId = "";
+  if (session?.[1]) {
+    try { sessionId = decodeURIComponent(session[1]); } catch { /* Invalid bookmark. */ }
+  }
+  const active = path.split("/")[0];
   let content;
-  if (path === "runs/new") {
-    content = <Stack><Link href="#/runs">All runs</Link><PageHeader title="New run" />
-      <DispatchRun onStarted={id => navigate("runs/" + encodeURIComponent(id))} /></Stack>;
-  } else if (path === "terminal") {
-    active = "runs";
-    content = <Stack><Link href="#/runs">All runs</Link><RunTerminal /></Stack>;
-  } else if (path === "runs" || run) {
+  if (path === "features/new") {
+    content = <Stack><Link href="#/features">All features</Link><PageHeader title="New feature" />
+      <DispatchRun onStarted={id => navigate("features/" + encodeURIComponent(id))} /></Stack>;
+  } else if (path === "features" || run) {
     content = <RunView id={run?.[1] || ""} view={run?.[2] || "progress"} />;
-  } else if (path === "witness" || path === "witness/history") {
-    const history = path.endsWith("/history");
-    content = <Stack><PageHeader title="Witness" />
-      <Tabs label="Witness views" variant="secondary" value={history ? "witness/history" : "witness"}
-        items={[{ id: "witness", label: "Watches" }, { id: "witness/history", label: "Review history" }]} onChange={navigate} />
-      {history ? <ReviewHistory /> : <ReviewOrders />}</Stack>;
+  } else if (path === "agents") {
+    content = <Agents />;
+  } else if (sessionId) {
+    content = <AgentSession key={sessionId} id={sessionId} />;
+  } else if (path === "automatizations") {
+    content = <Automatizations />;
+  } else if (path === "automatizations/code-review" || path === "automatizations/code-review/history") {
+    content = <Stack><Link href="#/automatizations">All automatizations</Link><PageHeader title="Code review" />
+      <Tabs label="Code review views" variant="secondary" value={path}
+        items={[{ id: "automatizations/code-review", label: "Watches" }, { id: "automatizations/code-review/history", label: "Review history" }]} onChange={navigate} />
+      {path.endsWith("/history") ? <ReviewHistory /> : <ReviewOrders />}</Stack>;
   } else if (["guzzoline", "guzzoline/budgets", "guzzoline/prices"].includes(path)) {
     content = <Stack><PageHeader title="Guzzoline" />
       <Tabs label="Guzzoline views" variant="secondary" value={path} onChange={navigate}
@@ -64,7 +75,7 @@ export function App() {
         items={[{ id: "settings/network", label: "Network & devices" }, { id: "settings/maintenance", label: "Maintenance" }]} />
       {path.endsWith("/maintenance") ? <Maintenance /> : <NetworkSettings />}</Stack>;
   } else {
-    content = <EmptyState title="Page not found">Return to <Link href="#/runs">all runs</Link>.</EmptyState>;
+    content = <EmptyState title="Page not found">Return to <Link href="#/features">all features</Link>.</EmptyState>;
   }
   return <AppShell layout="workspace" tabs={sections} active={active} onNavigate={navigate}
     banner={<><BudgetWarnings /><ReviewPauseBanners /></>}>{content}</AppShell>;

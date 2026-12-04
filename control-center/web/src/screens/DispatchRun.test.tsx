@@ -14,7 +14,7 @@ it("starts a feature from the chosen spec, approval mode with automatic role sel
   });
   vi.stubGlobal("fetch", fetch);
   render(<DispatchRun onStarted={started} />);
-  const button = screen.getByRole("button", {name: "Start run"});
+  const button = screen.getByRole("button", {name: "Start feature"});
   expect(button).toBeDisabled();
   await user.type(screen.getByRole("textbox", {name: "Specification"}), "specs/records");
   await user.click(screen.getByRole("radio",{name:"Automatic"}));
@@ -37,6 +37,6 @@ it("can dispatch Solo without a Tester", async () => {
   await user.click(screen.getByRole("radio",{name:"Direct"}));
   expect(screen.queryByRole("spinbutton",{name:"Maximum Hands"})).not.toBeInTheDocument();
   await user.click(screen.getByRole("checkbox",{name:"Run Tester"}));
-  await user.click(screen.getByRole("button",{name:"Start run"}));
+  await user.click(screen.getByRole("button",{name:"Start feature"}));
   expect(fetch).toHaveBeenCalledTimes(1);
 });

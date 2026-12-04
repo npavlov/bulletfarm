@@ -23,7 +23,7 @@ export function RunProgress({ run }: { run: string }) {
     read().catch((e: Error) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [run, revision]);
-  return <Stack><Panel title="Run progress" actions={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Refresh progress</Button>}>
+  return <Stack><Panel title="Feature progress" actions={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Refresh progress</Button>}>
     <Stack>
       {error && <Banner tone="bad">{error}</Banner>}
       {!error && !detail && <Loader label="Reading run progress" />}

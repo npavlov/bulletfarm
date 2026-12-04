@@ -24,6 +24,7 @@ func inspect(args []string, stdout, stderr io.Writer) int {
 	f.SetOutput(stderr)
 	city := f.String("city", "", "city directory")
 	rig := f.String("rig", "", "rig name")
+	featuresOnly := f.Bool("features-only", false, "list feature pipeline roots")
 	dbPath := f.String("db", "", "derived database")
 	if err := f.Parse(args); err != nil || *city == "" || *rig == "" || f.NArg() > 1 {
 		return 2
@@ -35,7 +36,11 @@ func inspect(args []string, stdout, stderr io.Writer) int {
 	ctx := context.Background()
 	client := livestate.Client{Runner: gcexec.Exec{Binary: bin, CityDir: *city}, Rig: *rig}
 	if f.NArg() == 0 {
-		runs, err := client.ListRuns(ctx)
+		list := client.ListRuns
+		if *featuresOnly {
+			list = client.ListFeatures
+		}
+		runs, err := list(ctx)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1

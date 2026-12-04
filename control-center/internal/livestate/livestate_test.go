@@ -206,3 +206,16 @@ func TestOnlyLatestCompletedIterationCanReceiveGateActions(t *testing.T) {
 		t.Fatalf("missing current gate: %+v", gates)
 	}
 }
+
+func TestListFeaturesFindsOnlyActiveFeatureRootsAcrossRigs(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("rig list --json", `{"ok":true,"rigs":[{"name":"city","hq":true},{"name":"app"}]}`)
+	f.Set("convoy list --json --rig app", fixture(t, "convoy_list.json"))
+	f.Set("--rig app bd list --all --include-ephemeral --include-gates --limit 0 --json --type convoy --has-metadata-key bf.flow",
+		`[{"id":"bf-run-2","metadata":{"bf.rig":"app","bf.flow":"direct"}},{"id":"bf-closed","metadata":{"bf.rig":"app","bf.flow":"full"}}]`)
+	client := &Client{Runner: f}
+	got, err := client.ListFeatures(context.Background())
+	if err != nil || len(got) != 1 || got[0].Id != "bf-run-2" || got[0].Progress.Total != 3 {
+		t.Fatalf("features = %+v, error %v", got, err)
+	}
+}

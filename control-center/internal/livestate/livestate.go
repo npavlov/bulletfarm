@@ -33,6 +33,7 @@ const MinGCVersion = "1.5.1"
 type Source interface {
 	GCVersion(ctx context.Context) (string, error)
 	ListRuns(ctx context.Context) ([]apigen.Run, error)
+	ListFeatures(ctx context.Context) ([]apigen.Run, error)
 	GetRun(ctx context.Context, id string) (apigen.RunDetail, error)
 	ListOrders(ctx context.Context) ([]apigen.Order, error)
 	ListReviewOrders(ctx context.Context) ([]apigen.ReviewOrder, error)

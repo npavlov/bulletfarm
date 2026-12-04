@@ -63,6 +63,62 @@ func (c *Client) runBeads(ctx context.Context, filters ...string) ([]runBead, er
 	return rows, nil
 }
 
+// ListFeatures returns open pipeline roots. Internal workflow and QA convoys
+// have no feature flow.
+func (c *Client) ListFeatures(ctx context.Context) ([]apigen.Run, error) {
+	if c.Rig != "" {
+		return c.rigFeatures(ctx)
+	}
+	var city struct {
+		Rigs []struct {
+			Name string
+			HQ   bool
+		}
+	}
+	if err := c.runJSON(ctx, "gc rig list", &city, "rig", "list", "--json"); err != nil {
+		return nil, err
+	}
+	features := []apigen.Run{}
+	for _, rig := range city.Rigs {
+		if rig.HQ {
+			continue
+		}
+		client := Client{Runner: c.Runner, Rig: rig.Name}
+		runs, err := client.rigFeatures(ctx)
+		if err != nil {
+			return nil, err
+		}
+		features = append(features, runs...)
+	}
+	sort.Slice(features, func(i, j int) bool { return features[i].Id < features[j].Id })
+	return features, nil
+}
+
+func (c *Client) rigFeatures(ctx context.Context) ([]apigen.Run, error) {
+	runs, err := c.ListRuns(ctx)
+	if err != nil || len(runs) == 0 {
+		return runs, err
+	}
+	rows, err := c.runBeads(ctx, "--type", "convoy", "--has-metadata-key", "bf.flow")
+	if err != nil {
+		return nil, err
+	}
+	roots := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		flow := row.Meta["bf.flow"]
+		if row.Meta["bf.rig"] == c.Rig && (flow == "full" || flow == "direct") {
+			roots[row.ID] = true
+		}
+	}
+	features := runs[:0]
+	for _, run := range runs {
+		if roots[run.Id] {
+			features = append(features, run)
+		}
+	}
+	return features, nil
+}
+
 // The main convoy owns a separate unit convoy. Native check beads also live
 // under their workflow roots, including one nested workflow per drained unit.
 func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error {

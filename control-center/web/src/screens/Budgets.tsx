@@ -37,7 +37,7 @@ function useBudgets(run: string, revision: number) {
 }
 
 function routeRun() {
-  return /^#\/runs\/(?!new(?:\/|$))([a-z0-9][a-z0-9-]*)(?:\/|$)/.exec(window.location.hash)?.[1] ?? "";
+  return /^#\/(?:features|runs)\/(?!new(?:\/|$))([a-z0-9][a-z0-9-]*)(?:\/|$)/.exec(window.location.hash)?.[1] ?? "";
 }
 
 export function BudgetWarnings() {

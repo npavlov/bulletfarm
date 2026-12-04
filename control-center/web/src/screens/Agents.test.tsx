@@ -18,6 +18,7 @@ it("lists the rig's sessions, links to a specific session and filters by native 
   render(<Agents />);
   expect(await screen.findByRole("link", {name:"Worker 17"})).toHaveAttribute("href", "#/agents/worker%2F17");
   expect(screen.getByRole("link", { name: "spec-2" })).toHaveAttribute("href", "#/features/spec-2");
+  expect(screen.queryByRole("link", { name: "Worker 8" })).toBeNull();
   await user.selectOptions(screen.getByRole("combobox", { name: "Session state" }), "asleep");
   expect(screen.getByRole("link", { name: "Worker 8" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Worker 17" })).not.toBeInTheDocument();

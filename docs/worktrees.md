@@ -38,8 +38,8 @@ left alone. A cleanup that retains local work reports its path and exits 1.
 ### Local terminal
 
 `bulletfarm terminal RUN` attaches the current host terminal to a plain tmux
-session in the run worktree. In the local panel, open Run terminal, choose
-the run and select **Open host terminal**. The service opens Terminal on macOS
+session in the run worktree. In the local panel, open the feature, select **Terminal**,
+then choose **Open host terminal**. The service opens Terminal on macOS
 or the local terminal emulator on a graphical Linux desktop. On a headless
 host, use the CLI from your host shell. The terminal route checks the request
 peer and host, and the worktree is validated before tmux starts.
@@ -56,7 +56,7 @@ Both surfaces run the same pack commands and ownership checks as the CLI.
 
 ## Run previews
 
-Select an active run under **Runs**, or open `/#/runs/RUN-ID`. Under
+Select an active feature under **Features**, or open `/#/features/RUN-ID`. Under
 **Local build**, select **Start preview**. When the build passes its
 profile health check the panel shows the running state and recent log
 lines. **Open local build** opens its isolated URL on the host. A paired

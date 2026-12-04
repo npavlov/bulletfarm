@@ -62,8 +62,12 @@ func (a *api) GetHealth(ctx context.Context, _ apigen.GetHealthRequestObject) (a
 	return apigen.GetHealth200JSONResponse(h), nil
 }
 
-func (a *api) ListRuns(ctx context.Context, _ apigen.ListRunsRequestObject) (apigen.ListRunsResponseObject, error) {
-	runs, err := a.source.ListRuns(ctx)
+func (a *api) ListRuns(ctx context.Context, req apigen.ListRunsRequestObject) (apigen.ListRunsResponseObject, error) {
+	list := a.source.ListRuns
+	if req.Params.FeaturesOnly {
+		list = a.source.ListFeatures
+	}
+	runs, err := list(ctx)
 	if err != nil {
 		if e, ok := upstream(err); ok {
 			return apigen.ListRuns502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil

@@ -15,7 +15,8 @@ Version 1 is three things:
 2. **Witness** — automatic code review of new PRs/MRs.
 3. **The control center** — progress, control, token analytics, MCP.
 
-Plus on-demand AI QA of one finished feature, and running a feature's local
+The pipeline ends at the draft PR/MR. The project's CI handles deployment.
+Operators can also request AI QA for one finished feature and run its local
 build in an isolated environment from the panel.
 
 Not in version 1, do not build: interactive development or chat with an agent;
@@ -191,7 +192,13 @@ A file that fits none of these needs a new row here in the same change.
 
 The full contract is `control-center/web/src/design-system/README.md`. In short:
 
-- **The operator panel opens on Runs.** Keep workspace navigation visible, and give run progress, design and local build their own addressable views.
+- **The operator panel opens on Features.** New feature starts a pipeline.
+  Progress, design, local build and the local worktree terminal belong to the
+  selected feature. Agents lists live rig sessions for inspection and suspension.
+  A host operator can attach read-only to the selected agent session.
+- **Automatizations groups automation types and their schedules.** Code review
+  is the first type. A future opt-in watch may start AI Manual QA for eligible
+  GitHub PRs and GitLab MRs.
 - **Every visible element comes from the design system.** Screens do not write
   their own buttons, inputs, tables, dialogs or status labels.
 - **Reuse first**: an existing component, a variant of one, or a composition.
