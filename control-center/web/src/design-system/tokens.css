@@ -7,13 +7,17 @@
  * data-theme="dark" | "light" on the root element; ThemeToggle switches it and
  * remembers the choice. Every semantic colour has a value in both themes.
  *
+ * The theme can also be set on any element (data-theme="light" on a <div>):
+ * the showcase uses this to render every component in both themes side by
+ * side. That is why the colour blocks below match [data-theme] as well as
+ * :root, and why tokens built from colours (shadows, the focus ring) are
+ * declared once more at the end, so they resolve inside such a scope.
+ *
  * Two layers:
  *   --bf-raw-*   the palette, straight from brand/BRAND.md. Components never use these.
  *   --bf-*       semantic roles. Components use only these.
  */
 :root {
-  color-scheme: dark;
-
   /* ── Raw palette ─────────────────────────────────────────────────────── */
   --bf-raw-ink: #16212b;
   --bf-raw-ink-deep: #0f1820;
@@ -33,6 +37,71 @@
   --bf-raw-sprout: #86c24f;
   --bf-raw-sprout-lo: #4d8a36;
   --bf-raw-paper: #fff4ea;
+
+  /* ── Type ────────────────────────────────────────────────────────────── */
+  --bf-font-display: "Press Start 2P", "Courier New", monospace;
+  --bf-font-text: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bf-font-data: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --bf-text-xs: 12px;    /* captions, pills */
+  --bf-text-sm: 13px;    /* dense tables, secondary */
+  --bf-text-md: 15px;    /* body — the default */
+  --bf-text-lg: 18px;    /* panel titles in the text face */
+  --bf-text-xl: 24px;    /* big numbers */
+  --bf-display-sm: 10px; /* Press Start 2P runs wide: keep it small */
+  --bf-display-md: 13px;
+  --bf-display-lg: 18px;
+  --bf-leading-tight: 1.25;
+  --bf-leading: 1.5;
+
+  /* ── Space: a 4 px grid, because the art is pixels ───────────────────── */
+  --bf-space-1: 4px;
+  --bf-space-2: 8px;
+  --bf-space-3: 12px;
+  --bf-space-4: 16px;
+  --bf-space-5: 24px;
+  --bf-space-6: 32px;
+  --bf-space-7: 48px;
+
+  /* ── Shape: square corners, hard edges, no blur ──────────────────────── */
+  --bf-radius: 0;
+  --bf-border-width: 2px;
+  /* Shadows and the focus ring are colour-derived: see the end of the file. */
+
+  /* ── Sizes ───────────────────────────────────────────────────────────── */
+  --bf-control-sm: 28px;
+  --bf-control-md: 36px;
+  --bf-control-lg: 44px;   /* touch targets: the panel is opened from phones */
+  --bf-icon-sm: 16px;      /* pixel icons only at whole multiples of 8 */
+  --bf-icon-md: 24px;
+  --bf-icon-lg: 32px;
+  --bf-content-max: 1280px;
+  --bf-measure: 65ch;
+  --bf-column-sm: 200px;   /* Grid: the narrowest a column may get before wrapping */
+  --bf-column-md: 280px;
+  --bf-column-lg: 360px;
+  /*
+   * The narrow layout (phones) starts below 40rem. Media queries cannot read
+   * custom properties, so components write "(max-width: 40rem)" literally.
+   */
+
+  /* ── Motion: short and stepped, never eased slides ───────────────────── */
+  --bf-duration-fast: 80ms;
+  --bf-duration: 160ms;
+  --bf-ease: steps(3, end);
+  --bf-duration-loop: 600ms;  /* one cycle of a looping indicator (Loader) */
+
+  /* ── Layers ──────────────────────────────────────────────────────────── */
+  --bf-z-sticky: 10;
+  --bf-z-menu: 20;
+  --bf-z-dialog: 30;
+  --bf-z-toast: 40;
+}
+
+/* ── Night theme, the default. ──────────────────────────────────────────── */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
 
   /* ── Surfaces ────────────────────────────────────────────────────────── */
   --bf-bg: var(--bf-raw-ink);              /* the page */
@@ -66,63 +135,10 @@
   --bf-bad-text: var(--bf-raw-rust-hi);    /* the same state as text on a dark surface */
   --bf-idle: var(--bf-raw-steel-lo);       /* not started, disabled */
   --bf-on-idle: var(--bf-raw-sand);
-
-  /* ── Type ────────────────────────────────────────────────────────────── */
-  --bf-font-display: "Press Start 2P", "Courier New", monospace;
-  --bf-font-text: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --bf-font-data: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
-
-  --bf-text-xs: 12px;    /* captions, pills */
-  --bf-text-sm: 13px;    /* dense tables, secondary */
-  --bf-text-md: 15px;    /* body — the default */
-  --bf-text-lg: 18px;    /* panel titles in the text face */
-  --bf-text-xl: 24px;    /* big numbers */
-  --bf-display-sm: 10px; /* Press Start 2P runs wide: keep it small */
-  --bf-display-md: 13px;
-  --bf-display-lg: 18px;
-  --bf-leading-tight: 1.25;
-  --bf-leading: 1.5;
-
-  /* ── Space: a 4 px grid, because the art is pixels ───────────────────── */
-  --bf-space-1: 4px;
-  --bf-space-2: 8px;
-  --bf-space-3: 12px;
-  --bf-space-4: 16px;
-  --bf-space-5: 24px;
-  --bf-space-6: 32px;
-  --bf-space-7: 48px;
-
-  /* ── Shape: square corners, hard edges, no blur ──────────────────────── */
-  --bf-radius: 0;
-  --bf-border-width: 2px;
-  --bf-shadow-raised: 4px 4px 0 var(--bf-border-strong);   /* dialogs, menus, toasts */
-  --bf-shadow-pressable: 0 2px 0 var(--bf-border-strong);  /* buttons at rest */
-  --bf-focus-ring: 0 0 0 2px var(--bf-bg), 0 0 0 4px var(--bf-focus);
-
-  /* ── Sizes ───────────────────────────────────────────────────────────── */
-  --bf-control-sm: 28px;
-  --bf-control-md: 36px;
-  --bf-control-lg: 44px;   /* touch targets: the panel is opened from phones */
-  --bf-icon-sm: 16px;      /* pixel icons only at whole multiples of 8 */
-  --bf-icon-md: 24px;
-  --bf-icon-lg: 32px;
-  --bf-content-max: 1280px;
-  --bf-measure: 65ch;
-
-  /* ── Motion: short and stepped, never eased slides ───────────────────── */
-  --bf-duration-fast: 80ms;
-  --bf-duration: 160ms;
-  --bf-ease: steps(3, end);
-
-  /* ── Layers ──────────────────────────────────────────────────────────── */
-  --bf-z-sticky: 10;
-  --bf-z-menu: 20;
-  --bf-z-dialog: 30;
-  --bf-z-toast: 40;
 }
 
 /* ── Day theme. Only colours change; type, space and shape are shared. ──── */
-:root[data-theme="light"] {
+[data-theme="light"] {
   color-scheme: light;
 
   --bf-bg: #f3ead0;
@@ -155,9 +171,18 @@
   --bf-on-idle: var(--bf-raw-paper);
 }
 
+/* ── Built from colours, so re-resolved inside every theme scope. ───────── */
+:root,
+[data-theme] {
+  --bf-shadow-raised: 4px 4px 0 var(--bf-border-strong);   /* dialogs, menus, toasts */
+  --bf-shadow-pressable: 0 2px 0 var(--bf-border-strong);  /* buttons at rest */
+  --bf-focus-ring: 0 0 0 2px var(--bf-bg), 0 0 0 4px var(--bf-focus);
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --bf-duration-fast: 0ms;
     --bf-duration: 0ms;
+    --bf-duration-loop: 0ms;
   }
 }
