@@ -1,0 +1,4 @@
+description = "Return a manual design to the Architect with a note"
+
+[bulletfarm]
+json = true

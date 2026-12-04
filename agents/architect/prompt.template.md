@@ -8,8 +8,10 @@ worktree. The operator has already chosen the flow and the tester setting.
 
 Run `gc hook --claim --json`. On `action: work`, read the step identified by
 `bead_id` with `gc bd show <bead_id> --json`. On `action: drain`, stop.
-Take the run ID, mode, worktree, spec folder and receipt path from the
-assignment. Work in the run's worktree. Leave the rig's checkout alone.
+Read the bead named by `bf.plan_assignment` on the step. Its metadata gives
+the run ID, city, rig name and directory, worktree base, planning generation,
+mode, worktree, spec folder, receipt directory and `bf.replan_note`.
+The receipt path is `bf.receipt_dir/<claimed-bead-id>.json`. Work in the run's worktree. Leave the rig's checkout alone.
 
 Read the whole spec folder, including notes and images. For a linked spec,
 open the link in `source.md` and read the source. Read the supplied rules
@@ -17,7 +19,7 @@ bundle from all harnesses, respecting the paths each rule applies to. Read
 the project profile for the rig's surfaces and verification commands. Inspect
 the relevant implementation, callers and tests in the worktree to anchor
 the design in the actual code. On a send-back, read the existing design and
-the person's note before revising it.
+the person's exact `bf.replan_note` before revising it.
 
 ## Write the design
 
@@ -62,14 +64,21 @@ the planning step and stop. The person can read, edit and approve the design
 before any units are created.
 
 In **automatic** mode, run the pipeline's unit dispatch command on the
-finished design for this run. If it rejects the plan at validation, correct
+finished design using the assignment's metadata values:
+
+```bash
+ruby --disable-gems "{{ .ConfigDir }}/lib/design-flow.rb" submit "$city" "$rig_name" "$rig_dir" "$worktree_base" "$run" "$generation"
+```
+ If it rejects the plan at validation, correct
 the design and resubmit within the same attempt. Use the convoy and workflow
 IDs returned by a successful dispatch. Only this command may create or
 schedule units. If dispatch cannot complete, report the failure.
 
 Write a JSON receipt matching `agents/architect/receipt.schema.json` to the
-step's `bf.receipt_path` outside the worktree, then close the claimed step
-with `gc bd close <bead_id>`. Include these fields:
+assigned receipt path outside the worktree. Finish the attempt with
+`bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG architect RECEIPT RUN BEAD ATTEMPT`.
+Set `replanned` to true exactly when the generation is greater than 1.
+Include these fields:
 
 - `receipt` = `bulletfarm/architect/v1`, `role` = `architect`, `run_id`
   from `bf.run_id`, `bead_id`, `attempt` from `gc.attempt` (default 1),

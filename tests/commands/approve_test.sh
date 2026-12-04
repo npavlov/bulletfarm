@@ -23,6 +23,17 @@ t_status 'stale planning generation cannot submit' 1 submit 0
 t_status 'manual stops at human gate' 0 submit 1
 t_eq 'waiting phase' awaiting_approval "$(jq -r .phase <<< "$T_OUT")"
 t_status 'submission retry reuses same gate' 0 submit 1
+send_back() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo send-back "$run" --note "$1" --json; }
+t_status 'send-back needs an explanation' 1 send_back ' '
+note='Handle input containing a newline.'
+t_status 'send-back queues the Architect' 0 send_back "$note"
+t_eq 'new generation' 2 "$(jq -r .plan_generation <<< "$T_OUT")"
+t_eq 'note is passed precisely' "$note" "$(jq -r '."demo-run-plan-2".metadata["bf.replan_note"]' "$BF_FIXTURE_DB")"
+t_eq 'same spec folder' "$spec" "$(jq -r '."demo-run-plan-2".metadata["bf.spec_dir"]' "$BF_FIXTURE_DB")"
+t_status 'duplicate send-back reuses assignment' 0 send_back "$note"
+t_status 'previous assignment cannot approve a replan' 1 submit 1
+t_status 'reviewer waits for the revised design' 1 approve
+t_status 'current assignment submits revision' 0 submit 2
 cp -f "$spec/design.md" "$T_SCRATCH/valid"
 printf 'Broken design.\n' > "$spec/design.md"
 t_status 'reject invalid operator edit' 1 approve

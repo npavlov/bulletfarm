@@ -3,11 +3,13 @@ require 'fileutils'
 require 'json'
 require 'open3'
 require_relative 'pipeline-build'
+require_relative 'pipeline-plan'
 
 # The run convoy is the authority for planning. A native human gate blocks
 # closure of the run while the operator reads the editable design.
 class DesignFlow
   include PipelineBuild
+  include PipelinePlan
   def initialize(city, name, rig, base, run)
     raise 'invalid run ID' unless run.match?(/\A[a-z0-9][a-z0-9-]*\z/)
     @run, @city, @name, @rig, @base = run, city, name, rig, base
@@ -80,7 +82,7 @@ class DesignFlow
   end
 
   def submit(generation)
-    raise 'stale planning assignment' unless generation == field('plan_generation')
+    raise 'stale planning assignment' unless generation == field('plan_generation').to_s
     if field('mode') == 'automatic'
       accept_design if field('phase') == 'planning'
       return start_units
@@ -139,19 +141,23 @@ class DesignFlow
   def state
     {'run_id' => @run, 'phase' => field('phase'), 'design_path' => @design,
      'convoy_id' => @meta['bf.unit_convoy'], 'workflow_id' => @meta['bf.build_workflow'],
+     'plan_generation' => field('plan_generation').to_i, 'plan_workflow' => @meta['bf.plan_workflow'],
      'design_commit' => @meta['bf.design_commit'], 'approval_id' => @meta['bf.approval_id']}
   end
 end
 
 if $PROGRAM_NAME == __FILE__
   begin
-    action, city, name, rig, base, run, generation = ARGV
+    action, city, name, rig, base, run, detail, artifact = ARGV
     flow = DesignFlow.new(city, name, rig, base, run)
     result = flow.with_run do
       case action
-      when 'submit' then flow.submit(generation)
+      when 'submit' then flow.submit(detail)
+      when 'queue' then flow.queue_architect
+      when 'send-back' then flow.send_back(detail)
+      when 'verify' then flow.verify_planning(detail, artifact)
       when 'approve' then flow.approve
-      else raise 'expected submit or approve'
+      else raise 'unknown design action'
       end
     end
     puts JSON.generate(result)

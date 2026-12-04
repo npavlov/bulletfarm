@@ -1,0 +1,28 @@
+formula = "bulletfarm-plan"
+description = "Write and verify a full-flow technical design."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.architect]
+required = true
+[vars.run_id]
+required = true
+[vars.assignment]
+required = true
+[vars.plan_gate]
+required = true
+
+[[steps]]
+id = "plan"
+title = "Design the feature for {{run_id}}"
+description = "Read planning assignment {{assignment}} for the mode, generation, checkout, spec, receipt directory and any operator note."
+metadata = { "gc.run_target" = "{{architect}}", "bf.run_id" = "{{run_id}}", "bf.plan_assignment" = "{{assignment}}" }
+
+[steps.check]
+max_attempts = 3
+
+[steps.check.check]
+mode = "exec"
+path = "{{plan_gate}}"
+timeout = "5m"
