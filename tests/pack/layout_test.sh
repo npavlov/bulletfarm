@@ -18,9 +18,10 @@ for f in agents/*/agent.toml; do
   t_not_contains "agent $role keeps the default work query" "work_query" "$body"
 done
 
-# gc.routed_to is derived by the engine; only comments may mention it.
+# Routing belongs to gc. Gates may read the recorded target to verify an assignment.
 hits="$(grep -rn 'gc\.routed_to' agents formulas orders commands lib city pack.toml 2>/dev/null \
-  | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true)"
+  | sed 's/field gc\.routed_to <<< "\$iteration"/read_iteration_target/g' \
+  | grep 'gc\.routed_to' | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true)"
 t_eq "nothing sets gc.routed_to" "" "$hits"
 
 # Model ids live in one file.
