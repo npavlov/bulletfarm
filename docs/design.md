@@ -144,3 +144,12 @@ pushes the verified Git object and records the draft URL on the run.
 `--flow direct` starts Solo in the run worktree and skips the Architect and
 unit convoy. The final gate publishes after Solo and the optional Tester
 pass. Choose `--no-tester` to omit the Tester in either flow.
+
+## Run the native fixture
+
+`BF_TEST_PIPELINE_LIVE=1 tests/run.sh pipeline` creates a disposable city,
+rig and bare Git remote under the system temporary directory. Fixture workers
+produce real attempt receipts. The native control dispatcher executes the
+plan, both Hand and Tester gates and integration. The test checks the workflow
+verdict, the remote Git revision and a single recorded draft call through
+the offline forge. It requires gc, bd, Dolt, Go and the pack's shell tools.

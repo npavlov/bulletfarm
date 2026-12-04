@@ -24,6 +24,7 @@ with both.
 | `gc lint .` | same |
 | Render a city with `city/create.sh --render-only` and validate it with `gc config show --validate`. | see "Pack: Build & Test" in `AGENTS.md` |
 | `tests/run.sh` — every contract test. With gc installed, `tests/city/create_test.sh` also checks the rendered city with gc. | same |
+| Native pipeline on macOS with Dolt, tmux, fixture workers and an offline forge. It requires the full workflow to finish and the local remote to contain the checked revision. | `BF_TEST_PIPELINE_LIVE=1 /bin/bash tests/pipeline/full_run_test.sh` |
 
 ## Control center checks
 

@@ -1,7 +1,10 @@
 # Opt in to the real gc/bd integration. The worker fixture writes receipts in
 # a fresh city. Only the local bare Git remote and an offline forge are used.
 . "$(dirname "$0")/../helpers.sh"
-if [ "${BF_TEST_PIPELINE_LIVE:-0}" != 1 ]; then t_done; fi
+if [ "${BF_TEST_PIPELINE_LIVE:-0}" != 1 ]; then
+  printf '  skipped live gc fixture (BF_TEST_PIPELINE_LIVE=1 to run)\n'
+  t_done
+fi
 t_scratch
 s="$T_SCRATCH"; city="$s/city"; rig="$s/rig"; remote="$s/remote.git"
 git init --bare -q "$remote" && git init -q -b main "$rig" || exit 1
@@ -34,7 +37,7 @@ printf '%s\n' "$T_ROOT/tests/fixtures/forge" > "$s/bin/forge-fixtures"
 ln -s "$(command -v bd)" "$s/bin/bd"
 chmod +x "$s/bin/gh" "$s/bin/claude"
 export PATH="$s/bin:$PATH" BULLETFARM_FORGE=github BULLETFARM_FORGE_REPO=example-org/widgets BULLETFARM_FORGE_HOST=fixture.invalid
-export BF_FAKE_DIR="$T_ROOT/tests/fixtures/forge/github" BF_FAKE_STATE="$s/forge" BF_PIPELINE_FORGE_FIXTURE="$T_ROOT/tests/fixtures/forge/fake-cli.sh"
+export BF_FAKE_DIR="$T_ROOT/tests/fixtures/forge/github" BF_FAKE_STATE="$s/forge"
 if [ -z "${BULLETFARM_CC_BIN:-}" ]; then
   export BULLETFARM_CC_BIN="$s/bulletfarm-cc"
   (cd "$T_ROOT/control-center" && go build -o "$BULLETFARM_CC_BIN" ./cmd/bulletfarm-cc) || exit 1

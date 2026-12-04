@@ -64,3 +64,19 @@ jobs:
 
       - name: Contract tests (tests/run.sh)
         run: tests/run.sh
+
+      - uses: actions/setup-go@v7
+        if: runner.os == 'macOS'
+        with:
+          go-version-file: control-center/go.mod
+          cache-dependency-path: control-center/go.sum
+
+      - name: Run the native pipeline with fixture workers
+        if: runner.os == 'macOS'
+        env:
+          BF_TEST_PIPELINE_LIVE: "1"
+        run: |
+          for tool in dolt tmux; do
+            command -v "$tool" >/dev/null || brew install "$tool"
+          done
+          /bin/bash tests/pipeline/full_run_test.sh

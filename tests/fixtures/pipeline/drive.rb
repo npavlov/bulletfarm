@@ -99,11 +99,15 @@ loop do
     raise 'manual approval created units early' unless @tips.empty?
     cmd(*CLI,'approve',@run,'--json')
   end
-  if run.fetch('metadata')['bf.build_workflow']
-    outcome = rows('show',run.fetch('metadata')['bf.build_workflow']).first.fetch('metadata')['gc.outcome']
-    raise 'native build workflow failed: inspect its gate verdicts' if outcome == 'fail'
+  if (workflow = run.fetch('metadata')['bf.build_workflow'])
+    outcome = rows('show', workflow).first.fetch('metadata')['gc.outcome']
+    if outcome == 'fail'
+      verdicts = rows('list', '--all', '--limit', '0', '--include-ephemeral',
+                      '--metadata-field', "gc.root_bead_id=#{workflow}", '--metadata-field', 'gc.kind=ralph')
+      raise "native build failed: #{verdicts.map { |r| r.fetch('metadata')['gc.attempt_log'] }.compact.join(' ')}"
+    end
   end
-  if phase == 'draft' && run['status'] == 'closed'
+  if phase == 'draft' && run['status'] == 'closed' && outcome == 'pass'
     remote = cmd('git','-C',RIG,'ls-remote','origin',"refs/heads/bulletfarm/run-#{@run}").split.first
     raise 'published a different revision' unless remote == cmd('git','-C',@tree,'rev-parse','HEAD')
     raise 'missing draft link' unless run.fetch('metadata').fetch('bf.pr_url').end_with?('/pull/10')
