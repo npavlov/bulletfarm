@@ -79,3 +79,20 @@ the order's reviewed label. The gate's forge CLI needs a login available
 to the check process. Gas City runs exec checks with the city directory
 as HOME. Configure that city's CLI login for the repository's forge when
 post mode is enabled. Report mode records the result locally.
+
+## Address selected review comments
+
+For a published pipeline run, read its PR or MR comments with
+`bulletfarm review-fixes RUN`. The result includes a snapshot digest and a
+stable ID for each comment, including posted Witness findings. To send
+specific feedback to the original pipeline, run:
+
+    bulletfarm review-fixes RUN --snapshot DIGEST --comment ID --comment ANOTHER_ID
+
+The run's Rework panel and the MCP tools `list_review_feedback` and
+`apply_review_feedback` provide the same selection. When the change head
+or discussion changes, read the comments again to confirm the selection.
+The operator's selection is retained with the rework request. The Architect
+or Solo receives the selected comment text, author and location. The regular
+pipeline checks govern the update to the original draft. The fix request
+does not reply to or resolve forge discussions.

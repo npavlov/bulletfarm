@@ -151,6 +151,10 @@ forge-scoped ID, thread ID, author and body. Positions and resolution state
 are included when the source exposes them. System notes, identified bot
 accounts and Bullet Farm's marked posts are excluded.
 
+`bf_forge_feedback NUMBER` (CLI `feedback NUMBER`) also includes authored
+automation comments and existing Witness posts for explicit operator selection.
+System events and pending reviews are excluded.
+
 ### Idempotency
 
 Every posted body ends with an invisible marker:

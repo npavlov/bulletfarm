@@ -19,7 +19,7 @@ class Rework < DesignFlow
     ', 'rework-worktree', File.join(__dir__, '../../lib'), @rig, @base, @run, sha).strip
   end
 
-  def reopen(note, units)
+  def reopen(note, units, expected_head: nil)
     raise 'supply a nonblank rework note of at most 16 KiB' unless note.is_a?(String) && /\S/.match?(note) && note.bytesize <= 16_384
     raise 'expected distinct valid unit IDs' unless units.uniq.size == units.size && units.all? { |u| /\A[a-z0-9][a-z0-9-]*\z/.match?(u) }
     lock_dir = File.join(@city, '.gc/bulletfarm/run-locks', @name)
@@ -29,6 +29,7 @@ class Rework < DesignFlow
       @item = record(@run)
       @meta = @item.fetch('metadata')
       raise 'expected a pipeline convoy on this rig' unless @item['issue_type']=='convoy' && @meta['bf.rig']==@name && %w[full direct].include?(field('flow'))
+      raise 'published revision changed; reload review feedback' if expected_head && expected_head != field('published_head')
       same = @meta['bf.rework_note'] == note && @meta['bf.rework_units'].to_s == JSON.generate(units)
       if @item['status'] != 'closed'
         raise 'this run already has work in progress' unless same

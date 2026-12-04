@@ -26,6 +26,18 @@ class DesignFlow
     out
   end
 
+  def forge(*args)
+    target_env = {'BULLETFARM_FORGE' => @meta['bf.forge'], 'BULLETFARM_FORGE_REPO' => @meta['bf.forge_repo'],
+                  'BULLETFARM_FORGE_HOST' => @meta['bf.forge_host']}.reject { |_, v| v.to_s.empty? }
+    JSON.parse(command(target_env, '/bin/bash', '-c', '
+        . "$1/rig-dir.sh"; . "$1/rig-origin.sh"; . "$1/forge.sh"
+        export BULLETFARM_RIG="$3" BULLETFARM_RIG_DIR="$4"
+        bf_resolve_rig "$2" && bf_rig_origin "$4" || exit 2
+        bf_forge_use "${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}" "${BULLETFARM_FORGE_REPO:-$BF_ORIGIN_REPO}" "${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}"
+        shift 4; "$@"
+      ', 'run-forge', __dir__, @city, @name, @rig, *args))
+  end
+
   def record(id)
     data = JSON.parse(command(*@bd, 'show', id, '--json'))
     data = data.first if data.is_a?(Array)
