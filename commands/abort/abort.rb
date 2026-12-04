@@ -50,7 +50,13 @@ class RunAbort < DesignFlow
       # A crash can leave the unit convoy created but its workflow unattached.
       # Validate the actual tracked assignments before accepting a candidate.
       assignments = all.select { |row| fields(row)['bf.run_id'] == @run && fields(row)['bf.unit_id'] }.map { |row| row['id'] }.to_set
-      all.select { |row| row['issue_type'] == 'convoy' && /\AUnits for #{Regexp.escape(@run)}(?:, rework \d+)?\z/.match?(row['title'].to_s) }.each do |convoy|
+      name = Regexp.escape(@run)
+      unit_title = /\AUnits for #{name}(?:, rework \d+)?\z/
+      crew_title = /\ACrew for #{name}(?:-rw-\d+)?: (?:backend|frontend|fullstack), (?:tested|untested), \d+\z/
+      all.each do |convoy|
+        next unless convoy['issue_type'] == 'convoy'
+        title = convoy['title'].to_s
+        next unless unit_title.match?(title) || crew_title.match?(title)
         tracked = record(convoy['id']).fetch('dependencies', []).select { |d| d['dependency_type'] == 'tracks' }
         ids << convoy['id'] if !tracked.empty? && tracked.all? { |dep| assignments.include?(dep['id']) }
       end

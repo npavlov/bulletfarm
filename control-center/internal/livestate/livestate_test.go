@@ -174,6 +174,7 @@ func TestGetRunIncludesDurableGateOutputAfterCleanup(t *testing.T) {
 func TestSkippedDependentIsVisibleInRunDetail(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))
+	f.Set("bulletfarm design bf-run-1 --json", `{"run_id":"bf-run-1","phase":"blocked","plan_generation":1}`)
 	const prefix = "bd list --all --include-ephemeral --include-gates --limit 0 --json "
 	f.Set(prefix+"--id bf-run-1", `[{"id":"bf-run-1","metadata":{"bf.flow":"full","bf.phase":"blocked"}}]`)
 	f.Set(prefix+"--metadata-field bf.run_id=bf-run-1", `[{"id":"unit-b","status":"open","issue_type":"task","metadata":{"bf.unit_id":"b","bf.unit_paths":"[\"b\"]","bf.phase":"skipped","bf.blocked_by":"a","bf.implementation_role":"frontend","bf.tester":"false"}}]`)
