@@ -1,0 +1,86 @@
+# Bullet Farm harnesses and model tiers.
+#
+# THE ONE PLACE where a model id is written. Agents name a tier (strong,
+# standard, cheap) in option_defaults.model; this file maps each tier to a
+# concrete model for each harness. When a provider ships a new model, change
+# the id here and nothing else.
+#
+# This file is copied into every new city by city/create.sh and included from
+# its city.toml, so each city can choose its own models. `gc bulletfarm
+# preflight` (lib/tiers.sh) refuses a file that does not map every tier for
+# every harness, and refuses an agent that names anything but a tier.
+#
+# How it works in gc: each harness keeps its built-in settings (base =
+# "builtin:<name>") and only the "model" option is replaced. The first entry
+# with omit = true drops the built-in model list; the second declares the
+# tiers as the only choices. With no flag_template the option is closed: a
+# value that is not a tier renders no --model flag at all. gc 1.5.1 does not
+# report that at config load (`gc config show --validate` passes), which is
+# why preflight checks it.
+
+# --- Claude Code -----------------------------------------------------------
+[providers.claude]
+base = "builtin:claude"
+options_schema_merge = "by_key"
+# Unattended runs: an agent in a worktree must never stop on a permission
+# prompt. The run's worktree is the isolation boundary.
+option_defaults = { permission_mode = "unrestricted" }
+# gc names a tier for the short title-generation call.
+title_model = "cheap"
+
+[[providers.claude.options_schema]]
+key = "model"
+omit = true
+label = "Model"
+type = "select"
+default = ""
+choices = []
+
+[[providers.claude.options_schema]]
+key = "model"
+label = "Model tier"
+type = "select"
+# The tier for agents that name none (gc's own helper agents, such as the
+# bead-store maintenance pool). It must be set here, on the schema:
+# omit = true also drops "model" from option_defaults, so a model default
+# written there is silently ignored.
+default = "standard"
+choices = [
+  { value = "strong", label = "Strong", flag_args = ["--model", "claude-opus-5-5"] },
+  { value = "standard", label = "Standard", flag_args = ["--model", "claude-sonnet-5-5"] },
+  { value = "cheap", label = "Cheap", flag_args = ["--model", "claude-haiku-4-5-20251001"] },
+]
+
+# --- Codex CLI -------------------------------------------------------------
+[providers.codex]
+base = "builtin:codex"
+options_schema_merge = "by_key"
+# The built-in default model (gpt-5.5) is refused for ChatGPT-account logins;
+# the tier default below replaces it. "unrestricted" is required, not a taste:
+# Codex's sandboxed modes block network access, and agents reach the bead
+# store's Dolt server over TCP. See docs/decisions/providers.md.
+option_defaults = { permission_mode = "unrestricted" }
+title_model = "cheap"
+
+[[providers.codex.options_schema]]
+key = "model"
+omit = true
+label = "Model"
+type = "select"
+default = ""
+choices = []
+
+[[providers.codex.options_schema]]
+key = "model"
+label = "Model tier"
+type = "select"
+# The tier for agents that name none (gc's own helper agents, such as the
+# bead-store maintenance pool). It must be set here, on the schema:
+# omit = true also drops "model" from option_defaults, so a model default
+# written there is silently ignored.
+default = "standard"
+choices = [
+  { value = "strong", label = "Strong", flag_args = ["--model", "gpt-5.6-sol"] },
+  { value = "standard", label = "Standard", flag_args = ["--model", "gpt-5.6-terra"] },
+  { value = "cheap", label = "Cheap", flag_args = ["--model", "gpt-5.6-luna"] },
+]

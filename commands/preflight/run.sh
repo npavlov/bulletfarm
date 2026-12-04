@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# gc bulletfarm preflight — is this machine and city ready for a run?
+#
+# Runs every check, prints one line per check, then exits:
+#   0  every check passed
+#   1  at least one check failed (the FAIL lines say which and why)
+#   2  preflight could not run: bad usage, or the city cannot be found
+#
+# Checks: gc and bd versions; the tier table and the agents' tiers; the
+# default harness CLI; the rig is bound; both bead stores carry the
+# durability pin and answer a read; the worktree base is writable; the forge
+# CLI (gh or glab) is logged in for the rig's remote.
+#
+# Environment: BULLETFARM_CITY_DIR, BULLETFARM_RIG, BULLETFARM_RIG_DIR,
+# BULLETFARM_WORKTREE_BASE (see lib/city-dir.sh and lib/rig-dir.sh), and
+# BULLETFARM_FORGE=github|gitlab to skip forge detection.
+
+set -uo pipefail
+
+case "${1:-}" in
+  -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  "") : ;;
+  *) printf 'preflight: unknown argument: %s\n' "$1" >&2; exit 2 ;;
+esac
+
+PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+# shellcheck source=lib/common.sh
+. "$PACK_DIR/lib/common.sh"
+# shellcheck source=lib/city-dir.sh
+. "$PACK_DIR/lib/city-dir.sh"
+# shellcheck source=lib/rig-dir.sh
+. "$PACK_DIR/lib/rig-dir.sh"
+# shellcheck source=lib/beads.sh
+. "$PACK_DIR/lib/beads.sh"
+# shellcheck source=lib/tiers.sh
+. "$PACK_DIR/lib/tiers.sh"
+
+# gc sets GC_BIN to the gc that invoked this command; prefer it.
+GC="${GC_BIN:-gc}"
+
+FAILED=0
+pass() { printf 'ok    %-16s %s\n' "$1" "$2"; }
+fail() { printf 'FAIL  %-16s %s\n' "$1" "$2"; FAILED=1; }
+
+CITY_DIR="$(bf_city_dir)" || exit 2
+printf 'city  %s\n' "$CITY_DIR"
+
+# --- tool versions -------------------------------------------------------------
+check_version() {
+  # check_version NAME BINARY MINIMUM
+  local name="$1" bin="$2" min="$3" out have
+  if ! command -v "$bin" >/dev/null 2>&1; then
+    fail "$name" "$bin not found on PATH"
+    return
+  fi
+  out="$("$bin" version 2>&1)" || true
+  have="$(bf_first_version "$out")"
+  if [ -z "$have" ]; then
+    fail "$name" "cannot read a version from '$bin version'"
+  elif bf_version_ge "$have" "$min"; then
+    pass "$name" "$have (>= $min)"
+  else
+    fail "$name" "$have is older than $min"
+  fi
+}
+MIN_GC="$(bf_pack_min_gc)"
+if [ -z "$MIN_GC" ]; then
+  fail gc-version "no requires_gc in $PACK_DIR/pack.toml"
+else
+  check_version gc-version "$GC" "$MIN_GC"
+fi
+check_version bd-version bd "$BF_MIN_BD"
+
+# --- tiers and harness ------------------------------------------------------------
+if msg="$(bf_check_providers "$CITY_DIR/providers.toml" 2>&1)"; then
+  pass tiers "providers.toml maps $BF_TIERS for $BF_HARNESSES"
+else
+  fail tiers "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')"
+fi
+if msg="$(bf_check_agent_tiers "$PACK_DIR" 2>&1)"; then
+  pass agent-tiers "every agent names a tier"
+else
+  fail agent-tiers "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')"
+fi
+
+HARNESS="$(awk '
+  /^[[:space:]]*\[/ { inws = ($0 ~ /^[[:space:]]*\[workspace\][[:space:]]*$/); next }
+  inws && /^[[:space:]]*provider[[:space:]]*=/ { v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); print v; exit }
+' "$CITY_DIR/city.toml")"
+if ! bf_harness_valid "$HARNESS"; then
+  fail harness "city.toml [workspace] provider is '${HARNESS}', expected one of: $BF_HARNESSES"
+elif ! command -v "$HARNESS" >/dev/null 2>&1; then
+  fail harness "default harness '$HARNESS' is not on PATH"
+else
+  pass harness "$HARNESS ($(command -v "$HARNESS"))"
+fi
+
+# --- rig ------------------------------------------------------------------------
+RIG_OK=0
+errf="$(mktemp "${TMPDIR:-/tmp}/bf-preflight.XXXXXX")"
+if bf_resolve_rig "$CITY_DIR" 2>"$errf"; then
+  RIG_OK=1
+  pass rig "$BF_RIG_NAME -> $BF_RIG_DIR"
+else
+  fail rig "$(sed 's/^bulletfarm: //' "$errf" | tr '\n' ';')"
+fi
+rm -f "$errf"
+
+# --- bead stores ---------------------------------------------------------------------
+check_store() {
+  # check_store LABEL DIR READ-COMMAND...
+  local label="$1" dir="$2"; shift 2
+  if [ ! -f "$dir/.beads/config.yaml" ]; then
+    fail "store-$label" "no bead store at $dir/.beads"
+    return
+  fi
+  if ! bf_store_pinned "$dir"; then
+    fail "store-$label" "dolt.auto-commit is not pinned on in $dir/.beads/config.yaml (city/create.sh pins it)"
+    return
+  fi
+  if "$@" >/dev/null 2>&1; then
+    pass "store-$label" "pinned and reachable ($dir/.beads)"
+  else
+    fail "store-$label" "pinned but a read failed (is the city running? gc start)"
+  fi
+}
+# Reads go through `gc bd`, which routes to the right store: cwd-scoped for
+# the city store, --rig for the rig store.
+read_city_store() { (cd "$CITY_DIR" && "$GC" bd list --limit 1 --json); }
+read_rig_store() { "$GC" --city "$CITY_DIR" bd --rig "$BF_RIG_NAME" list --limit 1 --json; }
+check_store city "$CITY_DIR" read_city_store
+if [ "$RIG_OK" -eq 1 ]; then
+  check_store rig "$BF_RIG_DIR" read_rig_store
+fi
+
+# --- worktree base -------------------------------------------------------------
+if [ "$RIG_OK" -eq 1 ]; then
+  probe="$BF_WORKTREE_BASE/.bulletfarm-preflight.$$"
+  if mkdir -p "$BF_WORKTREE_BASE" 2>/dev/null && : > "$probe" 2>/dev/null; then
+    rm -f "$probe"
+    pass worktree-base "$BF_WORKTREE_BASE is writable"
+  else
+    fail worktree-base "cannot write to $BF_WORKTREE_BASE (set BULLETFARM_WORKTREE_BASE)"
+  fi
+fi
+
+# --- forge CLI -------------------------------------------------------------------
+# The forge is GitHub or GitLab, from BULLETFARM_FORGE or the rig's origin
+# remote: a github.com host means GitHub, a host containing "gitlab" means
+# GitLab. Any other host needs BULLETFARM_FORGE.
+forge_host() {
+  # forge_host URL — the host of an https, ssh:// or scp-style git URL.
+  printf '%s\n' "$1" | sed -E \
+    -e 's#^[a-z+]+://##' \
+    -e 's#^[^@/]*@##' \
+    -e 's#[:/].*$##'
+}
+if [ "$RIG_OK" -eq 1 ]; then
+  origin="$(git -C "$BF_RIG_DIR" remote get-url origin 2>/dev/null || true)"
+  host=""
+  [ -n "$origin" ] && host="$(forge_host "$origin")"
+  forge="${BULLETFARM_FORGE:-}"
+  if [ -z "$forge" ]; then
+    case "$host" in
+      github.com) forge=github ;;
+      *gitlab*)   forge=gitlab ;;
+    esac
+  fi
+  case "$forge" in
+    github) cli=gh ;;
+    gitlab) cli=glab ;;
+    "")
+      if [ -z "$origin" ]; then
+        fail forge "rig has no origin remote; add one or set BULLETFARM_FORGE=github|gitlab"
+      else
+        fail forge "cannot tell the forge of '$host'; set BULLETFARM_FORGE=github|gitlab"
+      fi
+      cli="" ;;
+    *) fail forge "BULLETFARM_FORGE must be github or gitlab, not '$forge'"; cli="" ;;
+  esac
+  if [ -n "$cli" ]; then
+    if ! command -v "$cli" >/dev/null 2>&1; then
+      fail forge "$forge needs '$cli', which is not on PATH"
+    else
+      if [ -n "$host" ]; then
+        set -- auth status --hostname "$host"
+      else
+        set -- auth status
+      fi
+      if "$cli" "$@" >/dev/null 2>&1; then
+        pass forge "$cli logged in${host:+ to $host}"
+      else
+        fail forge "$cli is not logged in${host:+ to $host} (run: $cli auth login${host:+ --hostname $host})"
+      fi
+    fi
+  fi
+fi
+
+if [ "$FAILED" -eq 0 ]; then
+  printf 'preflight: ready\n'
+  exit 0
+fi
+printf 'preflight: not ready\n'
+exit 1

@@ -1,0 +1,30 @@
+[pack]
+name = "bulletfarm"
+schema = 2
+version = "0.1.0"
+description = "Bullet Farm: a spec goes in, a reviewed merge request comes out."
+# The lowest gc this pack is tested against. gc parses this field but does
+# not enforce it, so `gc bulletfarm preflight` enforces it instead (it reads
+# this line).
+requires_gc = ">=1.5.1"
+
+# A city made from city/ imports this pack once, at city level, under the
+# binding "bulletfarm". That one import provides:
+#
+#   - the operator commands:  gc bulletfarm <verb>
+#   - the worker agents:      every agent under agents/ is scope = "rig", and
+#     gc instantiates a city-imported rig-scoped agent once per declared rig,
+#     as <rig>/bulletfarm.<role>.
+#
+# (Observed on gc 1.5.1 with `gc config show`; a second [rigs.imports] of the
+# same pack would create every agent twice.) The rig name is chosen when the
+# city is created (city/create.sh --rig-name); nothing in this pack names a
+# rig.
+
+[[pack.requires]]
+scope = "rig"
+agent = "architect"
+
+[[pack.requires]]
+scope = "rig"
+agent = "implementer"

@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# city/create.sh — create a Bullet Farm city from the templates in city/.
+#
+# A city is its own directory (and, if you like, its own git repository),
+# separate from the rig it works on. This script:
+#
+#   1. renders city.toml, pack.toml and providers.toml from city/ into the new
+#      city, importing this pack by its absolute path, and writes the city's
+#      machine-local identity (.gc/site.toml);
+#   2. runs `gc init` (city store), `gc doctor --fix` for the built-in core
+#      and bd imports, and `gc rig add` (declares the rig, binds its path in
+#      .gc/site.toml, creates the rig store);
+#   3. pins `dolt.auto-commit: on` in both stores and checks the pin;
+#   4. stops the store servers it caused to start (`gc stop`), leaving
+#      nothing running.
+#
+# It does not register or start the city. Afterwards:
+#   gc start <city>                   # registers it with the supervisor
+#   gc --city <city> bulletfarm preflight
+#
+# Exit codes: 0 created; 1 a step failed; 2 bad usage.
+
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: city/create.sh --city DIR --rig-name NAME --rig-path DIR [options]
+
+  --city DIR          new city directory (must not already hold a city.toml)
+  --rig-name NAME     rig name; first part of every routing identity
+  --rig-path DIR      the repository to work on (a git work tree)
+  --harness NAME      default harness: claude (default) or codex
+  --city-name NAME    city name (default: basename of --city)
+  --hq-prefix P       bead prefix of the city store (default: hq)
+  --rig-prefix P      bead prefix of the rig store (default: from the rig name)
+  --render-only       write the config files only: no gc init, no stores
+  -h, --help          this help
+EOF
+}
+
+PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/common.sh
+. "$PACK_DIR/lib/common.sh"
+# shellcheck source=lib/tiers.sh
+. "$PACK_DIR/lib/tiers.sh"
+# shellcheck source=lib/beads.sh
+. "$PACK_DIR/lib/beads.sh"
+
+CITY_DIR="" RIG_NAME="" RIG_PATH="" HARNESS="claude" CITY_NAME=""
+HQ_PREFIX="hq" RIG_PREFIX="" RENDER_ONLY=0
+
+need_arg() { [ $# -ge 2 ] && [ -n "$2" ] || { bf_err "$1 needs a value"; usage >&2; exit 2; }; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --city)        need_arg "$@"; CITY_DIR="$2"; shift 2 ;;
+    --rig-name)    need_arg "$@"; RIG_NAME="$2"; shift 2 ;;
+    --rig-path)    need_arg "$@"; RIG_PATH="$2"; shift 2 ;;
+    --harness)     need_arg "$@"; HARNESS="$2"; shift 2 ;;
+    --city-name)   need_arg "$@"; CITY_NAME="$2"; shift 2 ;;
+    --hq-prefix)   need_arg "$@"; HQ_PREFIX="$2"; shift 2 ;;
+    --rig-prefix)  need_arg "$@"; RIG_PREFIX="$2"; shift 2 ;;
+    --render-only) RENDER_ONLY=1; shift ;;
+    -h|--help)     usage; exit 0 ;;
+    *)             bf_err "unknown argument: $1"; usage >&2; exit 2 ;;
+  esac
+done
+
+# --- validate ---------------------------------------------------------------
+[ -n "$CITY_DIR" ] && [ -n "$RIG_NAME" ] && [ -n "$RIG_PATH" ] \
+  || { bf_err "--city, --rig-name and --rig-path are required"; usage >&2; exit 2; }
+
+# gc agent and rig names: a letter or digit, then letters, digits, - or _.
+valid_name() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9_-]*$'; }
+valid_prefix() { printf '%s' "$1" | grep -Eq '^[a-z][a-z0-9]{0,7}$'; }
+
+valid_name "$RIG_NAME" || { bf_err "bad --rig-name '$RIG_NAME' (letters, digits, - and _)"; exit 2; }
+bf_harness_valid "$HARNESS" || { bf_err "bad --harness '$HARNESS' (known: $BF_HARNESSES)"; exit 2; }
+
+if [ -z "$RIG_PREFIX" ]; then
+  RIG_PREFIX="$(printf '%s' "$RIG_NAME" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9' | cut -c1-6)"
+  case "$RIG_PREFIX" in [a-z]*) : ;; *) RIG_PREFIX="r$RIG_PREFIX" ;; esac
+  [ "$RIG_PREFIX" = "$HQ_PREFIX" ] && RIG_PREFIX="${RIG_PREFIX}r"
+fi
+valid_prefix "$HQ_PREFIX" || { bf_err "bad --hq-prefix '$HQ_PREFIX' (a-z then a-z0-9, at most 8)"; exit 2; }
+valid_prefix "$RIG_PREFIX" || { bf_err "bad --rig-prefix '$RIG_PREFIX' (a-z then a-z0-9, at most 8)"; exit 2; }
+[ "$HQ_PREFIX" != "$RIG_PREFIX" ] || { bf_err "city and rig prefixes must differ ('$HQ_PREFIX')"; exit 2; }
+
+[ -d "$RIG_PATH" ] || { bf_err "--rig-path does not exist: $RIG_PATH"; exit 2; }
+RIG_PATH="$(cd "$RIG_PATH" && pwd)"
+git -C "$RIG_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+  || { bf_err "--rig-path is not a git work tree: $RIG_PATH"; exit 2; }
+
+if [ -f "$CITY_DIR/city.toml" ]; then
+  bf_err "$CITY_DIR already holds a city.toml; refusing to overwrite it"
+  exit 2
+fi
+mkdir -p "$CITY_DIR"
+CITY_DIR="$(cd "$CITY_DIR" && pwd)"
+case "$RIG_PATH/" in
+  "$CITY_DIR"/*) bf_err "the rig must not live inside the city ($RIG_PATH)"; exit 2 ;;
+esac
+case "$CITY_DIR/" in
+  "$RIG_PATH"/*) bf_err "the city must not live inside the rig ($CITY_DIR)"; exit 2 ;;
+esac
+[ -n "$CITY_NAME" ] || CITY_NAME="$(basename "$CITY_DIR")"
+valid_name "$CITY_NAME" || { bf_err "bad city name '$CITY_NAME'; pass --city-name"; exit 2; }
+
+# The tier table must be sound before it is copied anywhere.
+bf_check_providers "$PACK_DIR/city/providers.toml" || exit 1
+
+say() { printf '==> %s\n' "$*"; }
+
+# --- 1. render --------------------------------------------------------------
+# Escape a value for the replacement side of a sed s||| expression.
+sed_escape() { printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'; }
+
+render() {
+  # render TEMPLATE OUTPUT
+  sed -e "s|@BF_HARNESS@|$(sed_escape "$HARNESS")|g" \
+      -e "s|@BF_RIG_NAME@|$(sed_escape "$RIG_NAME")|g" \
+      -e "s|@BF_CITY_NAME@|$(sed_escape "$CITY_NAME")|g" \
+      -e "s|@BF_PACK_SOURCE@|$(sed_escape "$PACK_DIR")|g" \
+      "$1" > "$2"
+  if grep -q '@BF_[A-Z_]*@' "$2"; then
+    bf_err "unrendered placeholder left in $2"
+    exit 1
+  fi
+}
+
+say "rendering city config into $CITY_DIR"
+render "$PACK_DIR/city/city.toml.in" "$CITY_DIR/city.toml"
+render "$PACK_DIR/city/pack.toml.in" "$CITY_DIR/pack.toml"
+cp -f "$PACK_DIR/city/providers.toml" "$CITY_DIR/providers.toml"
+cp -f "$PACK_DIR/city/gitignore" "$CITY_DIR/.gitignore"
+
+# The city's machine-local identity. gc 1.5.1 reads the name and prefix from
+# here and warns when they are left in city.toml [workspace].
+mkdir -p "$CITY_DIR/.gc"
+cat > "$CITY_DIR/.gc/site.toml" <<EOF
+workspace_name = "$CITY_NAME"
+workspace_prefix = "$HQ_PREFIX"
+EOF
+
+if [ "$RENDER_ONLY" -eq 1 ]; then
+  # Declare and bind the rig exactly as `gc rig add` would, without stores,
+  # so `gc config show` sees the rig and its agents.
+  cat >> "$CITY_DIR/city.toml" <<EOF
+
+[[rigs]]
+name = "$RIG_NAME"
+prefix = "$RIG_PREFIX"
+EOF
+  cat >> "$CITY_DIR/.gc/site.toml" <<EOF
+
+[[rig]]
+name = "$RIG_NAME"
+path = "$RIG_PATH"
+EOF
+  say "rendered only (--render-only): no stores were created"
+  exit 0
+fi
+
+command -v gc >/dev/null 2>&1 || { bf_err "gc is not on PATH"; exit 1; }
+command -v bd >/dev/null 2>&1 || { bf_err "bd is not on PATH"; exit 1; }
+
+# The store servers start on demand (gc 1.5.1 runs one bd proxy and Dolt
+# server per store). Whatever happens next, do not leave them running.
+stop_city() { gc stop "$CITY_DIR" >/dev/null 2>&1 || true; }
+trap stop_city EXIT
+
+# --- 2. stores ---------------------------------------------------------------
+say "gc init (city store, prefix $HQ_PREFIX)"
+# --file + --preserve-existing: non-interactive, keeps the rendered files.
+# --no-start: registering with the supervisor is the operator's decision.
+gc init --file "$CITY_DIR/city.toml" --preserve-existing --no-start \
+  --skip-provider-readiness --name "$CITY_NAME" "$CITY_DIR"
+
+say "gc doctor --fix (built-in core and bd imports)"
+# gc init --file does not write them; this check does, pinned to the copies
+# bundled with this gc.
+gc doctor --fix --check builtin-pack-imports --city "$CITY_DIR"
+
+say "gc rig add $RIG_NAME (rig store, prefix $RIG_PREFIX)"
+# The rig is declared by gc rig add, not by the template: on gc 1.5.1 a rig
+# that is already declared makes gc rig add try to re-initialize a store whose
+# server is not up yet, and it refuses.
+( cd "$CITY_DIR" && gc rig add "$RIG_PATH" --name "$RIG_NAME" --prefix "$RIG_PREFIX" )
+
+# --- 3. durability pin -------------------------------------------------------
+say "pinning dolt.auto-commit: on in both stores"
+for store in "$CITY_DIR" "$RIG_PATH"; do
+  bf_store_pin "$store" || { bf_err "could not pin $store/.beads/config.yaml"; exit 1; }
+done
+
+# --- 4. done -----------------------------------------------------------------
+say "city created: $CITY_DIR"
+cat <<EOF
+
+Next:
+  gc start "$CITY_DIR"
+  gc --city "$CITY_DIR" bulletfarm preflight
+EOF

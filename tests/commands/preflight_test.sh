@@ -1,0 +1,130 @@
+# Contract: commands/preflight/run.sh — one line per check, exit 0 when ready,
+# 1 when any check fails, 2 when it cannot run. gc, bd, gh, glab and the
+# harness CLIs are stubs on PATH, so the test needs none of them installed.
+. "$(dirname "$0")/../helpers.sh"
+
+t_scratch
+S="$T_SCRATCH"
+PREFLIGHT="$T_ROOT/commands/preflight/run.sh"
+
+# --- stubs ---------------------------------------------------------------------
+mkdir -p "$S/bin"
+cat > "$S/bin/gc" <<'EOF'
+#!/bin/sh
+[ "$1" = version ] && { echo "${FAKE_GC_VERSION:-1.5.1} (commit: 0000)"; exit 0; }
+for a in "$@"; do
+  if [ "$a" = bd ]; then
+    [ -n "${FAKE_STORE_DOWN:-}" ] && exit 1
+    echo '[]'; exit 0
+  fi
+done
+exit 0
+EOF
+cat > "$S/bin/bd" <<'EOF'
+#!/bin/sh
+[ "$1" = version ] && { echo "bd version ${FAKE_BD_VERSION:-1.3.4} (test)"; exit 0; }
+exit 0
+EOF
+for cli in gh glab; do
+  cat > "$S/bin/$cli" <<EOF
+#!/bin/sh
+echo "\$*" > "$S/$cli.args"
+exit \${FAKE_AUTH_RC:-0}
+EOF
+done
+printf '#!/bin/sh\nexit 0\n' > "$S/bin/claude"
+printf '#!/bin/sh\nexit 0\n' > "$S/bin/codex"
+chmod +x "$S/bin/"*
+
+# --- a city and a rig ------------------------------------------------------------
+mkdir -p "$S/rig"
+git -C "$S/rig" init -q
+git -C "$S/rig" remote add origin git@github.com:example/widget.git
+"$BASH" "$T_ROOT/city/create.sh" --render-only --city "$S/city" --rig-name widget --rig-path "$S/rig" >/dev/null
+mkdir -p "$S/city/.beads" "$S/rig/.beads"
+printf 'issue-prefix: hq\ndolt.auto-commit: on\n' > "$S/city/.beads/config.yaml"
+printf 'issue-prefix: widget\ndolt.auto-commit: on\n' > "$S/rig/.beads/config.yaml"
+
+run_preflight() {
+  # run_preflight [VAR=value...] — preflight with stubs first on PATH.
+  env -u GC_CITY -u GC_CITY_PATH -u GC_PACK_DIR -u GC_BIN -u GC_RIG -u GC_RIG_ROOT \
+    -u BULLETFARM_RIG -u BULLETFARM_RIG_DIR -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE \
+    PATH="$S/bin:/usr/bin:/bin" BULLETFARM_CITY_DIR="$S/city" "$@" "$BASH" "$PREFLIGHT"
+}
+
+# Everything in order.
+t_status "ready" 0 run_preflight
+for check in gc-version bd-version tiers agent-tiers harness rig store-city store-rig worktree-base forge; do
+  t_contains "check $check passes" "ok    $check" "$T_OUT"
+done
+t_contains "says ready" "preflight: ready" "$T_OUT"
+t_eq "forge host from an scp-style remote" "auth status --hostname github.com" "$(cat "$S/gh.args")"
+t_eq "worktree base created" "yes" "$([ -d "$S/city/worktrees/widget" ] && echo yes)"
+
+# Each failure is reported, and the exit code is 1.
+t_status "old gc" 1 run_preflight FAKE_GC_VERSION=1.4.2
+t_contains "names the floor" "FAIL  gc-version       1.4.2 is older than 1.5.1" "$T_OUT"
+t_contains "says not ready" "preflight: not ready" "$T_OUT"
+
+t_status "old bd" 1 run_preflight FAKE_BD_VERSION=1.3.0
+t_contains "bd floor" "FAIL  bd-version" "$T_OUT"
+
+t_status "store unreachable" 1 run_preflight FAKE_STORE_DOWN=1
+t_contains "city store" "FAIL  store-city" "$T_OUT"
+t_contains "rig store" "FAIL  store-rig" "$T_OUT"
+
+sed 's/^dolt.auto-commit: on/dolt.auto-commit: off/' "$S/rig/.beads/config.yaml" > "$S/cfg" && mv -f "$S/cfg" "$S/rig/.beads/config.yaml"
+t_status "rig store unpinned" 1 run_preflight
+t_contains "names the pin" "FAIL  store-rig        dolt.auto-commit is not pinned" "$T_OUT"
+t_contains "city store still fine" "ok    store-city" "$T_OUT"
+printf 'issue-prefix: widget\ndolt.auto-commit: on\n' > "$S/rig/.beads/config.yaml"
+
+t_status "forge not logged in" 1 run_preflight FAKE_AUTH_RC=1
+t_contains "says how to log in" "gh auth login --hostname github.com" "$T_OUT"
+
+t_status "forge override" 0 run_preflight BULLETFARM_FORGE=gitlab
+t_contains "glab used" "glab logged in to github.com" "$T_OUT"
+
+git -C "$S/rig" remote set-url origin https://forge.example.org/team/widget.git
+t_status "unknown forge host" 1 run_preflight
+t_contains "asks for BULLETFARM_FORGE" "cannot tell the forge of 'forge.example.org'" "$T_OUT"
+git -C "$S/rig" remote set-url origin https://gitlab.example.org/team/widget.git
+t_status "gitlab host detected" 0 run_preflight
+t_eq "glab asked about the host" "auth status --hostname gitlab.example.org" "$(cat "$S/glab.args")"
+git -C "$S/rig" remote remove origin
+t_status "no origin" 1 run_preflight
+t_contains "no origin message" "rig has no origin remote" "$T_OUT"
+git -C "$S/rig" remote add origin git@github.com:example/widget.git
+
+t_status "worktree base not writable" 1 run_preflight BULLETFARM_WORKTREE_BASE=/dev/null/wt
+t_contains "worktree failure" "FAIL  worktree-base" "$T_OUT"
+
+t_status "rig unbound" 1 run_preflight BULLETFARM_RIG=other
+t_contains "rig failure" "FAIL  rig" "$T_OUT"
+t_not_contains "no store-rig check without a rig" "store-rig" "$T_OUT"
+
+cp -f "$S/city/providers.toml" "$S/providers.bak"
+sed 's/value = "strong"/value = "opus"/' "$S/providers.bak" > "$S/city/providers.toml"
+t_status "bad tier table" 1 run_preflight
+t_contains "tier failure" "FAIL  tiers" "$T_OUT"
+cp -f "$S/providers.bak" "$S/city/providers.toml"
+
+cp -f "$S/city/city.toml" "$S/city.bak"
+sed 's/^provider = "claude"/provider = "gemini"/' "$S/city.bak" > "$S/city/city.toml"
+t_status "unsupported harness" 1 run_preflight
+t_contains "harness failure" "FAIL  harness" "$T_OUT"
+rm -f "$S/bin/claude"
+cp -f "$S/city.bak" "$S/city/city.toml"
+t_status "harness CLI missing" 1 run_preflight
+t_contains "harness not on PATH" "default harness 'claude' is not on PATH" "$T_OUT"
+printf '#!/bin/sh\nexit 0\n' > "$S/bin/claude"; chmod +x "$S/bin/claude"
+
+# Cannot run at all: exit 2.
+t_status "no city" 2 run_preflight BULLETFARM_CITY_DIR="$S/nowhere"
+t_status "unknown argument" 2 "$BASH" "$PREFLIGHT" --bogus
+t_status "help" 0 "$BASH" "$PREFLIGHT" --help
+t_contains "help documents exit codes" "2  preflight could not run" "$T_OUT"
+
+t_status "ready again" 0 run_preflight
+
+t_done
