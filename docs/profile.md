@@ -62,3 +62,21 @@ This check reads the draft, checks shell syntax, verifies that evidence comes
 from files tracked in the worktree and looks up the declared executables.
 A missing program or missing source returns 1. The check leaves the rig
 and its approved profile untouched.
+
+## Verify the proposed commands
+
+`bash lib/profile.sh verify DRAFT WORKTREE REPORT` snapshots the draft,
+checks out the current commit of the supplied worktree in a fresh detached
+worktree and runs the declared commands there. Build and checks run first,
+followed by start and stop. Command output goes to stderr. The report is
+published as JSON and gives the draft's SHA-256, the tested commit and each
+command's text, observed outcome, duration in milliseconds and exit code.
+
+A foreground start command still alive after one second is recorded as
+`running` with a null exit code. It remains available for the stop command.
+The verifier cleans up process groups and removes the disposable worktree.
+Other commands time out after 300 seconds each. Set
+`BULLETFARM_VERIFY_TIMEOUT` to a positive number of seconds to change this.
+The checker returns 1 when a command fails or times out and records the
+remaining commands too. The scout saves the report beside its draft as
+`<draft>.verify.json` for a person to inspect.

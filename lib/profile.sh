@@ -55,6 +55,10 @@ bf_profile_check_tools() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  if [ "${1:-}" = verify ]; then
+    [ "$#" -eq 4 ] || { bf_err "expected verify PROFILE WORKTREE REPORT"; exit 2; }
+    exec ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-verify.rb" "$2" "$3" "$4"
+  fi
   if [ "${1:-}" = tools ]; then shift; bf_profile_check_tools "$@"; exit $?; fi
   [ "$#" -eq 2 ] || { bf_err "usage: bash lib/profile.sh validate|json FILE"; exit 2; }
   case "$1" in

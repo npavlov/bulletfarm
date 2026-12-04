@@ -36,6 +36,14 @@ the step. It validates the draft and checks the evidence and executables.
 bash "{{ .ConfigDir }}/lib/profile.sh" tools "$draft" "$worktree" "$receipt"
 ```
 
-Correct a mistaken proposal and recheck it. If a required input or tool
+After the tool check passes, run the draft's commands in a disposable
+worktree and save the results alongside the draft:
+
+```bash
+bash "{{ .ConfigDir }}/lib/profile.sh" verify "$draft" "$worktree" "$draft.verify.json"
+```
+
+Read the report and include each failure in your summary. Correct a mistaken
+proposal and recheck it. If a required input or tool
 is unavailable, record `blocked` and a concrete `blocked_reason` for a
 person. Close only the claimed step using `gc bd close <bead_id>`.
