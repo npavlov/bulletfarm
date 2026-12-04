@@ -10,7 +10,13 @@ module PipelinePlan
     attrs = {'bf.run_id' => @run, 'bf.mode' => field('mode'), 'bf.worktree' => @tree,
              'bf.spec_dir' => @spec, 'bf.receipt_dir' => receipts, 'bf.city' => @city, 'bf.rig' => @name,
              'bf.rig_dir' => @rig, 'bf.worktree_base' => @base, 'bf.plan_generation' => generation,
-             'bf.max_hands' => field('max_hands'), 'bf.replan_note' => @meta.fetch('bf.replan_note', '')}
+             'bf.replan_note' => @meta.fetch('bf.replan_note', '')}
+    policy = crew_policy
+    if policy == 'specialists'
+      attrs['bf.crew_policy'] = policy
+    else
+      attrs['bf.max_hands'] = field('max_hands')
+    end
     rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
     if rows.empty?
       command(*@bd, 'create', "Design #{@run}, revision #{generation}", '--id', id, '--silent',

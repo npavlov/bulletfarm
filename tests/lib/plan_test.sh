@@ -17,6 +17,20 @@ write_plan() {
 }
 check() { /bin/bash "$T_ROOT/lib/plan.sh" "$1" "$c" widget "$r" specs/export "${2:-3}"; }
 write_plan .
+t_status "specialist example" 0 check json specialists
+t_eq "distinct roles and per-unit testing" 'backend:true,fullstack:false' "$(jq -r '[.units[] | .role+":"+(.tester|tostring)]|join(",")' <<< "$T_OUT")"
+for change in 'del(.units[0].role)' '.units[0].role="implementer"' '.units[0].role="designer"' 'del(.units[0].tester)' '.units[0].tester="false"' '.units=[]' '.crew=2' '.units[0].tier="strong"'; do
+  write_plan "$change"
+  t_status "reject malformed specialist contract: $change" 1 check json specialists
+done
+write_plan '.units=[range(25) as $i | {id:("u"+($i|tostring)),title:"Item",role:"frontend",tester:false,surface:[("export/f"+($i|tostring))],acceptance:["Check"],needs:[]}]'
+t_status "specialist crew derives from all 25 planned units" 0 check json specialists
+write_plan .
+t_status "recorded numeric cap cannot authorize a schema 2 plan" 1 check json 3
+sample="$(jq '.schema=1 | .crew=(.units|length) | .units |= map(del(.role,.tester))' <<< "$sample")"
+write_plan .
+t_status "new run cannot accept a legacy plan" 1 check json specialists
+write_plan .
 t_status "canonical plan" 0 check json
 t_eq "preserve authored unit order" 'encoder,download' "$(jq -r '[.units[].id]|join(",")' <<< "$T_OUT")"
 t_status "approved ownership" 0 check files

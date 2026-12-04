@@ -1,0 +1,40 @@
+formula = "bulletfarm-integrate"
+description = "Gather every verified specialist unit into the run branch."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.parking]
+required = true
+
+[[steps]]
+id = "handoff"
+title = "Attach the planned unit success dependencies"
+metadata = { "gc.run_target" = "{{parking}}" }
+
+[vars.integrator]
+required = true
+[vars.integrate_gate]
+required = true
+[vars.run_id]
+required = true
+[vars.worktree]
+required = true
+[vars.spec_dir]
+required = true
+[vars.receipt_dir]
+required = true
+
+[[steps]]
+id = "integrate"
+title = "Integrate the feature for {{run_id}}"
+needs = ["handoff"]
+description = "Read the run {{run_id}} and its approved unit convoy {{convoy_id}}. Check every member passed before merging its verified head into the run branch. Write the PR description to {{receipt_dir}}/draft.md."
+metadata = { "gc.run_target" = "{{integrator}}", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.unit_convoy" = "{{convoy_id}}", "bf.role" = "integrator" }
+
+[steps.check]
+max_attempts = 3
+[steps.check.check]
+mode = "exec"
+path = "{{integrate_gate}}"
+timeout = "30m"

@@ -15,7 +15,7 @@ id = "test"
 title = "Test the implementation in {{convoy_id}}"
 needs = ["implement"]
 description = "Read the single unit member in convoy {{convoy_id}}. Test the assigned implementation at its recorded Hand head in the unit worktree. Record integration and end-to-end criteria for on-demand Manual QA."
-metadata = { "gc.run_target" = "{{tester}}", "bf.role" = "tester" }
+metadata = { "bf.tier" = "standard", "gc.run_target" = "{{tester}}", "bf.role" = "tester" }
 
 [steps.check]
 max_attempts = 3

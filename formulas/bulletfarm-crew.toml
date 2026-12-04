@@ -1,0 +1,25 @@
+formula = "bulletfarm-crew"
+description = "Drain units assigned to one implementation specialist pool."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.run_id]
+required = true
+[vars.parking]
+required = true
+[vars.implementer]
+required = true
+[vars.unit_gate]
+required = true
+
+[[steps]]
+id = "units"
+title = "Implement the approved design"
+metadata = { "gc.run_target" = "{{parking}}" }
+
+[steps.drain]
+context = "separate"
+formula = "bulletfarm-unit"
+max_units = 100
+on_item_failure = "continue"

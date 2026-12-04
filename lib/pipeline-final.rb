@@ -15,7 +15,8 @@ class RunGate < DesignFlow
   def verify_units(receipt)
     convoy = field('unit_convoy')
     units = record(convoy).fetch('dependencies').select { |d| d['dependency_type'] == 'tracks' }
-    planned = inspect_design.fetch('plan').fetch('units').map { |u| u.fetch('id') }
+    assignments = inspect_design.fetch('plan').fetch('units').to_h { |u| [u.fetch('id'), u] }
+    planned = assignments.keys
     selected = JSON.parse(@meta.fetch('bf.rework_units', '[]'))
     planned &= selected unless selected.empty?
     claimed = receipt.fetch('units').map { |u| u.fetch('unit_id') }
@@ -27,7 +28,12 @@ class RunGate < DesignFlow
       unit = m.fetch('bf.unit_id')
       members << unit
       reject("unit #{unit} has not passed") unless row['status'] == 'closed' && m['bf.run_id'] == @run
-      head = m.fetch(m['bf.tester'] == 'true' ? 'bf.tested_head' : 'bf.hand_head')
+      plan_unit = assignments.fetch(unit)
+      if plan_unit.key?('role')
+        reject("unit #{unit} disagrees with its approved specialist assignment") unless
+          m['bf.implementation_role'] == plan_unit.fetch('role') && m['bf.tester'].to_s == plan_unit.fetch('tester').to_s
+      end
+      head = m.fetch(m['bf.tester'].to_s == 'true' ? 'bf.tested_head' : 'bf.hand_head')
       verify_head(head, "the run branch is missing the verified tip of #{unit}")
       entry = receipt.fetch('units').find { |u| u['unit_id'] == unit }
       entry.fetch('commits').each do |sha|
@@ -100,9 +106,20 @@ class RunGate < DesignFlow
     if role == 'integrator'
       root = record(receipt.fetch('bead_id')).fetch('metadata').fetch('gc.root_bead_id')
       raise 'unexpected integration workflow' unless root == field('build_workflow')
-      drain = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--include-ephemeral',
-        '--metadata-field', "gc.root_bead_id=#{root}", '--metadata-field', 'gc.kind=drain', '--json'))
-      reject('the implementation drain did not pass') unless drain.length == 1 && drain.first.fetch('metadata')['gc.outcome'] == 'pass'
+      if crew_policy == 'specialists'
+        lanes = JSON.parse(field('crew_workflows'))
+        reject('missing specialist workflows') unless lanes.is_a?(Array) && !lanes.empty?
+        lanes.each do |id|
+          lane = record(id).fetch('metadata')
+          reject('a specialist workflow did not pass') unless
+            lane['gc.var.run_id'] == @run && lane['gc.outcome'] == 'pass' &&
+            %w[bulletfarm-crew bulletfarm-crew-tested].include?(lane['gc.formula_name'])
+        end
+      else
+        drain = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--include-ephemeral',
+          '--metadata-field', "gc.root_bead_id=#{root}", '--metadata-field', 'gc.kind=drain', '--json'))
+        reject('the implementation drain did not pass') unless drain.length == 1 && drain.first.fetch('metadata')['gc.outcome'] == 'pass'
+      end
       verify_units(receipt)
       reject('receipt target branch differs') unless receipt['base_branch'] == field('target')
       title = receipt.fetch('pr').fetch('title')

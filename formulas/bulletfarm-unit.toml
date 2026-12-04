@@ -16,7 +16,7 @@ required = true
 id = "implement"
 title = "Implement the unit in {{convoy_id}}"
 description = "Read the unit assignment from the single member of convoy {{convoy_id}}. Work in the assigned unit checkout and follow the Hand receipt contract."
-metadata = { "gc.run_target" = "{{implementer}}" }
+metadata = { "bf.tier" = "cheap", "gc.run_target" = "{{implementer}}" }
 
 [steps.check]
 max_attempts = 3

@@ -84,6 +84,13 @@ mkdir -p "$tree/server"; touch "$tree/server/other"
 git -C "$tree" add server && git -C "$tree" commit -qm 'Touch a second area' || exit 1
 t_status 'uses actual changed files too' 0 "$gate"
 t_contains 'mixed changes trigger global checks' 'global-check' "$T_OUT"
+jq '.metadata += {"bf.implementation_role":"frontend","bf.tester":"false"}' "$T_SCRATCH/unit.json" > "$T_SCRATCH/specialist.json"
+mv -f "$T_SCRATCH/specialist.json" "$T_SCRATCH/unit.json"
+printf '%s\n' '{"id":"iteration","metadata":{"gc.root_bead_id":"root","gc.routed_to":"widget/bulletfarm.backend"}}' > "$T_SCRATCH/iteration.json"
+t_status 'wrong specialist cannot submit a valid Hand receipt' 1 "$gate"
+t_contains 'mismatched pool identified' 'assigned specialist pool' "$T_OUT"
+t_status 'unrequested Tester cannot release the unit' 1 /bin/bash "$T_ROOT/lib/unit-gate.sh" verify-tester "$city" widget "$rig" "$base"
+t_contains 'per-unit tester decision enforced' 'no Tester assignment' "$T_OUT"
 git -C "$tree" checkout -qb other
 t_status 'wrong branch' 75 "$gate"
 rm -f "$T_SCRATCH/root.json"

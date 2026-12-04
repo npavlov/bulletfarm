@@ -12,6 +12,12 @@ when ['bd', 'list']
   rows = items.values
   rows = rows.select { |r| r['id'] == args.fetch(args.index('--id') + 1) } if args.include?('--id')
   rows = rows.select { |r| r['title'] == args.fetch(args.index('--title') + 1) } if args.include?('--title')
+  args.each_with_index do |value, i|
+    if value == '--metadata-field'
+      key, expected = args.fetch(i + 1).split('=', 2)
+      rows = rows.select { |row| row.fetch('metadata', {})[key].to_s == expected }
+    end
+  end
   puts JSON.generate(rows)
 when ['bd', 'create']
   title = args.shift
@@ -28,19 +34,28 @@ when ['bd', 'dep']
   edges << edge unless edges.include?(edge)
 when ['convoy', 'create']
   title = args.shift
-  id = 'demo-units'
+  id = title.start_with?('Crew for ') ? title.downcase.gsub(/[^a-z0-9]+/, '-') : 'demo-units'
   abort 'duplicate convoy' if items.key?(id)
   edges = args.take_while { |a| !a.start_with?('--') }.map { |a| {'id' => items.fetch(a)['id'], 'dependency_type' => 'tracks'} }
-  items[id] = {'id' => id, 'title' => title, 'issue_type' => 'convoy', 'status' => 'open', 'dependencies' => edges}
+  items[id] = {'id' => id, 'title' => title, 'issue_type' => 'convoy', 'status' => 'open', 'metadata' => {}, 'dependencies' => edges}
   puts JSON.generate('convoy_id' => id)
 when ['formula', 'cook']
   formula = args.shift
   convoy = args.fetch(args.index('--attach') + 1)
-  id = formula == 'bulletfarm-plan' ? "#{convoy}-workflow" : 'demo-workflow'
+  id = formula == 'bulletfarm-plan' || formula.start_with?('bulletfarm-crew') ? "#{convoy}-workflow" : 'demo-workflow'
   abort 'duplicate workflow' if items.key?(id)
   items[id] = {'id' => id, 'metadata' => {'gc.input_convoy_id' => convoy, 'gc.formula_name' => formula}}
+  if formula == 'bulletfarm-integrate'
+    {'hold' => 'bulletfarm-integrate.handoff', 'logical' => 'integrate', 'iteration' => 'integrate'}.each do |key, step|
+      m = {'gc.root_bead_id'=>id,'gc.step_id'=>step}
+      m['gc.kind'] = 'ralph' if key == 'logical'
+      items["#{id}-#{key}"] = {'id'=>"#{id}-#{key}",'status'=>'open','metadata'=>m}
+    end
+  end
   (items.fetch(convoy)['dependencies'] ||= []) << {'id' => id, 'dependency_type' => 'blocks'}
   puts JSON.generate('root_id' => id)
+when ['bd', 'close']
+  items.fetch(args.first)['status'] = 'closed'
 when ['bd', 'update']
   row = items.fetch(args.shift)
   args.each_slice(2) do |flag, arg|

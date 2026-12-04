@@ -1,0 +1,22 @@
+formula = "bulletfarm-crew-tested"
+extends = ["bulletfarm-crew"]
+description = "Run an independent Tester after each specialist in this convoy."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.tester]
+required = true
+[vars.tester_gate]
+required = true
+
+[[steps]]
+id = "units"
+title = "Implement and test the approved units"
+metadata = { "gc.run_target" = "{{parking}}" }
+
+[steps.drain]
+context = "separate"
+formula = "bulletfarm-unit-tested"
+max_units = 100
+on_item_failure = "continue"

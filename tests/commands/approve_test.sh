@@ -22,7 +22,12 @@ t_eq 'partial dispatch exposes its current phase' preparing "$(jq -r .phase <<< 
 cp -f "$T_SCRATCH/original-db" "$BF_FIXTURE_DB"
 submit() { ruby --disable-gems "$T_ROOT/lib/design-flow.rb" submit "$city" demo "$rig" "$base" "$run" "$1"; }
 approve() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo approve "$run" --json; }
-awk 'BEGIN {print "# Export records"} /^```bulletfarm-plan$/ {take=1} take {print} take && /^```$/ {exit}' "$T_ROOT/docs/design.md" > "$spec/design.md"
+sample="$(awk '/^```bulletfarm-plan$/ {take=1; next} take && /^```$/ {exit} take {print}' "$T_ROOT/docs/design.md")"
+{
+  printf '# Export records\n\n```bulletfarm-plan\n'
+  jq '.schema=1 | .crew=(.units|length) | .units |= map(del(.role,.tester))' <<< "$sample"
+  printf '```\n'
+} > "$spec/design.md"
 t_status 'cannot approve before submission' 1 approve
 t_status 'stale planning generation cannot submit' 1 submit 0
 t_status 'manual stops at human gate' 0 submit 1

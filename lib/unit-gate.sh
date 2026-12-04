@@ -57,6 +57,16 @@ unit_exit() {
   exit "$rc"
 }
 trap unit_exit EXIT
+specialist="$(jq -r '.["bf.implementation_role"] // empty' <<< "$assignment")" || exit 75
+if [ -n "$specialist" ]; then
+  case "$specialist" in backend|frontend|fullstack) ;; *) bf_err 'unknown unit specialist'; exit 1 ;; esac
+  expected="$specialist"
+  if [ "$role" = tester ]; then
+    [ "$(jq -r '.["bf.tester"] | tostring' <<< "$assignment")" = true ] || { bf_err 'unit has no Tester assignment'; exit 1; }
+    expected=tester
+  fi
+  [ "$(field gc.routed_to <<< "$iteration")" = "$name/bulletfarm.$expected" ] || { bf_err 'attempt does not match assigned specialist pool'; exit 1; }
+fi
 receipt="$city/.gc/bulletfarm/receipts/$run/$GC_BEAD_ID.json"
 bf_receipt_check "$role" "$receipt" "$run" "$GC_BEAD_ID" "$attempt" || {
   rc=$?; [ "$rc" = 3 ] && rc=1; exit "$rc";
@@ -76,7 +86,7 @@ if [ "$role" = tester ]; then
     { bf_err 'tester receipt must cover unit criteria at the actual head'; exit 1; }
 fi
 ruby --disable-gems "$dir/unit-gate.rb" "$city" "$name" "$tree" <<< "$assignment" || exit "$?"
-testing="$(jq -r '.["bf.tester"] // ""' <<< "$assignment")"
+testing="$(jq -r 'if has("bf.tester") then .["bf.tester"]|tostring else "" end' <<< "$assignment")"
 if [ -n "$testing" ]; then
   head_key=bf.hand_head; [ "$role" != tester ] || head_key=bf.tested_head
   beads update "$member" --set-metadata "$head_key=$tip" --set-metadata "bf.${role}_receipt=$receipt" >/dev/null || exit 75

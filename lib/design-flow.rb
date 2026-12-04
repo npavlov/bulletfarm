@@ -86,11 +86,19 @@ class DesignFlow
     end
   end
 
-  def inspect_design
-    cap = Integer(field('max_hands'), 10)
+  def crew_policy
+    if @meta.key?('bf.crew_policy')
+      raise 'unknown crew policy' unless field('crew_policy') == 'specialists'
+      return 'specialists'
+    end
+    cap = Integer(field('max_hands').to_s, 10)
     raise 'full-flow crew cap must be between 1 and 20' unless cap.between?(1, 20)
+    cap.to_s
+  end
+
+  def inspect_design
     JSON.parse(command('/bin/bash', File.join(__dir__, 'plan.sh'), 'inspect',
-      @city, @name, @tree, @spec, cap.to_s))
+      @city, @name, @tree, @spec, crew_policy))
   end
 
   def gate
@@ -155,7 +163,7 @@ class DesignFlow
 
   def approve(expected = nil)
     raise 'expected manual mode' unless field('mode') == 'manual'
-    return state if field('phase') == 'implementing'
+    return release_crew if field('phase') == 'implementing'
     unless field('phase') == 'approved'
       raise 'run is not awaiting approval' unless field('phase') == 'awaiting_approval'
       accept_design(expected)

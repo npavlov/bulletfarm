@@ -4,8 +4,8 @@ require 'json'
 require 'open3'
 
 PACK, CITY, RIG = ARGV
-GC = ['gc', '--city', CITY, '--rig', 'fixture']
-BD = GC + ['bd']
+NATIVE = ['gc', '--city', CITY, '--rig', 'fixture']
+BD = NATIVE + ['bd']
 CLI = [File.join(PACK, 'bin/bulletfarm'), '--city', CITY, '--rig', 'fixture']
 
 def cmd(*args)
@@ -35,12 +35,14 @@ def work(step, role)
     @units = %w[first second].map do |id|
       {'id'=>id,'title'=>"Deliver #{id}",'surface'=>["src/#{id}"],'acceptance'=>["Read #{id}"],'needs'=>id == 'first' ? [] : ['first']}
     end
-    plan = {'schema'=>1,'crew'=>2,'token_budget'=>1000,'not_needed'=>[],'units'=>@units}
+    plan = {'schema'=>2,'token_budget'=>1000,'not_needed'=>[],'units'=>@units}
+    @units.first.merge!('role'=>'backend','tester'=>true)
+    @units.last.merge!('role'=>'frontend','tester'=>false)
     design = File.join(@spec,'design.md')
     File.write(design, "Implement two record fields and expose them separately.\n\n```bulletfarm-plan\n#{JSON.generate(plan)}\n```\n")
     finish(step,role,{'mode'=>'manual','spec_dir'=>@spec,'design_path'=>design,'design_sha256'=>Digest::SHA256.file(design).hexdigest,
                       'unit_ids'=>%w[first second],'single_agent'=>false,'replanned'=>false,'questions'=>[],'dispatch'=>nil})
-  when 'implementer', 'tester'
+  when 'backend', 'frontend', 'fullstack', 'tester'
     root = rows('show',step.fetch('metadata').fetch('gc.root_bead_id')).first
     member = rows('show',root.fetch('metadata').fetch('gc.drain_member_id')).first.fetch('metadata')
     id = member.fetch('bf.unit_id')
@@ -49,7 +51,8 @@ def work(step, role)
     raise "unexpected unselected Hand #{id}" if @rework && id != 'second'
     raise "premature #{id}" if !@rework && id == 'second' && !@tested.include?('first')
     fields = {'worktree'=>tree, 'branch'=>member.fetch('bf.branch')}
-    if role == 'implementer'
+    if role != 'tester'
+      raise 'wrong specialist' unless role == member.fetch('bf.implementation_role') && role == (id == 'first' ? 'backend' : 'frontend')
       FileUtils.mkdir_p(File.join(tree,'src'))
       if @rework
         raise 'missing operator note' unless member['bf.rework_note'] == 'Improve the second field.'
@@ -63,15 +66,17 @@ def work(step, role)
         'files'=>[{'path'=>"src/#{id}",'status'=>(@rework ? 'modified' : 'added')}],'outside_surface'=>[],'commands'=>[],
         'acceptance'=>[{'criterion'=>"Read #{id}",'met'=>true,'evidence'=>'Read the field value.'}])
     else
+      raise 'unrequested Tester' unless id == 'first'
       raise 'missing implementation' unless File.read(File.join(tree,'src',id)).strip == (@rework ? "Revised #{id}" : id)
       fields.merge!('head_sha'=>cmd(*git,'rev-parse','HEAD'),
         'commands'=>[{'name'=>'test','command'=>'test -f specs/report/source.md','exit_code'=>0}],
         'acceptance'=>[{'criterion'=>"Read #{id}",'test_ids'=>["read-#{id}"],'result'=>'pass','evidence'=>"Read #{id} in its checkout."}])
       @tested << id
     end
-    finish(step,role,fields)
+    finish(step,role == 'tester' ? 'tester' : 'implementer',fields)
   when 'integrator'
-    raise 'integration began before every Tester passed' unless @tested.sort == (@rework ? ['second'] : %w[first second])
+    raise 'integration began before the assigned crew finished' unless
+      @tested == (@rework ? [] : ['first']) && @tips.keys.sort == (@rework ? ['second'] : %w[first second])
     git = ['git','-C',@tree]
     commits = []
     @units.each do |u|
@@ -139,11 +144,11 @@ loop do
     m = item.fetch('metadata', {})
     target = m['gc.routed_to'].to_s
     role = target.delete_prefix('fixture/bulletfarm.')
-    if %w[architect implementer tester integrator].include?(role) && m['gc.attempt']
+    if %w[architect backend frontend fullstack tester integrator].include?(role) && m['gc.attempt']
       work(item,role)
       activity = true
     elsif target.end_with?('core.control-dispatcher') && %w[ralph workflow-finalize drain check].include?(m['gc.kind'])
-      cmd(*GC,'convoy','control',item.fetch('id'))
+      cmd(*NATIVE,'convoy','control',item.fetch('id'))
       activity = true
     end
   end
