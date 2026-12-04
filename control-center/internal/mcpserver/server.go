@@ -52,6 +52,11 @@ func gateRoute(run, gate, action string) string {
 	return "/api/v1/runs/" + url.PathEscape(run) + "/gates/" + url.PathEscape(gate) + "/" + action
 }
 
+type reviewFeedbackSelection struct {
+	ID       string   `json:"id" jsonschema:"Published run convoy ID"`
+	Snapshot string   `json:"snapshot" jsonschema:"Digest returned by list_review_feedback"`
+	Comments []string `json:"comments" jsonschema:"Selected comment IDs"`
+}
 type reworkRequest struct {
 	ID    string   `json:"id" jsonschema:"Finished run convoy id"`
 	Note  string   `json:"note" jsonschema:"Feedback to address"`
@@ -147,6 +152,13 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 			return "/api/v1/runs/" + url.PathEscape(in.ID) + "/send-back", map[string]string{"note": in.Note}
 		})
 
+	feedbackRoute := func(id string) string { return "/api/v1/runs/" + url.PathEscape(id) + "/review-feedback" }
+	bind(server, api, "list_review_feedback", "List selectable review comments on the run's original change.", "GET",
+		func(in runID) (string, any) { return feedbackRoute(in.ID), nil })
+	bind(server, api, "apply_review_feedback", "Schedule rework for the selected comments in a previously read snapshot.", "POST",
+		func(in reviewFeedbackSelection) (string, any) {
+			return feedbackRoute(in.ID), apigen.ReviewFeedbackSelection{Snapshot: in.Snapshot, Comments: in.Comments}
+		})
 	bind(server, api, "rework_run", "Reopen a finished run to address operator feedback.", "POST", func(in reworkRequest) (string, any) {
 		return "/api/v1/runs/" + url.PathEscape(in.ID) + "/rework", apigen.ReworkRequest{Note: in.Note, Units: in.Units}
 	})

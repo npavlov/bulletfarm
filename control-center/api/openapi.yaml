@@ -663,6 +663,48 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/review-feedback:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listReviewFeedback
+      tags: [runs]
+      summary: Read authored comments on the run's original published change.
+      responses:
+        "200":
+          description: Comments bound to the open change and its revision.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReviewFeedback" }
+        "409":
+          description: The published change is unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    post:
+      operationId: applyReviewFeedback
+      tags: [runs]
+      summary: Send selected comments to the pipeline as rework.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewFeedbackSelection" }
+      responses:
+        "200":
+          description: Work scheduled on the original run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignActionResult" }
+        "409":
+          description: The selection is invalid or the feedback changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/rework:
     parameters:
       - { name: runId, in: path, required: true, schema: { type: string } }
@@ -905,6 +947,37 @@ components:
         output: { type: string }
         cacheRead: { type: string }
         cacheWrite: { type: string }
+    ReviewFeedback:
+      type: object
+      required: [runId, changeUrl, headSha, snapshot, comments]
+      properties:
+        runId: { type: string }
+        changeUrl: { type: string }
+        headSha: { type: string }
+        snapshot: { type: string, pattern: "^[a-f0-9]{64}$" }
+        comments:
+          type: array
+          items:
+            type: object
+            required: [id, author, body]
+            properties:
+              id: { type: string }
+              author: { type: string }
+              body: { type: string }
+              path: { type: string }
+              line: { type: integer }
+              resolved: { type: boolean }
+              outdated: { type: boolean }
+    ReviewFeedbackSelection:
+      type: object
+      required: [snapshot, comments]
+      properties:
+        snapshot: { type: string, pattern: "^[a-f0-9]{64}$" }
+        comments:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string }
     ReworkRequest:
       type: object
       required: [note]

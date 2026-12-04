@@ -447,6 +447,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/review-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        /** Read authored comments on the run's original published change. */
+        get: operations["listReviewFeedback"];
+        put?: never;
+        /** Send selected comments to the pipeline as rework. */
+        post: operations["applyReviewFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{runId}/rework": {
         parameters: {
             query?: never;
@@ -631,6 +651,25 @@ export interface components {
             output: string;
             cacheRead: string;
             cacheWrite: string;
+        };
+        ReviewFeedback: {
+            runId: string;
+            changeUrl: string;
+            headSha: string;
+            snapshot: string;
+            comments: {
+                id: string;
+                author: string;
+                body: string;
+                path?: string;
+                line?: number;
+                resolved?: boolean;
+                outdated?: boolean;
+            }[];
+        };
+        ReviewFeedbackSelection: {
+            snapshot: string;
+            comments: string[];
         };
         ReworkRequest: {
             note: string;
@@ -1942,6 +1981,74 @@ export interface operations {
             };
             /** @description Invalid input or the run cannot accept this action. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    listReviewFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comments bound to the open change and its revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewFeedback"];
+                };
+            };
+            /** @description The published change is unavailable. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    applyReviewFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewFeedbackSelection"];
+            };
+        };
+        responses: {
+            /** @description Work scheduled on the original run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignActionResult"];
+                };
+            };
+            /** @description The selection is invalid or the feedback changed. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

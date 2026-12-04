@@ -684,6 +684,29 @@ type ReviewDispatchResult struct {
 // ReviewDispatchResultStatus defines model for ReviewDispatchResult.Status.
 type ReviewDispatchResultStatus string
 
+// ReviewFeedback defines model for ReviewFeedback.
+type ReviewFeedback struct {
+	ChangeUrl string `json:"changeUrl"`
+	Comments  []struct {
+		Author   string `json:"author"`
+		Body     string `json:"body"`
+		Id       string `json:"id"`
+		Line     int    `json:"line,omitempty"`
+		Outdated bool   `json:"outdated,omitempty"`
+		Path     string `json:"path,omitempty"`
+		Resolved bool   `json:"resolved,omitempty"`
+	} `json:"comments"`
+	HeadSha  string `json:"headSha"`
+	RunId    string `json:"runId"`
+	Snapshot string `json:"snapshot"`
+}
+
+// ReviewFeedbackSelection defines model for ReviewFeedbackSelection.
+type ReviewFeedbackSelection struct {
+	Comments []string `json:"comments"`
+	Snapshot string   `json:"snapshot"`
+}
+
 // ReviewHistoryEntry defines model for ReviewHistoryEntry.
 type ReviewHistoryEntry struct {
 	ChangeNumber int `json:"changeNumber"`
@@ -1020,6 +1043,9 @@ type EditRunDesignJSONRequestBody = DesignEdit
 // SkipGateJSONRequestBody defines body for SkipGate for application/json ContentType.
 type SkipGateJSONRequestBody SkipGateJSONBody
 
+// ApplyReviewFeedbackJSONRequestBody defines body for ApplyReviewFeedback for application/json ContentType.
+type ApplyReviewFeedbackJSONRequestBody = ReviewFeedbackSelection
+
 // ReworkRunJSONRequestBody defines body for ReworkRun for application/json ContentType.
 type ReworkRunJSONRequestBody = ReworkRequest
 
@@ -1139,6 +1165,12 @@ type ServerInterface interface {
 	// Request hands-on QA against the finished feature's published head.
 	// (POST /api/v1/runs/{runId}/qa)
 	StartManualQa(w http.ResponseWriter, r *http.Request, runId string)
+	// Read authored comments on the run's original published change.
+	// (GET /api/v1/runs/{runId}/review-feedback)
+	ListReviewFeedback(w http.ResponseWriter, r *http.Request, runId string)
+	// Send selected comments to the pipeline as rework.
+	// (POST /api/v1/runs/{runId}/review-feedback)
+	ApplyReviewFeedback(w http.ResponseWriter, r *http.Request, runId string)
 	// Reopen a published run with feedback and optional design units.
 	// (POST /api/v1/runs/{runId}/rework)
 	ReworkRun(w http.ResponseWriter, r *http.Request, runId string)
@@ -2231,6 +2263,72 @@ func (siw *ServerInterfaceWrapper) StartManualQa(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListReviewFeedback operation middleware
+func (siw *ServerInterfaceWrapper) ListReviewFeedback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReviewFeedback(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApplyReviewFeedback operation middleware
+func (siw *ServerInterfaceWrapper) ApplyReviewFeedback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyReviewFeedback(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReworkRun operation middleware
 func (siw *ServerInterfaceWrapper) ReworkRun(w http.ResponseWriter, r *http.Request) {
 
@@ -2530,6 +2628,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/gates/{gateId}/skip", wrapper.SkipGate)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.ListManualQaReports)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.StartManualQa)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/review-feedback", wrapper.ListReviewFeedback)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/review-feedback", wrapper.ApplyReviewFeedback)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/rework", wrapper.ReworkRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/send-back", wrapper.SendBackRunDesign)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
@@ -3604,6 +3704,77 @@ func (response StartManualQa502JSONResponse) VisitStartManualQaResponse(w http.R
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListReviewFeedbackRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type ListReviewFeedbackResponseObject interface {
+	VisitListReviewFeedbackResponse(w http.ResponseWriter) error
+}
+
+type ListReviewFeedback200JSONResponse ReviewFeedback
+
+func (response ListReviewFeedback200JSONResponse) VisitListReviewFeedbackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListReviewFeedback409JSONResponse Error
+
+func (response ListReviewFeedback409JSONResponse) VisitListReviewFeedbackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListReviewFeedback502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListReviewFeedback502JSONResponse) VisitListReviewFeedbackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApplyReviewFeedbackRequestObject struct {
+	RunId string `json:"runId"`
+	Body  *ApplyReviewFeedbackJSONRequestBody
+}
+
+type ApplyReviewFeedbackResponseObject interface {
+	VisitApplyReviewFeedbackResponse(w http.ResponseWriter) error
+}
+
+type ApplyReviewFeedback200JSONResponse DesignActionResult
+
+func (response ApplyReviewFeedback200JSONResponse) VisitApplyReviewFeedbackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApplyReviewFeedback409JSONResponse Error
+
+func (response ApplyReviewFeedback409JSONResponse) VisitApplyReviewFeedbackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApplyReviewFeedback502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ApplyReviewFeedback502JSONResponse) VisitApplyReviewFeedbackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ReworkRunRequestObject struct {
 	RunId string `json:"runId"`
 	Body  *ReworkRunJSONRequestBody
@@ -3849,6 +4020,12 @@ type StrictServerInterface interface {
 	// Request hands-on QA against the finished feature's published head.
 	// (POST /api/v1/runs/{runId}/qa)
 	StartManualQa(ctx context.Context, request StartManualQaRequestObject) (StartManualQaResponseObject, error)
+	// Read authored comments on the run's original published change.
+	// (GET /api/v1/runs/{runId}/review-feedback)
+	ListReviewFeedback(ctx context.Context, request ListReviewFeedbackRequestObject) (ListReviewFeedbackResponseObject, error)
+	// Send selected comments to the pipeline as rework.
+	// (POST /api/v1/runs/{runId}/review-feedback)
+	ApplyReviewFeedback(ctx context.Context, request ApplyReviewFeedbackRequestObject) (ApplyReviewFeedbackResponseObject, error)
 	// Reopen a published run with feedback and optional design units.
 	// (POST /api/v1/runs/{runId}/rework)
 	ReworkRun(ctx context.Context, request ReworkRunRequestObject) (ReworkRunResponseObject, error)
@@ -4891,6 +5068,65 @@ func (sh *strictHandler) StartManualQa(w http.ResponseWriter, r *http.Request, r
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartManualQaResponseObject); ok {
 		if err := validResponse.VisitStartManualQaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListReviewFeedback operation middleware
+func (sh *strictHandler) ListReviewFeedback(w http.ResponseWriter, r *http.Request, runId string) {
+	var request ListReviewFeedbackRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListReviewFeedback(ctx, request.(ListReviewFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListReviewFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListReviewFeedbackResponseObject); ok {
+		if err := validResponse.VisitListReviewFeedbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApplyReviewFeedback operation middleware
+func (sh *strictHandler) ApplyReviewFeedback(w http.ResponseWriter, r *http.Request, runId string) {
+	var request ApplyReviewFeedbackRequestObject
+
+	request.RunId = runId
+
+	var body ApplyReviewFeedbackJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApplyReviewFeedback(ctx, request.(ApplyReviewFeedbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyReviewFeedback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApplyReviewFeedbackResponseObject); ok {
+		if err := validResponse.VisitApplyReviewFeedbackResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

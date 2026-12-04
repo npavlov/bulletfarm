@@ -104,6 +104,8 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("bulletfarm worktree list-stale --json", `{"worktrees":[]}`)
 	f.Set("bulletfarm worktree clean-stale", "")
 	digest := strings.Repeat("a", 64)
+	f.Set("bulletfarm review-fixes bf-run-1 --json", `{"runId":"bf-run-1","changeUrl":"https://example.invalid/pr/1","headSha":"abc","snapshot":"`+digest+`","comments":[{"id":"gitlab-note:23","author":"reviewer","body":"Handle empty results."}]}`)
+	f.Set("bulletfarm review-fixes bf-run-1 --snapshot "+digest+" --comment gitlab-note:23 --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"","plan_generation":1}`)
 	design := `{"run_id":"bf-run-1","phase":"awaiting_approval","design_path":"/tmp/example/design.md","plan_generation":1,"content":"# Revised design\n","sha256":"` + digest + `"}`
 	f.Set("bulletfarm design bf-run-1 --json", design)
 	f.Set("bulletfarm design bf-run-1 --file <edit> --if-sha256 "+digest+" --json", design)
@@ -167,6 +169,8 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("get_budgets", map[string]any{"run": "bf-run-1"})
 	call("get_usage", map[string]any{"group": "unit", "run": "bf-run-1"})
 	call("list_model_prices", map[string]any{})
+	call("list_review_feedback", map[string]any{"id": "bf-run-1"})
+	call("apply_review_feedback", map[string]any{"id": "bf-run-1", "snapshot": digest, "comments": []string{"gitlab-note:23"}})
 	call("rework_run", map[string]any{"id": "bf-run-1", "note": "Fix formatting", "units": []string{"format"}})
 	call("start_manual_qa", map[string]any{"id": "bf-run-1"})
 	call("list_manual_qa_reports", map[string]any{"id": "bf-run-1"})
