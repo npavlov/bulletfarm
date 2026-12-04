@@ -325,6 +325,29 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/terminal:
+    post:
+      operationId: openRunTerminal
+      tags: [runs]
+      summary: Open a tmux window on the host for this run (loopback only).
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$' }
+      responses:
+        "204":
+          description: The host terminal was requested.
+        "403":
+          description: The request must originate on the host.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The run worktree or host terminal is unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/v1/orders:
     get:
       operationId: listOrders

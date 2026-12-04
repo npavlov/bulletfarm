@@ -524,6 +524,9 @@ type ServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(w http.ResponseWriter, r *http.Request, runId string)
+	// Open a tmux window on the host for this run (loopback only).
+	// (POST /api/v1/runs/{runId}/terminal)
+	OpenRunTerminal(w http.ResponseWriter, r *http.Request, runId string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -966,6 +969,39 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// OpenRunTerminal operation middleware
+func (siw *ServerInterfaceWrapper) OpenRunTerminal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenRunTerminal(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1102,6 +1138,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}/enabled", wrapper.SetReviewOrderEnabled)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
 
 	return m
 }
@@ -1568,6 +1605,40 @@ func (response GetRun502JSONResponse) VisitGetRunResponse(w http.ResponseWriter)
 	return json.NewEncoder(w).Encode(response)
 }
 
+type OpenRunTerminalRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type OpenRunTerminalResponseObject interface {
+	VisitOpenRunTerminalResponse(w http.ResponseWriter) error
+}
+
+type OpenRunTerminal204Response struct {
+}
+
+func (response OpenRunTerminal204Response) VisitOpenRunTerminalResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type OpenRunTerminal403JSONResponse Error
+
+func (response OpenRunTerminal403JSONResponse) VisitOpenRunTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type OpenRunTerminal409JSONResponse Error
+
+func (response OpenRunTerminal409JSONResponse) VisitOpenRunTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// List active paired devices and identify the calling device.
@@ -1618,6 +1689,9 @@ type StrictServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(ctx context.Context, request GetRunRequestObject) (GetRunResponseObject, error)
+	// Open a tmux window on the host for this run (loopback only).
+	// (POST /api/v1/runs/{runId}/terminal)
+	OpenRunTerminal(ctx context.Context, request OpenRunTerminalRequestObject) (OpenRunTerminalResponseObject, error)
 }
 
 type StrictHandlerFunc = strictnethttp.StrictHTTPHandlerFunc
@@ -2075,6 +2149,32 @@ func (sh *strictHandler) GetRun(w http.ResponseWriter, r *http.Request, runId st
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRunResponseObject); ok {
 		if err := validResponse.VisitGetRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenRunTerminal operation middleware
+func (sh *strictHandler) OpenRunTerminal(w http.ResponseWriter, r *http.Request, runId string) {
+	var request OpenRunTerminalRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OpenRunTerminal(ctx, request.(OpenRunTerminalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenRunTerminal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenRunTerminalResponseObject); ok {
+		if err := validResponse.VisitOpenRunTerminalResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

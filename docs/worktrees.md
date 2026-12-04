@@ -34,3 +34,12 @@ history, a clean index and working tree, and passing project checks.
 whose convoy is closed. Use `worktree clean-stale` to recheck their live state
 and apply the same cleanup safeguards. Active runs and unrelated checkouts are
 left alone. A cleanup that retains local work reports its path and exits 1.
+
+### Local terminal
+
+`bulletfarm terminal RUN` attaches the current host terminal to a plain tmux
+session in the run worktree. In the local panel, open Run terminal, choose
+the run and select **Open host terminal**. The service opens Terminal on macOS
+or the local terminal emulator on a graphical Linux desktop. On a headless
+host, use the CLI from your host shell. The terminal route checks the request
+peer and host, and the worktree is validated before tmux starts.
