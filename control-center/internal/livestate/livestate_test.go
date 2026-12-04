@@ -1,0 +1,151 @@
+package livestate
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
+)
+
+func fixture(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestGCVersion(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("version --json", `{"commit":"abc","long":false,"ok":true,"schema_version":"1","version":"1.4.2"}`)
+	c := &Client{Runner: f}
+	v, err := c.GCVersion(context.Background())
+	if err != nil || v != "1.4.2" {
+		t.Fatalf("GCVersion = %q, %v", v, err)
+	}
+}
+
+func TestListRunsObject(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy list --json", fixture(t, "convoy_list.json"))
+	runs, err := (&Client{Runner: f}).ListRuns(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 || runs[0].Id != "bf-run-1" || runs[1].Id != "bf-run-2" {
+		t.Fatalf("runs not sorted or missing: %+v", runs)
+	}
+	r := runs[0]
+	if r.Progress.Closed != 2 || r.Progress.Total != 4 || !r.Owned || r.Owner != "operator" || r.Target != "main" {
+		t.Fatalf("run fields: %+v", r)
+	}
+	if len(r.UnitIds) != 4 {
+		t.Fatalf("unit ids: %v", r.UnitIds)
+	}
+}
+
+func TestListRunsJSONLines(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy list --json --rig app", fixture(t, "convoy_list.jsonl"))
+	runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 {
+		t.Fatalf("want 2 runs, got %+v", runs)
+	}
+}
+
+func TestListRunsEmptyIsNotNil(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy list --json", `{"schema_version":"1","ok":true,"convoys":[],"summary":{"total":0}}`)
+	runs, err := (&Client{Runner: f}).ListRuns(context.Background())
+	if err != nil || runs == nil || len(runs) != 0 {
+		t.Fatalf("runs=%v err=%v", runs, err)
+	}
+}
+
+func TestListRunsFailureEnvelope(t *testing.T) {
+	f := gcexec.NewFake()
+	failure := fixture(t, "failure.json")
+	f.SetResponse("convoy list --json", gcexec.Response{
+		Stdout: []byte(failure),
+		Err:    &gcexec.ExitError{Args: []string{"convoy", "list", "--json"}, ExitCode: 1, Stdout: []byte(failure), Stderr: "bd list: exit status 1"},
+	})
+	_, err := (&Client{Runner: f}).ListRuns(context.Background())
+	var up *UpstreamError
+	if !errors.As(err, &up) || up.Code != "command_failed" {
+		t.Fatalf("want upstream command_failed, got %v", err)
+	}
+}
+
+func TestListRunsBadOutput(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy list --json", "not json")
+	_, err := (&Client{Runner: f}).ListRuns(context.Background())
+	var up *UpstreamError
+	if !errors.As(err, &up) || up.Code != "bad_output" {
+		t.Fatalf("want bad_output, got %v", err)
+	}
+}
+
+func TestGetRun(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))
+	d, err := (&Client{Runner: f}).GetRun(context.Background(), "bf-run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Run.Id != "bf-run-1" || d.Run.Progress.Total != 2 || len(d.Units) != 2 {
+		t.Fatalf("detail: %+v", d)
+	}
+	u := d.Units[0]
+	if u.Id != "bf-s1" || u.RunId != "bf-run-1" || u.Status != "closed" || u.Assignee != "architect" {
+		t.Fatalf("unit: %+v", u)
+	}
+	if len(d.Run.UnitIds) != 2 {
+		t.Fatalf("unit ids: %v", d.Run.UnitIds)
+	}
+}
+
+func TestGetRunNotFound(t *testing.T) {
+	f := gcexec.NewFake()
+	f.SetResponse("convoy status bf-nope --json", gcexec.Response{
+		Err: &gcexec.ExitError{ExitCode: 1, Stdout: []byte(fixture(t, "failure.json")), Stderr: "gc convoy status: bead \"bf-nope\" not found"},
+	})
+	_, err := (&Client{Runner: f}).GetRun(context.Background(), "bf-nope")
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+}
+
+func TestGetRunRejectsFlagLikeID(t *testing.T) {
+	f := gcexec.NewFake()
+	_, err := (&Client{Runner: f}).GetRun(context.Background(), "--help")
+	if !errors.Is(err, ErrNotFound) || len(f.Calls()) != 0 {
+		t.Fatalf("flag-like id must not reach gc: err=%v calls=%v", err, f.Calls())
+	}
+}
+
+func TestListOrders(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("order list --json", fixture(t, "order_list.json"))
+	orders, err := (&Client{Runner: f}).ListOrders(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(orders) != 2 || orders[0].ScopedName != "app/nightly-cleanup" {
+		t.Fatalf("orders: %+v", orders)
+	}
+	o := orders[1]
+	if o.Type != "formula" || o.Formula != "review" || o.Trigger != "cooldown" || o.Interval != "5m" || !o.Enabled {
+		t.Fatalf("order: %+v", o)
+	}
+	if orders[0].Enabled || orders[0].Rig != "app" || orders[0].Schedule != "0 3 * * *" {
+		t.Fatalf("order: %+v", orders[0])
+	}
+}
