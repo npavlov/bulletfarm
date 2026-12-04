@@ -262,6 +262,8 @@ make generate   # regenerate internal/apigen from api/openapi.yaml
 
 ## Working in this repository
 
+- **Keep the existing Beads database and its history.** The proposed
+  clean-history migration for public release was cancelled.
 - **Tasks live in `bd`.** No markdown TODO lists, no other tracker. When the
   owner makes a decision, record it on the affected task.
 - **Commit and push to `origin` (github.com/npavlov/bulletfarm) as work is
