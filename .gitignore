@@ -7,3 +7,6 @@
 *.gate.lock*
 
 .DS_Store
+
+# Identity scan: the local list of forbidden strings is never committed (docs/ci.md)
+.identity-denylist

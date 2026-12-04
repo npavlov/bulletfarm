@@ -176,6 +176,17 @@ pnpm typecheck && pnpm lint && pnpm build   # build writes dist/, which the Go s
 - **The rules** above that can be read from source (no raw colours, no
   `--bf-raw-*`, no pixel font sizes or font names outside `tokens.css`, no
   hand-made controls in screens) are checked in `rules.test.ts`.
+- **Screens are linted.** Outside this directory, `eslint.config.js` refuses
+  native `<button>`, `<input>`, `<select>`, `<textarea>`, `<table>`, `<dialog>`
+  and `<a>`, `className` or `style` on a design-system component, colour, type,
+  border or shadow in an inline style, raw colours and `--bf-raw-*` in strings,
+  and imports from inside this directory instead of its index.
+  `screens-lint.test.ts` checks that those rules fire.
+- **The inventory is checked** in `inventory.test.ts`: a row marked done must
+  be exported from `index.ts` and named by a showcase specimen; every exported
+  component needs a row (or a mention in one, like `ToastProvider`); a new
+  component file that is not exported must be declared internal there.
+- `pnpm guard` runs these three checks alone; CI runs it as its own step.
 
 ## Adding a component
 

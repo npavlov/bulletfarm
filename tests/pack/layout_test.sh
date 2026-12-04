@@ -1,8 +1,8 @@
 # Contract: the pack's own rules, checked on the files.
-#   - every agent is rig-scoped and names a tier;
+#   - every agent is rig-scoped, names a tier, and has a receipt schema that parses;
 #   - no agent hand-sets gc.routed_to or replaces the default demand probe;
 #   - no model id appears outside city/providers.toml;
-#   - every shell script parses, and uses no bash 4+ construct.
+#   - every shell script (*.sh, and bin/) parses, and uses no bash 4+ construct.
 . "$(dirname "$0")/../helpers.sh"
 
 cd "$T_ROOT" || exit 1
@@ -12,6 +12,8 @@ for f in agents/*/agent.toml; do
   body="$(grep -v '^[[:space:]]*#' "$f")"
   t_contains "agent $role is rig-scoped" 'scope = "rig"' "$body"
   t_eq "agent $role has a prompt" "yes" "$([ -f "agents/$role/prompt.template.md" ] && echo yes)"
+  t_eq "agent $role has a receipt schema that parses" "yes" \
+    "$(jq -e 'type == "object"' "agents/$role/receipt.schema.json" >/dev/null 2>&1 && echo yes)"
   t_not_contains "agent $role keeps the default demand probe" "scale_check" "$body"
   t_not_contains "agent $role keeps the default work query" "work_query" "$body"
 done
@@ -27,7 +29,8 @@ hits="$(grep -rnE 'claude-(opus|sonnet|haiku|fable)|gpt-[0-9]|"(opus|sonnet|haik
 t_eq "no model id outside city/providers.toml" "" "$hits"
 
 # Every script parses and avoids bash 4+.
-scripts="$(find . -name '*.sh' -not -path './.git/*' -not -path './control-center/*' | sort)"
+# bin/ holds scripts without the .sh suffix (the bulletfarm CLI).
+scripts="$( { find . -name '*.sh' -not -path './.git/*' -not -path './control-center/*'; find ./bin -type f 2>/dev/null; } | sort)"
 for s in $scripts; do
   t_status "bash -n $s" 0 /bin/bash -n "$s"
 done

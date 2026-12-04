@@ -16,6 +16,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
+    "guard": "vitest run src/design-system/rules.test.ts src/design-system/inventory.test.ts src/design-system/screens-lint.test.ts",
     "test:watch": "vitest"
   },
   "dependencies": {

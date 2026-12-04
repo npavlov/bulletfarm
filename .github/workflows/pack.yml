@@ -1,0 +1,66 @@
+# Pack checks: the gc pack, its shell scripts and its contract tests.
+# What each step proves and how to run it locally: docs/ci.md.
+name: Pack checks
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  pack:
+    name: Pack (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS: /bin/bash is 3.2, the bash operators have; tests/run.sh runs
+        # every test under it. Ubuntu: bash 5 with GNU sed, grep and coreutils.
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install gc and bd at the pack's floors
+        run: .github/scripts/install-gas-city.sh
+
+      - name: Shell syntax (bash -n on every tracked script)
+        run: |
+          status=0 count=0 shebang='^#!.*[/ ](ba)?sh([[:space:]]|$)'
+          while IFS= read -r -d '' f; do
+            case "$f" in
+              *.sh|*.bash) ;;
+              *)
+                [ -f "$f" ] || continue
+                first="" && { IFS= read -r first < "$f" || true; }
+                [[ $first =~ $shebang ]] || continue
+                ;;
+            esac
+            count=$((count + 1))
+            /bin/bash -n "$f" || { echo "::error file=$f::bash -n failed"; status=1; }
+          done < <(git ls-files -z)
+          echo "bash -n: $count scripts checked with $(/bin/bash -c 'echo $BASH_VERSION')"
+          exit "$status"
+
+      - name: gc lint
+        run: gc lint .
+
+      - name: Render a city and validate it with gc
+        run: |
+          rig="$RUNNER_TEMP/rig" city="$RUNNER_TEMP/city"
+          mkdir -p "$rig"
+          git -C "$rig" init -q
+          /bin/bash city/create.sh --render-only --city "$city" --rig-name demo --rig-path "$rig"
+          gc config show --validate --city "$city"
+
+      - name: Contract tests (tests/run.sh)
+        run: tests/run.sh

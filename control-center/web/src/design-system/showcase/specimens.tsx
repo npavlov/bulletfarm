@@ -500,7 +500,7 @@ const core: Specimen[] = [
     render: () => <PageHeader title="RUNS" actions={<Button tone="primary">Dispatch spec</Button>} />,
   },
   {
-    name: "Stack, Row, Grid",
+    name: "Stack, Row, Grid, Divider",
     note: "The layout primitives screens may use. Gaps from the space scale. Divider separates groups.",
     render: () => (
       <Stack gap={4}>
