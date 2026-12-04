@@ -197,6 +197,16 @@ type Progress struct {
 	Total  int `json:"total"`
 }
 
+// ReviewOrder defines model for ReviewOrder.
+type ReviewOrder struct {
+	Enabled     bool   `json:"enabled"`
+	Forge       string `json:"forge"`
+	Host        string `json:"host"`
+	Name        string `json:"name"`
+	PauseReason string `json:"pauseReason,omitempty"`
+	Repository  string `json:"repository"`
+}
+
 // Run A run is a Gas City convoy; `id` is the convoy bead id.
 type Run struct {
 	Id       string   `json:"id"`
@@ -298,6 +308,9 @@ type ServerInterface interface {
 	// Exchange a one-time pairing code for a device session.
 	// (POST /api/v1/pairings/exchange)
 	ExchangePairing(w http.ResponseWriter, r *http.Request)
+	// Review watches, including disabled and automatically paused orders.
+	// (GET /api/v1/review-orders)
+	ListReviewOrders(w http.ResponseWriter, r *http.Request)
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(w http.ResponseWriter, r *http.Request)
@@ -430,6 +443,28 @@ func (siw *ServerInterfaceWrapper) ExchangePairing(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExchangePairing(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListReviewOrders operation middleware
+func (siw *ServerInterfaceWrapper) ListReviewOrders(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReviewOrders(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -620,6 +655,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/orders", wrapper.ListOrders)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings", wrapper.CreatePairing)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings/exchange", wrapper.ExchangePairing)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-orders", wrapper.ListReviewOrders)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
 
@@ -787,6 +823,33 @@ func (response ExchangePairing403JSONResponse) VisitExchangePairingResponse(w ht
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListReviewOrdersRequestObject struct {
+}
+
+type ListReviewOrdersResponseObject interface {
+	VisitListReviewOrdersResponse(w http.ResponseWriter) error
+}
+
+type ListReviewOrders200JSONResponse struct {
+	Orders []ReviewOrder `json:"orders"`
+}
+
+func (response ListReviewOrders200JSONResponse) VisitListReviewOrdersResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListReviewOrders502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListReviewOrders502JSONResponse) VisitListReviewOrdersResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListRunsRequestObject struct {
 }
 
@@ -867,6 +930,9 @@ type StrictServerInterface interface {
 	// Exchange a one-time pairing code for a device session.
 	// (POST /api/v1/pairings/exchange)
 	ExchangePairing(ctx context.Context, request ExchangePairingRequestObject) (ExchangePairingResponseObject, error)
+	// Review watches, including disabled and automatically paused orders.
+	// (GET /api/v1/review-orders)
+	ListReviewOrders(ctx context.Context, request ListReviewOrdersRequestObject) (ListReviewOrdersResponseObject, error)
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
@@ -1055,6 +1121,30 @@ func (sh *strictHandler) ExchangePairing(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExchangePairingResponseObject); ok {
 		if err := validResponse.VisitExchangePairingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListReviewOrders operation middleware
+func (sh *strictHandler) ListReviewOrders(w http.ResponseWriter, r *http.Request) {
+	var request ListReviewOrdersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListReviewOrders(ctx, request.(ListReviewOrdersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListReviewOrders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListReviewOrdersResponseObject); ok {
+		if err := validResponse.VisitListReviewOrdersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

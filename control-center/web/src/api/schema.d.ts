@@ -107,6 +107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review watches, including disabled and automatically paused orders. */
+        get: operations["listReviewOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders": {
         parameters: {
             query?: never;
@@ -214,6 +231,14 @@ export interface components {
         RunDetail: {
             run: components["schemas"]["Run"];
             units: components["schemas"]["Unit"][];
+        };
+        ReviewOrder: {
+            name: string;
+            forge: string;
+            host: string;
+            repository: string;
+            enabled: boolean;
+            pauseReason?: string;
         };
         Order: {
             name: string;
@@ -471,6 +496,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    listReviewOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Watch status from the city's order files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        orders: components["schemas"]["ReviewOrder"][];
+                    };
                 };
             };
             502: components["responses"]["UpstreamError"];

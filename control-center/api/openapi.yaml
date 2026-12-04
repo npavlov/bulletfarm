@@ -155,6 +155,25 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/review-orders:
+    get:
+      operationId: listReviewOrders
+      tags: [orders]
+      summary: Review watches, including disabled and automatically paused orders.
+      responses:
+        "200":
+          description: Watch status from the city's order files.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders]
+                properties:
+                  orders:
+                    type: array
+                    items: { $ref: "#/components/schemas/ReviewOrder" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/orders:
     get:
       operationId: listOrders
@@ -313,6 +332,16 @@ components:
         units:
           type: array
           items: { $ref: "#/components/schemas/Unit" }
+    ReviewOrder:
+      type: object
+      required: [name, forge, host, repository, enabled]
+      properties:
+        name: { type: string }
+        forge: { type: string }
+        host: { type: string }
+        repository: { type: string }
+        enabled: { type: boolean }
+        pauseReason: { type: string }
     Order:
       type: object
       required: [name, scopedName, type, trigger, enabled]

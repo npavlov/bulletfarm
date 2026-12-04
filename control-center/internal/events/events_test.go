@@ -243,6 +243,10 @@ func (f *fakeSource) ListOrders(context.Context) ([]apigen.Order, error) {
 	return append([]apigen.Order(nil), f.orders...), f.err
 }
 
+func (f *fakeSource) ListReviewOrders(context.Context) ([]apigen.ReviewOrder, error) {
+	return nil, nil
+}
+
 func drain(sub *Subscription) []apigen.StateEvent {
 	var out []apigen.StateEvent
 	for {
