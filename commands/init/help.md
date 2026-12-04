@@ -1,7 +1,8 @@
 Set up a new city and its first rig. Run `bulletfarm init` and answer the
 prompts. Use `--city DIR` to select the new city's directory and `--rig PATH`
 to select the repository. Review the summary and enter yes to create the
-city and bind the rig. Entering no or ending input cancels setup.
+city, bind the rig and run preflight. If preflight fails, the city stays in
+place so you can correct the reported checks and rerun preflight. Entering no or ending input cancels setup.
 
 The worktree base must be outside the rig. The default branch, worktree
 base, forge, repository and run mode are saved per rig in the city's

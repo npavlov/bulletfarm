@@ -154,4 +154,4 @@ git config --file "$tmp" "rig.$name.forge" "$forge"
 git config --file "$tmp" "rig.$name.repository" "$repo"
 git config --file "$tmp" "rig.$name.runMode" "$mode"
 mv -f "$tmp" "$settings"
-"$PACK_DIR/city/create.sh" --city "$city" --rig-name "$name" --rig-path "$rig" --harness "$harness"
+"$PACK_DIR/city/create.sh" --city "$city" --rig-name "$name" --rig-path "$rig" --harness "$harness" --default-branch "$branch" --preflight

@@ -30,6 +30,8 @@ Usage: city/create.sh --city DIR --rig-name NAME --rig-path DIR [options]
   --rig-name NAME     rig name; first part of every routing identity
   --rig-path DIR      the repository to work on (a git work tree)
   --harness NAME      default harness: claude (default) or codex
+  --default-branch B  rig mainline for gc (default: gc detects it)
+  --preflight         run Bullet Farm readiness checks after store setup
   --city-name NAME    city name (default: basename of --city)
   --hq-prefix P       bead prefix of the city store (default: hq)
   --rig-prefix P      bead prefix of the rig store (default: from the rig name)
@@ -47,7 +49,7 @@ PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$PACK_DIR/lib/beads.sh"
 
 CITY_DIR="" RIG_NAME="" RIG_PATH="" HARNESS="claude" CITY_NAME=""
-HQ_PREFIX="hq" RIG_PREFIX="" RENDER_ONLY=0
+HQ_PREFIX="hq" RIG_PREFIX="" RENDER_ONLY=0 DEFAULT_BRANCH="" PREFLIGHT=0
 
 need_arg() { [ $# -ge 2 ] && [ -n "$2" ] || { bf_err "$1 needs a value"; usage >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
@@ -56,6 +58,8 @@ while [ $# -gt 0 ]; do
     --rig-name)    need_arg "$@"; RIG_NAME="$2"; shift 2 ;;
     --rig-path)    need_arg "$@"; RIG_PATH="$2"; shift 2 ;;
     --harness)     need_arg "$@"; HARNESS="$2"; shift 2 ;;
+    --default-branch) need_arg "$@"; DEFAULT_BRANCH="$2"; shift 2 ;;
+    --preflight)   PREFLIGHT=1; shift ;;
     --city-name)   need_arg "$@"; CITY_NAME="$2"; shift 2 ;;
     --hq-prefix)   need_arg "$@"; HQ_PREFIX="$2"; shift 2 ;;
     --rig-prefix)  need_arg "$@"; RIG_PREFIX="$2"; shift 2 ;;
@@ -66,6 +70,11 @@ while [ $# -gt 0 ]; do
 done
 
 # --- validate ---------------------------------------------------------------
+if [ -n "$DEFAULT_BRANCH" ]; then
+  git check-ref-format --branch "$DEFAULT_BRANCH" >/dev/null && [[ "$DEFAULT_BRANCH" != @\{* ]] \
+    || { bf_err "invalid default branch: $DEFAULT_BRANCH"; exit 2; }
+fi
+[ "$RENDER_ONLY:$PREFLIGHT" != 1:1 ] || { bf_err "--preflight requires stores"; exit 2; }
 [ -n "$CITY_DIR" ] && [ -n "$RIG_NAME" ] && [ -n "$RIG_PATH" ] \
   || { bf_err "--city, --rig-name and --rig-path are required"; usage >&2; exit 2; }
 
@@ -90,6 +99,10 @@ RIG_PATH="$(cd "$RIG_PATH" && pwd)"
 git -C "$RIG_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
   || { bf_err "--rig-path is not a git work tree: $RIG_PATH"; exit 2; }
 
+if [ "$RENDER_ONLY" -eq 0 ] && [ -L "$RIG_PATH/.gitignore" ]; then
+  bf_err "rig .gitignore is a symbolic link: $RIG_PATH/.gitignore"
+  exit 1
+fi
 if [ -f "$CITY_DIR/city.toml" ]; then
   bf_err "$CITY_DIR already holds a city.toml; refusing to overwrite it"
   exit 2
@@ -150,6 +163,10 @@ if [ "$RENDER_ONLY" -eq 1 ]; then
 name = "$RIG_NAME"
 prefix = "$RIG_PREFIX"
 EOF
+  if [ -n "$DEFAULT_BRANCH" ]; then
+    # A git branch can contain a double quote (backslashes are already forbidden).
+    printf 'default_branch = "%s"\n' "${DEFAULT_BRANCH//\"/\\\"}" >> "$CITY_DIR/city.toml"
+  fi
   cat >> "$CITY_DIR/.gc/site.toml" <<EOF
 
 [[rig]]
@@ -184,7 +201,21 @@ say "gc rig add $RIG_NAME (rig store, prefix $RIG_PREFIX)"
 # The rig is declared by gc rig add, not by the template: on gc 1.5.1 a rig
 # that is already declared makes gc rig add try to re-initialize a store whose
 # server is not up yet, and it refuses.
-( cd "$CITY_DIR" && gc rig add "$RIG_PATH" --name "$RIG_NAME" --prefix "$RIG_PREFIX" )
+rig_args=(--name "$RIG_NAME" --prefix "$RIG_PREFIX")
+if [ -n "$DEFAULT_BRANCH" ]; then rig_args+=(--default-branch "$DEFAULT_BRANCH"); fi
+( cd "$CITY_DIR" && gc rig add "$RIG_PATH" "${rig_args[@]}" )
+
+# gc versions differ in which runtime directories they add. Preserve the rig's
+# existing ignore rules and add any missing root entries.
+ignore="$RIG_PATH/.gitignore"
+for entry in .gc/ .claude/ .agents/; do
+  if [ -f "$ignore" ] && grep -Fxq -e "$entry" -e "/$entry" "$ignore" \
+      && git -C "$RIG_PATH" check-ignore -q --no-index -- "$entry"; then
+    continue
+  fi
+  if [ -s "$ignore" ] && [ -n "$(tail -c 1 "$ignore")" ]; then printf '\n' >> "$ignore"; fi
+  printf '/%s\n' "$entry" >> "$ignore"
+done
 
 # --- 3. durability pin -------------------------------------------------------
 say "pinning dolt.auto-commit: on in both stores"
@@ -194,6 +225,16 @@ done
 
 # --- 4. done -----------------------------------------------------------------
 say "city created: $CITY_DIR"
+if [ "$PREFLIGHT" -eq 1 ]; then
+  # The stores are available until the exit trap stops the city.
+  if ! env -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE \
+      "$PACK_DIR/bin/bulletfarm" --city "$CITY_DIR" --rig "$RIG_NAME" preflight; then
+    bf_err "city created, but preflight failed; fix the reported checks and rerun bulletfarm --city '$CITY_DIR' preflight"
+    exit 1
+  fi
+  printf '\nNext: gc start "%s"\n' "$CITY_DIR"
+  exit 0
+fi
 cat <<EOF
 
 Next:
