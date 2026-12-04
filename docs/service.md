@@ -143,6 +143,61 @@ version. They use the same handlers as the HTTP API. For example,
 `list_review_orders` shows configured Witness watches and
 `set_review_order_enabled` accepts an order name and an `enabled` boolean.
 
+### Claude Code and Codex on the host
+
+With the control center running, register its local HTTP endpoint with
+the client you use:
+
+```bash
+claude mcp add --transport http bulletfarm http://127.0.0.1:7788/mcp
+codex mcp add bulletfarm --url http://127.0.0.1:7788/mcp
+```
+
+Open `/mcp` inside the client and look for `bulletfarm`. Ask it to call
+`get_health` to check the connection without changing the city.
+
+### Claude Code and Codex on another device
+
+On the host, create a fresh invitation with `bulletfarm pair`. On the
+client device, set `BULLETFARM_URL` to the origin in the invitation link.
+Run these commands in Bash and paste the code when prompted. The exchange
+registers a separate device named **MCP client** and places its credential
+in the current shell environment.
+
+```bash
+export BULLETFARM_URL=http://bulletfarm.local:7788
+read -r -s -p 'Pairing code: ' pair_code
+printf '\n'
+BULLETFARM_DEVICE_TOKEN=$(
+  printf '%s' "$pair_code" | jq -Rs '{code: ., name: "MCP client"}' |
+    curl --fail --silent --show-error --cookie-jar - \
+      -H 'Content-Type: application/json' --data-binary @- \
+      "$BULLETFARM_URL/api/v1/pairings/exchange" |
+    awk '$6 == "bulletfarm_device" {print $7}'
+)
+unset pair_code
+export BULLETFARM_DEVICE_TOKEN
+```
+
+Register the endpoint for your client and launch it from the same
+environment. The single quotes in the Claude command store a reference
+to the variable in its local configuration. Codex reads the named
+environment variable when connecting.
+
+```bash
+claude mcp add --transport http bulletfarm "$BULLETFARM_URL/mcp" \
+  --header 'Authorization: Bearer ${BULLETFARM_DEVICE_TOKEN}'
+codex mcp add bulletfarm --url "$BULLETFARM_URL/mcp" \
+  --bearer-token-env-var BULLETFARM_DEVICE_TOKEN
+```
+
+After a shell restart, load the device token from your credential store
+before starting the client, or create a new invitation. Revoke **MCP
+client** under **Paired devices** to end its access. See the
+[Claude Code MCP guide](https://code.claude.com/docs/en/mcp) and
+[Codex MCP guide](https://developers.openai.com/codex/mcp) for client
+configuration scopes and settings.
+
 ## Exit status
 
 | Code | Meaning |
