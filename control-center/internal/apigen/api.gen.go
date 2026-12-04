@@ -510,9 +510,20 @@ type Run struct {
 
 // RunDetail defines model for RunDetail.
 type RunDetail struct {
+	// Design Current design.md content when the run has one.
+	Design string    `json:"design,omitempty"`
+	Gates  []RunGate `json:"gates,omitempty"`
+	Phase  string    `json:"phase,omitempty"`
+
+	// ProposalUrl Recorded draft PR or MR URL.
+	ProposalUrl string `json:"proposalUrl,omitempty"`
+
 	// Run A run is a Gas City convoy; `id` is the convoy bead id.
-	Run   Run    `json:"run"`
-	Units []Unit `json:"units"`
+	Run Run `json:"run"`
+
+	// Tokens Recorded tokens including cache reads and writes.
+	Tokens *int64 `json:"tokens,omitempty"`
+	Units  []Unit `json:"units"`
 }
 
 // RunDispatch defines model for RunDispatch.
@@ -536,6 +547,24 @@ type RunEnvironment struct {
 
 // RunEnvironmentState defines model for RunEnvironment.State.
 type RunEnvironmentState string
+
+// RunGate defines model for RunGate.
+type RunGate struct {
+	Attempt int `json:"attempt"`
+
+	// Id Native check bead ID.
+	Id                    string `json:"id"`
+	InfrastructureRetries int    `json:"infrastructureRetries,omitempty"`
+
+	// Outcome gc verdict such as pass, fail, error or timeout.
+	Outcome   string `json:"outcome,omitempty"`
+	Status    string `json:"status"`
+	Stderr    string `json:"stderr,omitempty"`
+	Stdout    string `json:"stdout,omitempty"`
+	Step      string `json:"step"`
+	Truncated bool   `json:"truncated,omitempty"`
+	Unit      string `json:"unit,omitempty"`
+}
 
 // RunList defines model for RunList.
 type RunList struct {

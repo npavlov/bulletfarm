@@ -545,6 +545,31 @@ export interface components {
         RunDetail: {
             run: components["schemas"]["Run"];
             units: components["schemas"]["Unit"][];
+            /** @description Current design.md content when the run has one. */
+            design?: string;
+            phase?: string;
+            /** @description Recorded draft PR or MR URL. */
+            proposalUrl?: string;
+            /**
+             * Format: int64
+             * @description Recorded tokens including cache reads and writes.
+             */
+            tokens?: number;
+            gates?: components["schemas"]["RunGate"][];
+        };
+        RunGate: {
+            /** @description Native check bead ID. */
+            id: string;
+            step: string;
+            unit?: string;
+            attempt: number;
+            status: string;
+            /** @description gc verdict such as pass, fail, error or timeout. */
+            outcome?: string;
+            stdout?: string;
+            stderr?: string;
+            truncated?: boolean;
+            infrastructureRetries?: number;
         };
         ReviewOrderFilters: {
             authors?: string[];

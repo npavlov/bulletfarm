@@ -800,6 +800,27 @@ components:
         units:
           type: array
           items: { $ref: "#/components/schemas/Unit" }
+        design: { type: string, description: Current design.md content when the run has one. }
+        phase: { type: string }
+        proposalUrl: { type: string, description: Recorded draft PR or MR URL. }
+        tokens: { type: integer, format: int64, x-go-type-skip-optional-pointer: false, description: Recorded tokens including cache reads and writes. }
+        gates:
+          type: array
+          items: { $ref: "#/components/schemas/RunGate" }
+    RunGate:
+      type: object
+      required: [id, step, attempt, status]
+      properties:
+        id: { type: string, description: Native check bead ID. }
+        step: { type: string }
+        unit: { type: string }
+        attempt: { type: integer }
+        status: { type: string }
+        outcome: { type: string, description: "gc verdict such as pass, fail, error or timeout." }
+        stdout: { type: string }
+        stderr: { type: string }
+        truncated: { type: boolean }
+        infrastructureRetries: { type: integer }
     ReviewOrderFilters:
       type: object
       properties:
