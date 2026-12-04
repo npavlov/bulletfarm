@@ -23,6 +23,7 @@ import (
 
 type session struct{ ID, Template, Provider, Rig string }
 type claim struct {
+	Status   string `json:"status"`
 	ID       string `json:"id"`
 	Metadata map[string]json.RawMessage
 	Closed   string `json:"closed_at"`
@@ -61,7 +62,7 @@ func CurrentAssignments(ctx context.Context, r gcexec.Runner, rig string) (map[s
 	current := make(map[string]CurrentAssignment)
 	for _, c := range claims {
 		id := c.value("gc.session_id")
-		if id == "" {
+		if id == "" || c.Status != "in_progress" {
 			continue
 		}
 		if _, exists := current[id]; exists {

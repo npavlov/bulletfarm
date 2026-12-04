@@ -23,7 +23,7 @@ const agentRows = `{"sessions":[
 func TestAgentDirectoryScopeClaimsAndStableIdentity(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set(agentDirectoryCmd, agentRows)
-	f.Set(agentClaimsCmd, `[{"id":"iteration-2","metadata":{"gc.session_id":"gc-1","gc.step_id":"implement","gc.root_bead_id":"root-2"}}]`)
+	f.Set(agentClaimsCmd, `[{"id":"old","status":"closed","metadata":{"gc.session_id":"gc-1","bf.run_id":"prior"}},{"id":"iteration-2","status":"in_progress","metadata":{"gc.session_id":"gc-1","gc.step_id":"implement","gc.root_bead_id":"root-2"}}]`)
 	const related = "--rig demo bd list --all --include-ephemeral --limit 0 --id "
 	f.Set(related+"root-2 --json", `[{"id":"root-2","metadata":{"gc.drain_member_id":"member-2"}}]`)
 	f.Set(related+"member-2 --json", `[{"id":"member-2","metadata":{"bf.run_id":"r-one","bf.unit_id":"storage"}}]`)
@@ -65,5 +65,20 @@ func TestStopOnlyVerifiedActiveRigSession(t *testing.T) {
 	f.Set(stop, `{"ok":true,"action":"suspend","state":"suspended","session_id":"gc-2"}`)
 	if _, err = c.StopAgent(context.Background(), "gc-1"); err == nil {
 		t.Fatal("accepted suspension of another session")
+	}
+}
+
+func TestAgentDirectoryResolvesOnlyAnUnambiguousRig(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("rig list --json", `{"rigs":[{"name":"hq","hq":true},{"name":"demo"}]}`)
+	f.Set(agentDirectoryCmd, `{"sessions":[]}`)
+	c := Client{Runner: f}
+	agents, err := c.ListAgents(context.Background())
+	if err != nil || agents == nil || len(agents) != 0 {
+		t.Fatalf("empty sole rig: %+v %v", agents, err)
+	}
+	f.Set("rig list --json", `{"rigs":[{"name":"demo"},{"name":"other"}]}`)
+	if _, err := c.StopAgent(context.Background(), "gc-one"); err == nil {
+		t.Fatal("suspended with an ambiguous rig")
 	}
 }
