@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/solo/v1",
+  "title": "Solo receipt",
+  "description": "Records one attempt to implement a whole spec in the direct flow. See docs/roles.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["receipt", "role", "run_id", "bead_id", "attempt", "status", "summary", "worktree", "branch"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/solo/v1" },
+    "role": { "const": "solo" },
+    "run_id": { "type": "string", "minLength": 1, "description": "bf.run_id of the claimed bead." },
+    "bead_id": { "type": "string", "minLength": 1, "description": "The claimed solo step bead." },
+    "attempt": { "type": "integer", "minimum": 1, "description": "gc.attempt of the claimed bead; 1 when absent." },
+    "status": { "enum": ["done", "blocked"] },
+    "summary": { "type": "string", "minLength": 1, "description": "What changed, for the tester and draft description." },
+    "blocked_reason": { "type": "string", "minLength": 1 },
+    "worktree": { "type": "string", "pattern": "^/", "description": "Absolute path of the worktree solo worked in." },
+    "branch": { "type": "string", "minLength": 1, "description": "The branch its commits are on." },
+    "commits": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sha", "subject"],
+        "properties": {
+          "sha": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
+          "subject": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "Commits this attempt made, oldest first, full SHAs."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "status"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "pattern": "^[^/]" },
+          "status": { "enum": ["added", "modified", "deleted", "renamed"] },
+          "old_path": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "Every path the commits change, relative to the worktree root."
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "command", "exit_code"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "description": "The project profile's key for the command, e.g. build, test, lint." },
+          "command": { "type": "string", "minLength": 1, "description": "The command as run, copied from the profile." },
+          "exit_code": { "type": "integer" }
+        }
+      },
+      "description": "Profile commands and their actual results on the last pass."
+    },
+    "acceptance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion", "met", "evidence"],
+        "properties": {
+          "criterion": { "type": "string", "minLength": 1, "description": "One acceptance criterion from the spec." },
+          "met": { "type": "boolean" },
+          "evidence": { "type": "string", "minLength": 1, "description": "A test name, a command output line, or a file:line." }
+        }
+      },
+      "description": "One entry per acceptance criterion of the spec."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "blocked" } } },
+      "then": { "required": ["blocked_reason"] }
+    },
+    {
+      "if": { "properties": { "status": { "const": "done" } } },
+      "then": {
+        "required": ["commits", "files", "commands", "acceptance"],
+        "properties": {
+          "commits": { "minItems": 1 },
+          "files": { "minItems": 1 },
+          "commands": { "items": { "properties": { "exit_code": { "const": 0 } } } },
+          "acceptance": { "minItems": 1, "items": { "properties": { "met": { "const": true } } } }
+        }
+      }
+    }
+  ]
+}

@@ -32,3 +32,7 @@ agent = "implementer"
 [[pack.requires]]
 scope = "rig"
 agent = "integrator"
+
+[[pack.requires]]
+scope = "rig"
+agent = "solo"

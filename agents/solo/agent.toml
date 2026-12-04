@@ -1,0 +1,8 @@
+description = "Solo: implements a whole spec in the direct flow."
+scope = "rig"
+option_defaults = { model = "standard" }
+
+min_active_sessions = 0
+max_active_sessions = 2
+wake_mode = "fresh"
+idle_timeout = "30m"

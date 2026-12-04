@@ -1,6 +1,6 @@
 # Pipeline roles
 
-The roles of the pipeline track (spec → architect → Hands → draft PR/MR), what
+The roles of the pipeline track (full and direct flows), what
 each is given, what it leaves behind, and the receipt its gate checks. Witness
 reviewers and the setup scout are other tracks and are not covered here.
 
@@ -28,10 +28,11 @@ Ground rules this follows (see `AGENTS.md`):
 |---|---|---|---|---|
 | Architect | Architect | `agents/architect` → `<rig>/bulletfarm.architect` | `strong` | design (and, in automatic mode, dispatch) |
 | Implementer | Hand(s) | `agents/implementer` → `<rig>/bulletfarm.implementer` | `cheap` | one unit |
+| Solo implementer | Solo | `agents/solo` → `<rig>/bulletfarm.solo` | `standard` | whole spec in a direct run |
 | Integrator | Integrator | `agents/integrator` → `<rig>/bulletfarm.integrator` | `cheap` | integrate |
 
 Role ids in data (receipts, `role` fields, token attribution) are the agent
-directory names: `architect`, `implementer`, `integrator`.
+directory names listed above.
 
 ## How a run uses them
 
@@ -458,21 +459,20 @@ unit bead, the drain runs one Hand with one unit gate, and the integrator
 still runs and its gate opens the draft (bf-h5s.2.5). It is the same formula
 with N = 1, not a separate path.
 
-**Is the architect skipped?** Not by this design. The single-agent decision
-is the architect's, and the design is what lets a cheap Hand do the whole
-spec without re-deciding things. The owner's note on bf-h5s.2 also allows
-"the architect path is skipped and one model does the whole spec"; if kept, it
-should be an explicit operator choice at dispatch (never automatic), in which:
+## Solo
 
-- there is no architect step and no `design.md`;
-- dispatch creates one unit with id `whole-spec`, surface = the whole worktree,
-  acceptance = "the spec folder's stated outcome, with the profile's commands
-  passing";
-- the Hand reads the spec folder in place of the design; its receipt is the
-  same, its `acceptance` entries quote the spec;
-- the integrator runs as usual and describes the PR from the spec alone.
+An operator selects `--flow direct` at dispatch to give the whole spec to
+one Solo agent. Solo reads the spec folder in the assigned worktree, opens
+linked sources, follows the rig's rules and uses the profile's commands.
+It implements and tests the change on the run branch. The direct flow skips
+the architect, `design.md`, unit beads and the Hand drain.
 
-This is open question 1 below.
+The gate reads `agents/solo/receipt.schema.json`. A successful receipt
+identifies the branch and worktree, commits, changed files, commands with
+their exit codes, and observed evidence for each acceptance criterion in the
+spec. A blocked receipt names the decision or input the run needs. When
+enabled, the tester independently checks the implementation. Publication is
+a gate action.
 
 ## Mapping to gc agents
 
@@ -480,6 +480,7 @@ This is open question 1 below.
 |---|---|---|---|---|
 | Architect | `agents/architect/` | `<rig>/bulletfarm.architect` | 0–2 | existing; prompt and description updated |
 | Hand | `agents/implementer/` | `<rig>/bulletfarm.implementer` | 0–4 | existing; prompt updated |
+| Solo | `agents/solo/` | `<rig>/bulletfarm.solo` | 0–2 | direct flow |
 | Integrator | `agents/integrator/` | `<rig>/bulletfarm.integrator` | 0–2 | new; needs a `[[pack.requires]]` entry in `pack.toml` |
 
 Each directory holds `agent.toml` (tier only, never a model), the prompt
