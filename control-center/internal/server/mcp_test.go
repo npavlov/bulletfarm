@@ -94,7 +94,7 @@ func TestMCPOperatorActions(t *testing.T) {
 		f.Set("bulletfarm order "+act+" review-demo", "")
 	}
 	for _, action := range []string{"start", "stop", "status"} {
-		f.Set("bulletfarm env "+action+" bf-run-1 --json", `{"runId":"bf-run-1","state":"stopped","log":"","url":"","message":""}`)
+		f.Set("bulletfarm env --host-runtime "+action+" bf-run-1 --json", `{"runId":"bf-run-1","state":"stopped","log":"","url":"","message":""}`)
 	}
 	f.Set("bulletfarm retry-gate bf-run-1 gate-1 --operator admin --json", `{"runId":"bf-run-1","gateId":"gate-1","attempt":1,"action":"retry","outcome":"error","operator":"admin"}`)
 	f.Set("bulletfarm skip-gate bf-run-1 gate-1 --operator admin --reason Fixture outage --json", `{"runId":"bf-run-1","gateId":"gate-1","attempt":1,"action":"skip","outcome":"skipped","operator":"admin","reason":"Fixture outage"}`)

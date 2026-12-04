@@ -35,11 +35,12 @@ RUBY
 git -C "$rig" add . && git -C "$rig" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm 'Finished feature' || exit 1
 head="$(git -C "$rig" rev-parse HEAD)"
 "$T_ROOT/city/create.sh" --city "$city" --rig-name demo --rig-path "$rig" > "$T_SCRATCH/create.log" 2>&1 || { cat "$T_SCRATCH/create.log"; exit 1; }
-trap 'if [ -n "$qa" ]; then "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo env stop "$qa" >/dev/null 2>&1 || true; fi; gc stop "$city" >/dev/null 2>&1 || true; t_cleanup' EXIT
+trap 'if [ -n "$qa" ]; then "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo env stop "$qa" >/dev/null 2>&1 || true; fi; t_stop_control_center; gc stop "$city" >/dev/null 2>&1 || true; t_cleanup' EXIT
 if [ -z "${BULLETFARM_CC_BIN:-}" ]; then
   export BULLETFARM_CC_BIN="$T_SCRATCH/bulletfarm-cc"
   (cd "$T_ROOT/control-center" && go build -o "$BULLETFARM_CC_BIN" ./cmd/bulletfarm-cc) || exit 1
 fi
+t_start_control_center "$city" demo || exit 1
 profile_dir="$city/.gc/bulletfarm/profiles/demo"
 mkdir -p "$profile_dir"
 shasum -a 256 "$rig/.bulletfarm/profile.toml" | cut -d' ' -f1 > "$profile_dir/confirmed.sha256"

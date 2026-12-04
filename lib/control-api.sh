@@ -19,7 +19,7 @@ bf_api_request() (
   response="$(mktemp "${TMPDIR:-/tmp}/bf-api.XXXXXX")" || return 2
   trap 'rm -f "$response"' EXIT
   local opts=(--disable --silent --show-error --globoff --noproxy '*' --connect-timeout 3
-    --max-time 30 --request "$method" --header 'Accept: application/json'
+    --max-time "${BF_API_TIMEOUT:-30}" --request "$method" --header 'Accept: application/json'
     --output "$response" --write-out '%{http_code}')
   if [ "$#" -eq 3 ]; then
     opts+=(--header 'Content-Type: application/json' --data-binary @-)

@@ -1001,6 +1001,24 @@ type ApproveRunDesignParams struct {
 	XDesignSHA256 *string `json:"X-Design-SHA256,omitempty"`
 }
 
+// StopRunEnvironmentParams defines parameters for StopRunEnvironment.
+type StopRunEnvironmentParams struct {
+	// Scope Optional SHA-256 of the CLI's canonical city path, newline, and rig name. The host checks it before operating.
+	Scope string `form:"scope,omitempty" json:"scope,omitempty"`
+}
+
+// GetRunEnvironmentParams defines parameters for GetRunEnvironment.
+type GetRunEnvironmentParams struct {
+	// Scope Optional SHA-256 of the CLI's canonical city path, newline, and rig name. The host checks it before operating.
+	Scope string `form:"scope,omitempty" json:"scope,omitempty"`
+}
+
+// StartRunEnvironmentParams defines parameters for StartRunEnvironment.
+type StartRunEnvironmentParams struct {
+	// Scope Optional SHA-256 of the CLI's canonical city path, newline, and rig name. The host checks it before operating.
+	Scope string `form:"scope,omitempty" json:"scope,omitempty"`
+}
+
 // SkipGateJSONBody defines parameters for SkipGate.
 type SkipGateJSONBody struct {
 	Reason string `json:"reason"`
@@ -1153,13 +1171,13 @@ type ServerInterface interface {
 	EditRunDesign(w http.ResponseWriter, r *http.Request, runId string)
 	// Stop the local build and remove preview data.
 	// (DELETE /api/v1/runs/{runId}/environment)
-	StopRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
+	StopRunEnvironment(w http.ResponseWriter, r *http.Request, runId string, params StopRunEnvironmentParams)
 	// Inspect a run preview and its recent log.
 	// (GET /api/v1/runs/{runId}/environment)
-	GetRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
+	GetRunEnvironment(w http.ResponseWriter, r *http.Request, runId string, params GetRunEnvironmentParams)
 	// Start the verified local build and wait for readiness.
 	// (PUT /api/v1/runs/{runId}/environment)
-	StartRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
+	StartRunEnvironment(w http.ResponseWriter, r *http.Request, runId string, params StartRunEnvironmentParams)
 	// Run the same gate verification again without starting a new agent attempt.
 	// (POST /api/v1/runs/{runId}/gates/{gateId}/retry)
 	RetryGate(w http.ResponseWriter, r *http.Request, runId string, gateId string)
@@ -2043,8 +2061,19 @@ func (siw *ServerInterfaceWrapper) StopRunEnvironment(w http.ResponseWriter, r *
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StopRunEnvironmentParams
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.StopRunEnvironment(w, r, runId)
+		siw.Handler.StopRunEnvironment(w, r, runId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2076,8 +2105,19 @@ func (siw *ServerInterfaceWrapper) GetRunEnvironment(w http.ResponseWriter, r *h
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRunEnvironmentParams
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetRunEnvironment(w, r, runId)
+		siw.Handler.GetRunEnvironment(w, r, runId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2109,8 +2149,19 @@ func (siw *ServerInterfaceWrapper) StartRunEnvironment(w http.ResponseWriter, r 
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartRunEnvironmentParams
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.StartRunEnvironment(w, r, runId)
+		siw.Handler.StartRunEnvironment(w, r, runId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3500,7 +3551,8 @@ func (response EditRunDesign502JSONResponse) VisitEditRunDesignResponse(w http.R
 }
 
 type StopRunEnvironmentRequestObject struct {
-	RunId string `json:"runId"`
+	RunId  string `json:"runId"`
+	Params StopRunEnvironmentParams
 }
 
 type StopRunEnvironmentResponseObject interface {
@@ -3526,7 +3578,8 @@ func (response StopRunEnvironment502JSONResponse) VisitStopRunEnvironmentRespons
 }
 
 type GetRunEnvironmentRequestObject struct {
-	RunId string `json:"runId"`
+	RunId  string `json:"runId"`
+	Params GetRunEnvironmentParams
 }
 
 type GetRunEnvironmentResponseObject interface {
@@ -3552,7 +3605,8 @@ func (response GetRunEnvironment502JSONResponse) VisitGetRunEnvironmentResponse(
 }
 
 type StartRunEnvironmentRequestObject struct {
-	RunId string `json:"runId"`
+	RunId  string `json:"runId"`
+	Params StartRunEnvironmentParams
 }
 
 type StartRunEnvironmentResponseObject interface {
@@ -4892,10 +4946,11 @@ func (sh *strictHandler) EditRunDesign(w http.ResponseWriter, r *http.Request, r
 }
 
 // StopRunEnvironment operation middleware
-func (sh *strictHandler) StopRunEnvironment(w http.ResponseWriter, r *http.Request, runId string) {
+func (sh *strictHandler) StopRunEnvironment(w http.ResponseWriter, r *http.Request, runId string, params StopRunEnvironmentParams) {
 	var request StopRunEnvironmentRequestObject
 
 	request.RunId = runId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.StopRunEnvironment(ctx, request.(StopRunEnvironmentRequestObject))
@@ -4918,10 +4973,11 @@ func (sh *strictHandler) StopRunEnvironment(w http.ResponseWriter, r *http.Reque
 }
 
 // GetRunEnvironment operation middleware
-func (sh *strictHandler) GetRunEnvironment(w http.ResponseWriter, r *http.Request, runId string) {
+func (sh *strictHandler) GetRunEnvironment(w http.ResponseWriter, r *http.Request, runId string, params GetRunEnvironmentParams) {
 	var request GetRunEnvironmentRequestObject
 
 	request.RunId = runId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetRunEnvironment(ctx, request.(GetRunEnvironmentRequestObject))
@@ -4944,10 +5000,11 @@ func (sh *strictHandler) GetRunEnvironment(w http.ResponseWriter, r *http.Reques
 }
 
 // StartRunEnvironment operation middleware
-func (sh *strictHandler) StartRunEnvironment(w http.ResponseWriter, r *http.Request, runId string) {
+func (sh *strictHandler) StartRunEnvironment(w http.ResponseWriter, r *http.Request, runId string, params StartRunEnvironmentParams) {
 	var request StartRunEnvironmentRequestObject
 
 	request.RunId = runId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.StartRunEnvironment(ctx, request.(StartRunEnvironmentRequestObject))

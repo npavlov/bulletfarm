@@ -37,12 +37,27 @@ git -C "$BULLETFARM_RIG_DIR" add .
 git -C "$BULLETFARM_RIG_DIR" -c user.name=Demo -c user.email=demo@example.test commit -qm base
 git -C "$BULLETFARM_RIG_DIR" push -q origin main
 bf_worktree_run "$BULLETFARM_RIG_DIR" "$BULLETFARM_WORKTREE_BASE" example main >/dev/null || exit 1
+printf '[[rig]]\nname = "demo"\npath = "%s"\n' "$BULLETFARM_RIG_DIR" > "$BULLETFARM_CITY_DIR/.gc/site.toml"
+export BF_ENV_FIXTURE_CLI="$T_ROOT/bin/bulletfarm"
 cat > "$GC_BIN" <<'FAKE'
 #!/bin/bash
+city=""; rig=""
+while [ "$1" = --city ] || [ "$1" = --rig ]; do
+  case "$1" in --city) city="$2" ;; --rig) rig="$2" ;; esac
+  shift 2
+done
+if [ "$1" = bulletfarm ]; then
+  shift; exec "$BF_ENV_FIXTURE_CLI" --city "$city" --rig "$rig" "$@"
+fi
+if [ "$1" = version ]; then printf 'gc version 1.5.1\n'; exit 0; fi
+[ "$1" = bd ] && [ "$2" = show ] || exit 1
 printf '[{"id":"example","issue_type":"convoy","status":"%s"}]\n' "$(cat "$BULLETFARM_CITY_DIR/convoy-state")"
 FAKE
 chmod +x "$GC_BIN"
 printf open > "$BULLETFARM_CITY_DIR/convoy-state"
+trap 't_stop_control_center; t_cleanup' EXIT
+t_start_control_center "$BULLETFARM_CITY_DIR" demo || exit 1
+
 action() { "$T_ROOT/bin/bulletfarm" env "$1" example --json; }
 t_status "start confirmed build" 0 action start
 url="$(jq -r .url <<< "$T_OUT")"
@@ -53,6 +68,8 @@ t_status "repeated start" 0 action start
 t_eq "starts are idempotent" "$url" "$(jq -r .url <<< "$T_OUT")"
 t_status "status" 0 action status
 t_eq "inspect live build" "$url" "$(jq -r .url <<< "$T_OUT")"
+t_status "a mismatched rig cannot stop this service preview" 1 env BULLETFARM_RIG=another "$T_ROOT/bin/bulletfarm" env stop example --json
+t_eq "scope refusal retains the healthy preview" running "$(action status | jq -r .state)"
 t_status "stop" 0 action stop
 t_eq "stopped" stopped "$(jq -r .state <<< "$T_OUT")"
 t_status "data removed after stop" 1 test -e "$data"
@@ -79,4 +96,7 @@ t_status "a closed convoy stops its build" 0 wait_stopped
 t_status "a closed convoy releases port" 7 curl -fsS --max-time 2 "$url"
 printf '\n# changed\n' >> "$BULLETFARM_WORKTREE_BASE/example/run/.bulletfarm/profile.toml"
 t_status "changed profile requires confirmation" 1 action start
+t_stop_control_center
+t_status "offline preview CLI reports a transport failure" 2 action status
+t_contains "explains how to recover" 'check the service' "$T_OUT"
 t_done

@@ -508,7 +508,10 @@ export interface paths {
     };
     "/api/v1/runs/{runId}/environment": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional SHA-256 of the CLI's canonical city path, newline, and rig name. The host checks it before operating. */
+                scope?: string;
+            };
             header?: never;
             path: {
                 runId: string;
@@ -2154,7 +2157,10 @@ export interface operations {
     };
     getRunEnvironment: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional SHA-256 of the CLI's canonical city path, newline, and rig name. The host checks it before operating. */
+                scope?: string;
+            };
             header?: never;
             path: {
                 runId: string;
@@ -2177,7 +2183,10 @@ export interface operations {
     };
     startRunEnvironment: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional SHA-256 of the CLI's canonical city path, newline, and rig name. The host checks it before operating. */
+                scope?: string;
+            };
             header?: never;
             path: {
                 runId: string;
@@ -2200,7 +2209,10 @@ export interface operations {
     };
     stopRunEnvironment: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional SHA-256 of the CLI's canonical city path, newline, and rig name. The host checks it before operating. */
+                scope?: string;
+            };
             header?: never;
             path: {
                 runId: string;

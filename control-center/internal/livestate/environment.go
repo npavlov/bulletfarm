@@ -2,6 +2,7 @@ package livestate
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -10,12 +11,19 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
 
-func (c *Client) RunEnvironment(ctx context.Context, action, id string) (apigen.RunEnvironment, error) {
+func (c *Client) RunEnvironment(ctx context.Context, action, id, scope string) (apigen.RunEnvironment, error) {
 	var state apigen.RunEnvironment
 	if !runName.MatchString(id) || (action != "start" && action != "status" && action != "stop") {
 		return state, asUpstream("preview", errors.New("invalid run or preview action"))
 	}
-	args := append(c.rigArgs(), "bulletfarm", "env", action, id, "--json")
+	args := append(c.rigArgs(), "bulletfarm", "env", "--host-runtime", action, id)
+	if scope != "" {
+		if decoded, err := hex.DecodeString(scope); err != nil || len(decoded) != 32 {
+			return state, asUpstream("preview", errors.New("invalid preview scope"))
+		}
+		args = append(args, "--expect-scope", scope)
+	}
+	args = append(args, "--json")
 	if action == "start" {
 		ctx = gcexec.WithTimeout(ctx, time.Minute)
 	}

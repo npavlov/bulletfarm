@@ -66,3 +66,32 @@ t_done() {
   printf '  %d of %d assertions failed\n' "$T_FAILS" "$T_COUNT"
   exit 1
 }
+
+# Start the service for a disposable city and publish its loopback URL to
+# operator commands. The caller's EXIT trap should call t_stop_control_center.
+t_start_control_center() {
+  local city="$1" rig="$2" port i
+  if [ -z "${BULLETFARM_CC_BIN:-}" ]; then
+    export BULLETFARM_CC_BIN="$T_SCRATCH/bulletfarm-cc"
+    (cd "$T_ROOT/control-center" && go build -o "$BULLETFARM_CC_BIN" ./cmd/bulletfarm-cc) || return 1
+  fi
+  port="$(ruby --disable-gems -rsocket -e 'TCPServer.open("127.0.0.1", 0) { |s| puts s.addr[1] }')" || return 1
+  export BULLETFARM_API_URL="http://127.0.0.1:$port"
+  "$BULLETFARM_CC_BIN" serve -city "$city" -rig "$rig" -gc "${GC_BIN:-gc}" -listen "127.0.0.1:$port" > "$T_SCRATCH/service.log" 2>&1 &
+  T_CC_PID=$!
+  for ((i=0; i<100; i++)); do
+    if curl --silent --fail --max-time 1 "$BULLETFARM_API_URL/api/v1/network" >/dev/null; then return 0; fi
+    kill -0 "$T_CC_PID" 2>/dev/null || break
+    sleep 0.1
+  done
+  cat "$T_SCRATCH/service.log" >&2
+  return 1
+}
+
+t_stop_control_center() {
+  if [ -n "${T_CC_PID:-}" ]; then
+    kill "$T_CC_PID" 2>/dev/null || true
+    wait "$T_CC_PID" 2>/dev/null || true
+    T_CC_PID=""
+  fi
+}

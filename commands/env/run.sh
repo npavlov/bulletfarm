@@ -4,16 +4,43 @@ dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$dir/../../lib/cli.sh"
 . "$dir/../../lib/city-dir.sh"
 . "$dir/../../lib/rig-dir.sh"
-. "$dir/../../lib/profile.sh"
-. "$dir/../../lib/worktree.sh"
+. "$dir/../../lib/control-api.sh"
 bf_cli_parse "$@" || exit 2
 set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 if [ "$BF_HELP" = 1 ]; then cat "$dir/help.md"; exit 0; fi
+host=0
+if [ "${1:-}" = --host-runtime ]; then host=1; shift; fi
+expected=""
+if [ "$host" = 1 ] && [ "$#" -eq 4 ] && [ "$3" = --expect-scope ]; then expected="$4"; set -- "$1" "$2"; fi
 if [ "$#" -ne 2 ]; then cat "$dir/help.md" >&2; exit 2; fi
 action="$1"; run="$2"
-case "$action" in start|stop|status) ;; *) cat "$dir/help.md" >&2; exit 2 ;; esac
-_bf_worktree_id "$run" || exit 2
-city="$(bf_city_dir)" && bf_resolve_rig "$city" || exit 2
+case "$action" in start) method=PUT ;; stop) method=DELETE ;; status) method=GET ;; *) cat "$dir/help.md" >&2; exit 2 ;; esac
+[[ "$run" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { bf_err "env: invalid run ID"; exit 2; }
+
+# When a city or rig is selected, bind the API request to that service
+# scope. A generic invocation outside a city uses the service's active rig.
+scope=""
+if [ "$host" = 1 ] || [ -n "${BULLETFARM_CITY_DIR:-}${BULLETFARM_RIG:-}${BULLETFARM_RIG_DIR:-}${GC_CITY_PATH:-}${GC_CITY:-}" ] ||
+   bf_city_dir >/dev/null 2>&1; then
+  city="$(bf_city_dir)" && bf_resolve_rig "$city" || exit 2
+  scope="$(ruby --disable-gems -rdigest -e 'print Digest::SHA256.hexdigest(File.realpath(ARGV[0]) + "\n" + ARGV[1])' "$city" "$BF_RIG_NAME")" || exit 2
+fi
+if [ "$host" = 0 ]; then
+  path="/api/v1/runs/$run/environment"
+  if [ -n "$scope" ]; then path="$path?scope=$scope"; fi
+  result="$(BF_API_TIMEOUT=70 bf_api_request "$method" "$path")" || exit $?
+  if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
+    jq -r '[.runId,.state,.url,.message] | map(select(. != null and . != "")) | join("  ")' <<< "$result"
+    jq -r '.log | select(. != null and . != "")' <<< "$result"
+  fi
+  exit 0
+fi
+if [ -n "$expected" ] && [ "$expected" != "$scope" ]; then
+  bf_err 'env: this control center serves a different city or rig; select its loopback address with BULLETFARM_API_URL'
+  exit 1
+fi
+. "$dir/../../lib/profile.sh"
+. "$dir/../../lib/worktree.sh"
 tree=""; profile="{}"
 if [ "$action" = start ]; then
   tree="$(_bf_worktree_path "$BF_RIG_DIR" "$BF_WORKTREE_BASE" "$run/run")" || exit 1

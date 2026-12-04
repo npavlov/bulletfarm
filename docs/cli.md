@@ -113,7 +113,10 @@ Service-backed verbs source `lib/control-api.sh` and call
 `bf_api_request METHOD /api/v1/PATH [JSON_BODY]`. The helper sends the
 request directly to the loopback service at `http://127.0.0.1:7788`.
 Set `BULLETFARM_API_URL` to the service's loopback HTTP origin when it
-uses a different port. A successful response goes to stdout. An HTTP
+uses a different port. Pairing, devices, token accounting and preview
+start/stop/status use this transport. When preview commands select a city
+and rig, the service verifies that selection before touching the preview.
+A successful response goes to stdout. An HTTP
 refusal returns 1, and an unavailable service returns 2 with a diagnostic.
 
 ### Run status and details
