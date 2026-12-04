@@ -168,3 +168,17 @@ derived history and usage rows in one transaction. The service can keep
 running during either operation. Reset preserves paired devices and the
 source records in gc, beads and harness transcripts. Only installed
 importers can recreate the corresponding derived rows.
+
+### Claude usage
+
+The importer selects Claude sessions whose gc template belongs to the
+Bullet Farm pack. It obtains the transcript path from gc and stores the
+response ID, model, timestamp and input, output, cache-read and cache-write
+counts. Session ID and response ID identify an observation across imports.
+When multiple assistant records describe one response, the final usage
+observation replaces the earlier one.
+
+Claims identify the active assignment by session ID and claim time through
+closure. The importer attaches the run, unit and recorded tier for a unique
+matching assignment. Usage outside an identifiable assignment is retained
+with empty attribution fields. Only accounting fields enter SQLite.

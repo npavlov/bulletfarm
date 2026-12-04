@@ -7,6 +7,7 @@ import (
 
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
 	"github.com/npavlov/bulletfarm/control-center/internal/store"
+	tokenusage "github.com/npavlov/bulletfarm/control-center/internal/usage"
 )
 
 // Run independently of live polling: an unavailable history source must not
@@ -21,6 +22,9 @@ func startHistoryImport(ctx context.Context, st *store.Store, source *livestate.
 		for {
 			if err := st.ImportHistory(ctx, source.Runner, source.Rig); err != nil && ctx.Err() == nil {
 				log.Warn("history import failed", "err", err)
+			}
+			if err := tokenusage.ImportClaude(ctx, source.Runner, source.Rig, st); err != nil && ctx.Err() == nil {
+				log.Warn("Claude usage import failed", "err", err)
 			}
 			select {
 			case <-ctx.Done():
