@@ -68,6 +68,8 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_runs", "List open runs and progress.", "GET", noArgs("/api/v1/runs"))
 	bind(server, api, "get_run", "Read a run and its units.", "GET", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID), nil })
 	bind(server, api, "list_orders", "List orders known to Gas City.", "GET", noArgs("/api/v1/orders"))
+	bind(server, api, "dispatch_review", "Start a manual Witness review or preview matching changes with dryRun.", "POST",
+		func(in apigen.DispatchReviewJSONRequestBody) (string, any) { return "/api/v1/reviews/dispatch", in })
 	bind(server, api, "list_review_orders", "List configured Witness review watches.", "GET", noArgs("/api/v1/review-orders"))
 	bind(server, api, "list_review_history", "Read review history, newest first. Limit defaults to 50 (1–100); offset defaults to 0.", "GET", reviewHistory)
 	named := func(name string) string { return "/api/v1/review-orders/" + url.PathEscape(name) }

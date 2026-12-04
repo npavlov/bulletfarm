@@ -102,6 +102,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	design := `{"run_id":"bf-run-1","phase":"awaiting_approval","design_path":"/tmp/example/design.md","plan_generation":1,"content":"# Revised design\n","sha256":"` + digest + `"}`
 	f.Set("bulletfarm design bf-run-1 --json", design)
 	f.Set("bulletfarm design bf-run-1 --file <edit> --if-sha256 "+digest+" --json", design)
+	f.Set("bulletfarm review --order review-demo --dry-run --json 7", `{"order":"review-demo","status":"preview","changes":[{"number":7,"title":"Example","url":"https://example.org/change/7","headSha":"abc123"}]}`)
 	f.Set("bulletfarm approve bf-run-1 --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/example/design.md","plan_generation":1,"workflow_id":"demo-build","convoy_id":"demo-units"}`)
 	f.Set("bulletfarm send-back bf-run-1 --note Add acceptance checks --json", `{"run_id":"bf-run-1","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":2,"plan_workflow":"demo-plan"}`)
 	f.Set("bulletfarm order list --json", `{"orders":[]}`)
@@ -152,6 +153,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	call("get_run_design", map[string]any{"id": "bf-run-1"})
 	call("edit_run_design", map[string]any{"id": "bf-run-1", "content": "# Revised design\n", "sha256": digest})
+	call("dispatch_review", map[string]any{"order": "review-demo", "change": "7", "dryRun": true})
 	call("approve_run_design", map[string]any{"id": "bf-run-1"})
 	call("send_back_run_design", map[string]any{"id": "bf-run-1", "note": "Add acceptance checks"})
 	call("get_run", map[string]any{"id": "bf-run-1"})
