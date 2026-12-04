@@ -1,0 +1,3 @@
+description = "List or clean assigned worktrees of closed runs"
+[bulletfarm]
+json = true

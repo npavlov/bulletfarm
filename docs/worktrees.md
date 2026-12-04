@@ -29,3 +29,8 @@ build, lint, typecheck and test commands. A conflict attaches the
 Integrator in a full run or Solo in a direct run. The caller waits for the
 workflow verdict. The check requires both original commits in the resolved
 history, a clean index and working tree, and passing project checks.
+
+`bulletfarm --city CITY --rig RIG worktree list-stale --json` lists assignments
+whose convoy is closed. Use `worktree clean-stale` to recheck their live state
+and apply the same cleanup safeguards. Active runs and unrelated checkouts are
+left alone. A cleanup that retains local work reports its path and exits 1.
