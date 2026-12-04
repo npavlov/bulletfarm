@@ -98,3 +98,22 @@ rechecks the entire design and the confirmed profile, commits the reviewed
 file on the run branch, and queues one isolated Hand per unit. A send-back
 keeps the same spec and run worktree and passes the note to a new planning
 attempt. Automatic runs proceed directly from the Architect's validated design.
+
+## Start a run
+
+Choose the rig in the CLI or open the Runs panel and enter a spec path or
+link. Dispatch runs preflight, opens an isolated worktree at the rig's
+configured default branch, checks the confirmed project profile and
+queues the Architect. The run ID is its owned convoy in the rig's bead
+store.
+
+```bash
+bulletfarm --rig widget dispatch specs/export --mode manual --max-hands 4
+bulletfarm --rig widget dispatch https://example.invalid/issues/4 --mode automatic
+```
+
+A folder uses the spec files tracked on the target branch. A standalone
+Markdown file is copied to a folder of its own in the run. A link creates
+a local folder with the URL in `source.md` for the harness to open.
+The CLI prints a resume command if preparation fails after a run was created.
+Retrying that command reuses the existing convoy, worktree and planning workflow.

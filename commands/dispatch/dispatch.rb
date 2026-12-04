@@ -1,0 +1,84 @@
+require 'json'
+require 'open3'
+require 'optparse'
+require_relative '../../lib/design-flow'
+require_relative '../../lib/spec'
+
+def checked(*args)
+  out, err, status = Open3.capture3(*args)
+  raise [err.strip, out.strip].reject(&:empty?).join("\n") unless status.success?
+  out.strip
+end
+
+begin
+  city, name, rig, base, json = ARGV.shift(5)
+  mode = 'manual'
+  cap = 4
+  resume = nil
+  opts = OptionParser.new do |p|
+    p.on('--mode MODE', %w[manual automatic]) { |v| mode = v }
+    p.on('--max-hands NUMBER', Integer) { |v| cap = v }
+    p.on('--flow FLOW', ['full']) { |_| }
+    p.on('--resume RUN') { |v| resume = v }
+  end
+  opts.parse!(ARGV)
+  raise OptionParser::InvalidArgument, 'expected exactly one spec, or --resume RUN' unless ARGV.length == (resume ? 0 : 1)
+  raise OptionParser::InvalidArgument, 'max-hands must be from 1 to 20' unless cap.between?(1, 20)
+  raise OptionParser::InvalidArgument, 'invalid run id' if resume && !resume.match?(/\A[a-z0-9][a-z0-9-]*\z/)
+  pack = File.expand_path('../..', __dir__)
+  checked(File.join(pack, 'bin/bulletfarm'), '--city', city, '--rig', name, 'preflight')
+  gc = [ENV.fetch('GC_BIN', 'gc'), '--city', city, '--rig', name]
+  bd = gc + ['bd']
+  if resume
+    row = JSON.parse(checked(*bd, 'show', resume, '--json')).first
+    meta = row.fetch('metadata')
+    raise 'expected a full-flow run on this rig' unless row['issue_type'] == 'convoy' && meta['bf.flow'] == 'full' && meta['bf.rig'] == name
+    run, target, ref = resume, meta.fetch('bf.target'), meta.fetch('bf.spec_ref')
+  else
+    rig_data = JSON.parse(checked(*gc, 'rig', 'list', '--json')).fetch('rigs').find { |r| r['name'] == name && !r['hq'] }
+    raise 'rig has no default branch' unless rig_data && !(target = rig_data['default_branch']).to_s.empty?
+    checked('git', 'check-ref-format', "refs/heads/#{target}")
+    checked('git', '-C', rig, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', "+refs/heads/#{target}:refs/remotes/origin/#{target}")
+    revision = checked('git', '-C', rig, 'rev-parse', "refs/remotes/origin/#{target}^{commit}")
+    spec = RunSpec.new(rig, ARGV.first, revision)
+    ref = spec.reference
+    attrs = {'bf.rig' => name, 'bf.flow' => 'full', 'bf.mode' => mode, 'bf.max_hands' => cap.to_s,
+             'bf.tester' => 'true', 'bf.phase' => 'preparing', 'bf.plan_generation' => '1',
+             'bf.spec_ref' => ref, 'bf.target' => target}
+    # A native owned convoy in the rig store, with dispatch settings written
+    # atomically. Empty gc convoy create uses the city store even with --rig.
+    title = ref.match?(/\Ahttps?:\/\//i) ? 'Linked specification' : File.basename(ref)
+    run = checked(*bd, 'create', "Feature: #{title}", '--type', 'convoy', '--labels', 'owned',
+                  '--metadata', JSON.generate(attrs), '--silent')
+  end
+  raise 'invalid convoy ID returned by gc' unless run.match?(/\A[a-z0-9][a-z0-9-]*\z/)
+  lib = File.join(pack, 'lib')
+  tree = checked('/bin/bash', '-c', '. "$1/worktree.sh"; bf_worktree_run "$2" "$3" "$4" "$5"',
+                 'prepare-run', lib, rig, base, run, target)
+  # Re-read pinned startup state under the same lock used by subsequent
+  # approvals. Concurrent resumes can only prepare/attach a generation once.
+  lock_dir = File.join(city, '.gc/bulletfarm/run-locks', name)
+  FileUtils.mkdir_p(lock_dir)
+  File.open(File.join(lock_dir, run), 'a', 0600) do |lock|
+    lock.flock(File::LOCK_EX)
+    row = JSON.parse(checked(*bd, 'show', run, '--json')).first
+    if row.fetch('metadata')['bf.phase'] == 'preparing'
+      spec = RunSpec.new(rig, ref, checked('git', '-C', tree, 'rev-parse', 'HEAD'))
+      checked('/bin/bash', File.join(lib, 'profile.sh'), 'confirmed', city, name, tree)
+      spec.prepare(tree, run)
+      checked(*bd, 'update', run, '--set-metadata', "bf.spec_dir=#{spec.directory(run)}", '--set-metadata', 'bf.phase=queuing')
+    end
+  end
+  flow = DesignFlow.new(city, name, rig, base, run)
+  result = flow.with_run do
+    flow.field('phase') == 'queuing' ? flow.queue_architect : flow.state
+  end
+  puts(json == '1' ? JSON.generate(result) : "Run #{run}: #{result.fetch('phase')}")
+rescue OptionParser::ParseError => e
+  warn "dispatch: #{e.message}"
+  exit 2
+rescue StandardError => e
+  warn "dispatch: #{e.message}"
+  warn "Resume with bulletfarm dispatch --resume #{run}" if defined?(run) && run
+  exit 1
+end

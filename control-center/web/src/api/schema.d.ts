@@ -169,7 +169,8 @@ export interface paths {
         /** Open runs (Gas City convoys) with progress. */
         get: operations["listRuns"];
         put?: never;
-        post?: never;
+        /** Start a full-flow feature run in an isolated rig worktree. */
+        post: operations["dispatchRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -486,6 +487,16 @@ export interface components {
         Progress: {
             closed: number;
             total: number;
+        };
+        RunDispatch: {
+            spec: string;
+            /**
+             * @default manual
+             * @enum {string}
+             */
+            mode: "manual" | "automatic";
+            /** @default 4 */
+            max_hands: number;
         };
         DesignActionResult: {
             run_id: string;
@@ -977,6 +988,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunList"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    dispatchRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunDispatch"];
+            };
+        };
+        responses: {
+            /** @description Run convoy and its initial planning state. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignActionResult"];
+                };
+            };
+            /** @description Invalid dispatch settings or specification. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             502: components["responses"]["UpstreamError"];

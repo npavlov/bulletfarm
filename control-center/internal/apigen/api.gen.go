@@ -150,6 +150,24 @@ func (e ReviewOrderSettingsMode) Valid() bool {
 	}
 }
 
+// Defines values for RunDispatchMode.
+const (
+	Automatic RunDispatchMode = "automatic"
+	Manual    RunDispatchMode = "manual"
+)
+
+// Valid indicates whether the value is a known member of the RunDispatchMode enum.
+func (e RunDispatchMode) Valid() bool {
+	switch e {
+	case Automatic:
+		return true
+	case Manual:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunEnvironmentState.
 const (
 	Failed   RunEnvironmentState = "failed"
@@ -497,6 +515,16 @@ type RunDetail struct {
 	Units []Unit `json:"units"`
 }
 
+// RunDispatch defines model for RunDispatch.
+type RunDispatch struct {
+	MaxHands *int            `json:"max_hands,omitempty"`
+	Mode     RunDispatchMode `json:"mode,omitempty"`
+	Spec     string          `json:"spec"`
+}
+
+// RunDispatchMode defines model for RunDispatch.Mode.
+type RunDispatchMode string
+
 // RunEnvironment defines model for RunEnvironment.
 type RunEnvironment struct {
 	Log     string              `json:"log"`
@@ -606,6 +634,9 @@ type SetReviewOrderEnabledJSONRequestBody SetReviewOrderEnabledJSONBody
 // DispatchReviewJSONRequestBody defines body for DispatchReview for application/json ContentType.
 type DispatchReviewJSONRequestBody = ReviewDispatchRequest
 
+// DispatchRunJSONRequestBody defines body for DispatchRun for application/json ContentType.
+type DispatchRunJSONRequestBody = RunDispatch
+
 // EditRunDesignJSONRequestBody defines body for EditRunDesign for application/json ContentType.
 type EditRunDesignJSONRequestBody = DesignEdit
 
@@ -674,6 +705,9 @@ type ServerInterface interface {
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(w http.ResponseWriter, r *http.Request)
+	// Start a full-flow feature run in an isolated rig worktree.
+	// (POST /api/v1/runs)
+	DispatchRun(w http.ResponseWriter, r *http.Request)
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(w http.ResponseWriter, r *http.Request, runId string)
@@ -1220,6 +1254,28 @@ func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// DispatchRun operation middleware
+func (siw *ServerInterfaceWrapper) DispatchRun(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DispatchRun(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRun operation middleware
 func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request) {
 
@@ -1681,6 +1737,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}/enabled", wrapper.SetReviewOrderEnabled)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/reviews/dispatch", wrapper.DispatchReview)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs", wrapper.DispatchRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.GetRunDesign)
@@ -2240,6 +2297,41 @@ func (response ListRuns502JSONResponse) VisitListRunsResponse(w http.ResponseWri
 	return json.NewEncoder(w).Encode(response)
 }
 
+type DispatchRunRequestObject struct {
+	Body *DispatchRunJSONRequestBody
+}
+
+type DispatchRunResponseObject interface {
+	VisitDispatchRunResponse(w http.ResponseWriter) error
+}
+
+type DispatchRun201JSONResponse DesignActionResult
+
+func (response DispatchRun201JSONResponse) VisitDispatchRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DispatchRun400JSONResponse Error
+
+func (response DispatchRun400JSONResponse) VisitDispatchRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DispatchRun502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response DispatchRun502JSONResponse) VisitDispatchRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetRunRequestObject struct {
 	RunId string `json:"runId"`
 }
@@ -2592,6 +2684,9 @@ type StrictServerInterface interface {
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
+	// Start a full-flow feature run in an isolated rig worktree.
+	// (POST /api/v1/runs)
+	DispatchRun(ctx context.Context, request DispatchRunRequestObject) (DispatchRunResponseObject, error)
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(ctx context.Context, request GetRunRequestObject) (GetRunResponseObject, error)
@@ -3177,6 +3272,37 @@ func (sh *strictHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRunsResponseObject); ok {
 		if err := validResponse.VisitListRunsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DispatchRun operation middleware
+func (sh *strictHandler) DispatchRun(w http.ResponseWriter, r *http.Request) {
+	var request DispatchRunRequestObject
+
+	var body DispatchRunJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DispatchRun(ctx, request.(DispatchRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DispatchRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DispatchRunResponseObject); ok {
+		if err := validResponse.VisitDispatchRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

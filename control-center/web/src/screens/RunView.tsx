@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Loader, PageHeader, Select, Stack } from "../design-system";
+import { DispatchRun } from "./DispatchRun";
 import { RunDesign } from "./RunDesign";
 import { RunEnvironment } from "./RunEnvironment";
 
 export function RunView({ id }: { id: string }) {
   const [runs, setRuns] = useState<components["schemas"]["Run"][]>();
+  const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
@@ -17,10 +19,14 @@ export function RunView({ id }: { id: string }) {
     }
     read().catch((err: Error) => { if (!controller.signal.aborted) setError(err.message); });
     return () => controller.abort();
-  }, []);
+  }, [revision]);
   const selected = id || runs?.[0]?.id;
   return <Stack>
     <PageHeader title="Runs" />
+    <DispatchRun onStarted={runId => {
+      setRevision(v => v + 1);
+      window.location.hash = "/runs/" + encodeURIComponent(runId);
+    }} />
     {error && <Banner tone="bad">{error}</Banner>}
     {!runs && !error && <Loader label="Reading active runs" />}
     {runs && runs.length > 0 && <Select label="Run" value={selected || ""}

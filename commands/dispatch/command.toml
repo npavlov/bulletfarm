@@ -1,0 +1,4 @@
+description = "Dispatch a feature specification into an isolated run"
+
+[bulletfarm]
+json = true

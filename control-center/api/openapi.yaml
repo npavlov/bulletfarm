@@ -208,6 +208,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
   /api/v1/runs:
+    post:
+      operationId: dispatchRun
+      tags: [runs]
+      summary: Start a full-flow feature run in an isolated rig worktree.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunDispatch" }
+      responses:
+        "201":
+          description: Run convoy and its initial planning state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignActionResult" }
+        "400":
+          description: Invalid dispatch settings or specification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
     get:
       operationId: listRuns
       tags: [runs]
@@ -702,6 +724,13 @@ components:
       properties:
         closed: { type: integer }
         total: { type: integer }
+    RunDispatch:
+      type: object
+      required: [spec]
+      properties:
+        spec: { type: string, minLength: 1 }
+        mode: { type: string, enum: [manual, automatic], default: manual }
+        max_hands: { type: integer, minimum: 1, maximum: 20, default: 4, x-go-type-skip-optional-pointer: false }
     DesignActionResult:
       type: object
       required: [run_id, phase, design_path, plan_generation]
