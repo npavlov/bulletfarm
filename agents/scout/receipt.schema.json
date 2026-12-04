@@ -56,7 +56,7 @@
     "evidence": {
       "type": "object",
       "propertyNames": {
-        "pattern": "^(build|test|lint|typecheck|format|start|stop|surface_commands\\.[A-Za-z0-9_-]+\\.(build|test|lint|typecheck|format))$"
+        "pattern": "^(build|test|lint|typecheck|format|start|stop|environment\\.health|surface_commands\\.[A-Za-z0-9_-]+\\.(build|test|lint|typecheck|format))$"
       },
       "additionalProperties": {
         "type": "object",

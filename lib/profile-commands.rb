@@ -11,7 +11,9 @@ def profile_commands(profile)
   profile.fetch('surface_commands', {}).each do |area, overrides|
     overrides.each { |k, value| flat["surface_commands.#{area}.#{k}"] = value }
   end
-  %w[start stop].each { |k| flat[k] = commands[k] if commands.key?(k) }
+  flat['start'] = commands['start'] if commands.key?('start')
+  flat['environment.health'] = profile['environment']['health'] if profile.key?('environment')
+  flat['stop'] = commands['stop'] if commands.key?('stop')
   flat
 end
 

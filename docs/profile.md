@@ -161,3 +161,28 @@ these retries at 20 across the step. Once that budget is spent gc applies
 the normal attempt limit. To inspect the distinction, read `gc.outcome`,
 `gc.exit_code`, `gc.check_infra_retry` and the captured `gc.stdout` and
 `gc.stderr` on the check bead with `gc bd show <check-id> --json`.
+
+## Run an isolated local build
+
+A rig with a local build can opt into run environments with its existing
+`commands.start` and `commands.stop` plus an `[environment]` table:
+
+```toml
+[commands]
+start = './scripts/serve --host "$BF_ENV_HOST" --port "$BF_ENV_PORT" --data "$BF_ENV_DATA"'
+stop = './scripts/stop --data "$BF_ENV_DATA"'
+
+[environment]
+health = './scripts/check-ready "$BF_ENV_URL"'
+url = 'http://127.0.0.1:{port}/'
+```
+
+The URL template accepts HTTP or HTTPS on `127.0.0.1` with the literal
+`{port}` and an optional path. A start, health or stop command receives
+`BF_ENV_HOST`, `BF_ENV_PORT`, `BF_ENV_DATA`, `BF_ENV_RUN` and the
+expanded `BF_ENV_URL`. Start uses the assigned address and stores its
+mutable files or isolated database under the assigned data directory.
+Health exits zero when the build is ready. Stop releases resources
+belonging to this instance. Setup verifies these commands with a scratch
+port and data directory. Leave out the environment table for rigs
+without a local preview.

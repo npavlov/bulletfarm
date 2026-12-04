@@ -2,6 +2,7 @@
 require 'digest'
 require_relative 'profile-commands'
 require 'open3'
+require 'socket'
 require 'tempfile'
 require 'tmpdir'
 
@@ -27,13 +28,13 @@ ensure
   reap(pid)
 end
 
-def check_commands(checkout, commands, timeout)
+def check_commands(checkout, commands, timeout, environment)
   groups = []
   results = []
   begin
     commands.each do |key, command|
       began = monotonic
-      pid = Process.spawn('/bin/bash', '-c', command, chdir: checkout, pgroup: true,
+      pid = Process.spawn(environment, '/bin/bash', '-c', command, chdir: checkout, pgroup: true,
                           in: File::NULL, out: STDERR, err: STDERR)
       groups << pid
       status = nil
@@ -80,14 +81,24 @@ begin
     File.binwrite(snapshot, bytes)
     json, parsed = Open3.capture2('/bin/bash', File.join(__dir__, 'profile.sh'), 'json', snapshot)
     exit parsed.exitstatus unless parsed.success?
-    ordered = profile_commands(JSON.parse(json))
+    profile = JSON.parse(json)
+    ordered = profile_commands(profile)
+    environment = {}
+    if profile.key?('environment')
+      port = TCPServer.open('127.0.0.1', 0) { |socket| socket.addr[1] }
+      data = File.join(scratch, 'data')
+      Dir.mkdir(data, 0700)
+      environment = {'BF_ENV_HOST' => '127.0.0.1', 'BF_ENV_PORT' => port.to_s,
+                     'BF_ENV_DATA' => data, 'BF_ENV_RUN' => 'verify',
+                     'BF_ENV_URL' => profile['environment']['url'].sub('{port}', port.to_s)}
+    end
     revision, found = Open3.capture2('git', '-C', rig, 'rev-parse', '--verify', 'HEAD^{commit}')
     abort 'profile verification needs a committed rig revision' unless found.success?
     checkout = File.join(scratch, 'worktree')
     abort 'cannot create profile verification worktree' unless
       system('git', '-C', rig, 'worktree', 'add', '--quiet', '--detach', checkout, revision.strip)
     begin
-      results = check_commands(checkout, ordered, timeout)
+      results = check_commands(checkout, ordered, timeout, environment)
       report = {profile_sha256: Digest::SHA256.hexdigest(bytes), revision: revision.strip,
                 passed: results.all? { |r| %w[passed running].include?(r[:outcome]) }, commands: results}
     ensure

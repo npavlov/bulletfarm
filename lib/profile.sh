@@ -21,7 +21,7 @@ bf_profile_json() {
       ($r[1]) as $line | ($r[2]) as $key
       | if $r[0] == "E" then fail($line; $key)
         elif $r[0] == "T" then
-          if ($key | IN("commands", "surfaces")) then .[$key] = {}
+          if ($key | IN("commands", "surfaces", "environment")) then .[$key] = {}
           elif ($key | test("^surface_commands\\.[a-zA-Z0-9_-]+$"))
           then .surface_commands[$key | split(".")[1]] = {}
           else fail($line; "unknown table [\($key)]") end
@@ -34,6 +34,12 @@ bf_profile_json() {
             if ($v | strings and length > 0 and all(.[]; pathglob))
             then .surfaces[$key | ltrimstr("surfaces.")] = $v
             else fail($line; "\($key) needs distinct repository-relative paths or globs") end
+          elif $key == "environment.health" then
+            if ($v | text) then .environment.health = $v
+            else fail($line; "environment.health needs a nonempty command string") end
+          elif $key == "environment.url" then
+            if ($v | type == "string" and test("^https?://127[.]0[.]0[.]1:[{]port[}](/[^[:space:][:cntrl:]\\\\]*)?$"))
+            then .environment.url = $v else fail($line; "expected a loopback HTTP URL with the {port} placeholder") end
           elif ($key | startswith("commands.")) and ($key | ltrimstr("commands.") | command_name) then
             if ($v | text) then .commands[$key | ltrimstr("commands.")] = $v
             else fail($line; "\($key) needs a nonempty command string") end
@@ -46,6 +52,8 @@ bf_profile_json() {
       elif .languages == null then fail(1; "missing languages")
       elif (.surfaces | length) == 0 then fail(1; "define at least one area in [surfaces]")
       elif .commands == null then fail(1; "missing [commands] table")
+      elif .environment != null and ([.commands.start, .commands.stop, .environment.health, .environment.url] | any(. == null))
+      then fail(1; "environment requires commands.start, commands.stop, environment.health and environment.url")
       elif ((.surface_commands // {} | keys) - (.surfaces | keys) | length) > 0 then fail(1; "surface_commands refers to an undefined surface")
       else . end' || return 1
 }
