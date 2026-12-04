@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExampleScreen } from "./design-system/showcase/ExampleScreen";
+import { ReviewOrders } from "./screens/ReviewOrders";
 import { NetworkSettings } from "./screens/NetworkSettings";
 import { Showcase } from "./design-system/showcase/Showcase";
 
@@ -21,6 +22,7 @@ function useHash(): string {
  */
 export function App() {
   const hash = useHash();
+  if (hash === "#/witness") return <ReviewOrders />;
   if (hash === "#/settings/network") return <NetworkSettings />;
   if (hash === "#/showcase/screen") return <ExampleScreen />;
   return <Showcase />;
