@@ -140,3 +140,24 @@ command, the full check uses the available surface commands of that kind.
 Identical command strings run once. Both commands require the confirmed
 profile from the worktree. The check set includes build, lint, typecheck and
 test. Formatting and environment start/stop remain separate operations.
+
+### How the unit gate reports a result
+
+The unit formula routes each attempt to the rig's Hand pool. The gate loads
+the unit bead through the iteration's workflow root and its drain member.
+It checks the assigned branch, then runs the confirmed commands for the
+planned files and the paths actually changed since the unit's base commit.
+The gate closes the unit bead after a pass.
+
+| Result on the gc check bead | Meaning | Next action |
+|---|---|---|
+| `pass` | Checks ran and passed. | The unit can proceed. |
+| `fail` | A project check failed or the Hand left uncommitted changes. | The same Hand pool gets the failing output, up to three attempts. |
+| `error` | The gate could not read its inputs or execute a required command. | gc retries the check on the same attempt. |
+| `timeout` | The gate exceeded the formula's 30-minute deadline. | gc retries the check on the same attempt. |
+
+The gate returns exit 75 for an infrastructure error. Gas City 1.5.1 bounds
+these retries at 20 across the step. Once that budget is spent gc applies
+the normal attempt limit. To inspect the distinction, read `gc.outcome`,
+`gc.exit_code`, `gc.check_infra_retry` and the captured `gc.stdout` and
+`gc.stderr` on the check bead with `gc bd show <check-id> --json`.
