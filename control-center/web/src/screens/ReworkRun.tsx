@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Banner, Button, Panel, Stack, TagInput, TextField } from "../design-system";
 
+import { ReviewFeedback } from "./ReviewFeedback";
+
 export function ReworkRun({ run, full, onStarted }: { run: string; full: boolean; onStarted(): void }) {
   const [note, setNote] = useState("");
   const [units, setUnits] = useState<string[]>([]);
@@ -23,11 +25,13 @@ export function ReworkRun({ run, full, onStarted }: { run: string; full: boolean
       setBusy(false);
     }
   }
-  return <Panel title="Rework"><Stack>
+  return <Stack><Panel title="Rework"><Stack>
     {error && <Banner tone="bad">{error}</Banner>}
     <TextField type="multiline" label="Feedback" value={note} onChange={setNote} required />
     {full && <TagInput label="Design units" hint="Enter unit IDs to rerun, or leave empty for a revised design."
       value={units} onChange={setUnits} data />}
     <Button disabled={busy || !note.trim()} onClick={start}>Reopen run</Button>
-  </Stack></Panel>;
+  </Stack></Panel>
+    <ReviewFeedback key={run} run={run} onStarted={onStarted} />
+  </Stack>;
 }
