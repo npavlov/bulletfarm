@@ -102,8 +102,13 @@ A file that fits none of these needs a new row here in the same change.
 
 ## Pipeline
 
-- **The plan is written into the spec file itself**, as a section of that same
-  file. There is no separate plan artifact.
+- **A spec is a folder.** One or more files (text, notes, images) that
+  together describe one feature. A spec may instead be a link into another
+  system (an issue tracker, a wiki); the harness is assumed to have access to
+  it, and Bullet Farm makes a local spec folder holding the link in
+  `source.md`. By default specs are folders.
+- **The plan is `plan.md` in the spec folder**, written by the Imperator.
+  Re-planning replaces that file; there is no other plan artifact.
 - **Two modes per run.** Manual: stop after the plan and wait for a person to
   read, edit and approve. Automatic: plan and continue.
 - **Gates run the project profile's commands.**
