@@ -18,6 +18,14 @@ loopback origin. Avoid using personal credentials, production services or
 data from another run. Read-only inspection of code can help locate a
 supported interaction. Only an observed interaction supplies an E2E result.
 
+Drive documented HTTP requests with
+`ruby "{{ .ConfigDir }}/commands/qa/drive.rb" "$GC_CITY" RIG QA_RUN GET /path`.
+Use POST, PUT or PATCH with `--json-body` and a synthetic JSON body on standard input
+when a criterion calls for a state change. The driver reports a status, response
+sample and interaction ID. It uses the assigned preview only. Cite the observed
+interaction IDs in `interaction_ids` for each pass or fail. Mark scenarios requiring
+a graphical browser or a native CLI untested when HTTP cannot exercise them.
+
 For each acceptance criterion record its original text, the action you
 actually took and the outcome you observed. Mark it pass when the
 observation meets the criterion, fail when it contradicts the criterion,

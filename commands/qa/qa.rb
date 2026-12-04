@@ -144,7 +144,10 @@ class ManualQA < DesignFlow
     write(expected, JSON.generate(inputs))
     profile = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/profile.sh'), 'confirmed', @city, @name, tree))
     raise 'the confirmed profile needs an isolated preview for Manual QA' unless profile['environment']
-    preview = Preview.new(@city, @name, qa).start(tree, profile)
+    # Start the supervisor in a separate process. It must not inherit the
+    # source-run lock that serializes concurrent operator requests.
+    preview = JSON.parse(command(RbConfig.ruby, '--disable-gems', File.join(@pack, 'commands/env/preview.rb'),
+      'start', @city, @name, qa, tree, '1', input: JSON.generate(profile)))
     raise "QA preview could not start: #{preview['message']}" unless preview['state'] == 'running'
     gate = command('/bin/bash', File.join(__dir__, 'gate.sh'), 'install', @city, @name, @rig, @base, qa, @run).strip
     assign = "#{qa}-exercise"
@@ -218,6 +221,13 @@ class ManualQA < DesignFlow
     raise 'QA criteria changed' unless File.file?(expected) && !File.symlink?(expected) && Digest::SHA256.file(expected).hexdigest == m.fetch('bf.qa_expected')
     wanted = JSON.parse(File.binread(expected)).fetch('criteria')
     raise 'QA report must cover every assigned criterion exactly once' unless r.fetch('criteria').map { |item| item.fetch('criterion') }.sort == wanted.sort
+    trace = File.join(dir, 'interactions.jsonl')
+    interactions = File.file?(trace) ? File.foreach(trace).map { |line| JSON.parse(line).fetch('id') } : []
+    r.fetch('criteria').each do |entry|
+      refs = entry.fetch('interaction_ids', [])
+      raise 'pass and fail require an observed QA interaction' if entry['result'] != 'untested' && refs.empty?
+      raise 'QA report cites an unavailable interaction' unless (refs - interactions).empty?
+    end
     r
   end
 end
