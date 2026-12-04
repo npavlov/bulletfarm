@@ -1,12 +1,15 @@
 require_relative '../../lib/env-isolation'
 require 'json'
+require 'tempfile'
 
 # One child supervises the profile commands and owns their process groups.
 # A file lock identifies a live instance, so a stale PID cannot signal
 # another process. Stop requests also work while readiness is pending.
 class Preview
-  def initialize(root, rig, run)
-    @run = run
+  def initialize(city, rig, run)
+    @city, @rig, @run = city, rig, run
+    root = File.join(city, '.gc', 'bulletfarm', 'environments')
+    @boot_file = File.join(root, '.service-boot')
     @ports = File.join(root, '.ports')
     @dir = File.join(root, rig, run)
     @state = File.join(@dir, 'state.json')
@@ -122,23 +125,48 @@ class Preview
     end
   end
 
-  def check(command, tree, environment, timeout)
-    pid = launch(command, tree, environment)
+  def wait_success(pid, timeout)
     deadline = now + timeout
     loop do
       _, result = Process.waitpid2(pid, Process::WNOHANG)
       return result.success? if result
-      break if now >= deadline
+      return false if now >= deadline
       sleep 0.05
     end
-    false
   ensure
     terminate(pid)
+  end
+
+  def check(command, tree, environment, timeout)
+    wait_success(launch(command, tree, environment), timeout)
+  end
+
+  def service_boot
+    File.read(@boot_file)
+  rescue Errno::ENOENT
+    nil # The city can use previews from the CLI before installing the service.
+  end
+
+  def closed_run?
+    Tempfile.create('convoy', @dir) do |out|
+      pid = Process.spawn(ENV.fetch('GC_BIN', 'gc'), '--city', @city, '--rig', @rig,
+                          'bd', 'show', @run, '--json', pgroup: true, in: File::NULL,
+                          out: out, err: File::NULL)
+      return false unless wait_success(pid, 3)
+      out.rewind
+      bead = JSON.parse(out.read)
+      bead = bead.first if bead.is_a?(Array)
+      bead.is_a?(Hash) && bead['id'] == @run && bead['issue_type'] == 'convoy' && bead['status'] == 'closed'
+    end
+  rescue SystemCallError, JSON::ParserError
+    false # An unavailable store is not evidence of closure.
   end
 
   def supervise(tree, profile)
     stopping = false
     %w[TERM INT HUP].each { |sig| Signal.trap(sig) { stopping = true } }
+    boot = service_boot
+    stop_requested = -> { stopping || File.exist?(@stop) || service_boot != boot }
     commands = profile.fetch('commands')
     config = profile.fetch('environment')
     error = ''
@@ -146,16 +174,17 @@ class Preview
       begin
         pid = launch(commands.fetch('start'), tree, env)
         deadline = now + 30
-        until stopping || File.exist?(@stop)
+        until stop_requested.call
           break if check(config.fetch('health'), tree, env, 2)
           raise 'The build did not pass its health check within 30 seconds.' if now >= deadline
           sleep 0.25
         end
-        unless stopping || File.exist?(@stop)
+        unless stop_requested.call
           save('running', '', env.fetch('BF_ENV_URL'))
           next_check = now + 5
-          until stopping || File.exist?(@stop)
+          until stop_requested.call
             if now >= next_check
+              break if closed_run?
               raise 'The running build failed its health check.' unless check(config.fetch('health'), tree, env, 5)
               next_check = now + 5
             end

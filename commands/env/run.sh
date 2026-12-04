@@ -14,7 +14,6 @@ action="$1"; run="$2"
 case "$action" in start|stop|status) ;; *) cat "$dir/help.md" >&2; exit 2 ;; esac
 _bf_worktree_id "$run" || exit 2
 city="$(bf_city_dir)" && bf_resolve_rig "$city" || exit 2
-root="$city/.gc/bulletfarm/environments"
 tree=""; profile="{}"
 if [ "$action" = start ]; then
   tree="$(_bf_worktree_path "$BF_RIG_DIR" "$BF_WORKTREE_BASE" "$run/run")" || exit 1
@@ -25,4 +24,4 @@ if [ "$action" = start ]; then
   printf '%s' "$convoy" | jq -e --arg run "$run" 'if type=="array" then .[0] else . end |
     .id==$run and .issue_type=="convoy" and (.status=="open" or .status=="in_progress" or .status=="blocked")' >/dev/null || { bf_err "env: expected an active convoy"; exit 1; }
 fi
-printf '%s' "$profile" | ruby --disable-gems "$dir/preview.rb" "$action" "$root" "$BF_RIG_NAME" "$run" "$tree" "$BF_JSON"
+printf '%s' "$profile" | ruby --disable-gems "$dir/preview.rb" "$action" "$city" "$BF_RIG_NAME" "$run" "$tree" "$BF_JSON"

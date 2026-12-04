@@ -181,6 +181,9 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 	}()
 	return server.Serve(ctx, cfg.Listen, h, cfg.ShutdownTimeout, log, func(a net.Addr) {
+		if err := markPreviewRestart(cfg.CityDir); err != nil {
+			log.Error("could not notify running previews of service restart", "err", err)
+		}
 		if !cfg.ListenIsLoopback() {
 			stopDiscovery = discovery.Advertise(ctx, a, log)
 		}

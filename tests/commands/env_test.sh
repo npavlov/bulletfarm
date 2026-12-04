@@ -39,9 +39,10 @@ git -C "$BULLETFARM_RIG_DIR" push -q origin main
 bf_worktree_run "$BULLETFARM_RIG_DIR" "$BULLETFARM_WORKTREE_BASE" example main >/dev/null || exit 1
 cat > "$GC_BIN" <<'FAKE'
 #!/bin/bash
-printf '[{"id":"example","issue_type":"convoy","status":"open"}]\n'
+printf '[{"id":"example","issue_type":"convoy","status":"%s"}]\n' "$(cat "$BULLETFARM_CITY_DIR/convoy-state")"
 FAKE
 chmod +x "$GC_BIN"
+printf open > "$BULLETFARM_CITY_DIR/convoy-state"
 action() { "$T_ROOT/bin/bulletfarm" env "$1" example --json; }
 t_status "start confirmed build" 0 action start
 url="$(jq -r .url <<< "$T_OUT")"
@@ -57,6 +58,25 @@ t_eq "stopped" stopped "$(jq -r .state <<< "$T_OUT")"
 t_status "data removed after stop" 1 test -e "$data"
 t_status "cannot connect after stop" 7 curl -fsS --max-time 2 "$url"
 t_status "repeated stop" 0 action stop
+wait_stopped() {
+  local i state
+  for ((i=0; i<80; i++)); do
+    state="$(action status | jq -r .state)" || return 1
+    [ "$state" != stopped ] || return 0
+    sleep 0.1
+  done
+  return 1
+}
+t_status "restart test starts build" 0 action start
+url="$(jq -r .url <<< "$T_OUT")"
+printf changed > "$BULLETFARM_CITY_DIR/.gc/bulletfarm/environments/.service-boot"
+t_status "service restart stops live build" 0 wait_stopped
+t_status "restart releases port" 7 curl -fsS --max-time 2 "$url"
+t_status "abort test starts build" 0 action start
+url="$(jq -r .url <<< "$T_OUT")"
+printf closed > "$BULLETFARM_CITY_DIR/convoy-state"
+t_status "a closed convoy stops its build" 0 wait_stopped
+t_status "a closed convoy releases port" 7 curl -fsS --max-time 2 "$url"
 printf '\n# changed\n' >> "$BULLETFARM_WORKTREE_BASE/example/run/.bulletfarm/profile.toml"
 t_status "changed profile requires confirmation" 1 action start
 t_done

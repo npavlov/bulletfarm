@@ -67,3 +67,7 @@ The equivalent MCP tools are `start_run_environment`,
 `get_run_environment` and `stop_run_environment`. Each takes the run
 `id`. A repeated start returns the same instance. Stopping the build
 runs the profile stop command and removes the preview data directory.
+
+A preview supervisor also stops its instance when the run's convoy closes
+or the control center restarts. A failed read of the convoy keeps the
+preview running until the supervisor can verify closure.
