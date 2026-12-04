@@ -122,6 +122,10 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 			return "/api/v1/runs/" + url.PathEscape(in.ID) + "/send-back", map[string]string{"note": in.Note}
 		})
 
+	qa := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/qa", nil }
+	bind(server, api, "start_manual_qa", "Request hands-on QA of the finished feature at its published commit.", "POST", qa)
+	bind(server, api, "list_manual_qa_reports", "Read reported criteria, observations and outcomes for a finished feature.", "GET", qa)
+
 	env := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/environment", nil }
 	bind(server, api, "get_run_environment", "Inspect a run preview and its recent log.", "GET", env)
 	bind(server, api, "start_run_environment", "Start the confirmed local build and wait for readiness.", "PUT", env)

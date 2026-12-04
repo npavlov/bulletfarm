@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, DataTable, KeyValue, Link, Loader, LogView, Panel, Stack } from "../design-system";
 
+import { ManualQA } from "./ManualQA";
+
 type Detail = components["schemas"]["RunDetail"];
 
 export function RunProgress({ run }: { run: string }) {
@@ -19,7 +21,7 @@ export function RunProgress({ run }: { run: string }) {
     read().catch((e: Error) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [run, revision]);
-  return <Panel title="Run progress" actions={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Refresh progress</Button>}>
+  return <Stack><Panel title="Run progress" actions={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Refresh progress</Button>}>
     <Stack>
       {error && <Banner tone="bad">{error}</Banner>}
       {!error && !detail && <Loader label="Reading run progress" />}
@@ -40,5 +42,7 @@ export function RunProgress({ run }: { run: string }) {
             lines={[gate.stdout, gate.stderr, gate.truncated && "[output truncated]"].filter(Boolean).join("\n").trimEnd().split("\n")} />)}
       </>}
     </Stack>
-  </Panel>;
+  </Panel>
+    {detail?.run.status === "closed" && detail.proposalUrl && <ManualQA run={run} />}
+  </Stack>;
 }
