@@ -6,6 +6,23 @@ posted or only recorded, which pull/merge requests qualify, and how much one
 order may do at once. This page is the file format. `lib/orders.sh` reads and
 checks it.
 
+## Manage orders
+
+Create a disabled watch, inspect it, then enable it:
+
+```bash
+bulletfarm --city "$CITY" order create review-demo --forge github --repository demo/project
+bulletfarm --city "$CITY" order list --json
+bulletfarm --city "$CITY" order enable review-demo
+```
+
+For custom filters and caps, supply a complete order file with
+`order create NAME --file PATH` or `order edit NAME --file PATH`. An edit
+preserves the enabled state. Use `order disable NAME` to pause the watch
+and `order remove NAME` to delete it. Changes appear on gc's next scan.
+The command uses a directory lock and a same-filesystem rename
+so concurrent commands validate against the current order files.
+
 ## Where orders live, and why
 
 **One file per watched repository, in the city: `<city>/orders/review-<name>.toml`.**

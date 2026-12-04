@@ -1,0 +1,39 @@
+# Review orders are validated before gc can see a change.
+. "$(dirname "$0")/../helpers.sh"
+t_scratch
+city="$T_SCRATCH/city"
+mkdir -p "$city"
+: > "$city/city.toml"
+order() { "$T_ROOT/bin/bulletfarm" --city "$city" order "$@"; }
+name=review-demo
+path="$city/orders/$name.toml"
+
+t_status "empty city" 0 order list --json
+t_eq "empty JSON" '{"orders":[]}' "$T_OUT"
+t_status "create" 0 order create "$name" --forge github --repository demo/project
+t_status "list created" 0 order list --json
+t_eq "created disabled with default interval" 'false/5m' "$(echo "$T_OUT" | jq -r '.orders[0] | "\(.enabled)/\(.interval)"')"
+t_status "reject duplicate watch" 1 order create review-other --forge github --repository Demo/Project
+t_status "reject path outside orders directory" 2 order remove ../example
+t_status "turn watch on" 0 order enable "$name"
+sed -e 's/5m/10m/g' -e 's/enabled = true/enabled = false/' -e 's/^\[order\]/[ order ]/' "$path" > "$T_SCRATCH/edit.toml"
+t_status "edit preserving enabled state" 0 order edit "$name" --file "$T_SCRATCH/edit.toml"
+t_status "read edited order" 0 order list --json
+t_eq "changed only requested settings" 'true/10m' "$(echo "$T_OUT" | jq -r '.orders[0] | "\(.enabled)/\(.interval)"')"
+cp -f "$path" "$T_SCRATCH/before"
+printf '[bad\n' > "$T_SCRATCH/bad"
+t_status "reject malformed edit" 1 order edit "$name" --file "$T_SCRATCH/bad"
+t_status "failed edit preserved live file" 0 cmp "$path" "$T_SCRATCH/before"
+t_status "disable" 0 order disable "$name"
+t_status "remove" 0 order remove "$name"
+t_status "removed order absent" 1 test -e "$path"
+
+# Competing creates for the same repository serialize across processes.
+order create review-first --forge gitlab --repository group/app >/dev/null 2>&1 &
+first=$!
+order create review-second --forge gitlab --repository group/app >/dev/null 2>&1 &
+second=$!
+wait "$first"; rc_first=$?
+wait "$second"; rc_second=$?
+t_eq "only one writer succeeds" 1 "$((rc_first + rc_second))"
+t_done
