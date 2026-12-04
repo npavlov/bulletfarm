@@ -35,3 +35,8 @@ or from the host:
 ```sh
 bulletfarm --city CITY --rig RIG qa reports SOURCE_RUN --json
 ```
+
+For a report with failed criteria, **Send failed criteria to rework** sends
+the source run's rework action the tested revision, failed criteria, actions
+and observations. Passing and untested results stay in the QA report. The
+same rework action is available through `bulletfarm rework` and `rework_run`.

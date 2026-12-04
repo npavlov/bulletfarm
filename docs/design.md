@@ -153,3 +153,19 @@ produce real attempt receipts. The native control dispatcher executes the
 plan, both Hand and Tester gates and integration. The test checks the workflow
 verdict, the remote Git revision and a single recorded draft call through
 the offline forge. It requires gc, bd, Dolt, Go and the pack's shell tools.
+
+## Rework a published feature
+
+Use `bulletfarm rework RUN --note "Explain the required change"`, the
+finished run's **Rework** panel, or the `rework_run` MCP tool. Full runs
+return to the Architect with that note and follow the original manual or
+automatic approval setting. Supply a repeated `--unit ID` to send just
+those units back through the Hands, configured Tester and Integrator.
+Their published prerequisites remain in the base commit. Direct runs send
+the note to Solo and retain the original Tester setting.
+
+Rework reopens the source convoy and uses the existing feature branch.
+It verifies the published head, preserves previous assignments and records
+the note and selection per round. An active request with matching arguments
+returns the same workflow. The final gate checks the current PR or MR still
+references the expected branch and revision before its fast-forward push.

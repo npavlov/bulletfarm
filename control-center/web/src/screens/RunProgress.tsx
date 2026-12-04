@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, DataTable, KeyValue, Link, Loader, LogView, Panel, Stack } from "../design-system";
 
+import { ReworkRun } from "./ReworkRun";
 import { ManualQA } from "./ManualQA";
 
 type Detail = components["schemas"]["RunDetail"];
@@ -45,6 +46,8 @@ export function RunProgress({ run }: { run: string }) {
       </>}
     </Stack>
   </Panel>
+    {detail?.run.status === "closed" && detail.proposalUrl &&
+      <ReworkRun run={run} full={detail.flow === "full"} onStarted={() => setRevision(v => v + 1)} />}
     {detail?.run.status === "closed" && detail.proposalUrl && <ManualQA run={run} onRework={() => setRevision(v => v + 1)} />}
   </Stack>;
 }
