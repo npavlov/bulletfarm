@@ -17,7 +17,11 @@ if [ "$action" = install ]; then
   printf '%s\n' "$root/$run-$role.sh"
   exit 0
 fi
-[ "$action" = check ] && [[ "${GC_BEAD_ID:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 75
+if [ "$action" = check ]; then
+  exec ruby --disable-gems "$dir/gate-output.rb" "$city" "$name" "$role" "$run" \
+    /bin/bash "$dir/final-gate.sh" verify "$city" "$name" "$rig" "$base" "$run" "$role"
+fi
+[ "$action" = verify ] && [[ "${GC_BEAD_ID:-}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 75
 row="$("${GC_BIN:-gc}" --city "$city" --rig "$name" bd show "$GC_BEAD_ID" --json)" || exit 75
 attempt="$(jq -er --arg id "$GC_BEAD_ID" --arg run "$run" --arg role "$role" '
   if type=="array" then .[0] else . end | select(.id==$id and .metadata["bf.run_id"]==$run and .metadata["bf.role"]==$role) |

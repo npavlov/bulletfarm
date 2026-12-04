@@ -21,7 +21,11 @@ if [ "$mode" = install ] || [ "$mode" = install-tester ]; then
   printf '%s\n' "$gate"
   exit 0
 fi
-{ [ "$mode" = check ] || [ "$mode" = check-tester ]; } && [ -n "${GC_BEAD_ID:-}" ] || { bf_err 'unit gate needs its gc iteration'; exit 75; }
+if [ "$mode" = check ] || [ "$mode" = check-tester ]; then
+  exec ruby --disable-gems "$dir/gate-output.rb" "$city" "$name" "$role" --unit \
+    /bin/bash "$dir/unit-gate.sh" "verify-${role}" "$city" "$name" "$rig" "$base"
+fi
+{ [ "$mode" = verify-implementer ] || [ "$mode" = verify-tester ]; } && [ -n "${GC_BEAD_ID:-}" ] || { bf_err 'unit gate needs its gc iteration'; exit 75; }
 beads() { "${GC_BIN:-gc}" --city "$city" --rig "$name" bd "$@"; }
 metadata() {
   local data
@@ -40,6 +44,19 @@ tree="$(_bf_worktree_path "$rig" "$base" "$run/units/$unit")" &&
   _bf_worktree_owned "$rig" "$tree" "bulletfarm/unit-$run/$unit" || { bf_err 'assigned unit checkout unavailable'; exit 75; }
 [[ "$GC_BEAD_ID" =~ ^[[:alnum:]][[:alnum:]_.-]*$ ]] || { bf_err 'invalid iteration id'; exit 75; }
 attempt="$(jq -er '(.["gc.attempt"] // "1") | tostring | select(test("^[1-9][0-9]*$"))' <<< "$iteration")" || exit 75
+unit_exit() {
+  local rc=$? logical cap
+  trap - EXIT
+  if [ "$rc" = 1 ] && jq -e 'has("bf.unit_needs")' <<< "$assignment" >/dev/null; then
+    logical="$(field gc.logical_bead_id <<< "$iteration")" || exit 75
+    cap="$(metadata "$logical" | field gc.max_attempts)" || exit 75
+    if [ "$attempt" -ge "$cap" ]; then
+      ruby --disable-gems "$dir/unit-failure.rb" "$city" "$name" "$run" "$member" || exit 75
+    fi
+  fi
+  exit "$rc"
+}
+trap unit_exit EXIT
 receipt="$city/.gc/bulletfarm/receipts/$run/$GC_BEAD_ID.json"
 bf_receipt_check "$role" "$receipt" "$run" "$GC_BEAD_ID" "$attempt" || {
   rc=$?; [ "$rc" = 3 ] && rc=1; exit "$rc";
@@ -66,3 +83,9 @@ if [ -n "$testing" ]; then
 fi
 if [ "$role" = implementer ] && [ "$testing" = true ]; then exit 0; fi
 beads close "$member" --reason "Unit $unit passed the profile checks" >/dev/null || exit 75
+
+latch="$(jq -r '.["bf.success_gate"] // empty' <<< "$assignment")"
+if [ -n "$latch" ]; then
+  owns="$(metadata "$latch" | field bf.success_for)" && [ "$owns" = "$member" ] || exit 75
+  beads close "$latch" --reason "Verified unit $unit at $tip" >/dev/null || exit 75
+fi

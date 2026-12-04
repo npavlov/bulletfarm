@@ -18,7 +18,7 @@ when ['bd', 'create']
   id = args.fetch(args.index('--id') + 1)
   abort "duplicate #{id}" if items.key?(id)
   meta = JSON.parse(args.fetch(args.index('--metadata') + 1))
-  items[id] = {'id' => id, 'title' => title, 'issue_type' => 'task', 'status' => 'open', 'metadata' => meta}
+  items[id] = {'id' => id, 'title' => title, 'issue_type' => 'task', 'status' => args.include?('--status') ? args.fetch(args.index('--status') + 1) : 'open', 'metadata' => meta}
   puts id
 when ['bd', 'dep']
   abort 'expected add' unless args.shift == 'add'
@@ -44,6 +44,10 @@ when ['formula', 'cook']
 when ['bd', 'update']
   row = items.fetch(args.shift)
   args.each_slice(2) do |flag, arg|
+    if flag == '--metadata'
+      row.fetch('metadata').merge!(JSON.parse(arg))
+      next
+    end
     abort "unexpected flag #{flag}" unless flag == '--set-metadata'
     key, value = arg.split('=', 2)
     row.fetch('metadata')[key] = value

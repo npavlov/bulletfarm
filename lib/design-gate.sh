@@ -15,7 +15,11 @@ if [ "$action" = install ]; then
   printf '%s\n' "$gates/$run-$generation.sh"
   exit 0
 fi
-[ "$action" = check ] && [[ "${GC_BEAD_ID:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 75
+if [ "$action" = check ]; then
+  exec ruby --disable-gems "$dir/gate-output.rb" "$city" "$name" architect "$run" \
+    /bin/bash "$dir/design-gate.sh" verify "$city" "$name" "$rig" "$base" "$run" "$generation"
+fi
+[ "$action" = verify ] && [[ "${GC_BEAD_ID:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 75
 row="$("${GC_BIN:-gc}" --city "$city" --rig "$name" bd show "$GC_BEAD_ID" --json)" || exit 75
 attempt="$(jq -er --arg id "$GC_BEAD_ID" 'if type=="array" then .[0] else . end | select(.id==$id) |
   (.metadata["gc.attempt"] // 1) | tostring | select(test("^[1-9][0-9]*$"))' <<< "$row")" || exit 75

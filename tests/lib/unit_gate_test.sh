@@ -31,6 +31,13 @@ cat > "$GC_BIN" <<'FAKE'
 [ "$1" = --city ] && [ "$3" = --rig ] && [ "$4" = widget ] && [ "$5" = bd ] || exit 1
 case "$6" in
 show) cat "$BF_FIXTURE_DIR/$7.json" ;;
+list)
+  if [ -f "$BF_FIXTURE_DIR/gate-record.json" ]; then jq -s . "$BF_FIXTURE_DIR/gate-record.json"; else echo '[]'; fi ;;
+create|update)
+  shift 6
+  while [ "$#" -gt 0 ] && [ "$1" != --metadata ]; do shift; done
+  [ "$#" = 2 ] || exit 1
+  jq -n --argjson metadata "$2" '{id:"iteration-gate",metadata:$metadata,status:"closed"}' > "$BF_FIXTURE_DIR/gate-record.json" ;;
 close) echo "$7" >> "$BF_FIXTURE_DIR/closed" ;;
 *) exit 1 ;;
 esac
@@ -60,6 +67,8 @@ t_status 'missing receipt returns to Hand' 1 "$gate"
 jq -n --arg tree "$tree" --arg sha "$sha" '{receipt:"bulletfarm/implementer/v1",role:"implementer",run_id:"run-1",unit_id:"widget",worktree:$tree,branch:"bulletfarm/unit-run-1/widget",bead_id:"iteration",attempt:1,status:"done",summary:"Scoped change",commits:[{sha:$sha,subject:"Implement the unit"}],files:[{path:"client/it works",status:"added"}],outside_surface:[],commands:[],acceptance:[{criterion:"Client works",met:true,evidence:"client check"}]}' > "$receipt_dir/iteration.json"
 t_status 'failed scoped check' 1 "$gate"
 t_contains 'failed command returned to engine' 'client-check' "$T_OUT"
+t_eq 'durable stdout matches the failing command' client-check "$(jq -r '.metadata["bf.gate_stdout"] | split("\n") | .[1]' "$T_SCRATCH/gate-record.json")"
+t_status 'durable stderr matches the failure delivered to the agent' 0 jq -e '.metadata["bf.gate_stderr"]|contains("failed (exit 1)")' "$T_SCRATCH/gate-record.json"
 t_not_contains 'whole rig skipped' 'global-check' "$T_OUT"
 t_eq 'unit remains open' no "$(if [ -f "$T_SCRATCH/closed" ]; then echo yes; else echo no; fi)"
 assign '["server/tool"]'
