@@ -141,6 +141,16 @@ files, so text with quotes, backticks or newlines needs no escaping.
 `summary` is `null` when the review file has none. One failed comment does
 not stop the rest; the exit code is that of the first failure.
 
+### Existing review discussions
+
+`bf_forge_discussions NUMBER` (CLI operation `discussions NUMBER`) reads
+human feedback from the watched change. GitHub includes inline threads,
+conversation comments and submitted review bodies. GitLab includes the
+notes and replies in merge request discussions. Each entry has a stable
+forge-scoped ID, thread ID, author and body. Positions and resolution state
+are included when the source exposes them. System notes, identified bot
+accounts and Bullet Farm's marked posts are excluded.
+
 ### Idempotency
 
 Every posted body ends with an invisible marker:

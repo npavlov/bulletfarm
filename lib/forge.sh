@@ -525,6 +525,34 @@ _bf_forge_hash() {
 
 _bf_forge_clean_key() { printf '%s' "$1" | tr -c 'A-Za-z0-9._:-' '_'; }
 
+# Normalize human comments and review bodies for Witness. IDs include the
+# endpoint kind because GitHub uses independent comment and review sequences.
+_bf_forge_discussions_impl() {
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "discussions: expected change number"; return; }
+  if [ "$_BF_FORGE" = github ]; then
+    _bf_forge_all "$_BF_REPO_EP/pulls/$1/comments" "$_BF_T/inline.json" || return
+    _bf_forge_all "$_BF_REPO_EP/issues/$1/comments" "$_BF_T/issues.json" || return
+    _bf_forge_all "$_BF_REPO_EP/pulls/$1/reviews" "$_BF_T/reviews.json" || return
+    jq -ns --slurpfile inline "$_BF_T/inline.json" --slurpfile issues "$_BF_T/issues.json" --slurpfile reviews "$_BF_T/reviews.json" '
+      [($inline[0][] | . + {kind:"inline"}), ($issues[0][] | . + {kind:"conversation"}), ($reviews[0][] | . + {kind:"review"})]
+      | map(select(.id != null and .user.type != "Bot" and .state != "PENDING" and ((.body // "") | test("\\S")))
+        | {id:("github-" + .kind + ":" + (.id|tostring)),kind,author:(.user.login // "unknown"),body,
+           thread:("github-" + .kind + ":" + ((.in_reply_to_id // .id)|tostring)),path,line:(.line // .original_line),
+           side:(if .side=="LEFT" then "old" elif .side=="RIGHT" then "new" else null end),
+           outdated:(.kind=="inline" and .line==null and .original_line!=null),url:.html_url,state})
+      | map(select(.body | test("<!-- bulletfarm-review key=[A-Za-z0-9._:-]+ -->\\s*$") | not)) | sort_by(.id)'
+  else
+    _bf_forge_all "$_BF_REPO_EP/merge_requests/$1/discussions" "$_BF_T/discussions.json" || return
+    jq '[.[] as $thread | $thread.notes[] | select(.id!=null and .system!=true and .author.bot!=true and ((.body // "") | test("\\S")))
+      | select(.body | test("<!-- bulletfarm-review key=[A-Za-z0-9._:-]+ -->\\s*$") | not)
+      | {id:("gitlab-note:" + (.id|tostring)),thread:$thread.id,kind:(if .position then "inline" else "conversation" end),
+         author:(.author.username // "unknown"),body,resolved,path:(.position.new_path // .position.old_path),
+         line:(.position.new_line // .position.old_line),side:(if .position.new_line then "new" elif .position.old_line then "old" else null end)}]
+      | sort_by(.id)' "$_BF_T/discussions.json"
+  fi
+}
+bf_forge_discussions() { _bf_forge_run _bf_forge_discussions_impl "$@"; }
+
 # _bf_forge_keys_from FILE — markers found in a JSON list of comments/notes.
 _bf_forge_keys_from() {
   jq -r --arg m "$BF_FORGE_MARKER" '.[] | (.body // "")
@@ -940,6 +968,7 @@ _bf_forge_main() {
     get-pr) bf_forge_get_pr "$@" ;;
     changed-paths) bf_forge_changed_paths "$@" ;;
     diff) bf_forge_diff "$@" ;;
+    discussions) bf_forge_discussions "$@" ;;
     post-review) bf_forge_post_review "$@" ;;
     post-inline) bf_forge_post_inline "$@" ;;
     post-summary) bf_forge_post_summary "$@" ;;
@@ -949,7 +978,7 @@ _bf_forge_main() {
     read-issue) bf_forge_read_issue "$@" ;;
     *)
       bf_err "usage: forge.sh [--forge github|gitlab] [--repo R] [--host H] OP ARGS"
-      bf_err "  OP: list-prs | get-pr N | changed-paths N | diff N [--raw] | post-review N FILE"
+      bf_err "  OP: list-prs | get-pr N | changed-paths N | diff N [--raw] | discussions N | post-review N FILE"
       bf_err "      post-inline N PATH LINE SIDE BODY_FILE [KEY] | post-summary N BODY_FILE [KEY]"
       bf_err "      add-label N LABEL | remove-label N LABEL | open-draft SRC TITLE BODY_FILE [TARGET]"
       bf_err "      read-issue N"

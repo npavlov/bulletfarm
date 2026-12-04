@@ -38,3 +38,4 @@ GET projects/example-group%2Ftools%2Fwidgets project.http
 POST projects/example-group%2Ftools%2Fwidgets/merge_requests mr-created.http
 @draft_exists POST projects/example-group%2Ftools%2Fwidgets/merge_requests mr-exists.http
 GET projects/example-group%2Ftools%2Fwidgets/merge_requests?state=opened&source_branch=feature%2Fretry mr-list-existing.http
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/discussions?per_page=100&page=1 human-discussions.http

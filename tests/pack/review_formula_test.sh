@@ -15,6 +15,6 @@ show bulletfarm-review-lanes --var select_security=true > "$T_SCRATCH/one" || ex
 t_status "one requested lane produces one reviewer" 0 jq -e \
   '[.steps[]|select(.id|endswith(".iteration.1"))|.metadata["bf.lane"]]==["security"]' "$T_SCRATCH/one"
 show bulletfarm-review > "$T_SCRATCH/parent" || exit 1
-t_status "root has triage and publication controls" 0 jq -e \
-  '[.steps[]|select(.metadata["gc.kind"]=="ralph")|.metadata["bf.review_phase"]]|sort==["publish","triage"]' "$T_SCRATCH/parent"
+t_status "root has triage, independent verification and publication controls" 0 jq -e \
+  '[.steps[]|select(.metadata["gc.kind"]=="ralph")|.metadata["bf.review_phase"]]|sort==["final","publish","triage"]' "$T_SCRATCH/parent"
 t_done

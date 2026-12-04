@@ -25,26 +25,17 @@ class WitnessPublication
      '--host', @meta.fetch('bf.host'), '--repo', @meta.fetch('bf.repository'), *args]
   end
 
-  def summarize(receipts, changes)
-    unique = {}
-    receipts.each do |receipt|
-      receipt.fetch('findings').each do |item|
-        path_key = item.fetch('side') == 'old' ? 'old_path' : 'path'
-        changed = changes.find { |file| file.fetch(path_key) == item.fetch('file') }
-        raise "finding outside the reviewed change: #{item.fetch('file')}" unless changed
-        next if item.fetch('severity') == 'low'
-        # Preserve independent defects on one line and fold matching claims
-        # across lanes, retaining the highest reported severity.
-        claim = item.fetch('claim').downcase.gsub(/[[:punct:][:space:]]+/, ' ').strip
-        identity = [changed.fetch('path'), item.fetch('side'), item.fetch('line'), claim]
-        previous = unique[identity]
-        rank = LEVELS.index(item.fetch('severity'))
-        if previous.nil? || rank < LEVELS.index(previous.fetch('severity'))
-          unique[identity] = item.merge('path' => changed.fetch('path'))
-        end
+  def ordered_findings(approved, changes)
+    approved.map do |item|
+      unless item.fetch('confidence') == 'high' && LEVELS.take(3).include?(item.fetch('severity'))
+        raise 'final finding does not meet the publication confidence and severity thresholds'
       end
-    end
-    unique.sort_by { |key, item| [LEVELS.index(item.fetch('severity')), key] }
+      path_key = item.fetch('side') == 'old' ? 'old_path' : 'path'
+      changed = changes.find { |file| file.fetch(path_key) == item.fetch('file') }
+      raise "finding outside the reviewed change: #{item.fetch('file')}" unless changed
+      identity = [changed.fetch('path'), item.fetch('side'), item.fetch('line'), item.fetch('claim')]
+      [identity, item.merge('path' => changed.fetch('path'))]
+    end.sort_by { |key, item| [LEVELS.index(item.fetch('severity')), key] }
   end
 
   def body(item)
@@ -59,16 +50,16 @@ class WitnessPublication
        body: body(item), key: "finding-#{fingerprint}"}
     end
     noun = findings.size == 1 ? 'finding' : 'findings'
-    summary = ["Witness reviewed #{@head}. #{findings.size} #{noun} at medium severity or higher."]
+    summary = ["Witness reviewed #{@head}. #{findings.size} #{noun} verified with high confidence at medium severity or higher."]
     findings.drop(limit).each do |_key, item|
       summary << "#{item.fetch('file')}:#{item.fetch('line')}\n#{body(item)}"
     end
     {head_sha: @head, summary: {key: "summary-#{@head}", body: summary.join("\n\n")}, comments: comments}
   end
 
-  def run(receipts)
+  def run(approved, lanes)
     changes = JSON.parse(File.read(File.join(@workspace, 'inputs', 'changes.json')))
-    findings = summarize(receipts, changes)
+    findings = ordered_findings(approved, changes)
     mode = @meta.fetch('bf.mode')
     raise "unknown review mode: #{mode}" unless %w[report post].include?(mode)
     report = File.join(@workspace, 'report.json')
@@ -78,7 +69,7 @@ class WitnessPublication
       File.rename(tmp.path, report)
     end
     update('bf.verdict' => findings.empty? ? 'pass' : 'changes_requested', 'bf.findings_count' => findings.size,
-           'bf.review_lanes' => JSON.generate(receipts.map { |r| r.fetch('lane') }))
+           'bf.review_lanes' => JSON.generate(lanes))
     if mode == 'report'
       update('bf.posted' => false)
     else

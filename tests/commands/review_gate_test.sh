@@ -3,6 +3,7 @@
 . "$(dirname "$0")/../helpers.sh"
 t_scratch
 city="$T_SCRATCH/city"; work="$city/.gc/bulletfarm/reviews/demo/review-1"
+trap 'if [ -d "$work/inputs" ]; then find "$work/inputs" -type d -exec chmod u+w {} +; fi; t_cleanup' EXIT
 mkdir -p "$work" "$T_SCRATCH/bin" "$T_SCRATCH/requests"
 cp -Rf "$T_ROOT/tests/fixtures/forge/gitlab" "$T_SCRATCH/forge"
 export BF_FAKE_DIR="$T_SCRATCH/forge" BF_FAKE_STATE="$T_SCRATCH/requests" BF_FAKE_SCENARIO=label_add
@@ -43,15 +44,24 @@ city,workspace,source,mode,head=ARGV
 meta=JSON.parse(File.read(source)).fetch(0).fetch('metadata').merge('bf.mode'=>mode,'bf.head_sha'=>head)
 f={'file'=>'src/client/fetch.js','side'=>'new','line'=>15,'severity'=>'medium','claim'=>'Empty result is discarded.',
    'evidence'=>'The updated return at line 15 drops the observable result.','suggested_fix'=>'Preserve the result.'}
-reviews=[{'lane'=>'tests','findings'=>[f,f.merge('severity'=>'low','line'=>12)]},
-         {'lane'=>'correctness','findings'=>[f.merge('severity'=>'high'),f.merge('line'=>16,'claim'=>'Retry limit is ignored.')] }]
-WitnessPublication.new(city,'demo','review-1',workspace,meta).run(reviews)
+approved = [f.merge('severity'=>'high', 'confidence'=>'high'), f.merge('line'=>16, 'claim'=>'Retry limit is ignored.', 'confidence'=>'high')]
+WitnessPublication.new(city,'demo','review-1',workspace,meta).run(approved, %w[tests correctness])
 RUBY
 publish() { ruby "$T_SCRATCH/run.rb" "$T_ROOT/commands/review-sweep/publish.rb" "$city" "$work" "$BF_REVIEW_META" "$1" "$2"; }
+t_status "GitLab snapshots human threads before final review" 0 "$T_ROOT/commands/review-sweep/discussions.sh" "$city" demo review-1 "$work"
+t_status "thread IDs and positions retained; system and own output excluded" 0 jq -e \
+  'length==2 and .[0].id=="gitlab-note:23" and .[0].thread=="thread-1" and .[0].line==15 and .[0].resolved==false' "$work/discussions.json"
+mkdir -p "$T_SCRATCH/gh-calls"
+: > "$T_SCRATCH/gh-calls/calls"
+ln -s "$T_ROOT/tests/fixtures/forge/fake-cli.sh" "$T_SCRATCH/bin/gh"
+BF_FAKE_DIR="$T_ROOT/tests/fixtures/forge/github" BF_FAKE_STATE="$T_SCRATCH/gh-calls" BF_FAKE_SCENARIO=discussions \
+  /bin/bash "$T_ROOT/lib/forge.sh" --forge github --repo example-org/widgets --host github.com discussions 7 > "$T_SCRATCH/gh-threads" || exit 1
+t_status "GitHub review, inline and reply use unique IDs; bots excluded" 0 jq -e \
+  'length==3 and ([.[].id]|unique|length)==3 and (map(select(.thread=="github-inline:7007"))|length)==2' "$T_SCRATCH/gh-threads"
 before="$(wc -l < "$BF_FAKE_STATE/calls")"
-t_status "report gate combines validated receipts" 0 publish report "$sha"
+t_status "report gate records independently verified findings" 0 publish report "$sha"
 t_eq "report gate makes zero forge calls" "$before" "$(wc -l < "$BF_FAKE_STATE/calls")"
-t_status "strongest duplicate kept, low omitted, inline cap spills to summary" 0 jq -e \
+t_status "highest verified severity first, inline cap spills to summary" 0 jq -e \
   '(.comments|length)==1 and (.comments[0].body|startswith("High:")) and (.summary.body|contains("2 findings") and contains("Retry limit is ignored."))' "$work/report.json"
 t_contains "report history records lanes" 'bf.review_lanes=["tests","correctness"]' "$(cat "$BF_REVIEW_UPDATES")"
 t_status "post gate sends comments then labels the change" 0 publish post "$sha"

@@ -1,0 +1,4 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+
+[{"id":7007,"body":"The retry count should use the saved setting.","path":"src/client/fetch.js","line":15,"side":"RIGHT","user":{"login":"reviewer-two","type":"User"}},{"id":7009,"in_reply_to_id":7007,"body":"Agreed. The caller already supplies it.","user":{"login":"reviewer-one","type":"User"}}]

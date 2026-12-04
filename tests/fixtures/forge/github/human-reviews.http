@@ -1,0 +1,4 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+
+[{"id":7007,"state":"CHANGES_REQUESTED","body":"Keep the old return contract.","user":{"login":"reviewer-one","type":"User"}},{"id":7008,"state":"APPROVED","body":"Automated check passed.","user":{"login":"automation","type":"Bot"}}]

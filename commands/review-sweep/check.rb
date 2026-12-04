@@ -1,5 +1,5 @@
 # Gas City's trusted exec check. The top-level workflow owns one intake;
-# the triage check attaches a lane graph to its still-blocked publication
+# the triage check attaches a lane graph to its still-blocked final review
 # iteration. The engine materializes and schedules only the selected lanes.
 require 'digest'
 require 'tempfile'
@@ -7,6 +7,7 @@ require 'json'
 require 'open3'
 
 require_relative 'publish'
+require_relative '../../agents/review-final/check'
 
 class WitnessCheck
   PACK = File.expand_path('../..', __dir__)
@@ -64,9 +65,9 @@ class WitnessCheck
   def triage
     decision = plan
     root = @meta.fetch('gc.root_bead_id')
-    candidates = list('--metadata-field', "gc.root_bead_id=#{root}", '--metadata-field', 'bf.review_phase=publish')
+    candidates = list('--metadata-field', "gc.root_bead_id=#{root}", '--metadata-field', 'bf.review_phase=final')
     handoffs = candidates.select { |bead| bead.dig('metadata', 'gc.step_ref').to_s.end_with?('.iteration.1') }
-    raise "expected one publication iteration, found #{handoffs.size}" unless handoffs.size == 1
+    raise "expected one final-review iteration; start a fresh manual review for an older workflow. Found #{handoffs.size}" unless handoffs.size == 1
     target = handoffs.first.fetch('id')
     tier = decision.fetch('tier')
     role = {'cheap' => 'reviewer-cheap', 'standard' => 'reviewer', 'strong' => 'reviewer-strong'}.fetch(tier)
@@ -87,19 +88,58 @@ class WitnessCheck
        '--set-metadata', "bf.review_lanes=#{JSON.generate(decision.fetch('lanes').map { |item| item.fetch('lane') })}")
   end
 
-  def publish
+  def checked_lanes
     root = @intake.fetch('bf.lane_workflow_id')
     settled = show(root)
     raise 'selected lane workflow did not pass' unless settled['status'] == 'closed' && settled.dig('metadata', 'gc.outcome') == 'pass'
     decision = plan
     raise 'triage receipt changed after routing' unless digest(decision) == @intake['bf.triage_digest']
-    rows = decision.fetch('lanes').map do |item|
+    decision.fetch('lanes').map do |item|
       id = item.fetch('lane')
       receipt = lane(id)
       raise "receipt changed after lane check: #{id}" unless digest(receipt) == @intake["bf.lane_digest.#{id}"]
       receipt
     end
-    WitnessPublication.new(@city, @rig, @id, @workspace, @intake).run(rows)
+  end
+
+  def final_record
+    path = File.join(@workspace, 'final.json')
+    unless File.file?(path) && !File.symlink?(path)
+      raise 'final review is missing; request a fresh manual review of this change'
+    end
+    JSON.parse(File.binread(path))
+  end
+
+  def verified(record, lanes)
+    path = File.join(@workspace, 'discussions.json')
+    raise 'missing human discussion snapshot' unless File.file?(path) && !File.symlink?(path)
+    threads = JSON.parse(File.binread(path))
+    WitnessDecisions.verify(record, @id, @head, lanes, threads, inputs_dir: File.join(@workspace, 'inputs'))
+  end
+
+  def verify_final
+    record = final_record
+    verified(record, checked_lanes)
+    gc('bd', 'update', @id, '--set-metadata', "bf.final_digest=#{digest(record)}")
+  end
+
+  def publish
+    record = final_record
+    unless @intake['bf.final_digest'] == digest(record)
+      raise 'the independent final review has not passed for these inputs; request a fresh manual review'
+    end
+    lanes = checked_lanes
+    approved = verified(record, lanes)
+    if @intake.fetch('bf.mode') == 'post'
+      current, status = Open3.capture2('/bin/bash', File.join(__dir__, 'discussions.sh'),
+                                       @city, @rig, @id, @workspace, '--current')
+      raise WitnessInfrastructureError, 'could not refresh human discussions' unless status.success?
+      snapshot = WitnessDecisions.inputs(lanes, JSON.parse(current))
+      unless snapshot.fetch('input_digest') == record.fetch('input_digest')
+        raise 'human discussions changed after final review; request a fresh review before posting'
+      end
+    end
+    WitnessPublication.new(@city, @rig, @id, @workspace, @intake).run(approved, lanes.map { |r| r.fetch('lane') })
   end
 
   def digest(record)
@@ -112,6 +152,7 @@ class WitnessCheck
     when 'lane'
       id = @meta.fetch('bf.lane')
       gc('bd', 'update', @id, '--set-metadata', "bf.lane_digest.#{id}=#{digest(lane(id))}")
+    when 'final' then verify_final
     when 'publish' then publish
     else raise 'unexpected review phase'
     end

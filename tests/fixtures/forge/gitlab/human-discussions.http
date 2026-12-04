@@ -1,0 +1,4 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+
+[{"id":"thread-1","notes":[{"id":23,"body":"This return drops the empty response.","author":{"username":"reviewer-one"},"position":{"new_path":"src/client/fetch.js","new_line":15},"resolvable":true,"resolved":false},{"id":24,"body":"Follow-up pending for this return.","author":{"username":"reviewer-two"}},{"id":25,"body":"Already recorded.\n\n<!-- bulletfarm-review key=old -->"}]},{"id":"system","notes":[{"id":26,"body":"opened the request","system":true}]}]

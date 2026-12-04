@@ -45,22 +45,36 @@ and its branches are untouched.
 The triage check validates `triage.json`, chooses the matching fixed-tier
 pool and cooks `bulletfarm-review-lanes` with the selected lanes enabled.
 Gas City compiles only those steps and can schedule them in parallel. It
-attaches their workflow root as a blocking dependency of the publication
-iteration. All steps attribute usage to the initial review convoy.
+attaches their workflow root as a blocking dependency of the independent
+final reviewer. All steps attribute usage to the initial review convoy.
 Reviewers write `findings/LANE.json` outside the read-only input directory.
 The checker binds each receipt to its lane and head and records its digest
 on the intake. An empty findings array is a completed review. A blocked
 receipt fails the attempt with its stated reason and uses no retry.
 
-The publication check requires a successful lane workflow and the exact
-checked receipts. It discards low-severity findings and merges duplicate
-claims at the same file, side and line, retaining the highest severity.
-Findings are ordered by severity and location. The inline comment cap
-limits individually posted comments. The summary includes overflow
-findings. `report.json` remains in the review workspace in both modes.
+The final reviewer runs on the strong tier. It independently checks each
+candidate against the pinned source or the saved diff, examines the
+human discussions and groups reports of the same cause. Its `final.json`
+accounts for every specialist candidate and records the reason for each
+confirmation, dismissal or existing discussion. A reference to an existing
+discussion must identify an entry in the saved snapshot. Each confirmed
+group cites an actual line of source or diff that the gate can check.
 
-In post mode the gate passes the expected head to the forge adapter, posts
-with stable per-head comment keys and rechecks the head before applying
+Severity describes impact. Confidence describes the strength of the
+independent evidence. Only high-confidence groups at medium, high or
+critical severity qualify for publication. Medium- and low-confidence
+groups remain in the audit receipt. Agreement among specialists alone
+does not increase confidence. The final reviewer records its decisions
+locally. The publication check verifies the specialist receipts, the
+digest of the approved final receipt and the cited evidence again. It
+sorts approved groups by severity and location, posts up to the inline
+comment cap and includes overflow in the summary. `report.json` remains
+in the review workspace in both modes.
+
+In post mode the gate refreshes the human discussion snapshot and stops
+if it changed since verification. It then passes the expected head to the
+forge adapter, posts with stable per-head comment keys and rechecks the head
+before applying
 the order's reviewed label. The gate's forge CLI needs a login available
 to the check process. Gas City runs exec checks with the city directory
 as HOME. Configure that city's CLI login for the repository's forge when

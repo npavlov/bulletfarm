@@ -40,3 +40,7 @@ GET repos/example-org/widgets repo.http
 POST repos/example-org/widgets/pulls pr-created.http
 @draft_exists POST repos/example-org/widgets/pulls pr-exists.http
 GET repos/example-org/widgets/pulls?state=open&head=example-org%3Afeature%2Fretry pr-list-existing.http
+
+# Final review discussion snapshot (human feedback and the account's own posts).
+GET repos/example-org/widgets/pulls/7/reviews?per_page=100&page=1 human-reviews.http
+@discussions GET repos/example-org/widgets/pulls/7/comments?per_page=100&page=1 human-thread.http

@@ -27,10 +27,24 @@ path = "{{gate}}"
 timeout = "2m"
 
 [[steps]]
+id = "final"
+title = "Verify specialist evidence for {{review_bead}}"
+description = "Recheck the selected findings against the pinned inputs and human discussions. Write {{workspace}}/final.json."
+needs = ["triage"]
+metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-final", "bf.review_phase" = "final", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "final", "bf.tier" = "strong" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{gate}}"
+timeout = "2m"
+
+[[steps]]
 id = "publish"
 title = "Finish Witness review {{review_bead}}"
-description = "Close this receipt handoff after its lane dependencies finish. The exec gate validates the review and publishes according to the order."
-needs = ["triage"]
+description = "Close this handoff after independent final review passes. The exec gate validates the review and publishes according to the order."
+needs = ["final"]
 metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-triage", "bf.review_phase" = "publish", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "publish", "bf.tier" = "cheap" }
 
 [steps.check]
