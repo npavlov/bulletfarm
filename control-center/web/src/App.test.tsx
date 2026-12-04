@@ -76,6 +76,7 @@ it("creates a persisted disabled code review through the type picker with one li
   window.location.hash = "/automatizations";
   render(<App />);
   expect(await screen.findByText("No automations yet")).toBeVisible();
+  expect(screen.getByRole("main")).not.toHaveTextContent(/code review/i);
   const reads = () => request.mock.calls.filter(([url]) => url === "/api/v1/review-orders").length;
   expect(reads()).toBe(1);
   await user.click(screen.getByRole("button", { name: "New Automations" }));

@@ -25,11 +25,14 @@ function useBudgets(run: string, revision: number) {
       }
     }
     void load();
-    const timer = window.setInterval(() => void load(), 30_000);
+    const refreshVisible = () => { if (!document.hidden) void load(); };
+    const timer = window.setInterval(refreshVisible, 30_000);
+    document.addEventListener("visibilitychange", refreshVisible);
     window.addEventListener("bulletfarm-budget-change", load);
     return () => {
       controller.abort();
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
       window.removeEventListener("bulletfarm-budget-change", load);
     };
   }, [run, revision]);
@@ -48,10 +51,14 @@ export function BudgetWarnings() {
     return () => window.removeEventListener("hashchange", update);
   }, []);
   const { meters } = useBudgets(run, 0);
+  return <BudgetAlerts meters={meters} linkToSettings />;
+}
+
+function BudgetAlerts({ meters, linkToSettings = false }: { meters?: Budget[]; linkToSettings?: boolean }) {
   const alerts = meters?.filter(m => m.status === "warning" || m.status === "exhausted");
   if (!alerts?.length) return null;
   return <Stack>{alerts.map(m => <Banner key={m.scope} tone={m.status === "exhausted" ? "bad" : "wait"}
-    action={<Link href="#/guzzoline/budgets">Manage budget</Link>}>
+    action={linkToSettings && <Link href="#/guzzoline/budgets">Manage budget</Link>}>
     {labels[m.scope]}{m.run && ` ${m.run}`} has used {m.used.toLocaleString()} of {m.limit.toLocaleString()} tokens.
     {m.status === "exhausted" && " Raise the limit to release affected steps, or abort the run."}
   </Banner>)}</Stack>;
@@ -82,6 +89,7 @@ export function Budgets() {
     finally { setBusy(false); }
   }
   return <Panel title="Token budgets"><Stack>
+    <BudgetAlerts meters={meters} />
     <TextField label="Run ID" hint="Leave empty for city defaults." value={run} onChange={setRun} />
     <Row><Button size="sm" onClick={() => {setSelected(run.trim());setRevision(n=>n+1);setMessage("");}}>Inspect budgets</Button></Row>
     {(error || problem) && <Banner tone="bad">{problem || error}</Banner>}

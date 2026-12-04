@@ -62,10 +62,10 @@ export function ReviewOrders({ feed }: { feed: ReviewOrderFeed }) {
     }}
   />;
   return <Stack>
-    <Panel title="Code reviews" actions={<Button size="sm" disabled={busy} onClick={() => void refresh()}>Refresh</Button>}>
+    <Panel title="Configured automations" actions={<Button size="sm" disabled={busy} onClick={() => void refresh()}>Refresh</Button>}>
     {(problem || feed.error) && <Banner tone="bad">{problem || feed.error}</Banner>}
-    {!orders && !feed.error && <Loader label="Reading review watches" />}
-    {orders?.length === 0 && <EmptyState title="No automations yet">Create a code review automation to watch a repository.</EmptyState>}
+    {!orders && !feed.error && <Loader label="Reading configured automations" />}
+    {orders?.length === 0 && <EmptyState title="No automations yet">Choose New Automations to set one up.</EmptyState>}
     {orders?.map((order) => <OrderCard
       key={order.name}
       repo={[order.host, order.repository].filter(Boolean).join("/")}

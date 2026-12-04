@@ -13,13 +13,23 @@ it("warns about measured run usage and sends an increased token limit", async ()
   });
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  render(<><BudgetWarnings /><Budgets /></>);
-  expect(await screen.findByRole("link",{name:"Manage budget"})).toBeVisible();
+  render(<Budgets />);
+  expect(await screen.findByText(/80 of 100 tokens/)).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(1);
   expect(await screen.findByRole("meter",{name:"Today (UTC)"})).toHaveAttribute("aria-valuenow","80");
   await user.selectOptions(screen.getByLabelText("Budget to change"),"day");
   await user.type(screen.getByLabelText("Token limit"),"200");
   await user.click(screen.getByRole("button",{name:"Save limit"}));
   expect(await screen.findByText("Saved the token limit.")).toBeVisible();
   expect(fetch.mock.calls.some(([,init])=>init?.body===JSON.stringify({scope:"day",limit:200}))).toBe(true);
-  expect(screen.queryByRole("link",{name:"Manage budget"})).toBeNull();
+  expect(screen.queryByText(/80 of 100 tokens/)).toBeNull();
+});
+
+
+it("links global warnings to budget settings", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json([
+    { scope:"day", used:82, limit:100, status:"warning" },
+  ])));
+  render(<BudgetWarnings />);
+  expect(await screen.findByRole("link", {name:"Manage budget"})).toHaveAttribute("href", "#/guzzoline/budgets");
 });
