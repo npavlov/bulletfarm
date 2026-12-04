@@ -37,6 +37,15 @@ func reviewHistory(in apigen.ListReviewHistoryParams) (string, any) {
 type runID struct {
 	ID string `json:"id" jsonschema:"Run convoy id"`
 }
+type designEdit struct {
+	ID      string `json:"id" jsonschema:"Run convoy id"`
+	Content string `json:"content" jsonschema:"Complete revised design"`
+	SHA256  string `json:"sha256" jsonschema:"Digest returned by get_run_design"`
+}
+type designFeedback struct {
+	ID   string `json:"id" jsonschema:"Run convoy id"`
+	Note string `json:"note" jsonschema:"Operator feedback for the next plan"`
+}
 type deviceID struct {
 	ID string `json:"id" jsonschema:"Paired device id"`
 }
@@ -79,6 +88,19 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "reset_derived_history", "Delete derived run, unit, review and usage history; keep paired devices.", "DELETE", noArgs("/api/v1/maintenance/history"))
 	bind(server, api, "list_stale_worktrees", "List owned worktrees for closed convoys in the configured rig.", "GET", noArgs("/api/v1/maintenance/stale-worktrees"))
 	bind(server, api, "clean_stale_worktrees", "Clean eligible worktrees, retaining local changes and unpushed commits.", "DELETE", noArgs("/api/v1/maintenance/stale-worktrees"))
+
+	bind(server, api, "get_run_design", "Read the run design and its revision digest.", "GET",
+		func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/design", nil })
+	bind(server, api, "edit_run_design", "Replace the design using the digest returned by get_run_design.", "PUT",
+		func(in designEdit) (string, any) {
+			return "/api/v1/runs/" + url.PathEscape(in.ID) + "/design", map[string]string{"content": in.Content, "sha256": in.SHA256}
+		})
+	bind(server, api, "approve_run_design", "Approve the current design and advance the run.", "POST",
+		func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/approve", nil })
+	bind(server, api, "send_back_run_design", "Return the design to the architect with operator feedback.", "POST",
+		func(in designFeedback) (string, any) {
+			return "/api/v1/runs/" + url.PathEscape(in.ID) + "/send-back", map[string]string{"note": in.Note}
+		})
 
 	env := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/environment", nil }
 	bind(server, api, "get_run_environment", "Inspect a run preview and its recent log.", "GET", env)

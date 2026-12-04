@@ -5,22 +5,72 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"github.com/npavlov/bulletfarm/control-center/internal/auth"
 	"github.com/npavlov/bulletfarm/control-center/internal/config"
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
 	"github.com/npavlov/bulletfarm/control-center/internal/store"
 )
+
+type designFixtureRunner struct{ *gcexec.Fake }
+
+// The production runner passes edited Markdown in a private temporary file.
+func (r designFixtureRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
+	if len(args) > 4 && args[0] == "bulletfarm" && args[1] == "design" && args[3] == "--file" {
+		content, err := os.ReadFile(args[4])
+		if err != nil || string(content) != "# Revised design\n" {
+			return nil, fmt.Errorf("unexpected design file: %v", err)
+		}
+		args = slices.Clone(args)
+		args[4] = "<edit>"
+	}
+	return r.Fake.Run(ctx, args...)
+}
+
+func checkMCPInventory(t *testing.T, tools []*mcp.Tool) {
+	t.Helper()
+	names := make(map[string]bool, len(tools))
+	for _, tool := range tools {
+		if strings.Contains(tool.Name, "terminal") {
+			t.Fatalf("local-only terminal exposed as %s", tool.Name)
+		}
+		names[tool.Name] = true
+	}
+	contract := reflect.TypeFor[apigen.StrictServerInterface]()
+	for i := range contract.NumMethod() {
+		op := contract.Method(i).Name
+		// Pairing exchange establishes the authentication required to enter MCP.
+		if op == "ExchangePairing" || op == "OpenRunTerminal" {
+			continue
+		}
+		var name strings.Builder
+		for i, r := range op {
+			if i != 0 && unicode.IsUpper(r) {
+				name.WriteByte('_')
+			}
+			name.WriteRune(unicode.ToLower(r))
+		}
+		if !names[name.String()] {
+			t.Errorf("operator API %s has no advertised MCP tool %s", op, name.String())
+		}
+	}
+}
 
 func TestMCPOperatorActions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -48,9 +98,15 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	f.Set("bulletfarm worktree list-stale --json", `{"worktrees":[]}`)
 	f.Set("bulletfarm worktree clean-stale", "")
+	digest := strings.Repeat("a", 64)
+	design := `{"run_id":"bf-run-1","phase":"awaiting_approval","design_path":"/tmp/example/design.md","plan_generation":1,"content":"# Revised design\n","sha256":"` + digest + `"}`
+	f.Set("bulletfarm design bf-run-1 --json", design)
+	f.Set("bulletfarm design bf-run-1 --file <edit> --if-sha256 "+digest+" --json", design)
+	f.Set("bulletfarm approve bf-run-1 --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/example/design.md","plan_generation":1,"workflow_id":"demo-build","convoy_id":"demo-units"}`)
+	f.Set("bulletfarm send-back bf-run-1 --note Add acceptance checks --json", `{"run_id":"bf-run-1","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":2,"plan_workflow":"demo-plan"}`)
 	f.Set("bulletfarm order list --json", `{"orders":[]}`)
 	h := Handler(Options{
-		Source: &livestate.Client{Runner: f}, Store: s, Devices: s,
+		Source: &livestate.Client{Runner: designFixtureRunner{f}}, Store: s, Devices: s,
 		Network:  config.Config{Listen: "192.0.2.20:7788", CityDir: t.TempDir()},
 		Pairings: &auth.Pairings{Devices: s}, Authorizers: []auth.Authorizer{auth.Loopback{}, auth.Device{Store: s}},
 	})
@@ -75,11 +131,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range tools.Tools {
-		if strings.Contains(tool.Name, "terminal") {
-			t.Fatal("terminal exposed")
-		}
-	}
+	checkMCPInventory(t, tools.Tools)
 	call := func(name string, args map[string]any) *mcp.CallToolResult {
 		t.Helper()
 		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
@@ -98,6 +150,10 @@ func TestMCPOperatorActions(t *testing.T) {
 	for _, name := range []string{"get_run_environment", "start_run_environment", "stop_run_environment"} {
 		call(name, map[string]any{"id": "bf-run-1"})
 	}
+	call("get_run_design", map[string]any{"id": "bf-run-1"})
+	call("edit_run_design", map[string]any{"id": "bf-run-1", "content": "# Revised design\n", "sha256": digest})
+	call("approve_run_design", map[string]any{"id": "bf-run-1"})
+	call("send_back_run_design", map[string]any{"id": "bf-run-1", "note": "Add acceptance checks"})
 	call("get_run", map[string]any{"id": "bf-run-1"})
 	call("set_network", map[string]any{"access": "lan"})
 	call("list_review_history", map[string]any{"limit": 1, "offset": 0})
