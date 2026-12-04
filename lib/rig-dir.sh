@@ -8,8 +8,9 @@
 #
 # Rig name, first hit wins:
 #   1. $BULLETFARM_RIG
-#   2. $GC_RIG                      set by gc for rig-scoped agents
-#   3. the only [[rig]] bound in <city>/.gc/site.toml (several = error)
+#   2. the [[rig]] bound at $BULLETFARM_RIG_DIR   (what `--rig <path>` sets)
+#   3. $GC_RIG                      set by gc for rig-scoped agents
+#   4. the only [[rig]] bound in <city>/.gc/site.toml (several = error)
 #
 # Rig directory, first hit wins:
 #   1. $BULLETFARM_RIG_DIR
@@ -48,10 +49,28 @@ bf_site_rigs() {
   ' "$site"
 }
 
+# bf_rig_at_dir CITY_DIR DIR — print the name of the rig bound at DIR in
+# .gc/site.toml (symlinks resolved); return 1 when none is.
+bf_rig_at_dir() {
+  local want n p
+  want="$(cd "$2" 2>/dev/null && pwd -P)" || return 1
+  while IFS="$(printf '\t')" read -r n p; do
+    [ -n "$n" ] && [ -n "$p" ] && [ -d "$p" ] || continue
+    if [ "$(cd "$p" && pwd -P)" = "$want" ]; then
+      printf '%s\n' "$n"
+      return 0
+    fi
+  done <<EOF
+$(bf_site_rigs "$1")
+EOF
+  return 1
+}
+
 # bf_rig_name CITY_DIR — print the rig name.
 bf_rig_name() {
   local city="$1" rigs count
   if [ -n "${BULLETFARM_RIG:-}" ]; then printf '%s\n' "$BULLETFARM_RIG"; return 0; fi
+  if [ -n "${BULLETFARM_RIG_DIR:-}" ] && bf_rig_at_dir "$city" "$BULLETFARM_RIG_DIR"; then return 0; fi
   if [ -n "${GC_RIG:-}" ]; then printf '%s\n' "$GC_RIG"; return 0; fi
   rigs="$(bf_site_rigs "$city")"
   count=0

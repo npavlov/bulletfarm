@@ -36,6 +36,14 @@ t_contains "lists the rigs" "alpha beta" "$T_OUT"
 t_contains "says how to choose" "BULLETFARM_RIG" "$T_OUT"
 BULLETFARM_RIG=beta bf_resolve_rig "$S/city"
 t_eq "BULLETFARM_RIG picks; single quotes and comments parsed" "$S/rig-b" "$BF_RIG_DIR"
+# A rig chosen by directory (`--rig <path>`): the rig bound there, even via a symlink.
+ln -s "$S/rig-b" "$S/link-b"
+BULLETFARM_RIG_DIR="$S/link-b" bf_resolve_rig "$S/city"
+t_eq "rig dir picks the bound rig's name" "beta" "$BF_RIG_NAME"
+t_eq "bf_rig_at_dir" "alpha" "$(bf_rig_at_dir "$S/city" "$S/rig-a")"
+t_status "bf_rig_at_dir with no rig there" 1 bf_rig_at_dir "$S/city" "$S/rig-env"
+GC_RIG=alpha BULLETFARM_RIG_DIR="$S/rig-b" bf_resolve_rig "$S/city"
+t_eq "rig dir beats gc's rig" "beta" "$BF_RIG_NAME"
 
 # Failures.
 site 'workspace_name = "c"'

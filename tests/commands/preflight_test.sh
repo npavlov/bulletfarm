@@ -52,6 +52,17 @@ run_preflight() {
     PATH="$S/bin:/usr/bin:/bin" BULLETFARM_CITY_DIR="$S/city" "$@" "$BASH" "$PREFLIGHT"
 }
 
+preflight_args() {
+  # preflight_args [VAR=value...] -- ARGS... — the same, with arguments.
+  local vars=() n=0
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do vars[$n]="$1"; n=$((n + 1)); shift; done
+  shift
+  env -u GC_CITY -u GC_CITY_PATH -u GC_PACK_DIR -u GC_BIN -u GC_RIG -u GC_RIG_ROOT \
+    -u BULLETFARM_RIG -u BULLETFARM_RIG_DIR -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE \
+    PATH="$S/bin:/usr/bin:/bin" BULLETFARM_CITY_DIR="$S/city" ${vars[@]+"${vars[@]}"} \
+    "$BASH" "$PREFLIGHT" "$@"
+}
+
 # Everything in order.
 t_status "ready" 0 run_preflight
 for check in gc-version bd-version tiers agent-tiers harness rig store-city store-rig worktree-base forge; do
@@ -118,6 +129,28 @@ cp -f "$S/city.bak" "$S/city/city.toml"
 t_status "harness CLI missing" 1 run_preflight
 t_contains "harness not on PATH" "default harness 'claude' is not on PATH" "$T_OUT"
 printf '#!/bin/sh\nexit 0\n' > "$S/bin/claude"; chmod +x "$S/bin/claude"
+
+# gc forwards its global flags as the first arguments:
+# `gc --city C --rig R bulletfarm preflight` runs `run.sh --city C --rig R`.
+t_status "gc-forwarded --city and --rig" 0 preflight_args BULLETFARM_CITY_DIR="$S/nowhere" -- \
+  --city "$S/city" --rig widget
+t_contains "flag beats env" "city  $S/city" "$T_OUT"
+t_contains "rig by name" "ok    rig              widget -> $S/rig" "$T_OUT"
+t_status "--rig by path" 0 preflight_args -- --rig "$S/rig"
+t_contains "rig found by its directory" "ok    rig              widget -> $S/rig" "$T_OUT"
+
+# --json: one object on stdout, same exit codes.
+json_preflight() { preflight_args "$@" -- --json 2>/dev/null; }
+t_status "json ready" 0 json_preflight
+t_contains "json: ready" "{\"city\":\"$S/city\",\"ready\":true,\"checks\":[{\"name\":\"gc-version\",\"ok\":true,\"detail\":\"1.5.1 (>= 1.5.1)\"}," "$T_OUT"
+t_not_contains "json: no text lines" "preflight: ready" "$T_OUT"
+t_eq "json: one line" "1" "$(printf '%s\n' "$T_OUT" | wc -l | tr -d ' ')"
+t_status "json not ready" 1 json_preflight FAKE_BD_VERSION=1.3.0
+t_contains "json: failed check" '{"name":"bd-version","ok":false,"detail":"1.3.0 is older than 1.3.4"}' "$T_OUT"
+t_contains "json: not ready" '"ready":false' "$T_OUT"
+if command -v python3 >/dev/null 2>&1; then
+  t_status "json parses" 0 python3 -c 'import json,sys; json.loads(sys.argv[1])' "$T_OUT"
+fi
 
 # Cannot run at all: exit 2.
 t_status "no city" 2 run_preflight BULLETFARM_CITY_DIR="$S/nowhere"

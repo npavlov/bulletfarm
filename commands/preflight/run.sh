@@ -11,21 +11,30 @@
 # durability pin and answer a read; the worktree base is writable; the forge
 # CLI (gh or glab) is logged in for the rig's remote.
 #
+# Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
+# {"city", "ready", "checks": [{"name", "ok", "detail"}]}); see docs/cli.md.
+#
 # Environment: BULLETFARM_CITY_DIR, BULLETFARM_RIG, BULLETFARM_RIG_DIR,
 # BULLETFARM_WORKTREE_BASE (see lib/city-dir.sh and lib/rig-dir.sh), and
 # BULLETFARM_FORGE=github|gitlab to skip forge detection.
 
 set -uo pipefail
 
-case "${1:-}" in
-  -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  "") : ;;
-  *) printf 'preflight: unknown argument: %s\n' "$1" >&2; exit 2 ;;
-esac
-
 PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 # shellcheck source=lib/common.sh
 . "$PACK_DIR/lib/common.sh"
+# shellcheck source=lib/cli.sh
+. "$PACK_DIR/lib/cli.sh"
+
+bf_cli_parse "$@" || exit 2
+if [ "$BF_HELP" -eq 1 ]; then
+  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  exit 0
+fi
+if [ "${#BF_ARGS[@]}" -gt 0 ]; then
+  printf 'preflight: unknown argument: %s\n' "${BF_ARGS[0]}" >&2
+  exit 2
+fi
 # shellcheck source=lib/city-dir.sh
 . "$PACK_DIR/lib/city-dir.sh"
 # shellcheck source=lib/rig-dir.sh
@@ -39,11 +48,22 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 GC="${GC_BIN:-gc}"
 
 FAILED=0
-pass() { printf 'ok    %-16s %s\n' "$1" "$2"; }
-fail() { printf 'FAIL  %-16s %s\n' "$1" "$2"; FAILED=1; }
+CHECKS_JSON=""
+record() {
+  # record NAME OK DETAIL — one check, as a line of text or a JSON element.
+  if [ "$BF_JSON" -eq 1 ]; then
+    CHECKS_JSON="${CHECKS_JSON:+$CHECKS_JSON,}{\"name\":$(bf_json_str "$1"),\"ok\":$(bf_json_bool "$2"),\"detail\":$(bf_json_str "$3")}"
+  elif [ "$2" -eq 1 ]; then
+    printf 'ok    %-16s %s\n' "$1" "$3"
+  else
+    printf 'FAIL  %-16s %s\n' "$1" "$3"
+  fi
+}
+pass() { record "$1" 1 "$2"; }
+fail() { record "$1" 0 "$2"; FAILED=1; }
 
 CITY_DIR="$(bf_city_dir)" || exit 2
-printf 'city  %s\n' "$CITY_DIR"
+[ "$BF_JSON" -eq 1 ] || printf 'city  %s\n' "$CITY_DIR"
 
 # --- tool versions -------------------------------------------------------------
 check_version() {
@@ -196,9 +216,15 @@ if [ "$RIG_OK" -eq 1 ]; then
   fi
 fi
 
-if [ "$FAILED" -eq 0 ]; then
+READY=0
+[ "$FAILED" -eq 0 ] && READY=1
+if [ "$BF_JSON" -eq 1 ]; then
+  printf '{"city":%s,"ready":%s,"checks":[%s]}\n' \
+    "$(bf_json_str "$CITY_DIR")" "$(bf_json_bool "$READY")" "$CHECKS_JSON"
+elif [ "$READY" -eq 1 ]; then
   printf 'preflight: ready\n'
-  exit 0
+else
+  printf 'preflight: not ready\n'
 fi
-printf 'preflight: not ready\n'
+[ "$READY" -eq 1 ] && exit 0
 exit 1

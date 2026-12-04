@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+# bulletfarm — the Bullet Farm operator CLI: one entry point for every
+# operator verb. See docs/cli.md.
+#
+#   bulletfarm [--city DIR] [--rig NAME|PATH] <verb> [args...] [--json]
+#   bulletfarm <verb> --help      the verb's help (commands/<verb>/help.md)
+#   bulletfarm help [<verb>]      the same, or the list of verbs
+#   bulletfarm --help [--json]    the list of verbs
+#
+# A verb is a pack command: a directory commands/<verb>/ with command.toml
+# and run.sh. `bulletfarm <verb>` runs that run.sh directly, the same script
+# `gc bulletfarm <verb>` runs, with the global flags passed the way gc passes
+# them (--city and --rig as the first arguments). lib/cli.sh parses them.
+#
+# --json is accepted only by verbs whose command.toml says so:
+#   [bulletfarm]
+#   json = true
+#
+# Exit codes: the verb's own (0 done, 1 the verb ran and the answer is no,
+# 2 could not run); 2 from the CLI itself for bad usage or an unknown verb.
+
+set -uo pipefail
+
+# --- where the pack is: this script's real directory, one level up -------------
+src="${BASH_SOURCE[0]}"
+while [ -h "$src" ]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"
+  src="$(readlink "$src")"
+  case "$src" in /*) ;; *) src="$dir/$src" ;; esac
+done
+PACK_DIR="$(cd -P "$(dirname "$src")/.." && pwd)"
+# Verbs and their libraries resolve the pack from GC_PACK_DIR first: make it
+# this pack, whatever an enclosing gc session set.
+GC_PACK_DIR="$PACK_DIR"
+export GC_PACK_DIR
+# shellcheck source=lib/cli.sh
+. "$PACK_DIR/lib/cli.sh"
+
+usage_err() { bf_err "$*"; printf "Run 'bulletfarm --help' for the verbs.\n" >&2; exit 2; }
+
+# --- verb discovery -------------------------------------------------------------
+# verbs — the verb names, sorted: every commands/<verb>/ with command.toml and run.sh.
+verbs() {
+  local d
+  for d in "$PACK_DIR"/commands/*/; do
+    [ -f "$d/command.toml" ] && [ -f "$d/run.sh" ] && basename "$d"
+  done
+}
+
+# toml_top KEY FILE — a top-level string value from a command.toml.
+toml_top() {
+  awk -v k="$1" '
+    /^[[:space:]]*\[/ { exit }
+    $0 ~ "^[[:space:]]*" k "[[:space:]]*=" {
+      v = $0; sub(/^[^=]*=[[:space:]]*/, "", v)
+      if (v ~ /^"/) { v = substr(v, 2); sub(/"[[:space:]]*(#.*)?$/, "", v); gsub(/\\"/, "\"", v) }
+      print v; exit
+    }' "$2"
+}
+
+# verb_json VERB — true when the verb declares [bulletfarm] json = true.
+verb_json() {
+  awk '
+    /^[[:space:]]*\[/ { inbf = ($0 ~ /^[[:space:]]*\[bulletfarm\][[:space:]]*(#.*)?$/); next }
+    inbf && /^[[:space:]]*json[[:space:]]*=[[:space:]]*true[[:space:]]*(#.*)?$/ { found = 1; exit }
+    END { exit !found }' "$PACK_DIR/commands/$1/command.toml"
+}
+
+# verb_desc VERB — command.toml's description, else help.md's first line.
+verb_desc() {
+  local d="$PACK_DIR/commands/$1" desc
+  desc="$(toml_top description "$d/command.toml")"
+  if [ -z "$desc" ] && [ -f "$d/help.md" ]; then
+    desc="$(awk 'NF { print; exit }' "$d/help.md")"
+  fi
+  printf '%s\n' "$desc"
+}
+
+# --- help -------------------------------------------------------------------------
+list_text() {
+  local v width=4
+  for v in $(verbs); do [ "${#v}" -gt "$width" ] && width="${#v}"; done
+  cat <<EOF
+bulletfarm — the Bullet Farm operator CLI.
+
+Usage:
+  bulletfarm [--city DIR] [--rig NAME|PATH] <verb> [args...] [--json]
+  bulletfarm <verb> --help
+  bulletfarm --help [--json]
+
+Verbs:
+EOF
+  for v in $(verbs); do
+    if verb_json "$v"; then
+      printf '  %-*s  %s [json]\n' "$width" "$v" "$(verb_desc "$v")"
+    else
+      printf '  %-*s  %s\n' "$width" "$v" "$(verb_desc "$v")"
+    fi
+  done
+  cat <<'EOF'
+
+Global flags:
+  --city DIR        the city (default: BULLETFARM_CITY_DIR, gc's environment,
+                    or the city around the current directory)
+  --rig NAME|PATH   the rig, by name or by directory (default: BULLETFARM_RIG,
+                    or the only rig bound in the city)
+  --json            one JSON document on stdout; verbs marked [json] only
+  -h, --help        this list, or a verb's help
+
+Exit codes: 0 done; 1 the verb ran and the answer is no (a check or gate
+failed); 2 could not run (bad usage, unknown verb, no city).
+EOF
+}
+
+list_json() {
+  local v out=""
+  for v in $(verbs); do
+    out="${out:+$out,}{\"name\":$(bf_json_str "$v"),\"description\":$(bf_json_str "$(verb_desc "$v")"),\"json\":$(verb_json "$v" && echo true || echo false)}"
+  done
+  printf '{"verbs":[%s]}\n' "$out"
+}
+
+verb_help() {
+  local v="$1" d="$PACK_DIR/commands/$1"
+  if [ -f "$d/help.md" ]; then
+    /bin/cat "$d/help.md"
+  else
+    verb_desc "$v"
+  fi
+  printf '\nUsage:\n  bulletfarm [--city DIR] [--rig NAME|PATH] %s [args...]%s\n' \
+    "$v" "$(verb_json "$v" && printf ' [--json]')"
+}
+
+# --- unknown verbs ------------------------------------------------------------------
+# suggest WORD — the verbs within two edits of WORD, or that start with it or
+# it starts with.
+suggest() {
+  verbs | awk -v w="$1" '
+    function min3(a, b, c) { return a < b ? (a < c ? a : c) : (b < c ? b : c) }
+    function dist(s, t,   i, j, m, n, d, cost) {
+      m = length(s); n = length(t)
+      for (i = 0; i <= m; i++) d[i, 0] = i
+      for (j = 0; j <= n; j++) d[0, j] = j
+      for (i = 1; i <= m; i++)
+        for (j = 1; j <= n; j++) {
+          cost = (substr(s, i, 1) == substr(t, j, 1)) ? 0 : 1
+          d[i, j] = min3(d[i-1, j] + 1, d[i, j-1] + 1, d[i-1, j-1] + cost)
+        }
+      return d[m, n]
+    }
+    length(w) >= 2 && (index($0, w) == 1 || index(w, $0) == 1) { print; next }
+    dist(w, $0) <= 2 { print }'
+}
+
+unknown_verb() {
+  local v="$1" s
+  s="$(suggest "$v" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
+  bf_err "unknown verb '$v'"
+  [ -n "$s" ] && printf 'Did you mean: %s?\n' "$s" >&2
+  printf "Run 'bulletfarm --help' for the verbs.\n" >&2
+  exit 2
+}
+
+is_verb() {
+  case "$1" in ""|[!a-z]*|*[!a-z0-9-]*) return 1 ;; esac
+  [ -f "$PACK_DIR/commands/$1/command.toml" ] && [ -f "$PACK_DIR/commands/$1/run.sh" ]
+}
+
+# --- parse: global flags, then the verb, then its arguments --------------------------
+GLOBAL=()
+g=0
+JSON=0
+HELP=0
+VERB=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --city|--rig)
+      [ $# -ge 2 ] || usage_err "$1 needs a value"
+      GLOBAL[$g]="$1"; GLOBAL[$((g + 1))]="$2"; g=$((g + 2)); shift ;;
+    --city=*|--rig=*) GLOBAL[$g]="${1%%=*}"; GLOBAL[$((g + 1))]="${1#*=}"; g=$((g + 2)) ;;
+    --json) JSON=1 ;;
+    -h|--help) HELP=1 ;;
+    --) shift; break ;;
+    -*) usage_err "unknown flag before the verb: $1" ;;
+    *) break ;;
+  esac
+  shift
+done
+[ $# -gt 0 ] && { VERB="$1"; shift; }
+
+# "help [verb]" is the CLI's own.
+if [ "$VERB" = help ]; then
+  HELP=1
+  VERB="${1:-}"
+  [ $# -gt 0 ] && shift
+fi
+
+if [ -z "$VERB" ]; then
+  if [ "$HELP" -eq 1 ]; then
+    if [ "$JSON" -eq 1 ]; then list_json; else list_text; fi
+    exit 0
+  fi
+  list_text >&2
+  exit 2
+fi
+
+is_verb "$VERB" || unknown_verb "$VERB"
+
+# The verb's own --json and --help, up to a "--".
+for a in "$@"; do
+  case "$a" in
+    --) break ;;
+    --json) JSON=1 ;;
+    -h|--help) HELP=1 ;;
+  esac
+done
+
+if [ "$HELP" -eq 1 ]; then
+  verb_help "$VERB"
+  exit 0
+fi
+if [ "$JSON" -eq 1 ] && ! verb_json "$VERB"; then
+  usage_err "'$VERB' has no JSON output (only verbs marked [json] take --json)"
+fi
+
+# A --json given before the verb is passed on with the global flags; the
+# verb's own arguments go through verbatim.
+[ "$JSON" -eq 1 ] && { GLOBAL[$g]=--json; g=$((g + 1)); }
+
+exec "$BASH" "$PACK_DIR/commands/$VERB/run.sh" ${GLOBAL[@]+"${GLOBAL[@]}"} "$@"

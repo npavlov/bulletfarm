@@ -1,0 +1,108 @@
+# The `bulletfarm` CLI
+
+`bin/bulletfarm` is the one command for every operator action. Each action is
+a **verb**, and each verb is a pack command in `commands/<verb>/`. The same
+verb also runs as `gc bulletfarm <verb>`, and both entry points run the same
+script.
+
+```bash
+bulletfarm --help                          # the verbs, one line each
+bulletfarm preflight --help                # one verb's help
+bulletfarm --city ~/cities/main preflight  # run a verb
+bulletfarm preflight --json                # machine-readable output
+```
+
+Put it on your `PATH` with a symlink. It finds the pack through the link:
+
+```bash
+ln -s ~/src/bulletfarm/bin/bulletfarm ~/bin/bulletfarm
+```
+
+## How a verb is found and run
+
+A verb is a directory `commands/<verb>/` holding:
+
+| File | Used for |
+|---|---|
+| `command.toml` | `description = "..."`: the line shown by `bulletfarm --help` and `gc bulletfarm --help`. An optional `[bulletfarm]` table with `json = true` marks a read verb that supports `--json`. gc ignores this table. |
+| `run.sh` | The verb itself. |
+| `help.md` | What `bulletfarm <verb> --help` and `gc bulletfarm <verb> --help` print. If `command.toml` has no description, the first line of `help.md` is used instead. |
+
+To add a verb, add the directory. `bulletfarm` discovers it and needs no
+change, and gc discovers it too.
+
+`bulletfarm <verb>` runs `commands/<verb>/run.sh` directly, from the pack the
+`bulletfarm` script lives in, and sets `GC_PACK_DIR` to that pack. It does not
+go through `gc`, so it works before a city exists, and it shows no gc warnings
+around `--json`. A verb that needs gc calls `gc` itself, as preflight does.
+
+## Global flags
+
+| Flag | Meaning |
+|---|---|
+| `--city DIR` | The city. Without it: `BULLETFARM_CITY_DIR`, then gc's `GC_CITY_PATH`/`GC_CITY`, then the city around the current directory (`lib/city-dir.sh`). |
+| `--rig NAME` | The rig, by its name in the city. |
+| `--rig PATH` | The rig, by its directory. A value that contains `/` (or is `.` or `..`) is a path, and the rig bound at that directory is used. |
+| `--json` | One JSON document on stdout. Only verbs marked `[json]` in `bulletfarm --help` accept it. Other verbs exit 2. |
+| `-h`, `--help` | The verb list, or a verb's help. |
+
+Without `--rig`, the rig is `BULLETFARM_RIG`, or else the only rig bound in
+the city (`lib/rig-dir.sh`). A flag takes precedence over the environment.
+
+The flags may come before or after the verb, in `--flag value` or
+`--flag=value` form. Anything after `--` goes to the verb unchanged.
+
+### The convention every verb follows
+
+gc forwards its own global flags to a pack command as the command's first
+arguments: `gc --city C --rig R bulletfarm v x` runs `run.sh --city C --rig R
+x`. `bulletfarm` passes the flags the same way. Every `run.sh` therefore
+starts with:
+
+```bash
+. "$PACK_DIR/lib/cli.sh"
+bf_cli_parse "$@" || exit 2
+set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
+```
+
+`bf_cli_parse` exports the city and rig selection as `BULLETFARM_CITY_DIR`,
+`BULLETFARM_RIG` and `BULLETFARM_RIG_DIR`, which `lib/city-dir.sh` and
+`lib/rig-dir.sh` read. It sets `BF_JSON` and `BF_HELP`, and leaves the
+remaining arguments in `BF_ARGS`.
+
+## JSON output
+
+The rules for a read verb's `--json` output:
+
+- stdout carries exactly one JSON object and nothing else. Progress and
+  diagnostics go to stderr.
+- The exit code is the same as without `--json`.
+- When the verb could not run (exit 2), stdout is empty and stderr says why.
+- Build strings with `bf_json_str` and booleans with `bf_json_bool` from
+  `lib/cli.sh`.
+
+`bulletfarm --help --json` lists the verbs as
+`{"verbs": [{"name", "description", "json"}]}`.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Done: the action succeeded, or the answer is yes (preflight: ready). |
+| 1 | The verb ran and the answer is no: a check or gate failed, or the action was refused. The output says which and why. |
+| 2 | Could not run: bad usage, an unknown verb, `--json` on a verb without JSON, or the city or rig cannot be found. |
+
+`bulletfarm` passes the verb's exit code through unchanged. Verbs use only
+0, 1 and 2.
+
+## Unknown verbs
+
+An unknown verb exits 2 and lists the verbs it might have meant: those within
+two edits of it, and those that start with it or that it starts with.
+
+```text
+$ bulletfarm prefligt
+bulletfarm: unknown verb 'prefligt'
+Did you mean: preflight?
+Run 'bulletfarm --help' for the verbs.
+```
