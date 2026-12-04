@@ -1,0 +1,8 @@
+.logo {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+  /* The lockup's first word takes the text colour, as the brand draws it on each ground. */
+  color: var(--bf-text);
+}
