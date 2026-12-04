@@ -3,6 +3,7 @@ import type { components } from "../api/schema";
 import { Banner, Button, DataTable, KeyValue, Link, Loader, LogView, Panel, Stack } from "../design-system";
 
 import { ReworkRun } from "./ReworkRun";
+import { GateActions } from "./GateActions";
 import { ManualQA } from "./ManualQA";
 
 type Detail = components["schemas"]["RunDetail"];
@@ -40,6 +41,8 @@ export function RunProgress({ run }: { run: string }) {
           { key: "outcome", label: "Result", render: gate => gate.outcome || gate.status },
           { key: "infrastructureRetries", label: "Infrastructure retries", render: gate => gate.infrastructureRetries || 0, numeric: true },
         ]} rows={detail.gates.map(gate => ({ ...gate, id: gate.id + "/" + gate.attempt }))} />}
+        {detail.gates?.filter(g => g.controlId || g.operator).map(gate =>
+          <GateActions key={gate.step + "/" + gate.unit + "/" + gate.attempt} run={run} gate={gate} onChange={() => setRevision(v => v + 1)} />)}
         {detail.gates?.filter(g => g.stdout || g.stderr).map(gate =>
           <LogView key={gate.id + "/" + gate.attempt} label={`${gate.step}, attempt ${gate.attempt}`} wrap maxLines={8}
             lines={[gate.stdout, gate.stderr, gate.truncated && "[output truncated]"].filter(Boolean).join("\n").trimEnd().split("\n")} />)}

@@ -16,5 +16,7 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
     (if .design then "\nDesign\n\(.design)" else empty end),
     (.units[] | "Unit  \(.id)  \(.status)  \(.title)"),
     (.gates[]? | "Gate  \(.unit // "") \(.step)  attempt \(.attempt)  \(.outcome // .status)",
+       (if .controlId then "Gate control: \(.controlId)" else empty end),
+       (if .operator then "Operator: \(.operator)  \(.operatorAction)  \(.operatorReason // "")" else empty end),
        (.stdout // empty), (.stderr // empty), (if .truncated then "[output truncated]" else empty end))' <<< "$result"
 fi

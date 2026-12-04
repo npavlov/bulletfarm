@@ -3,6 +3,7 @@ package livestate
 import (
 	"context"
 	"errors"
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"os"
 	"path/filepath"
 	"testing"
@@ -183,5 +184,24 @@ func TestSkippedDependentIsVisibleInRunDetail(t *testing.T) {
 	}
 	if len(d.Units) != 1 || d.Units[0].Status != "skipped" {
 		t.Fatalf("unexpected units: %+v", d.Units)
+	}
+}
+
+func TestOnlyLatestCompletedIterationCanReceiveGateActions(t *testing.T) {
+	root := "workflow"
+	steps := []runBead{
+		{ID: "logical", Status: "open", Meta: beadFields{"gc.kind": "ralph", "gc.check_mode": "exec"}},
+		{ID: "previous", Status: "closed", Meta: beadFields{"gc.logical_bead_id": "logical", "gc.step_id": "solo", "gc.attempt": "1"}},
+		{ID: "current", Status: "open", Meta: beadFields{"gc.logical_bead_id": "logical", "gc.step_id": "solo", "gc.attempt": "2"}},
+	}
+	gates := make(map[string]apigen.RunGate)
+	addPendingGateControls(root, "", steps, gates)
+	if len(gates) != 0 {
+		t.Fatalf("stale operator action exposed: %+v", gates)
+	}
+	steps[2].Status = "closed"
+	addPendingGateControls(root, "", steps, gates)
+	if len(gates) != 1 || gates["workflow/solo/2"].ControlId != "current" {
+		t.Fatalf("missing current gate: %+v", gates)
 	}
 }

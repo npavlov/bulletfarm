@@ -82,42 +82,55 @@ class GateOutput
     end
   end
 
-  def run
+  def with_attempt
     FileUtils.mkdir_p(@dir, mode: 0700)
+    File.open(File.join(@dir, @id + '.lock'), 'w', 0600) do |lock|
+      lock.flock(File::LOCK_EX)
+      yield
+    end
+  end
+
+  def run
+    with_attempt do
+      return 75 if record(@iteration)['bf.gate_skip']
+      run_locked
+    end
+  end
+
+  def run_locked(forward: true)
     # An exec check can be retried after its command finished but the store
     # was unavailable. Deliver that pending result before invoking it again.
     pending = File.join(@dir, @id + '.pending')
-    File.open(File.join(@dir, @id + '.lock'), 'w', 0600) do |lock|
-      lock.flock(File::LOCK_EX)
-      existing = JSON.parse(bd('list', '--all', '--id', @id, '--json')).find { |r| r.fetch('id') == @id }
-      if existing && @identity.any? { |k, v| existing.fetch('metadata')[k].to_s != v.to_s }
-        raise 'existing gate record belongs to another attempt'
+    existing = JSON.parse(bd('list', '--all', '--id', @id, '--json')).find { |r| r.fetch('id') == @id }
+    if existing && @identity.any? { |k, v| existing.fetch('metadata')[k].to_s != v.to_s }
+      raise 'existing gate record belongs to another attempt'
+    end
+    if File.file?(pending)
+      evidence = JSON.parse(File.binread(pending))
+      raise 'pending gate evidence belongs to another attempt' unless @identity.all? { |k, v| evidence[k] == v }
+    else
+      evidence = capture
+      old = existing ? existing.fetch('metadata') : {}
+      retries = old.fetch('bf.gate_infra_retries', 0).to_i
+      evidence['bf.gate_infra_retries'] = retries + (old['bf.gate_exit'].to_s == '75' ? 1 : 0)
+      Tempfile.create('evidence', @dir) do |tmp|
+        tmp.write(JSON.generate(evidence))
+        tmp.close
+        File.rename(tmp.path, pending)
       end
-      if File.file?(pending)
-        evidence = JSON.parse(File.binread(pending))
-        raise 'pending gate evidence belongs to another attempt' unless @identity.all? { |k, v| evidence[k] == v }
-      else
-        evidence = capture
-        old = existing ? existing.fetch('metadata') : {}
-        retries = old.fetch('bf.gate_infra_retries', 0).to_i
-        evidence['bf.gate_infra_retries'] = retries + (old['bf.gate_exit'].to_s == '75' ? 1 : 0)
-        Tempfile.create('evidence', @dir) do |tmp|
-          tmp.write(JSON.generate(evidence))
-          tmp.close
-          File.rename(tmp.path, pending)
-        end
-      end
+    end
+    if forward
       STDOUT.write(evidence.fetch('bf.gate_stdout'))
       STDERR.write(evidence.fetch('bf.gate_stderr'))
-      if existing
-        bd('update', @id, '--metadata', JSON.generate(evidence))
-      else
-        bd('create', "Gate #{@identity.fetch('bf.gate_step')} attempt #{@identity.fetch('bf.gate_attempt')}",
-           '--type', 'task', '--id', @id, '--status', 'closed', '--silent', '--metadata', JSON.generate(evidence))
-      end
-      File.unlink(pending)
-      evidence.fetch('bf.gate_exit')
     end
+    if existing
+      bd('update', @id, '--metadata', JSON.generate(evidence))
+    else
+      bd('create', "Gate #{@identity.fetch('bf.gate_step')} attempt #{@identity.fetch('bf.gate_attempt')}",
+         '--type', 'task', '--id', @id, '--status', 'closed', '--silent', '--metadata', JSON.generate(evidence))
+    end
+    File.unlink(pending)
+    evidence.fetch('bf.gate_exit')
   end
 end
 

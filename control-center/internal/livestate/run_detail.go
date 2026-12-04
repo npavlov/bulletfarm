@@ -41,6 +41,7 @@ func (m *beadFields) UnmarshalJSON(data []byte) error {
 }
 
 type runBead struct {
+	Created  string     `json:"created_at"`
 	ID       string     `json:"id"`
 	Title    string     `json:"title"`
 	Status   string     `json:"status"`
@@ -173,6 +174,9 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error 
 				}
 			}
 		}
+		if rows[0].Status != "closed" && meta["bf.abort_requested"] != "true" {
+			addPendingGateControls(root, unit, steps, gates)
+		}
 	}
 	// Ordinary attempt beads survive the engine reaping its ephemeral checks.
 	for _, row := range related {
@@ -211,6 +215,34 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error 
 		g.Stdout, g.Stderr, g.Truncated = m["bf.gate_stdout"], m["bf.gate_stderr"], m["bf.gate_truncated"] == "true"
 		gates[key] = g
 	}
+	// Operator records outlive the native check and its iteration.
+	last := make(map[string]string)
+	for _, row := range related {
+		m := row.Meta
+		if m["bf.kind"] != "gate_action" {
+			continue
+		}
+		attempt, err := strconv.Atoi(m["bf.gate_attempt"])
+		if err != nil {
+			return asUpstream("gate action", err)
+		}
+		key := fmt.Sprintf("%s/%s/%d", m["bf.gate_root"], m["bf.gate_step"], attempt)
+		stamp := row.Created + "/" + row.ID
+		if last[key] >= stamp {
+			continue
+		}
+		last[key] = stamp
+		g := gates[key]
+		if g.Id == "" {
+			g.Id, g.Step, g.Unit, g.Attempt = row.ID, m["bf.gate_step"], m["bf.gate_unit"], attempt
+			g.Status, g.Outcome = "closed", m["bf.operator_outcome"]
+		}
+		g.Operator, g.OperatorAction, g.OperatorReason = m["bf.operator"], m["bf.operator_action"], m["bf.operator_reason"]
+		if g.OperatorAction == "skip" {
+			g.Status, g.Outcome, g.ControlId = "closed", "skipped", ""
+		}
+		gates[key] = g
+	}
 	for _, g := range gates {
 		detail.Gates = append(detail.Gates, g)
 	}
@@ -228,4 +260,37 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error 
 		return a.Id < b.Id
 	})
 	return nil
+}
+
+// Gas City's compact exec gates keep the attempt number on the agent
+// iteration. Its logical step remains open until the verification is settled.
+func addPendingGateControls(root, unit string, steps []runBead, gates map[string]apigen.RunGate) {
+	open := make(map[string]bool)
+	latest := make(map[string]runBead)
+	attempts := make(map[string]int)
+	for _, row := range steps {
+		m := row.Meta
+		if m["gc.kind"] == "ralph" && m["gc.check_mode"] == "exec" && row.Status != "closed" {
+			open[row.ID] = true
+		}
+		logical := m["gc.logical_bead_id"]
+		n, _ := strconv.Atoi(m["gc.attempt"])
+		if logical != "" && m["gc.kind"] == "" && n > attempts[logical] {
+			latest[logical], attempts[logical] = row, n
+		}
+	}
+	for logical, row := range latest {
+		m := row.Meta
+		if !open[logical] || row.Status != "closed" || m["bf.gate_skip"] == "true" || m["gc.failure_class"] == "hard" || m["gc.outcome"] == "fail" {
+			continue
+		}
+		n, step := attempts[logical], m["gc.step_id"]
+		key := fmt.Sprintf("%s/%s/%d", root, step, n)
+		g := gates[key]
+		if g.Id == "" {
+			g = apigen.RunGate{Id: row.ID, Step: step, Attempt: n, Unit: unit, Status: "pending"}
+		}
+		g.ControlId = row.ID
+		gates[key] = g
+	}
 }

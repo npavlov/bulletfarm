@@ -55,6 +55,7 @@ class RunGate < DesignFlow
   end
 
   def publish(title, body, head)
+    reject("gate #{@meta['bf.unverified_gate']} was skipped; this run has unverified work") if @meta['bf.unverified_gate']
     raise 'expected a regular draft description file' unless File.file?(body) && !File.symlink?(body) && File.size?(body)
     if @meta['bf.rework_generation']
       base = field('rework_base')

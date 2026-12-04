@@ -187,3 +187,19 @@ holds unrelated work, abort reports the conflict and leaves its runtime and
 checkouts available. Witness keeps its audit files and skips the canceled
 revision on scheduled sweeps. To request that revision again, use
 `bulletfarm review --order ORDER --force CHANGE`.
+
+### Retry or skip a gate
+
+`bulletfarm show RUN` prints a gate control ID when the assigned agent has
+finished and its current verification is pending. Retry the original receipt
+and checkout with `bulletfarm retry-gate RUN ITERATION`. The result reports
+the verification outcome and original attempt number. Gas City continues to
+own scheduling and its automatic retry policy.
+
+To skip a pending verification, use
+`bulletfarm skip-gate RUN ITERATION --reason "Why this verification is being skipped"`.
+The CLI records the local account or an explicit `--operator NAME`. The
+panel and the MCP tools `retry_gate` and `skip_gate` record the authenticated
+administrator. Run history keeps the operator and reason after Gas City
+cleans up the workflow. A skipped verification leaves the run ineligible to
+publish a draft. A blocked agent receipt stays with the operator for resolution.

@@ -1,0 +1,4 @@
+description = "Re-run an active gate on its original agent attempt"
+
+[bulletfarm]
+json = true

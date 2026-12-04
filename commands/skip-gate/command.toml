@@ -1,0 +1,4 @@
+description = "Skip an active gate with an audited operator reason"
+
+[bulletfarm]
+json = true
