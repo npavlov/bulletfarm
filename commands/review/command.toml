@@ -1,0 +1,4 @@
+description = "Review one pull or merge request, or preview a watch"
+
+[bulletfarm]
+json = true

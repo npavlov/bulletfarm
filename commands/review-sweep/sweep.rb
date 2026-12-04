@@ -26,7 +26,7 @@ class ReviewSweep
     output
   end
 
-  def run
+  def run(intent = nil)
     # Order writers take an exclusive directory lock then validate and rename.
     # Readers can sweep distinct orders concurrently. The file lock prevents
     # scheduled and manual sweeps for the same watch from overbooking slots.
@@ -34,16 +34,18 @@ class ReviewSweep
       dir.flock(File::LOCK_SH)
       path = File.join(@directory, @name + '.toml')
       File.open(path) do |lock|
-        return 'already sweeping' unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+        unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+          return intent ? result('skipped', [], 'A sweep is already running.') : 'already sweeping'
+        end
         @revision = lock.read
         @since = Time.iso8601(@revision[ReviewOrders::RESUMED, 1]) if @revision.match?(ReviewOrders::RESUMED)
         @order = JSON.parse(command('/bin/bash', File.join(LIB, 'orders.sh'), 'json', path))
-        return 'disabled' unless @order.fetch('enabled')
+        return 'disabled' unless intent || @order.fetch('enabled')
         @rig = @order.fetch('rig')
         @rig = @rigs.first if @rig.empty? && @rigs.size == 1
         raise SweepError, 'order must select a bound rig' unless @rigs.include?(@rig)
         @watch = %w[forge host repository].map { |key| @order.fetch(key).downcase }.join('/')
-        sweep
+        intent ? manual_review(intent) : sweep
       end
     end
   rescue PauseReviewOrder => e
@@ -64,7 +66,7 @@ class ReviewSweep
 
   # The source bead reserves the PR before a cook. The attachment edge and
   # root verdict are durable even if this process dies before printing success.
-  def reviews
+  def reviews(reconcile: true)
     rows = JSON.parse(beads('list', '--metadata-field', "bf.review_watch=#{@watch}",
                             '--all', '--limit', '0', '--json'))
     @outcomes = []
@@ -88,7 +90,11 @@ class ReviewSweep
         active.add(number)
       else
         outcome = root.fetch('metadata').fetch('gc.outcome', 'fail')
-        finish_attempt(id, outcome, root['closed_at'], root.fetch('id'))
+        if reconcile
+          finish_attempt(id, outcome, root['closed_at'], root.fetch('id'))
+        else
+          record_outcome(id, outcome, root['closed_at'])
+        end
         completed.add(number) if outcome == 'pass'
       end
     end
@@ -194,7 +200,50 @@ class ReviewSweep
       end
       raise
     end
-    puts "#{@name}: ##{number} -> #{out.fetch('root_id')}"
+    summary(pr).merge(workflowId: out.fetch('root_id'), beadId: id)
+  end
+
+  def summary(pr)
+    {number: pr.fetch('number'), title: pr.fetch('title'), url: pr.fetch('url'), headSha: pr.fetch('head_sha')}
+  end
+
+  def result(status, changes, reason = nil)
+    output = {order: @name, status: status, changes: changes}
+    output[:reason] = reason if reason
+    output
+  end
+
+  def manual_review(intent)
+    if intent[:watch] && intent[:watch] != @watch
+      raise UsageError, 'order does not watch the change repository'
+    end
+    number, preview = intent.values_at(:number, :dry_run)
+    if !number && !@order.fetch('enabled')
+      return result('skipped', [], 'The order is disabled.')
+    end
+    completed, active, pending = reviews(reconcile: !preview)
+    slots = @order.fetch('caps').fetch('max_parallel_reviews') - active.size
+    return result('skipped', [], 'This change is already being reviewed.') if active.include?(number)
+    return result('skipped', [], 'The order has reached its parallel review limit.') if slots <= 0
+    if number
+      pr = forge('get-pr', number.to_s)
+      return result('skipped', [], 'The change is closed.') unless pr.fetch('state') == 'open'
+      reviewed = pr.fetch('labels').any? { |label| label.casecmp(@order.fetch('reviewed_label')).zero? }
+      if !intent[:force] && (completed.include?(number) || reviewed)
+        return result('skipped', [], 'Already reviewed. Use force for a new review.')
+      end
+      return result('preview', [summary(pr)]) if preview
+      return result('started', [dispatch(pr, pending)])
+    end
+    begin
+      pause_if_needed
+    rescue PauseReviewOrder => e
+      return result('skipped', [], e.message)
+    end
+    cap = [slots, @order.fetch('caps').fetch('max_reviews_per_sweep')].min
+    changes = forge('list-prs').lazy.reject { |pr| completed.include?(pr['number']) || active.include?(pr['number']) }.
+      select { |pr| matches?(pr) }.take(cap).map { |pr| summary(pr) }.to_a
+    result('preview', changes)
   end
 
   def sweep
@@ -207,7 +256,8 @@ class ReviewSweep
     forge('list-prs').each do |pr|
       number = pr.fetch('number')
       next if completed.include?(number) || active.include?(number) || !matches?(pr)
-      dispatch(pr, pending)
+      review = dispatch(pr, pending)
+      puts "#{@name}: ##{number} -> #{review.fetch(:workflowId)}"
       active.add(number)
       started += 1
       break if started >= slots
@@ -216,9 +266,11 @@ class ReviewSweep
   end
 end
 
-begin
-  puts "#{ARGV.fetch(2)}: #{ReviewSweep.new(*ARGV).run}"
-rescue SweepError, JSON::ParserError, ArgumentError, KeyError, SystemCallError => e
-  warn "review-sweep: #{e.message}"
-  exit 1
+if $PROGRAM_NAME == __FILE__
+  begin
+    puts "#{ARGV.fetch(2)}: #{ReviewSweep.new(*ARGV).run}"
+  rescue SweepError, JSON::ParserError, ArgumentError, KeyError, SystemCallError => e
+    warn "review-sweep: #{e.message}"
+    exit 1
+  end
 end

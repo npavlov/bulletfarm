@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, ConfirmDialog, EmptyState, Link, Loader, OrderCard, PageHeader, Row, Stack } from "../design-system";
 
+import { ManualReview } from "./ManualReview";
 import { ReviewHistory } from "./ReviewHistory";
 import { ReviewOrderEditor } from "./ReviewOrderEditor";
 
@@ -36,6 +37,7 @@ export function ReviewOrders() {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<Order | "new">();
+  const [manual, setManual] = useState<Order>();
   const [removing, setRemoving] = useState<Order>();
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -75,6 +77,7 @@ export function ReviewOrders() {
     }
   }
 
+  if (manual) return <ManualReview order={manual.name} onClose={() => setManual(undefined)} />;
   if (editor) return <ReviewOrderEditor
     order={editor === "new" ? undefined : editor}
     error={problem}
@@ -102,6 +105,7 @@ export function ReviewOrders() {
       enabled={order.enabled}
       disabled={busy}
       actions={<Row>
+        <Button size="sm" disabled={busy} onClick={() => setManual(order)}>Review now</Button>
         <Button size="sm" disabled={busy} onClick={() => { setProblem(""); setEditor(order); }}>Edit watch</Button>
         <Button size="sm" tone="danger" disabled={busy} onClick={() => setRemoving(order)}>Remove watch</Button>
       </Row>}

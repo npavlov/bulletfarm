@@ -81,4 +81,27 @@ mv -f "$T_SCRATCH/fail" "$BF_SWEEP_STATE"
 export BF_SWEEP_COOK_FAIL=1
 t_status 'disabled failure threshold still reports dispatch failure' 1 sweep
 t_eq 'zero threshold keeps watch enabled' true "$("$T_ROOT/bin/bulletfarm" --city "$city" order list --json | jq -r '.orders[0].enabled')"
+# Direct requests and previews share the cap and immutable intake.
+unset BF_SWEEP_COOK_FAIL
+export BF_SWEEP_STATE="$T_SCRATCH/manual-beads"
+"$T_ROOT/bin/bulletfarm" --city "$city" order enable review-demo || exit 1
+manual() { "$T_ROOT/bin/bulletfarm" --city "$city" review --json "$@"; }
+export BF_FAKE_STATE="$T_SCRATCH/manual-forge"
+mkdir -p "$BF_FAKE_STATE"
+: > "$BF_FAKE_STATE/calls"
+t_status 'dry run reports eligible order changes' 0 manual --dry-run --order review-demo
+t_eq 'preview contains filtered PR only' 7 "$(printf '%s' "$T_OUT" | jq -r '.changes | map(.number) | join(",")')"
+t_status 'preview does not create any intake' 0 jq -e '.sources|length==0' "$BF_SWEEP_STATE"
+"$T_ROOT/bin/bulletfarm" --city "$city" order disable review-demo || exit 1
+t_status 'manual URL dispatch uses its watch even off schedule' 0 manual https://github.com/example-org/widgets/pull/7
+t_eq 'started exact change' started "$(printf '%s' "$T_OUT" | jq -r '.status')"
+t_status 'force still respects the active review' 0 manual --order review-demo --force 7
+t_eq 'second active request skipped' skipped "$(printf '%s' "$T_OUT" | jq -r '.status')"
+jq '.roots[0].status="closed" | .roots[0].metadata["gc.outcome"]="pass"' "$BF_SWEEP_STATE" > "$T_SCRATCH/done"
+mv -f "$T_SCRATCH/done" "$BF_SWEEP_STATE"
+t_status 'prior success skipped' 0 manual --order review-demo 7
+t_eq 'prior success reason' skipped "$(printf '%s' "$T_OUT" | jq -r '.status')"
+t_status 'force starts a fresh review' 0 manual --order review-demo --force 7
+t_eq 'second intake' 2 "$(jq '.sources|length' "$BF_SWEEP_STATE")"
+t_status 'numeric change requires watch' 2 manual 7
 t_done

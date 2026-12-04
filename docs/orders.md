@@ -413,3 +413,23 @@ The importer reads `bf.review_lanes` as a JSON array of lane names on the
 closed intake bead alongside the gate's verdict, findings count and posting
 status. It follows `bf.workflow_id` to the workflow root's
 `gc.input_convoy_id` to total the corresponding transcript records.
+
+## Run one review now
+
+Use **Review now** on a watch in the Witness panel, the MCP tool
+`dispatch_review`, or the CLI. A URL selects the watch by forge, host and
+repository. A change number needs the order name.
+
+```bash
+bulletfarm review https://github.com/example/widgets/pull/7
+bulletfarm review --order review-widgets 7 --force
+bulletfarm review --order review-widgets --dry-run --json
+```
+
+A named change can be reviewed outside the schedule, including while the
+watch is disabled. Naming the change selects it directly. The change must
+be open, and the watch's parallel cap still applies. Use force to repeat a
+completed or labeled review. An active review always prevents a duplicate.
+Previewing an entire order checks its enabled state, filters and caps and
+returns eligible changes without creating a review. Previewing one change
+reports whether the explicit request would start.
