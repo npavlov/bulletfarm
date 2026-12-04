@@ -1,0 +1,39 @@
+## install, not loaded
+launchctl bootstrap gui/501 /home/example/Library/LaunchAgents/io.github.npavlov.bulletfarm-cc.plist    # retried once
+
+## install, loaded
+launchctl bootout gui/501/io.github.npavlov.bulletfarm-cc    # then wait until unloaded
+launchctl bootstrap gui/501 /home/example/Library/LaunchAgents/io.github.npavlov.bulletfarm-cc.plist    # retried once
+
+## install, disabled
+launchctl enable gui/501/io.github.npavlov.bulletfarm-cc
+launchctl bootstrap gui/501 /home/example/Library/LaunchAgents/io.github.npavlov.bulletfarm-cc.plist    # retried once
+
+## uninstall, loaded and installed
+launchctl bootout gui/501/io.github.npavlov.bulletfarm-cc    # then wait until unloaded
+rm -f /home/example/Library/LaunchAgents/io.github.npavlov.bulletfarm-cc.plist
+
+## uninstall, installed only
+rm -f /home/example/Library/LaunchAgents/io.github.npavlov.bulletfarm-cc.plist
+
+## uninstall, loaded only
+launchctl bootout gui/501/io.github.npavlov.bulletfarm-cc    # then wait until unloaded
+
+## uninstall, nothing
+
+## restart, loaded
+launchctl kickstart -k gui/501/io.github.npavlov.bulletfarm-cc
+
+## restart, not loaded
+launchctl bootstrap gui/501 /home/example/Library/LaunchAgents/io.github.npavlov.bulletfarm-cc.plist    # retried once
+
+## restart, not loaded, disabled
+launchctl enable gui/501/io.github.npavlov.bulletfarm-cc
+launchctl bootstrap gui/501 /home/example/Library/LaunchAgents/io.github.npavlov.bulletfarm-cc.plist    # retried once
+
+## status
+launchctl print gui/501/io.github.npavlov.bulletfarm-cc
+
+## disabled
+launchctl print-disabled gui/501
+

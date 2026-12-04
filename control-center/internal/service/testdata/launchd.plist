@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Bullet Farm control center. Written by `bulletfarm-cc service install`;
+  run that again to change it, and `bulletfarm-cc service uninstall` to remove it.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.github.npavlov.bulletfarm-cc</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/home/example/My Tools/bulletfarm-cc</string>
+		<string>serve</string>
+		<string>-city</string>
+		<string>/home/example/cities/demo &amp; co</string>
+		<string>-listen</string>
+		<string>127.0.0.1:7788</string>
+		<string>-rig</string>
+		<string>odd&#34;rig&#39;50%$HOME</string>
+		<string>-log-level</string>
+		<string>info</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/home/example/cities/demo &amp; co</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/home/example/.local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+		<key>HOME</key>
+		<string>/home/example</string>
+		<key>LANG</key>
+		<string>en_US.UTF-8</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<key>AbandonProcessGroup</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>/home/example/Library/Logs/bulletfarm/bulletfarm-cc.log</string>
+	<key>StandardErrorPath</key>
+	<string>/home/example/Library/Logs/bulletfarm/bulletfarm-cc.log</string>
+</dict>
+</plist>

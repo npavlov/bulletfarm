@@ -1,0 +1,20 @@
+# Bullet Farm control center. Written by `bulletfarm-cc service install`;
+# run that again to change it, and `bulletfarm-cc service uninstall` to remove it.
+[Unit]
+Description=Bullet Farm control center
+
+[Service]
+Type=simple
+ExecStart="/home/example/My Tools/bulletfarm-cc" serve -city "/home/example/cities/demo & co" -listen 127.0.0.1:7788 -rig "odd\"rig'50%%$$HOME" -log-level info
+WorkingDirectory=/home/example/cities/demo & co
+Environment="PATH=/home/example/.local/bin:/opt/homebrew/bin:/usr/bin:/bin"
+Environment="HOME=/home/example"
+Environment="LANG=en_US.UTF-8"
+Restart=on-failure
+RestartSec=10
+KillMode=process
+StandardOutput=append:/home/example/.local/state/bulletfarm/bulletfarm-cc.log
+StandardError=append:/home/example/.local/state/bulletfarm/bulletfarm-cc.log
+
+[Install]
+WantedBy=default.target

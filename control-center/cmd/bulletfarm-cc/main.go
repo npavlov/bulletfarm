@@ -5,6 +5,7 @@
 // Usage:
 //
 //	bulletfarm-cc [serve] [flags]   run the service (the default)
+//	bulletfarm-cc service ...       install, inspect or remove it as a per-user service
 //	bulletfarm-cc version [-json]   print the build version
 package main
 
@@ -44,6 +45,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "serve":
 		return serve(args, stderr)
+	case "service":
+		return runService(args, realServiceHost(), stdout, stderr)
 	case "version":
 		return printVersion(args, stdout, stderr)
 	case "help":
@@ -61,6 +64,8 @@ func usage(w io.Writer) {
 
 Usage:
   bulletfarm-cc [serve] [flags]   run the service (default)
+  bulletfarm-cc service <cmd>     install, status, restart, logs or uninstall
+                                  the per-user service (service help for more)
   bulletfarm-cc version [-json]   print the build version
   bulletfarm-cc serve -h          list the serve flags
 `)

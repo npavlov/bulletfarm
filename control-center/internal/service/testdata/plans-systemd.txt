@@ -1,0 +1,50 @@
+## install, not loaded
+systemctl --user daemon-reload
+systemctl --user enable bulletfarm-cc.service
+systemctl --user restart bulletfarm-cc.service
+
+## install, loaded
+systemctl --user daemon-reload
+systemctl --user enable bulletfarm-cc.service
+systemctl --user restart bulletfarm-cc.service
+
+## install, disabled
+systemctl --user daemon-reload
+systemctl --user enable bulletfarm-cc.service
+systemctl --user restart bulletfarm-cc.service
+
+## uninstall, loaded and installed
+systemctl --user stop bulletfarm-cc.service    # may fail
+systemctl --user disable bulletfarm-cc.service    # may fail
+rm -f /home/example/.config/systemd/user/bulletfarm-cc.service
+systemctl --user daemon-reload
+systemctl --user reset-failed bulletfarm-cc.service    # may fail
+
+## uninstall, installed only
+systemctl --user disable bulletfarm-cc.service    # may fail
+rm -f /home/example/.config/systemd/user/bulletfarm-cc.service
+systemctl --user daemon-reload
+systemctl --user reset-failed bulletfarm-cc.service    # may fail
+
+## uninstall, loaded only
+systemctl --user stop bulletfarm-cc.service    # may fail
+systemctl --user daemon-reload
+systemctl --user reset-failed bulletfarm-cc.service    # may fail
+
+## uninstall, nothing
+
+## restart, loaded
+systemctl --user daemon-reload
+systemctl --user restart bulletfarm-cc.service
+
+## restart, not loaded
+systemctl --user daemon-reload
+systemctl --user restart bulletfarm-cc.service
+
+## restart, not loaded, disabled
+systemctl --user daemon-reload
+systemctl --user restart bulletfarm-cc.service
+
+## status
+systemctl --user show bulletfarm-cc.service --property=LoadState,ActiveState,SubState,MainPID,ExecMainStatus
+

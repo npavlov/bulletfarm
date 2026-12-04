@@ -32,8 +32,17 @@ type Config struct {
 	LogFormat       string
 }
 
-// DefaultListen keeps the service on this machine unless told otherwise.
-const DefaultListen = "127.0.0.1:7788"
+// Defaults for the settings a person is most likely to change.
+const (
+	// DefaultListen keeps the service on this machine unless told otherwise.
+	DefaultListen          = "127.0.0.1:7788"
+	DefaultGCBinary        = "gc"
+	DefaultPollInterval    = 5 * time.Second
+	DefaultShutdownTimeout = 10 * time.Second
+	DefaultVitePort        = 5173
+	DefaultLogLevel        = "info"
+	DefaultLogFormat       = "text"
+)
 
 // Env is how the environment is read (os.Getenv in production).
 type Env func(string) string
@@ -42,10 +51,16 @@ type Env func(string) string
 // where the city search starts when neither -city nor an environment
 // variable names one.
 func Parse(args []string, env Env, cwd string, stderr io.Writer) (Config, error) {
+	return ParseAs("bulletfarm-cc serve", args, env, cwd, stderr)
+}
+
+// ParseAs is Parse with the command name shown in usage and errors, for
+// other commands that take the serve flags (e.g. service install).
+func ParseAs(name string, args []string, env Env, cwd string, stderr io.Writer) (Config, error) {
 	if env == nil {
 		env = os.Getenv
 	}
-	fs := flag.NewFlagSet("bulletfarm-cc serve", flag.ContinueOnError)
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
 	var c Config
@@ -56,16 +71,16 @@ func Parse(args []string, env Env, cwd string, stderr io.Writer) (Config, error)
 		"Gas City directory; default: search upward from the working directory for city.toml (env BULLETFARM_CITY)")
 	fs.StringVar(&c.Rig, "rig", env("BULLETFARM_RIG"),
 		"rig whose bead store holds the runs; default: let gc decide (env BULLETFARM_RIG)")
-	fs.StringVar(&c.GCBinary, "gc", envOr(env, "BULLETFARM_GC", "gc"), "gc executable (env BULLETFARM_GC)")
+	fs.StringVar(&c.GCBinary, "gc", envOr(env, "BULLETFARM_GC", DefaultGCBinary), "gc executable (env BULLETFARM_GC)")
 	fs.StringVar(&c.DBPath, "db", env("BULLETFARM_CC_DB"),
 		"SQLite database file; default: <city>/.bulletfarm/control-center.db (env BULLETFARM_CC_DB)")
-	fs.DurationVar(&c.PollInterval, "poll-interval", envDuration(env, "BULLETFARM_CC_POLL_INTERVAL", 5*time.Second),
+	fs.DurationVar(&c.PollInterval, "poll-interval", envDuration(env, "BULLETFARM_CC_POLL_INTERVAL", DefaultPollInterval),
 		"how often live state is read for the event stream (env BULLETFARM_CC_POLL_INTERVAL)")
-	fs.DurationVar(&c.ShutdownTimeout, "shutdown-timeout", 10*time.Second, "how long in-flight requests get on shutdown")
+	fs.DurationVar(&c.ShutdownTimeout, "shutdown-timeout", DefaultShutdownTimeout, "how long in-flight requests get on shutdown")
 	fs.BoolVar(&c.Dev, "dev", envBool(env, "BULLETFARM_CC_DEV"), "serve the UI from the Vite dev server instead of the embedded build (env BULLETFARM_CC_DEV)")
-	fs.IntVar(&c.VitePort, "vite-port", envInt(env, "BULLETFARM_CC_VITE_PORT", 5173), "Vite dev server port on 127.0.0.1, used with -dev (env BULLETFARM_CC_VITE_PORT)")
-	fs.StringVar(&logLevel, "log-level", envOr(env, "BULLETFARM_CC_LOG_LEVEL", "info"), "debug, info, warn or error (env BULLETFARM_CC_LOG_LEVEL)")
-	fs.StringVar(&c.LogFormat, "log-format", envOr(env, "BULLETFARM_CC_LOG_FORMAT", "text"), "text or json (env BULLETFARM_CC_LOG_FORMAT)")
+	fs.IntVar(&c.VitePort, "vite-port", envInt(env, "BULLETFARM_CC_VITE_PORT", DefaultVitePort), "Vite dev server port on 127.0.0.1, used with -dev (env BULLETFARM_CC_VITE_PORT)")
+	fs.StringVar(&logLevel, "log-level", envOr(env, "BULLETFARM_CC_LOG_LEVEL", DefaultLogLevel), "debug, info, warn or error (env BULLETFARM_CC_LOG_LEVEL)")
+	fs.StringVar(&c.LogFormat, "log-format", envOr(env, "BULLETFARM_CC_LOG_FORMAT", DefaultLogFormat), "text or json (env BULLETFARM_CC_LOG_FORMAT)")
 
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
@@ -105,9 +120,34 @@ func Parse(args []string, env Env, cwd string, stderr io.Writer) (Config, error)
 		return Config{}, fmt.Errorf("city directory %s does not exist", c.CityDir)
 	}
 	if c.DBPath == "" {
-		c.DBPath = filepath.Join(c.CityDir, ".bulletfarm", "control-center.db")
+		c.DBPath = c.DefaultDBPath()
 	}
 	return c, nil
+}
+
+// DefaultDBPath is where the database lives when -db is not given.
+func (c Config) DefaultDBPath() string {
+	return filepath.Join(c.CityDir, ".bulletfarm", "control-center.db")
+}
+
+// ServeArgs renders c as serve flags, so that a process started with them
+// runs with this configuration whatever its environment holds: every flag
+// that an environment variable can set is written, except -rig and -dev
+// when they are unset. Paths are written as they are: make them absolute
+// first if the process will run in another directory.
+func (c Config) ServeArgs() []string {
+	args := []string{"-city", c.CityDir, "-listen", c.Listen}
+	if c.Rig != "" {
+		args = append(args, "-rig", c.Rig)
+	}
+	args = append(args, "-gc", c.GCBinary, "-db", c.DBPath, "-poll-interval", c.PollInterval.String())
+	if c.ShutdownTimeout != DefaultShutdownTimeout {
+		args = append(args, "-shutdown-timeout", c.ShutdownTimeout.String())
+	}
+	if c.Dev {
+		args = append(args, "-dev", "-vite-port", strconv.Itoa(c.VitePort))
+	}
+	return append(args, "-log-level", strings.ToLower(c.LogLevel.String()), "-log-format", c.LogFormat)
 }
 
 // ListenIsLoopback reports whether the listen address only accepts local

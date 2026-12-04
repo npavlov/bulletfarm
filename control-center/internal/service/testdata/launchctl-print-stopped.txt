@@ -1,0 +1,48 @@
+gui/501/io.github.npavlov.bulletfarm-cc = {
+	active count = 1
+	path = /Users/example/Library/LaunchAgents/io.github.npavlov.bulletfarm-cc.plist
+	type = LaunchAgent
+	state = not running
+
+	program = /Users/example/.local/bin/bulletfarm-cc
+	arguments = {
+		/Users/example/.local/bin/bulletfarm-cc
+		serve
+		-city
+		/Users/example/cities/demo
+	}
+
+	working directory = /Users/example/cities/demo
+
+	stdout path = /Users/example/Library/Logs/bulletfarm/bulletfarm-cc.log
+	stderr path = /Users/example/Library/Logs/bulletfarm/bulletfarm-cc.log
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		PATH => /Users/example/.local/bin:/usr/bin:/bin
+		XPC_SERVICE_NAME => io.github.npavlov.bulletfarm-cc
+	}
+
+	domain = gui/501 [100015]
+	asid = 100015
+	minimum runtime = 10
+	exit timeout = 5
+	runs = 4
+	immediate reason = speculative
+	forks = 0
+	execs = 1
+	initialized = 1
+	trampolined = 1
+	started suspended = 0
+	proxy started suspended = 0
+	last exit code = 2
+
+	endpoints = {
+		state = active
+		pid = 1
+	}
+
+	properties = keepalive | runatload | inferred program
+}

@@ -1,0 +1,129 @@
+# Running the control center as a service
+
+The control center (`bulletfarm-cc`) can run as a per-user service, so it
+starts when you log in and comes back if it crashes. It runs as you, on the
+same machine as `gc`, because it needs your tmux, your worktrees and your
+harness logins. There is no system-wide (root) service.
+
+| Platform | Service manager | Unit file | Log file |
+|---|---|---|---|
+| macOS | launchd LaunchAgent, label `io.github.npavlov.bulletfarm-cc` | `~/Library/LaunchAgents/io.github.npavlov.bulletfarm-cc.plist` | `~/Library/Logs/bulletfarm/bulletfarm-cc.log` |
+| Linux | systemd user unit `bulletfarm-cc.service` | `$XDG_CONFIG_HOME/systemd/user/bulletfarm-cc.service` (default `~/.config/...`) | `$XDG_STATE_HOME/bulletfarm/bulletfarm-cc.log` (default `~/.local/state/...`) |
+
+There is one control center per user. Installing again with other flags
+replaces the service; it does not add a second one.
+
+## Commands
+
+```bash
+bulletfarm-cc service install [-dry-run] [serve flags]
+bulletfarm-cc service status [-json]
+bulletfarm-cc service restart
+bulletfarm-cc service logs          # prints the log file's path
+bulletfarm-cc service uninstall [-dry-run]
+```
+
+`install` takes the same flags as `bulletfarm-cc serve` (`-city`, `-listen`,
+`-rig`, `-gc`, `-db`, `-log-level`, ...) and with the same defaults: without
+`-city` it searches upward from the current directory for the city. `-dev` is
+refused, because dev mode needs a running Vite server.
+
+```bash
+cd ~/cities/demo
+bulletfarm-cc service install
+bulletfarm-cc service status
+tail -f "$(bulletfarm-cc service logs)"
+```
+
+`-dry-run` prints the unit file and the launchctl or systemctl commands that
+would run, and changes nothing.
+
+### What install records
+
+- **The binary**: the absolute path of the `bulletfarm-cc` you ran. Install
+  refuses a binary in a temporary directory (`/tmp`, `$TMPDIR`,
+  `/var/folders`, ...) or one built by `go run`, because the system deletes
+  those. Put the binary somewhere permanent first (e.g. `~/.local/bin`). After
+  moving or replacing it, run install again from the new place. A symlink is
+  recorded as the symlink, so a package manager's upgrade keeps working.
+- **The configuration**: every serve setting is written into the unit as a
+  flag, including the ones that came from `BULLETFARM_*` environment variables
+  at install time. The service does not read those variables later.
+- **The city** is the service's working directory.
+- **The environment**: `PATH`, plus `HOME`, `LANG`, `LC_ALL`, `GC_HOME` and
+  `TMUX_TMPDIR` when they are set. Nothing else is copied.
+
+### PATH
+
+The control center runs `gc`, which runs `bd`, `tmux` and the harness CLIs
+(`claude`, and later `codex`). A service does not get your shell's PATH:
+launchd starts agents with `/usr/bin:/bin:/usr/sbin:/sbin`, and a systemd user
+service gets the user manager's PATH. So install copies the PATH of the shell
+you run it in into the unit, and warns when `gc`, `bd` or `tmux` cannot be
+found on it. Harness CLIs are not checked: make sure the one your city uses is
+on that PATH too.
+
+If you install a tool somewhere new or change PATH in your shell profile, run
+`bulletfarm-cc service install` again from a shell that has the new PATH. If
+nothing else changed it rewrites the unit and restarts the service; if PATH
+is the same it reports that nothing changed.
+
+### Idempotence
+
+Install with the same binary, flags and environment while the service is
+running changes nothing. Anything different rewrites the unit and restarts the
+service. Install then waits until the service has been running for a second
+(up to 20 seconds) and exits 1 if it is not, pointing at the log: a taken port
+or a missing city shows there.
+
+Uninstall stops the service and removes the unit; running it when nothing is
+installed is not an error. The log file is kept.
+
+## Exit status
+
+| Code | Meaning |
+|---|---|
+| 0 | Done. For `status`: installed and running. |
+| 1 | A step failed, or the service did not start. For `status`: not installed, or not running. |
+| 2 | Cannot run: bad flags, unsupported platform, launchctl or systemctl missing or unreachable, or install refused (temporary binary, empty PATH, `-dev`). |
+
+`status -json` prints the same fields the panel and MCP use: `installed`,
+`loaded`, `running`, `pid`, `state`, `lastExit`, `unitPath`, `logPath`,
+`program`, `args`, `cityDir`, `listen`, `url`.
+
+## Behaviour on each platform
+
+**macOS.** The agent is loaded with `launchctl bootstrap gui/<uid>` and
+removed with `launchctl bootout`; `restart` is `launchctl kickstart -k`. It
+starts at login (`RunAtLoad`) and is restarted when it exits with an error,
+but not after a clean stop (`KeepAlive` / `SuccessfulExit = false`). launchd
+does not restart a job within 10 seconds of its last start, so a restart can
+take up to 10 seconds. If the label was disabled with `launchctl disable`,
+install enables it again. macOS may show a "background item added"
+notification the first time.
+
+**Linux.** The unit is enabled (`WantedBy=default.target`) and started with
+`systemctl --user`, and restarted on failure. A user service runs while you
+are logged in; to keep it running after logout and start it at boot, enable
+lingering once: `loginctl enable-linger "$USER"`. Logging to a file needs
+systemd 240 or newer (`StandardOutput=append:`).
+
+**On both**, stopping the service stops only the control center itself
+(`AbandonProcessGroup` on macOS, `KillMode=process` on Linux). tmux servers and
+gc processes it started belong to the city and keep running.
+
+## Logs
+
+Standard output and error go to the log file above, appended. Nothing rotates
+it yet; truncate it by hand if it grows (`: > "$(bulletfarm-cc service logs)"`).
+For more detail, install with `-log-level debug`; for machine-readable lines,
+`-log-format json`.
+
+## Code
+
+`control-center/internal/service` holds the logic: where files go, the unit
+file rendering and the command plans are pure functions with golden-file tests
+(`internal/service/testdata`, rewritten with `go test ./internal/service
+-update`). launchctl and systemctl run behind the `Runner` interface; tests use
+`service.Fake`, which simulates both service managers, and never touch the
+real launchd or systemd or the real home directory.

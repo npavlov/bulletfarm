@@ -97,3 +97,33 @@ func TestListenIsLoopback(t *testing.T) {
 		}
 	}
 }
+
+func TestServeArgsRoundTrip(t *testing.T) {
+	city := newCity(t)
+	for name, args := range map[string][]string{
+		"defaults": {"-city", city},
+		"all": {"-city", city, "-listen", "0.0.0.0:9000", "-rig", "app", "-gc", "/opt/gc",
+			"-db", "/var/lib/cc.db", "-poll-interval", "2s", "-shutdown-timeout", "3s",
+			"-log-level", "debug", "-log-format", "json"},
+		"dev": {"-city", city, "-dev", "-vite-port", "6000"},
+	} {
+		want, err := Parse(args, mapEnv(nil), "", io.Discard)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		// The environment must not matter once the flags are written out
+		// (the Vite port is left out: it only matters with -dev).
+		noisy := mapEnv(map[string]string{
+			"BULLETFARM_CITY": "/elsewhere", "BULLETFARM_CC_LISTEN": "127.0.0.1:1", "BULLETFARM_GC": "/bin/false",
+			"BULLETFARM_CC_DB": "/elsewhere.db", "BULLETFARM_CC_POLL_INTERVAL": "1m",
+			"BULLETFARM_CC_LOG_LEVEL": "error", "BULLETFARM_CC_LOG_FORMAT": "json",
+		})
+		got, err := Parse(want.ServeArgs(), noisy, "", io.Discard)
+		if err != nil {
+			t.Fatalf("%s: %v (args %q)", name, err, want.ServeArgs())
+		}
+		if got != want {
+			t.Errorf("%s: round trip\n got %+v\nwant %+v\nargs %q", name, got, want, want.ServeArgs())
+		}
+	}
+}
