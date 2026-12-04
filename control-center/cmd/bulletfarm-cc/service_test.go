@@ -33,7 +33,7 @@ func testHost(t *testing.T, goos string) (serviceHost, *service.Fake) {
 		}
 	}
 	exe := filepath.Join(bin, "bulletfarm-cc")
-	envs := map[string]string{"PATH": bin + ":/usr/bin", "HOME": home, "BULLETFARM_CC_LOG_LEVEL": "debug"}
+	envs := map[string]string{"PATH": bin, "HOME": home, "BULLETFARM_CC_LOG_LEVEL": "debug"}
 	layout, err := service.NewLayout(goos, 501, home, nil)
 	if err != nil {
 		t.Fatal(err)
