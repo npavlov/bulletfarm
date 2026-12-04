@@ -488,28 +488,28 @@ outline `prompt.template.md` (full prompts: bf-h5s.2.2–2.4) and
 gastownhall/gascity#6461) is not a role: it never runs, has no prompt worth
 the name, and belongs to the pipeline formula work (bf-h5s.4, bf-h5s.10).
 
-## Open questions for the owner
+## Owner decisions (2026-12-04)
 
-1. **Skipping the architect.** Should an operator be able to skip the
-   architect and give the whole spec to one Hand (no `design.md`)? If yes, is
-   that Hand the cheap tier like every Hand (as "the tier is fixed per role"
-   implies), or is "one model does the whole spec" meant to be a stronger
-   model — which would need its own role and agent, e.g. a `solo` agent on
-   `standard`?
-2. **Where the draft is opened.** bf-h5s.2.4 says the integrator "opens it as
-   a draft". This document has the integrate gate push and open it, as in
-   Witness. Confirm, or the integrator calls `lib/forge.sh open-draft` itself
-   and the gate only verifies the result.
-3. **Parallel Hands and "one worktree per run".** Units that run in parallel
-   share the run's worktree and branch under that rule. Their commits can be
-   kept apart (path-limited commits), but a unit gate that runs the project's
-   tests sees the other Hands' unfinished edits. Either units get their own
-   worktree and branch off the run branch, and the integrator merges them (the
-   rule then reads "one worktree per run *or unit*"), or parallel units are
-   gated on their surface only and the full test run happens at integrate.
-4. **Where the spec folder lives.** If it lies inside the rig, the architect
-   writing `design.md` there modifies the rig's checkout; if in the worktree,
-   `design.md` lands in the PR. Is the spec folder outside the rig (e.g. in the
-   city), and does `design.md` go into the PR?
-5. **Blocked means no retry.** Confirm that a `blocked` receipt fails the step
-   without spending the remaining attempts.
+The open questions this document raised are answered; AGENTS.md has the rules.
+Where a section above says otherwise, these win, and the sections are to be
+brought in line when the roles are next worked on (bf-h5s.2).
+
+1. **Two flows, chosen by the operator at dispatch** (`--flow full`, the
+   default, or `--flow direct`). Full: architect → hands → tester →
+   integrator. Direct: no design, no plan — a new **solo** role on the
+   `standard` tier implements the whole spec, then the tester checks it. The
+   single-agent path above (one unit planned by the architect) still exists
+   inside the full flow.
+2. **The integrate gate pushes and opens the draft**, not the integrator.
+3. **One branch per run, one worktree per unit.** Each unit's gate sees only
+   that unit's changes; the integrator merges the unit branches into the run
+   branch, where the full checks run.
+4. **The spec folder lives in the rig's repository** (e.g. `specs/<feature>/`);
+   the run works on it in its worktree, and `design.md` is committed with the
+   code and is part of the PR.
+5. **A `blocked` receipt stops the step at once** and goes to a person.
+6. **A tester role exists in every flow** — reversing the recommendation in
+   "Optional roles" above for the test writer. It runs on `standard`, is on by
+   default and can be switched off per run. It writes and runs tests against
+   the spec's acceptance criteria and checks that the feature meets them; it
+   does not merely add or edit tests. The doc writer stays out.
