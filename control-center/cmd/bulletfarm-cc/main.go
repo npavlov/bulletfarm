@@ -25,6 +25,7 @@ import (
 
 	"github.com/npavlov/bulletfarm/control-center/internal/auth"
 	"github.com/npavlov/bulletfarm/control-center/internal/config"
+	"github.com/npavlov/bulletfarm/control-center/internal/discovery"
 	"github.com/npavlov/bulletfarm/control-center/internal/events"
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
@@ -171,7 +172,16 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Authorizers: []auth.Authorizer{auth.Loopback{}, auth.Device{Store: st}},
 		Pairings:    &auth.Pairings{Devices: st},
 	})
+	var stopDiscovery func()
+	defer func() {
+		if stopDiscovery != nil {
+			stopDiscovery()
+		}
+	}()
 	return server.Serve(ctx, cfg.Listen, h, cfg.ShutdownTimeout, log, func(a net.Addr) {
+		if !cfg.ListenIsLoopback() {
+			stopDiscovery = discovery.Advertise(ctx, a, log)
+		}
 		log.Info("listening", "url", "http://"+a.String())
 	})
 }

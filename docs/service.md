@@ -109,6 +109,19 @@ a LAN interface, preferring a private IPv4 address. On a host with several
 networks, start the service with `-listen <LAN-IP>:7788` to select the
 interface reachable from the device.
 
+### Find the control center by name
+
+With LAN access enabled, the service advertises `bulletfarm.local` on the
+local network. macOS uses its built-in `dns-sd`; Linux uses
+`avahi-publish-address` from Avahi with the Avahi daemon running. Devices need
+multicast DNS support on the same network. If another host owns the name or
+the publisher is unavailable, the IP-based pairing link still works.
+
+To use the name, open `http://bulletfarm.local:7788/pair#CODE` on the second
+device with the one-time code from the panel or CLI. Use the advertised port
+if you configured a different one. Return to the same hostname afterwards
+because browsers scope the device cookie to the host used for pairing.
+
 ### Manage paired devices
 
 Open **Paired devices** under **Network settings**, or run `bulletfarm devices`,

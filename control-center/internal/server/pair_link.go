@@ -2,47 +2,20 @@ package server
 
 import (
 	"errors"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/auth"
+	"github.com/npavlov/bulletfarm/control-center/internal/discovery"
 	"rsc.io/qr"
 )
 
-// Advertise a concrete LAN interface for a wildcard listener. Prefer a
-// private IPv4 address; an explicit listen host disambiguates multiple LANs.
 func pairingURL(listen, scheme, code string) (string, error) {
-	host, port, err := net.SplitHostPort(listen)
+	addr, err := discovery.ReachableAddress(listen)
 	if err != nil {
 		return "", err
 	}
-	if ip, err := netip.ParseAddr(host); host == "" || err == nil && ip.IsUnspecified() {
-		addrs, err := net.InterfaceAddrs()
-		if err != nil {
-			return "", err
-		}
-		var fallback net.IP
-		for _, a := range addrs {
-			n, ok := a.(*net.IPNet)
-			if !ok || !n.IP.IsGlobalUnicast() {
-				continue
-			}
-			if n.IP.To4() != nil && n.IP.IsPrivate() {
-				fallback = n.IP
-				break
-			}
-			if fallback == nil {
-				fallback = n.IP
-			}
-		}
-		if fallback == nil {
-			return "", errors.New("no LAN address available for pairing")
-		}
-		host = fallback.String()
-	}
-	link := url.URL{Scheme: scheme, Host: net.JoinHostPort(host, port), Path: "/pair", Fragment: code}
+	link := url.URL{Scheme: scheme, Host: addr, Path: "/pair", Fragment: code}
 	return link.String(), nil
 }
 
