@@ -34,6 +34,10 @@ func reviewHistory(in apigen.ListReviewHistoryParams) (string, any) {
 	return target.String(), nil
 }
 
+type agentID struct {
+	ID string `json:"id" jsonschema:"Durable agent session ID"`
+}
+
 type runID struct {
 	ID string `json:"id" jsonschema:"Run convoy id"`
 }
@@ -113,7 +117,15 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "abort_run", "Stop an active pipeline, Witness or Manual QA run. Unarchived worktrees are retained.", "POST", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/abort", nil })
 	bind(server, api, "dispatch_run", "Dispatch a spec folder or link and return the new run.", "POST",
 		func(in apigen.DispatchRunJSONRequestBody) (string, any) { return "/api/v1/runs", in })
-	bind(server, api, "list_runs", "List open runs and progress.", "GET", noArgs("/api/v1/runs"))
+	bind(server, api, "list_runs", "List open runs and progress.", "GET", func(in apigen.ListRunsParams) (string, any) {
+		if in.FeaturesOnly {
+			return "/api/v1/runs?featuresOnly=true", nil
+		}
+		return "/api/v1/runs", nil
+	})
+	bind(server, api, "list_agents", "List the Bullet Farm agent sessions on this rig.", "GET", noArgs("/api/v1/agents"))
+	bind(server, api, "get_agent", "Read an agent session and its current assignment.", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
+	bind(server, api, "stop_agent", "Suspend the selected active agent session.", "POST", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID) + "/stop", nil })
 	bind(server, api, "get_run", "Read a run and its units.", "GET", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID), nil })
 	bind(server, api, "list_orders", "List orders known to Gas City.", "GET", noArgs("/api/v1/orders"))
 	bind(server, api, "dispatch_review", "Start a manual Witness review or preview matching changes with dryRun.", "POST",

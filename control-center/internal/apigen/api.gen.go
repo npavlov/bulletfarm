@@ -455,6 +455,43 @@ type AbortResult struct {
 // AbortResultTrack defines model for AbortResult.Track.
 type AbortResultTrack string
 
+// AgentSession defines model for AgentSession.
+type AgentSession struct {
+	// BeadId Current claimed work bead.
+	BeadId    string     `json:"beadId,omitempty"`
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
+
+	// Id Durable Gas City session bead ID.
+	Id           string     `json:"id"`
+	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
+	Name         string     `json:"name"`
+	Provider     string     `json:"provider,omitempty"`
+	Rig          string     `json:"rig"`
+	Role         string     `json:"role"`
+	RunId        string     `json:"runId,omitempty"`
+
+	// SessionName Native runtime session name.
+	SessionName string `json:"sessionName,omitempty"`
+	State       string `json:"state"`
+	Template    string `json:"template"`
+	Title       string `json:"title,omitempty"`
+	UnitId      string `json:"unitId,omitempty"`
+	WorkDir     string `json:"workDir,omitempty"`
+}
+
+// AgentSessionList defines model for AgentSessionList.
+type AgentSessionList struct {
+	Agents []AgentSession `json:"agents"`
+}
+
+// AgentStopResult defines model for AgentStopResult.
+type AgentStopResult struct {
+	Id string `json:"id"`
+
+	// State State acknowledged by Gas City.
+	State string `json:"state"`
+}
+
 // BudgetChange defines model for BudgetChange.
 type BudgetChange struct {
 	// Inherit Remove the named run override to inherit the city run limit.
@@ -995,6 +1032,11 @@ type SetReviewOrderEnabledJSONBody struct {
 	Enabled *bool `json:"enabled"`
 }
 
+// ListRunsParams defines parameters for ListRuns.
+type ListRunsParams struct {
+	FeaturesOnly bool `form:"featuresOnly,omitempty" json:"featuresOnly,omitempty"`
+}
+
 // ApproveRunDesignParams defines parameters for ApproveRunDesign.
 type ApproveRunDesignParams struct {
 	// XDesignSHA256 Approve only if the current design matches the revision being reviewed.
@@ -1079,6 +1121,18 @@ type SendBackRunDesignJSONRequestBody = DesignRevision
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// List the Bullet Farm sessions on the selected rig.
+	// (GET /api/v1/agents)
+	ListAgents(w http.ResponseWriter, r *http.Request)
+	// Read one rig session and its current assignment.
+	// (GET /api/v1/agents/{agentId})
+	GetAgent(w http.ResponseWriter, r *http.Request, agentId string)
+	// Suspend an active session by its durable ID.
+	// (POST /api/v1/agents/{agentId}/stop)
+	StopAgent(w http.ResponseWriter, r *http.Request, agentId string)
+	// Open the agent terminal on the host (loopback only).
+	// (POST /api/v1/agents/{agentId}/terminal)
+	OpenAgentTerminal(w http.ResponseWriter, r *http.Request, agentId string)
 	// Read the token limits, usage and 80/100 percent alerts.
 	// (GET /api/v1/budgets)
 	GetBudgets(w http.ResponseWriter, r *http.Request, params GetBudgetsParams)
@@ -1150,7 +1204,7 @@ type ServerInterface interface {
 	DispatchReview(w http.ResponseWriter, r *http.Request)
 	// Open runs (Gas City convoys) with progress.
 	// (GET /api/v1/runs)
-	ListRuns(w http.ResponseWriter, r *http.Request)
+	ListRuns(w http.ResponseWriter, r *http.Request, params ListRunsParams)
 	// Start a feature run in an isolated rig worktree.
 	// (POST /api/v1/runs)
 	DispatchRun(w http.ResponseWriter, r *http.Request)
@@ -1218,6 +1272,127 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListAgents operation middleware
+func (siw *ServerInterfaceWrapper) ListAgents(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAgent operation middleware
+func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", r.PathValue("agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAgent(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopAgent operation middleware
+func (siw *ServerInterfaceWrapper) StopAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", r.PathValue("agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopAgent(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OpenAgentTerminal operation middleware
+func (siw *ServerInterfaceWrapper) OpenAgentTerminal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", r.PathValue("agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenAgentTerminal(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetBudgets operation middleware
 func (siw *ServerInterfaceWrapper) GetBudgets(w http.ResponseWriter, r *http.Request) {
@@ -1809,6 +1984,8 @@ func (siw *ServerInterfaceWrapper) DispatchReview(w http.ResponseWriter, r *http
 // ListRuns operation middleware
 func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+
 	ctx := r.Context()
 
 	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
@@ -1817,8 +1994,19 @@ func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Reque
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRunsParams
+
+	// ------------- Optional query parameter "featuresOnly" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "featuresOnly", r.URL.Query(), &params.FeaturesOnly, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "featuresOnly", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListRuns(w, r)
+		siw.Handler.ListRuns(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2649,6 +2837,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/agents", wrapper.ListAgents)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/agents/{agentId}", wrapper.GetAgent)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/agents/{agentId}/stop", wrapper.StopAgent)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/agents/{agentId}/terminal", wrapper.OpenAgentTerminal)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/budgets", wrapper.GetBudgets)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/budgets", wrapper.SetBudget)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/devices", wrapper.ListDevices)
@@ -2701,6 +2893,162 @@ type InvalidBudgetJSONResponse Error
 type NetworkSettingsJSONResponse NetworkSettings
 
 type UpstreamErrorJSONResponse Error
+
+type ListAgentsRequestObject struct {
+}
+
+type ListAgentsResponseObject interface {
+	VisitListAgentsResponse(w http.ResponseWriter) error
+}
+
+type ListAgents200JSONResponse AgentSessionList
+
+func (response ListAgents200JSONResponse) VisitListAgentsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListAgents502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListAgents502JSONResponse) VisitListAgentsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetAgentRequestObject struct {
+	AgentId string `json:"agentId"`
+}
+
+type GetAgentResponseObject interface {
+	VisitGetAgentResponse(w http.ResponseWriter) error
+}
+
+type GetAgent200JSONResponse AgentSession
+
+func (response GetAgent200JSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetAgent404JSONResponse Error
+
+func (response GetAgent404JSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetAgent502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response GetAgent502JSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StopAgentRequestObject struct {
+	AgentId string `json:"agentId"`
+}
+
+type StopAgentResponseObject interface {
+	VisitStopAgentResponse(w http.ResponseWriter) error
+}
+
+type StopAgent200JSONResponse AgentStopResult
+
+func (response StopAgent200JSONResponse) VisitStopAgentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StopAgent404JSONResponse Error
+
+func (response StopAgent404JSONResponse) VisitStopAgentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StopAgent409JSONResponse Error
+
+func (response StopAgent409JSONResponse) VisitStopAgentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type StopAgent502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response StopAgent502JSONResponse) VisitStopAgentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type OpenAgentTerminalRequestObject struct {
+	AgentId string `json:"agentId"`
+}
+
+type OpenAgentTerminalResponseObject interface {
+	VisitOpenAgentTerminalResponse(w http.ResponseWriter) error
+}
+
+type OpenAgentTerminal204Response struct {
+}
+
+func (response OpenAgentTerminal204Response) VisitOpenAgentTerminalResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type OpenAgentTerminal403JSONResponse Error
+
+func (response OpenAgentTerminal403JSONResponse) VisitOpenAgentTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type OpenAgentTerminal404JSONResponse Error
+
+func (response OpenAgentTerminal404JSONResponse) VisitOpenAgentTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type OpenAgentTerminal409JSONResponse Error
+
+func (response OpenAgentTerminal409JSONResponse) VisitOpenAgentTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type OpenAgentTerminal502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response OpenAgentTerminal502JSONResponse) VisitOpenAgentTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
 
 type GetBudgetsRequestObject struct {
 	Params GetBudgetsParams
@@ -3314,6 +3662,7 @@ func (response DispatchReview502JSONResponse) VisitDispatchReviewResponse(w http
 }
 
 type ListRunsRequestObject struct {
+	Params ListRunsParams
 }
 
 type ListRunsResponseObject interface {
@@ -3970,6 +4319,18 @@ func (response GetUsage400JSONResponse) VisitGetUsageResponse(w http.ResponseWri
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// List the Bullet Farm sessions on the selected rig.
+	// (GET /api/v1/agents)
+	ListAgents(ctx context.Context, request ListAgentsRequestObject) (ListAgentsResponseObject, error)
+	// Read one rig session and its current assignment.
+	// (GET /api/v1/agents/{agentId})
+	GetAgent(ctx context.Context, request GetAgentRequestObject) (GetAgentResponseObject, error)
+	// Suspend an active session by its durable ID.
+	// (POST /api/v1/agents/{agentId}/stop)
+	StopAgent(ctx context.Context, request StopAgentRequestObject) (StopAgentResponseObject, error)
+	// Open the agent terminal on the host (loopback only).
+	// (POST /api/v1/agents/{agentId}/terminal)
+	OpenAgentTerminal(ctx context.Context, request OpenAgentTerminalRequestObject) (OpenAgentTerminalResponseObject, error)
 	// Read the token limits, usage and 80/100 percent alerts.
 	// (GET /api/v1/budgets)
 	GetBudgets(ctx context.Context, request GetBudgetsRequestObject) (GetBudgetsResponseObject, error)
@@ -4128,6 +4489,108 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListAgents operation middleware
+func (sh *strictHandler) ListAgents(w http.ResponseWriter, r *http.Request) {
+	var request ListAgentsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAgents(ctx, request.(ListAgentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAgents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAgentsResponseObject); ok {
+		if err := validResponse.VisitListAgentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAgent operation middleware
+func (sh *strictHandler) GetAgent(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request GetAgentRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAgent(ctx, request.(GetAgentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAgent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAgentResponseObject); ok {
+		if err := validResponse.VisitGetAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StopAgent operation middleware
+func (sh *strictHandler) StopAgent(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request StopAgentRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StopAgent(ctx, request.(StopAgentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StopAgent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StopAgentResponseObject); ok {
+		if err := validResponse.VisitStopAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenAgentTerminal operation middleware
+func (sh *strictHandler) OpenAgentTerminal(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request OpenAgentTerminalRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OpenAgentTerminal(ctx, request.(OpenAgentTerminalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenAgentTerminal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenAgentTerminalResponseObject); ok {
+		if err := validResponse.VisitOpenAgentTerminalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetBudgets operation middleware
@@ -4753,8 +5216,10 @@ func (sh *strictHandler) DispatchReview(w http.ResponseWriter, r *http.Request) 
 }
 
 // ListRuns operation middleware
-func (sh *strictHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListRuns(w http.ResponseWriter, r *http.Request, params ListRunsParams) {
 	var request ListRunsRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.ListRuns(ctx, request.(ListRunsRequestObject))

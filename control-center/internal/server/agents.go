@@ -1,0 +1,59 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
+)
+
+type agentDirectory interface {
+	ListAgents(context.Context) ([]apigen.AgentSession, error)
+	GetAgent(context.Context, string) (apigen.AgentSession, error)
+	StopAgent(context.Context, string) (apigen.AgentStopResult, error)
+}
+
+func (a *api) ListAgents(ctx context.Context, _ apigen.ListAgentsRequestObject) (apigen.ListAgentsResponseObject, error) {
+	s, ok := a.source.(agentDirectory)
+	if !ok {
+		return nil, errors.New("agent directory unavailable")
+	}
+	agents, err := s.ListAgents(ctx)
+	if e, ok := upstream(err); ok {
+		return apigen.ListAgents502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
+	}
+	return apigen.ListAgents200JSONResponse{Agents: agents}, err
+}
+
+func (a *api) GetAgent(ctx context.Context, req apigen.GetAgentRequestObject) (apigen.GetAgentResponseObject, error) {
+	s, ok := a.source.(agentDirectory)
+	if !ok {
+		return nil, errors.New("agent directory unavailable")
+	}
+	agent, err := s.GetAgent(ctx, req.AgentId)
+	if errors.Is(err, livestate.ErrNotFound) {
+		return apigen.GetAgent404JSONResponse{Error: "not_found", Message: "Agent session not found on this rig."}, nil
+	}
+	if e, ok := upstream(err); ok {
+		return apigen.GetAgent502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
+	}
+	return apigen.GetAgent200JSONResponse(agent), err
+}
+
+func (a *api) StopAgent(ctx context.Context, req apigen.StopAgentRequestObject) (apigen.StopAgentResponseObject, error) {
+	s, ok := a.source.(agentDirectory)
+	if !ok {
+		return nil, errors.New("agent directory unavailable")
+	}
+	result, err := s.StopAgent(ctx, req.AgentId)
+	if errors.Is(err, livestate.ErrNotFound) {
+		return apigen.StopAgent404JSONResponse{Error: "not_found", Message: "Agent session not found on this rig."}, nil
+	}
+	if errors.Is(err, livestate.ErrAgentInactive) {
+		return apigen.StopAgent409JSONResponse{Error: "agent_inactive", Message: "Only an active agent session can be stopped."}, nil
+	}
+	if e, ok := upstream(err); ok {
+		return apigen.StopAgent502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
+	}
+	return apigen.StopAgent200JSONResponse(result), err
+}

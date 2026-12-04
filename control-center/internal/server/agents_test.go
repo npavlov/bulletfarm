@@ -1,0 +1,55 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
+	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
+)
+
+func TestAgentDirectoryHTTPAndMCP(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("--rig demo session list --state all --json", `{"sessions":[{"id":"gc-one","rig":"demo","template":"bulletfarm.backend","state":"active"},{"id":"gc-old","rig":"demo","template":"bulletfarm.tester","state":"closed"}]}`)
+	f.Set("--rig demo bd list --all --include-ephemeral --limit 0 --status in_progress --has-metadata-key gc.session_id --json", "[]")
+	f.Set("--rig demo session suspend gc-one --json", `{"ok":true,"action":"suspend","session_id":"gc-one","state":"suspended"}`)
+	s := httptest.NewServer(Handler(Options{Source: &livestate.Client{Runner: f, Rig: "demo"}}))
+	defer s.Close()
+	var list apigen.AgentSessionList
+	if code := getJSON(t, s.URL+"/api/v1/agents", &list); code != 200 || len(list.Agents) != 2 {
+		t.Fatalf("list %d %+v", code, list)
+	}
+	var e apigen.Error
+	if code := getJSON(t, s.URL+"/api/v1/agents/missing", &e); code != 404 {
+		t.Fatalf("absent session: %d", code)
+	}
+	resp, err := http.Post(s.URL+"/api/v1/agents/gc-old/stop", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 409 {
+		t.Fatalf("inactive session: %d", resp.StatusCode)
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	ctx := context.Background()
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: s.URL + "/mcp", HTTPClient: s.Client(), MaxRetries: -1, DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	for _, name := range []string{"list_agents", "get_agent", "stop_agent"} {
+		args := map[string]string{}
+		if name != "list_agents" {
+			args["id"] = "gc-one"
+		}
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil || result.IsError {
+			t.Fatalf("%s: %+v %v", name, result, err)
+		}
+	}
+}

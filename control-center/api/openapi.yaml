@@ -23,7 +23,93 @@ tags:
   - name: runs
   - name: orders
   - name: events
+  - name: agents
 paths:
+  /api/v1/agents:
+    get:
+      operationId: listAgents
+      tags: [agents]
+      summary: List the Bullet Farm sessions on the selected rig.
+      responses:
+        "200":
+          description: List the Bullet Farm sessions on the selected rig.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentSessionList" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/agents/{agentId}:
+    get:
+      operationId: getAgent
+      tags: [agents]
+      summary: Read one rig session and its current assignment.
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Read one rig session and its current assignment.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentSession" }
+        "404":
+          description: No such Bullet Farm session on this rig.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/agents/{agentId}/stop:
+    post:
+      operationId: stopAgent
+      tags: [agents]
+      summary: Suspend an active session by its durable ID.
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Suspend an active session by its durable ID.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentStopResult" }
+        "404":
+          description: No such Bullet Farm session on this rig.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The session is unavailable for this action.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/agents/{agentId}/terminal:
+    post:
+      operationId: openAgentTerminal
+      tags: [agents]
+      summary: Open the agent terminal on the host (loopback only).
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: The host terminal was requested.
+        "403":
+          description: Only the host may open a terminal.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: No such Bullet Farm session on this rig.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The session is unavailable for this action.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/gates/{gateId}/retry:
     post:
       operationId: retryGate
@@ -384,6 +470,8 @@ paths:
           $ref: "#/components/responses/UpstreamError"
     get:
       operationId: listRuns
+      parameters:
+        - { name: featuresOnly, in: query, schema: { type: boolean } }
       tags: [runs]
       summary: Open runs (Gas City convoys) with progress.
       responses:
@@ -901,6 +989,36 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    AgentSession:
+      type: object
+      required: [id, name, role, rig, state, template]
+      properties:
+        id: { type: string, description: Durable Gas City session bead ID. }
+        name: { type: string }
+        role: { type: string }
+        rig: { type: string }
+        state: { type: string }
+        template: { type: string }
+        provider: { type: string }
+        title: { type: string }
+        workDir: { type: string }
+        sessionName: { type: string, description: Native runtime session name. }
+        createdAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false }
+        lastActiveAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false }
+        runId: { type: string }
+        unitId: { type: string }
+        beadId: { type: string, description: Current claimed work bead. }
+    AgentSessionList:
+      type: object
+      required: [agents]
+      properties:
+        agents: { type: array, items: { $ref: "#/components/schemas/AgentSession" } }
+    AgentStopResult:
+      type: object
+      required: [id, state]
+      properties:
+        id: { type: string }
+        state: { type: string, description: State acknowledged by Gas City. }
     AbortResult:
       type: object
       required: [runId, track, stoppedSessions, retainedWorktrees]

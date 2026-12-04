@@ -34,6 +34,45 @@ func (c claim) value(key string) string {
 	return s
 }
 
+// CurrentAssignment identifies the work a live session is holding.
+type CurrentAssignment struct{ Bead, Run, Unit string }
+
+func (c claim) work(member claim) CurrentAssignment {
+	run, unit := c.value("bf.run_id"), c.value("bf.unit_id")
+	if (run == "" || run == member.value("bf.run_id")) && (unit == "" || unit == member.value("bf.unit_id")) {
+		run = cmp.Or(run, member.value("bf.run_id"))
+		unit = cmp.Or(unit, member.value("bf.unit_id"))
+	}
+	return CurrentAssignment{c.ID, run, unit}
+}
+
+// CurrentAssignments follows the same rig-native iteration and drain member
+// identities used for historical token attribution. A session with multiple
+// concurrent claims has no single current assignment to display.
+func CurrentAssignments(ctx context.Context, r gcexec.Runner, rig string) (map[string]CurrentAssignment, error) {
+	claims, err := readClaimRows(ctx, r, rig, "--status", "in_progress", "--has-metadata-key", "gc.session_id")
+	if err != nil {
+		return nil, err
+	}
+	members, err := drainMembers(ctx, r, rig, claims)
+	if err != nil {
+		return nil, err
+	}
+	current := make(map[string]CurrentAssignment)
+	for _, c := range claims {
+		id := c.value("gc.session_id")
+		if id == "" {
+			continue
+		}
+		if _, exists := current[id]; exists {
+			current[id] = CurrentAssignment{}
+		} else {
+			current[id] = c.work(members[c.value("gc.root_bead_id")])
+		}
+	}
+	return current, nil
+}
+
 type assignment struct {
 	since, until    time.Time
 	run, unit, tier string
@@ -131,13 +170,8 @@ func loadClaims(ctx context.Context, r gcexec.Runner, rig string) (map[string][]
 			}
 		}
 		id := c.value("gc.session_id")
-		run, unit := c.value("bf.run_id"), c.value("bf.unit_id")
-		m := members[c.value("gc.root_bead_id")]
-		if (run == "" || run == m.value("bf.run_id")) && (unit == "" || unit == m.value("bf.unit_id")) {
-			run = cmp.Or(run, m.value("bf.run_id"))
-			unit = cmp.Or(unit, m.value("bf.unit_id"))
-		}
-		bySession[id] = append(bySession[id], assignment{start, end, run, unit, c.value("bf.tier")})
+		work := c.work(members[c.value("gc.root_bead_id")])
+		bySession[id] = append(bySession[id], assignment{start, end, work.Run, work.Unit, c.value("bf.tier")})
 	}
 	return bySession, err
 }
