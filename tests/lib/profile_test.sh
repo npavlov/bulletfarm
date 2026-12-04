@@ -1,0 +1,47 @@
+# Project profile syntax, normalization, diagnostics and read-only semantics.
+. "$(dirname "$0")/../helpers.sh"
+. "$T_ROOT/lib/profile.sh"
+t_scratch
+f="$T_SCRATCH/profile.toml"
+example="$T_ROOT/tests/fixtures/profile/example.toml"
+t_status "complete example" 0 bf_profile_json "$example"
+t_eq "all command keys retained" 7 "$(jq '.commands | length' <<< "$T_OUT")"
+t_eq "glob is preserved" 'service/**' "$(jq -r '.surfaces.service[0]' <<< "$T_OUT")"
+
+cat > "$f" <<EOF2
+schema = 1
+languages = []
+[surfaces]
+all = [
+  "**", # all project files
+]
+[commands]
+test = 'touch "$T_SCRATCH/would-run"'
+EOF2
+t_status "commands parsed as strings" 0 bf_profile_validate "$f"
+t_eq "parsing does not execute commands" no "$([ -e "$T_SCRATCH/would-run" ] && echo yes || echo no)"
+
+bad_profile() {
+  local label="$1" change="$2" message="$3"
+  sed "$change" "$example" > "$f"
+  t_status "$label" 1 bf_profile_validate "$f"
+  t_contains "$label diagnostic" "$message" "$T_OUT"
+}
+bad_profile "schema required" '/^schema =/d' 'missing schema'
+bad_profile "future version" 's/schema = 1/schema = 2/' 'expected schema'
+bad_profile "typo in table" 's/\[commands\]/[command]/' 'unknown table'
+bad_profile "unknown command" 's/typecheck =/types =/' 'unknown key'
+bad_profile "empty command" 's|^build =.*|build = "  "|' 'nonempty command'
+bad_profile "relative surface only" 's|service/\*\*|/service/**|' 'repository-relative'
+bad_profile "no parent traversal" 's|service/\*\*|service/../escape|' 'repository-relative'
+bad_profile "empty area" 's|^manual =.*|manual = []|' 'repository-relative'
+bad_profile "mandatory commands table" '/^\[commands\]/,$d' 'missing [commands]'
+bad_profile "duplicate language" 's/\["Example"\]/["Example", "Example"]/' 'distinct names'
+bad_profile "wrong command type" 's|^test =.*|test = false|' 'nonempty command'
+cp -f "$example" "$f"
+printf '\ntest = "another"\n' >> "$f"
+t_status "duplicate fails" 1 bf_profile_json "$f"
+t_contains "duplicate line reported" 'is set twice' "$T_OUT"
+t_status "unreadable input distinct" 2 bf_profile_json "$T_SCRATCH/absent"
+t_status "command entry point" 0 /bin/bash "$T_ROOT/lib/profile.sh" validate "$example"
+t_done

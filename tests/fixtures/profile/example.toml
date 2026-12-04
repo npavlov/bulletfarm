@@ -1,0 +1,15 @@
+schema = 1
+languages = ["Example"]
+
+[surfaces]
+service = ["service/**", "checks/service/**"]
+manual = ["manual/**"]
+
+[commands]
+build = "./scripts/build"
+test = "./scripts/check --all"
+lint = "./scripts/inspect"
+typecheck = "./scripts/check-types"
+format = "./scripts/format"
+start = "./scripts/start"
+stop = "./scripts/stop"
