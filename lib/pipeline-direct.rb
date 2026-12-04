@@ -3,6 +3,7 @@ module PipelineDirect
     receipt_dir = File.join(@city, '.gc/bulletfarm/receipts', @run)
     FileUtils.mkdir_p(receipt_dir)
     id = "#{@run}-direct"
+    id += "-rw-#{field('rework_generation')}" if @meta['bf.rework_generation']
     rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
     if rows.empty?
       command(*@bd, 'create', "Implement #{@run}", '--id', id, '--silent',

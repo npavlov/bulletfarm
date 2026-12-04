@@ -6,6 +6,8 @@ draft PR/MR description for a reviewer.
 
 Use `bf.receipt_dir/<claimed-bead-id>.json` for this attempt, with the receipt directory from the assignment. Read `bf.target` from the run convoy for its target branch.
 
+Read the source run’s `bf.rework_note` when present and address that operator feedback. For a selected-unit rework, integrate exactly the units tracked by the current unit convoy. Other units are already present in the published base.
+
 On a gate retry, read the previous attempt with
 `gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.gate_root=ROOT --metadata-field bf.gate_step=STEP --json`.
 Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.

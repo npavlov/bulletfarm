@@ -18,6 +18,8 @@ to the paths you touch. Read the project profile for the checks that cover
 this surface. On a retry, inspect the previous gate's output and the changes
 already on the unit branch before doing more work.
 
+Read the source run’s `bf.rework_note` when present and address that operator feedback.
+
 On a gate retry, read the previous attempt with
 `gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.gate_root=ROOT --metadata-field bf.gate_step=STEP --json`.
 Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.

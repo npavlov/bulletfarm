@@ -758,6 +758,12 @@ type ReviewOrderSettingsForge string
 // ReviewOrderSettingsMode defines model for ReviewOrderSettings.Mode.
 type ReviewOrderSettingsMode string
 
+// ReworkRequest defines model for ReworkRequest.
+type ReworkRequest struct {
+	Note  string   `json:"note"`
+	Units []string `json:"units,omitempty"`
+}
+
 // Run A run is a Gas City convoy; `id` is the convoy bead id.
 type Run struct {
 	Id       string   `json:"id"`
@@ -987,6 +993,9 @@ type DispatchRunJSONRequestBody = RunDispatch
 // EditRunDesignJSONRequestBody defines body for EditRunDesign for application/json ContentType.
 type EditRunDesignJSONRequestBody = DesignEdit
 
+// ReworkRunJSONRequestBody defines body for ReworkRun for application/json ContentType.
+type ReworkRunJSONRequestBody = ReworkRequest
+
 // SendBackRunDesignJSONRequestBody defines body for SendBackRunDesign for application/json ContentType.
 type SendBackRunDesignJSONRequestBody = DesignRevision
 
@@ -1097,6 +1106,9 @@ type ServerInterface interface {
 	// Request hands-on QA against the finished feature's published head.
 	// (POST /api/v1/runs/{runId}/qa)
 	StartManualQa(w http.ResponseWriter, r *http.Request, runId string)
+	// Reopen a published run with feedback and optional design units.
+	// (POST /api/v1/runs/{runId}/rework)
+	ReworkRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Return the design to the Architect with a note.
 	// (POST /api/v1/runs/{runId}/send-back)
 	SendBackRunDesign(w http.ResponseWriter, r *http.Request, runId string)
@@ -2102,6 +2114,39 @@ func (siw *ServerInterfaceWrapper) StartManualQa(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ReworkRun operation middleware
+func (siw *ServerInterfaceWrapper) ReworkRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReworkRun(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SendBackRunDesign operation middleware
 func (siw *ServerInterfaceWrapper) SendBackRunDesign(w http.ResponseWriter, r *http.Request) {
 
@@ -2366,6 +2411,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StartRunEnvironment)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.ListManualQaReports)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.StartManualQa)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/rework", wrapper.ReworkRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/send-back", wrapper.SendBackRunDesign)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/usage", wrapper.GetUsage)
@@ -3366,6 +3412,42 @@ func (response StartManualQa502JSONResponse) VisitStartManualQaResponse(w http.R
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ReworkRunRequestObject struct {
+	RunId string `json:"runId"`
+	Body  *ReworkRunJSONRequestBody
+}
+
+type ReworkRunResponseObject interface {
+	VisitReworkRunResponse(w http.ResponseWriter) error
+}
+
+type ReworkRun200JSONResponse DesignActionResult
+
+func (response ReworkRun200JSONResponse) VisitReworkRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReworkRun409JSONResponse Error
+
+func (response ReworkRun409JSONResponse) VisitReworkRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReworkRun502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ReworkRun502JSONResponse) VisitReworkRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type SendBackRunDesignRequestObject struct {
 	RunId string `json:"runId"`
 	Body  *SendBackRunDesignJSONRequestBody
@@ -3569,6 +3651,9 @@ type StrictServerInterface interface {
 	// Request hands-on QA against the finished feature's published head.
 	// (POST /api/v1/runs/{runId}/qa)
 	StartManualQa(ctx context.Context, request StartManualQaRequestObject) (StartManualQaResponseObject, error)
+	// Reopen a published run with feedback and optional design units.
+	// (POST /api/v1/runs/{runId}/rework)
+	ReworkRun(ctx context.Context, request ReworkRunRequestObject) (ReworkRunResponseObject, error)
 	// Return the design to the Architect with a note.
 	// (POST /api/v1/runs/{runId}/send-back)
 	SendBackRunDesign(ctx context.Context, request SendBackRunDesignRequestObject) (SendBackRunDesignResponseObject, error)
@@ -4547,6 +4632,39 @@ func (sh *strictHandler) StartManualQa(w http.ResponseWriter, r *http.Request, r
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartManualQaResponseObject); ok {
 		if err := validResponse.VisitStartManualQaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReworkRun operation middleware
+func (sh *strictHandler) ReworkRun(w http.ResponseWriter, r *http.Request, runId string) {
+	var request ReworkRunRequestObject
+
+	request.RunId = runId
+
+	var body ReworkRunJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReworkRun(ctx, request.(ReworkRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReworkRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReworkRunResponseObject); ok {
+		if err := validResponse.VisitReworkRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

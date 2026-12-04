@@ -16,6 +16,8 @@ class RunGate < DesignFlow
     convoy = field('unit_convoy')
     units = record(convoy).fetch('dependencies').select { |d| d['dependency_type'] == 'tracks' }
     planned = inspect_design.fetch('plan').fetch('units').map { |u| u.fetch('id') }
+    selected = JSON.parse(@meta.fetch('bf.rework_units', '[]'))
+    planned &= selected unless selected.empty?
     claimed = receipt.fetch('units').map { |u| u.fetch('unit_id') }
     reject('integration receipt must cover every planned unit once') unless planned.sort == claimed.sort
     members = []
@@ -54,19 +56,28 @@ class RunGate < DesignFlow
 
   def publish(title, body, head)
     raise 'expected a regular draft description file' unless File.file?(body) && !File.symlink?(body) && File.size?(body)
-    # Record an immutable Git object remotely. A non-fast-forward push fails
-    # without replacing an existing remote branch.
-    command('git', '-C', @tree, 'push', 'origin', "#{head}:refs/heads/#{@branch}")
     target_env = {'BULLETFARM_FORGE' => @meta['bf.forge'], 'BULLETFARM_FORGE_REPO' => @meta['bf.forge_repo'],
                   'BULLETFARM_FORGE_HOST' => @meta['bf.forge_host']}.reject { |_, v| v.to_s.empty? }
-    out = command(target_env, '/bin/bash', '-c', '
-      . "$1/rig-dir.sh"; . "$1/rig-origin.sh"; . "$1/forge.sh"
-      export BULLETFARM_RIG="$3" BULLETFARM_RIG_DIR="$4"
-      bf_resolve_rig "$2" && bf_rig_origin "$4" || exit 2
-      bf_forge_use "${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}" "${BULLETFARM_FORGE_REPO:-$BF_ORIGIN_REPO}" "${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}"
-      bf_forge_open_draft "$5" "$6" "$7" "$8"
-    ', 'open-draft', __dir__, @city, @name, @rig, @branch, title, body, field('target'))
-    draft = JSON.parse(out)
+    forge = lambda do |*args|
+      JSON.parse(command(target_env, '/bin/bash', '-c', '
+        . "$1/rig-dir.sh"; . "$1/rig-origin.sh"; . "$1/forge.sh"
+        export BULLETFARM_RIG="$3" BULLETFARM_RIG_DIR="$4"
+        bf_resolve_rig "$2" && bf_rig_origin "$4" || exit 2
+        bf_forge_use "${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}" "${BULLETFARM_FORGE_REPO:-$BF_ORIGIN_REPO}" "${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}"
+        shift 4; "$@"
+      ', 'publish-run', __dir__, @city, @name, @rig, *args))
+    end
+    if @meta['bf.rework_generation']
+      base = field('rework_base')
+      verify_head(base, 'rework no longer contains the previously published revision')
+      reject('rework needs a new verified revision') if head == base
+      draft = forge.call('bf_forge_get_pr', field('pr_number').to_s)
+      reject('the original change moved or closed before rework publication') unless
+        draft['state'] == 'open' && draft['source_branch'] == @branch && draft['target_branch'] == field('target') &&
+        draft['url'] == field('pr_url') && [base, head].include?(draft['head_sha'])
+    end
+    command('git', '-C', @tree, 'push', 'origin', "#{head}:refs/heads/#{@branch}")
+    draft ||= forge.call('bf_forge_open_draft', @branch, title, body, field('target'))
     raise 'forge returned an invalid draft link' unless draft['url'].to_s.match?(/\Ahttps?:\/\//) && draft['number'].is_a?(Integer)
     update('pr_url' => draft.fetch('url'), 'pr_number' => draft.fetch('number'), 'published_head' => head, 'phase' => 'draft')
     command(*@bd, 'close', @run, '--reason', "Draft #{draft.fetch('url')}")

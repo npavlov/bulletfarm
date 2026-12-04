@@ -7,20 +7,35 @@ module PipelineBuild
     raise 'no accepted design' unless field('phase') == 'approved'
     snapshot = inspect_design
     raise 'restore the accepted design before retrying dispatch' unless snapshot.fetch('sha256') == field('design_sha256')
-    revision = field('design_commit')
+    selected = JSON.parse(@meta.fetch('bf.rework_units', '[]'))
+    round = @meta['bf.rework_generation']
+    scope = round ? "#{@run}-rw-#{round}" : @run
+    revision = selected.empty? ? field('design_commit') : field('rework_base')
     raise 'run branch moved before unit dispatch' unless command('git', '-C', @tree, 'rev-parse', 'HEAD').strip == revision
     report = File.join(@city, '.gc/bulletfarm/receipts', @run)
     FileUtils.mkdir_p(report)
     units = snapshot.fetch('plan').fetch('units')
+    if !selected.empty?
+      units = units.select { |u| selected.include?(u.fetch('id')) }.map { |u| u.merge('needs'=>u.fetch('needs') & selected) }
+      raise 'selected unit no longer exists in the accepted design' unless units.size == selected.size
+    end
     testing = @meta.fetch('bf.tester', 'true').to_s == 'true'
     formula = testing ? 'bulletfarm-build-tested' : 'bulletfarm-build'
     members = {}
     prerequisites = units.flat_map { |u| u.fetch('needs') }.uniq
     units.each do |u|
       unit = u.fetch('id')
-      id = "#{@run}-unit-#{unit}"
+      id = "#{scope}-unit-#{unit}"
       tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; bf_worktree_unit "$2" "$3" "$4" "$5"',
                      'create-unit-worktree', __dir__, @rig, @base, @run, unit).strip
+      if round
+        # Old unit worktrees are already integrated. Fast-forward clean ones
+        # without rewriting earlier commits or displacing local changes.
+        raise "unit #{unit} has local changes" unless command('git','-C',tree,'status','--porcelain','--untracked-files=all').empty?
+        unless system('git','-C',tree,'merge-base','--is-ancestor',revision,'HEAD')
+          command('git','-C',tree,'merge','--ff-only',revision)
+        end
+      end
       attrs = {'bf.run_id' => @run, 'bf.unit_id' => unit, 'bf.base_commit' => revision,
                'bf.unit_paths' => JSON.generate(snapshot.fetch('files').fetch(unit)),
                'bf.worktree' => tree, 'bf.branch' => "bulletfarm/unit-#{@run}/#{unit}",
@@ -28,7 +43,8 @@ module PipelineBuild
                'bf.receipt_dir' => report, 'bf.tester' => testing.to_s,
                'bf.unit_acceptance' => JSON.generate(u.fetch('acceptance')),
                'bf.unit_needs' => JSON.generate(u.fetch('needs'))}
-      attrs['bf.success_gate'] = "#{@run}-pass-#{unit}" if prerequisites.include?(unit)
+      attrs.merge!('bf.rework_generation'=>round.to_s,'bf.rework_note'=>field('rework_note')) if round
+      attrs['bf.success_gate'] = "#{scope}-pass-#{unit}" if prerequisites.include?(unit)
       rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
       if rows.empty?
         command(*@bd, 'create', u.fetch('title'), '--id', id, '--silent',
@@ -41,7 +57,7 @@ module PipelineBuild
     # gc projects edges inside a drain onto workflow roots. Those roots
     # close on failure too. A same-store blocker outside the unit convoy
     # is projected literally onto each dependent step; only a pass closes it.
-    automatic_gate = @meta['bf.mode'] == 'automatic' && @meta['bf.plan_assignment']
+    automatic_gate = selected.empty? && @meta['bf.mode'] == 'automatic' && @meta['bf.plan_assignment']
     if automatic_gate
       verdict = "#{@run}-design-pass-#{field('plan_generation')}"
       old = JSON.parse(command(*@bd, 'list', '--all', '--id', verdict, '--json'))
@@ -54,7 +70,7 @@ module PipelineBuild
       members.each_value { |id| command(*@bd, 'dep', 'add', id, verdict) }
     end
     prerequisites.each do |unit|
-      latch = "#{@run}-pass-#{unit}"
+      latch = "#{scope}-pass-#{unit}"
       old = JSON.parse(command(*@bd, 'list', '--all', '--id', latch, '--json'))
       if old.empty?
         command(*@bd, 'create', "Passing gate for #{@run} / #{unit}", '--id', latch, '--silent',
@@ -66,11 +82,12 @@ module PipelineBuild
     units.each do |u|
       u.fetch('needs').each do |need|
         command(*@bd, 'dep', 'add', members.fetch(u.fetch('id')), members.fetch(need))
-        command(*@bd, 'dep', 'add', members.fetch(u.fetch('id')), "#{@run}-pass-#{need}")
+        command(*@bd, 'dep', 'add', members.fetch(u.fetch('id')), "#{scope}-pass-#{need}")
       end
     end
 
     title = "Units for #{@run}"
+    title += ", rework #{round}" if round
     matches = JSON.parse(command(*@bd, 'list', '--all', '--type', 'convoy', '--title', title, '--limit', '0', '--json'))
     matching = matches.select { |row| row['title'] == title }
     raise "ambiguous unit convoy for #{@run}" if matching.size > 1

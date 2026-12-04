@@ -37,6 +37,11 @@ func reviewHistory(in apigen.ListReviewHistoryParams) (string, any) {
 type runID struct {
 	ID string `json:"id" jsonschema:"Run convoy id"`
 }
+type reworkRequest struct {
+	ID    string   `json:"id" jsonschema:"Finished run convoy id"`
+	Note  string   `json:"note" jsonschema:"Feedback to address"`
+	Units []string `json:"units,omitempty" jsonschema:"Selected design units; omit to re-plan a full run"`
+}
 type designEdit struct {
 	ID      string `json:"id" jsonschema:"Run convoy id"`
 	Content string `json:"content" jsonschema:"Complete revised design"`
@@ -123,6 +128,9 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 			return "/api/v1/runs/" + url.PathEscape(in.ID) + "/send-back", map[string]string{"note": in.Note}
 		})
 
+	bind(server, api, "rework_run", "Reopen a finished run to address operator feedback.", "POST", func(in reworkRequest) (string, any) {
+		return "/api/v1/runs/" + url.PathEscape(in.ID) + "/rework", apigen.ReworkRequest{Note: in.Note, Units: in.Units}
+	})
 	qa := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/qa", nil }
 	bind(server, api, "start_manual_qa", "Request hands-on QA of the finished feature at its published commit.", "POST", qa)
 	bind(server, api, "list_manual_qa_reports", "Read reported criteria, observations and outcomes for a finished feature.", "GET", qa)

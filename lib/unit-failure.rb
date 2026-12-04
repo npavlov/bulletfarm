@@ -16,6 +16,8 @@ begin
   units = rows.select { |r| r.fetch('metadata', {})['bf.unit_paths'] }
   failed = units.find { |u| u['id'] == member }
   raise 'failed unit has no matching assignment' unless failed
+  epoch = failed.fetch('metadata')['bf.rework_generation']
+  units.select! { |u| u.fetch('metadata')['bf.rework_generation'] == epoch }
   first = failed.fetch('metadata').fetch('bf.unit_id')
   blocked = [first]
   checked(*bd, 'update', member, '--set-metadata', 'bf.phase=failed')

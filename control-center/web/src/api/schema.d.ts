@@ -413,6 +413,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/rework": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen a published run with feedback and optional design units. */
+        post: operations["reworkRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{runId}/qa": {
         parameters: {
             query?: never;
@@ -578,6 +597,10 @@ export interface components {
             output: string;
             cacheRead: string;
             cacheWrite: string;
+        };
+        ReworkRequest: {
+            note: string;
+            units?: string[];
         };
         ManualQAHistory: {
             sourceRunId: string;
@@ -1798,6 +1821,42 @@ export interface operations {
             };
             /** @description Invalid input or the run cannot accept this action. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    reworkRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReworkRequest"];
+            };
+        };
+        responses: {
+            /** @description Work scheduled on the original run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignActionResult"];
+                };
+            };
+            /** @description The requested rework cannot be scheduled. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

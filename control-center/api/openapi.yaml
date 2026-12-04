@@ -614,6 +614,31 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/rework:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: reworkRun
+      tags: [runs]
+      summary: Reopen a published run with feedback and optional design units.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReworkRequest" }
+      responses:
+        "200":
+          description: Work scheduled on the original run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignActionResult" }
+        "409":
+          description: The requested rework cannot be scheduled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/qa:
     parameters:
       - name: runId
@@ -831,6 +856,15 @@ components:
         output: { type: string }
         cacheRead: { type: string }
         cacheWrite: { type: string }
+    ReworkRequest:
+      type: object
+      required: [note]
+      properties:
+        note: { type: string, minLength: 1, maxLength: 16384 }
+        units:
+          type: array
+          uniqueItems: true
+          items: { type: string, pattern: "^[a-z0-9][a-z0-9-]*$" }
     ManualQAHistory:
       type: object
       required: [sourceRunId, reports]

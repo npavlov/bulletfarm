@@ -96,6 +96,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	for _, action := range []string{"start", "stop", "status"} {
 		f.Set("bulletfarm env "+action+" bf-run-1 --json", `{"runId":"bf-run-1","state":"stopped","log":"","url":"","message":""}`)
 	}
+	f.Set("bulletfarm rework bf-run-1 --note Fix formatting --unit format --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/design.md","plan_generation":1}`)
 	f.Set("bulletfarm qa bf-run-1 --json", `{"sourceRunId":"bf-run-1","qaRunId":"bf-qa","headSha":"abcd","state":"running"}`)
 	f.Set("bulletfarm qa reports bf-run-1 --json", `{"sourceRunId":"bf-run-1","reports":[]}`)
 	f.Set("bulletfarm worktree list-stale --json", `{"worktrees":[]}`)
@@ -164,6 +165,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("get_budgets", map[string]any{"run": "bf-run-1"})
 	call("get_usage", map[string]any{"group": "unit", "run": "bf-run-1"})
 	call("list_model_prices", map[string]any{})
+	call("rework_run", map[string]any{"id": "bf-run-1", "note": "Fix formatting", "units": []string{"format"}})
 	call("start_manual_qa", map[string]any{"id": "bf-run-1"})
 	call("list_manual_qa_reports", map[string]any{"id": "bf-run-1"})
 	call("dispatch_review", map[string]any{"order": "review-demo", "change": "7", "dryRun": true})
