@@ -48,3 +48,30 @@ func TestImportFinishedHistory(t *testing.T) {
 		t.Fatalf("partial import: %q, %v", verdict, err)
 	}
 }
+
+func TestReviewHistorySurvivesWatchRemovalAndFailedDispatch(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	f := gcexec.NewFake()
+	f.Set("bd list --json --limit 0 --type convoy --all", "[]")
+	f.Set("bd list --json --limit 0 --status closed", `[
+		{"id":"wf","status":"closed","closed_at":"2026-01-01T12:00:00Z","metadata":{"gc.kind":"workflow","gc.var.review_bead":"r","gc.outcome":"fail","gc.input_convoy_id":"review-convoy"}},
+		{"id":"dispatch","status":"closed","closed_at":"2026-01-01T11:00:00Z","metadata":{"bf.order_name":"review-other","bf.review_outcome":"fail"}}]`)
+	f.Set("bd list --json --limit 0 --has-metadata-key bf.review_watch --all", `[
+		{"id":"r","status":"in_progress","metadata":{"bf.order_name":"review-removed","bf.review_lanes":["tests"],"bf.posted":"true","bf.verdict":"changes_requested","bf.findings_count":2}},
+		{"id":"still-active","status":"in_progress","metadata":{"bf.order_name":"review-live"}}]`)
+	if err := s.ImportHistory(ctx, f, ""); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.ReviewHistory(ctx, 10, 0)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	first := rows[0]
+	if first.ID != "r" || first.Verdict != "fail" || !first.Posted || first.FindingsCount != 2 || len(first.Lanes) != 1 || first.ReviewedAt != "2026-01-01T12:00:00Z" {
+		t.Fatalf("completed workflow: %+v", first)
+	}
+	if rows[1].ID != "dispatch" || rows[1].Verdict != "fail" {
+		t.Fatalf("failed dispatch: %+v", rows[1])
+	}
+}

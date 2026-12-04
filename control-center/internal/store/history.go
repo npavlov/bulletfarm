@@ -67,7 +67,7 @@ func historyBeads(ctx context.Context, runner gcexec.Runner, rig string, filters
 	return beads, nil
 }
 
-// ImportHistory can run against an empty or populated database. Read both
+// ImportHistory can run against an empty or populated database. Read engine
 // snapshots before opening the write transaction so gc failures leave it intact.
 func (s *Store) ImportHistory(ctx context.Context, runner gcexec.Runner, rig string) error {
 	convoys, err := historyBeads(ctx, runner, rig, "--type", "convoy", "--all")
@@ -78,19 +78,18 @@ func (s *Store) ImportHistory(ctx context.Context, runner gcexec.Runner, rig str
 	if err != nil {
 		return err
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	byID := make(map[string]historyBead, len(closed))
 	final := map[string]historyBead{}
+	reviewRoots := map[string]historyBead{}
 	for _, b := range closed {
 		if b.Status != "closed" {
 			continue
 		}
 		byID[b.ID] = b
 		if b.field("gc.kind") == "workflow" && b.field("gc.outcome") != "" {
+			if review := b.field("gc.var.review_bead"); review != "" {
+				reviewRoots[review] = b
+			}
 			id := b.field("gc.input_convoy_id")
 			prev, found := final[id]
 			if !found || laterClosure(b, prev) {
@@ -98,11 +97,52 @@ func (s *Store) ImportHistory(ctx context.Context, runner gcexec.Runner, rig str
 			}
 		}
 	}
-	for _, b := range byID {
-		if b.field("bf.order_name") != "" && b.field("bf.verdict") != "" {
-			if err := recordReview(ctx, tx, b, byID[b.field("bf.workflow_id")].field("gc.input_convoy_id")); err != nil {
-				return fmt.Errorf("review %s: %w", b.ID, err)
+	// A watch can be disabled or removed while a review runs. Its next
+	// sweep may never close the intake, even though the workflow finished.
+	reviews := make(map[string]historyBead)
+	for id, b := range byID {
+		if b.field("bf.order_name") != "" && (b.field("bf.verdict") != "" || b.field("bf.review_outcome") != "") {
+			reviews[id] = b
+		}
+	}
+	for id := range reviewRoots {
+		if _, found := reviews[id]; found {
+			continue
+		}
+		intakes, err := historyBeads(ctx, runner, rig, "--has-metadata-key", "bf.review_watch", "--all")
+		if err != nil {
+			return err
+		}
+		for _, b := range intakes {
+			if _, done := reviewRoots[b.ID]; done && b.field("bf.order_name") != "" {
+				reviews[b.ID] = b
 			}
+		}
+		break
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for id, b := range reviews {
+		root := reviewRoots[id]
+		if root.ID == "" {
+			root = byID[b.field("bf.workflow_id")]
+		}
+		if root.Closed != "" {
+			b.Closed = root.Closed
+		}
+		outcome := root.field("gc.outcome")
+		if outcome == "" {
+			outcome = b.field("bf.review_outcome")
+		}
+		verdict := b.field("bf.verdict")
+		if outcome != "" && (outcome != "pass" || verdict == "") {
+			verdict = outcome
+		}
+		if err := recordReview(ctx, tx, b, root.field("gc.input_convoy_id"), verdict); err != nil {
+			return fmt.Errorf("review %s: %w", b.ID, err)
 		}
 	}
 	for _, c := range convoys {
@@ -166,7 +206,7 @@ func (b historyBead) number(names ...string) (int, error) {
 	return n, nil
 }
 
-func recordReview(ctx context.Context, tx *sql.Tx, b historyBead, convoyID string) error {
+func recordReview(ctx context.Context, tx *sql.Tx, b historyBead, convoyID, verdict string) error {
 	number, err := b.number("bf.change_number")
 	if err != nil {
 		return err
@@ -196,6 +236,6 @@ func recordReview(ctx context.Context, tx *sql.Tx, b historyBead, convoyID strin
 		findings_count=excluded.findings_count,posted=excluded.posted,reviewed_at=excluded.reviewed_at,lanes=excluded.lanes,
 		convoy_id=coalesce(nullif(excluded.convoy_id,''),reviews.convoy_id)`,
 		b.ID, b.field("bf.order_name"), b.field("bf.forge"), b.field("bf.host"), b.field("bf.repository"), number, b.field("bf.head_sha"),
-		b.field("bf.verdict"), count, posted, b.Closed, lanes, convoyID)
+		verdict, count, posted, b.Closed, lanes, convoyID)
 	return err
 }

@@ -15,7 +15,7 @@ const columns: readonly DataTableColumn<Entry>[] = [
   { key: "verdict", label: "Verdict" },
   { key: "lanes", label: "Lanes", render: (r) => r.lanes.join(", ") || "Unrecorded" },
   { key: "findingsCount", label: "Findings", numeric: true },
-  { key: "posted", label: "Posting", render: (r) => r.posted ? "Posted" : "Report only" },
+  { key: "posted", label: "Posting", render: (r) => r.posted ? "Posted" : r.verdict === "fail" || r.verdict === "cancel" ? "Not posted" : "Report only" },
   { key: "tokens", label: "Tokens", numeric: true, render: (r) => r.tokens?.toLocaleString() ?? "Unrecorded" },
   { key: "costMicrousd", label: "Cost", numeric: true, render: (r) => r.costMicrousd == null ? "Unpriced" : money.format(r.costMicrousd / 1_000_000) },
 ];
