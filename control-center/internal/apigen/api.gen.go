@@ -279,6 +279,36 @@ func (e SetNetworkJSONBodyAccess) Valid() bool {
 	}
 }
 
+// Defines values for GetUsageParamsGroup.
+const (
+	GetUsageParamsGroupDay   GetUsageParamsGroup = "day"
+	GetUsageParamsGroupModel GetUsageParamsGroup = "model"
+	GetUsageParamsGroupRole  GetUsageParamsGroup = "role"
+	GetUsageParamsGroupRun   GetUsageParamsGroup = "run"
+	GetUsageParamsGroupTrack GetUsageParamsGroup = "track"
+	GetUsageParamsGroupUnit  GetUsageParamsGroup = "unit"
+)
+
+// Valid indicates whether the value is a known member of the GetUsageParamsGroup enum.
+func (e GetUsageParamsGroup) Valid() bool {
+	switch e {
+	case GetUsageParamsGroupDay:
+		return true
+	case GetUsageParamsGroupModel:
+		return true
+	case GetUsageParamsGroupRole:
+		return true
+	case GetUsageParamsGroupRun:
+		return true
+	case GetUsageParamsGroupTrack:
+		return true
+	case GetUsageParamsGroupUnit:
+		return true
+	default:
+		return false
+	}
+}
+
 // DependencyStatus defines model for DependencyStatus.
 type DependencyStatus struct {
 	Detail  string `json:"detail,omitempty"`
@@ -643,6 +673,24 @@ type Unit struct {
 	Type     string `json:"type"`
 }
 
+// UsageGroup defines model for UsageGroup.
+type UsageGroup struct {
+	CacheRead    int64  `json:"cacheRead"`
+	CacheWrite   int64  `json:"cacheWrite"`
+	CostMicrousd *int64 `json:"costMicrousd"`
+	Input        int64  `json:"input"`
+	Key          string `json:"key"`
+	Label        string `json:"label"`
+	Output       int64  `json:"output"`
+	Tokens       int64  `json:"tokens"`
+
+	// Track Track for a run or unit group.
+	Track string `json:"track"`
+
+	// Unpriced Number of observations without a known price.
+	Unpriced int64 `json:"unpriced"`
+}
+
 // UpstreamError defines model for UpstreamError.
 type UpstreamError = Error
 
@@ -676,6 +724,17 @@ type ApproveRunDesignParams struct {
 	// XDesignSHA256 Approve only if the current design matches the revision being reviewed.
 	XDesignSHA256 *string `json:"X-Design-SHA256,omitempty"`
 }
+
+// GetUsageParams defines parameters for GetUsage.
+type GetUsageParams struct {
+	Group GetUsageParamsGroup `form:"group,omitempty" json:"group,omitempty"`
+
+	// Run Restrict to this convoy. Required for unit groups.
+	Run string `form:"run,omitempty" json:"run,omitempty"`
+}
+
+// GetUsageParamsGroup defines parameters for GetUsage.
+type GetUsageParamsGroup string
 
 // SetNetworkJSONRequestBody defines body for SetNetwork for application/json ContentType.
 type SetNetworkJSONRequestBody SetNetworkJSONBody
@@ -805,6 +864,9 @@ type ServerInterface interface {
 	// Open a tmux window on the host for this run (loopback only).
 	// (POST /api/v1/runs/{runId}/terminal)
 	OpenRunTerminal(w http.ResponseWriter, r *http.Request, runId string)
+	// Group measured tokens and read-time costs. Runs are ranked by cost.
+	// (GET /api/v1/usage)
+	GetUsage(w http.ResponseWriter, r *http.Request, params GetUsageParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1711,6 +1773,49 @@ func (siw *ServerInterfaceWrapper) OpenRunTerminal(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetUsageParams
+
+	// ------------- Optional query parameter "group" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group", r.URL.Query(), &params.Group, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "run" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUsage(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1863,6 +1968,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StartRunEnvironment)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/send-back", wrapper.SendBackRunDesign)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/usage", wrapper.GetUsage)
 
 	return m
 }
@@ -2780,6 +2886,32 @@ func (response OpenRunTerminal409JSONResponse) VisitOpenRunTerminalResponse(w ht
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetUsageRequestObject struct {
+	Params GetUsageParams
+}
+
+type GetUsageResponseObject interface {
+	VisitGetUsageResponse(w http.ResponseWriter) error
+}
+
+type GetUsage200JSONResponse []UsageGroup
+
+func (response GetUsage200JSONResponse) VisitGetUsageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetUsage400JSONResponse Error
+
+func (response GetUsage400JSONResponse) VisitGetUsageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// List active paired devices and identify the calling device.
@@ -2878,6 +3010,9 @@ type StrictServerInterface interface {
 	// Open a tmux window on the host for this run (loopback only).
 	// (POST /api/v1/runs/{runId}/terminal)
 	OpenRunTerminal(ctx context.Context, request OpenRunTerminalRequestObject) (OpenRunTerminalResponseObject, error)
+	// Group measured tokens and read-time costs. Runs are ranked by cost.
+	// (GET /api/v1/usage)
+	GetUsage(ctx context.Context, request GetUsageRequestObject) (GetUsageResponseObject, error)
 }
 
 type StrictHandlerFunc = strictnethttp.StrictHTTPHandlerFunc
@@ -3771,6 +3906,32 @@ func (sh *strictHandler) OpenRunTerminal(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(OpenRunTerminalResponseObject); ok {
 		if err := validResponse.VisitOpenRunTerminalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUsage operation middleware
+func (sh *strictHandler) GetUsage(w http.ResponseWriter, r *http.Request, params GetUsageParams) {
+	var request GetUsageRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetUsage(ctx, request.(GetUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUsageResponseObject); ok {
+		if err := validResponse.VisitGetUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

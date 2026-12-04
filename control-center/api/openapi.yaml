@@ -24,6 +24,29 @@ tags:
   - name: orders
   - name: events
 paths:
+  /api/v1/usage:
+    get:
+      operationId: getUsage
+      summary: Group measured tokens and read-time costs. Runs are ranked by cost.
+      parameters:
+        - name: group
+          in: query
+          schema: { type: string, enum: [day, track, role, model, run, unit] }
+        - name: run
+          in: query
+          description: Restrict to this convoy. Required for unit groups.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Groups of observed usage. Cost is null when observations are unpriced.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/UsageGroup" } }
+        "400":
+          description: Invalid grouping.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/v1/prices:
     get:
       operationId: listModelPrices
@@ -667,6 +690,20 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    UsageGroup:
+      type: object
+      required: [key, label, track, tokens, input, output, cacheRead, cacheWrite, costMicrousd, unpriced]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        track: { type: string, description: Track for a run or unit group. }
+        tokens: { type: integer, format: int64 }
+        input: { type: integer, format: int64 }
+        output: { type: integer, format: int64 }
+        cacheRead: { type: integer, format: int64 }
+        cacheWrite: { type: integer, format: int64 }
+        costMicrousd: { type: integer, format: int64, nullable: true, x-go-type: "*int64" }
+        unpriced: { type: integer, format: int64, description: Number of observations without a known price. }
     ModelPrice:
       type: object
       description: USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places.

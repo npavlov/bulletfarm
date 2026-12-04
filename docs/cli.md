@@ -135,3 +135,9 @@ cache-read and cache-write rates for that model. Rates also apply to earlier
 usage. A model without a price has an unknown cost unless the source recorded
 an amount. The Guzzoline panel and the `list_model_prices` and
 `set_model_price` MCP tools use the same city configuration.
+
+`bulletfarm usage --group day|track|role|model` groups the four token
+categories and the current estimated cost. Days use UTC. Use `--group run`
+to rank pipeline runs and Witness reviews, then `--group unit --run ID` to
+inspect the assignments. The Guzzoline spend chart and `get_usage` MCP tool
+read the same observations. An incomplete cost is shown as unpriced.

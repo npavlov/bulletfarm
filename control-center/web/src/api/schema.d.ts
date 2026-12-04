@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Group measured tokens and read-time costs. Runs are ranked by cost. */
+        get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/prices": {
         parameters: {
             query?: never;
@@ -446,6 +463,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        UsageGroup: {
+            key: string;
+            label: string;
+            /** @description Track for a run or unit group. */
+            track: string;
+            /** Format: int64 */
+            tokens: number;
+            /** Format: int64 */
+            input: number;
+            /** Format: int64 */
+            output: number;
+            /** Format: int64 */
+            cacheRead: number;
+            /** Format: int64 */
+            cacheWrite: number;
+            /** Format: int64 */
+            costMicrousd: number | null;
+            /**
+             * Format: int64
+             * @description Number of observations without a known price.
+             */
+            unpriced: number;
+        };
         /** @description USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places. */
         ModelPrice: {
             model: string;
@@ -751,6 +791,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getUsage: {
+        parameters: {
+            query?: {
+                group?: "day" | "track" | "role" | "model" | "run" | "unit";
+                /** @description Restrict to this convoy. Required for unit groups. */
+                run?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Groups of observed usage. Cost is null when observations are unpriced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageGroup"][];
+                };
+            };
+            /** @description Invalid grouping. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listModelPrices: {
         parameters: {
             query?: never;

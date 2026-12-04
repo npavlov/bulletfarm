@@ -1,0 +1,83 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+)
+
+var ErrUsageGroup = errors.New("choose day, track, role, model, run or unit; unit requires a run")
+
+// Convoys can acquire a review record after the usage was collected. Witness
+// roles identify reviews in flight, including sessions awaiting assignment.
+const usageTracks = `, witness(convoy) AS (
+	SELECT convoy_id FROM reviews WHERE convoy_id<>''
+	UNION SELECT run_id FROM token_usage WHERE run_id<>'' AND (role GLOB 'review-*' OR role GLOB 'reviewer*')
+), classified AS (
+	SELECT p.*, CASE WHEN w.convoy IS NOT NULL OR role GLOB 'review-*' OR role GLOB 'reviewer*' THEN 'Witness'
+		WHEN role IN ('architect','implementer','integrator','solo','tester') OR run_id IN (SELECT id FROM runs) THEN 'Pipeline'
+		ELSE 'Unattributed' END track
+	FROM priced p LEFT JOIN witness w ON w.convoy=p.run_id
+)`
+
+func (s *Store) Usage(ctx context.Context, group, run string, prices []apigen.ModelPrice) ([]apigen.UsageGroup, error) {
+	key, label, track := "", "k", "''"
+	order := "tokens DESC, k"
+	switch group {
+	case "day":
+		key, order = "date(u.occurred_at)", "k"
+	case "track":
+		key = "u.track"
+	case "role":
+		key = "u.role"
+	case "model":
+		key = "u.model"
+	case "run":
+		key, track, order = "u.run_id", "min(u.track)", "cost DESC NULLS LAST, tokens DESC, k"
+		label = `coalesce((SELECT nullif(repository,'')||' #'||change_number FROM reviews WHERE convoy_id=k AND k<>'' ORDER BY id LIMIT 1), (SELECT nullif(title,'') FROM runs WHERE id=k), k)`
+	case "unit":
+		if run == "" {
+			return nil, ErrUsageGroup
+		}
+		key, track, order = "u.unit_id", "min(u.track)", "cost DESC NULLS LAST, tokens DESC, k"
+		label = `coalesce((SELECT nullif(step_ref,'') FROM units WHERE id=k), k)`
+	default:
+		return nil, ErrUsageGroup
+	}
+	rates, err := json.Marshal(prices)
+	if err != nil {
+		return nil, err
+	}
+	filter := ""
+	args := []any{string(rates)}
+	if run != "" {
+		filter = " WHERE u.run_id=?"
+		args = append(args, run)
+	}
+	// key, track, label and order above are selected exclusively from fixed expressions.
+	q := pricedUsage + usageTracks + `, grouped AS (
+		SELECT coalesce(` + key + `,'') k, ` + track + ` track, sum(u.tokens) tokens, sum(input_tokens) input,
+		sum(output_tokens) output, sum(cache_read_tokens) cache_read, sum(cache_write_tokens) cache_write,
+		` + completeCost + ` cost, count(u.id)-count(u.amount) unpriced FROM classified u` + filter + ` GROUP BY k
+	)
+	SELECT k, ` + label + `, track, tokens, input, output, cache_read, cache_write, cost, unpriced FROM grouped ORDER BY ` + order
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	groups := []apigen.UsageGroup{}
+	for rows.Next() {
+		var g apigen.UsageGroup
+		if err := rows.Scan(&g.Key, &g.Label, &g.Track, &g.Tokens, &g.Input, &g.Output, &g.CacheRead, &g.CacheWrite, &g.CostMicrousd, &g.Unpriced); err != nil {
+			return nil, err
+		}
+		if g.Label == "" {
+			g.Label = "Unattributed"
+		}
+		groups = append(groups, g)
+	}
+	return groups, rows.Err()
+}

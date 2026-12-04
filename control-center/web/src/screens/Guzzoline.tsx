@@ -1,3 +1,4 @@
+import { Spend } from "./Spend";
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, DataTable, Loader, PageHeader, Panel, Stack, TextField } from "../design-system";
@@ -14,6 +15,7 @@ export function Guzzoline() {
   const [edit, setEdit] = useState<Price>(blank);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  const [revision,setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -31,12 +33,14 @@ export function Guzzoline() {
       const body = await r.json();
       if (!r.ok) throw new Error(body.message || "Could not save the price.");
       setPrices(current => [...(current || []).filter(p => p.model !== body.model), body].sort((a,b) => a.model.localeCompare(b.model)));
+      setRevision(n=>n+1);
       setSaved(`Saved rates for ${body.model}.`);
     } catch (err) { setError(err instanceof Error ? err.message : "Could not save the price."); }
     finally { setBusy(false); }
   }
   return <Stack>
     <PageHeader title="GUZZOLINE" />
+    <Spend revision={revision} />
     <Panel title="Model prices · USD per million tokens"><Stack>
       {error && <Banner tone="bad">{error}</Banner>}
       {saved && <Banner tone="idle">{saved}</Banner>}

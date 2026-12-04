@@ -1,0 +1,4 @@
+description = "Show Guzzoline spend by day, track, role, model, run or unit"
+
+[bulletfarm]
+json = true
