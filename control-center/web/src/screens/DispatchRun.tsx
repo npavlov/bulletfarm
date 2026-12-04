@@ -26,7 +26,9 @@ export function DispatchRun({ onStarted }: { onStarted: (id: string) => void }) 
 
   return <Panel title="Dispatch a feature"><Stack>
     <TextField label="Specification" value={spec} onChange={setSpec} disabled={busy} placeholder="specs/export or https://…" />
-    <Field label="Flow" kind="group"><SegmentedControl label="Flow" value={flow} disabled={busy} onChange={setFlow}
+    <Field label="Flow" kind="group" hint={flow === "full"
+      ? "The Architect assigns specialists and selects testing for each part of the design."
+      : "Solo implements the spec directly."}><SegmentedControl label="Flow" value={flow} disabled={busy} onChange={setFlow}
       options={[{ value: "full", label: "Full" }, { value: "direct", label: "Direct" }]} /></Field>
     {flow === "full" && <Field label="Design approval" kind="group"><SegmentedControl label="Design approval" value={mode} disabled={busy} onChange={setMode}
       options={[{ value: "manual", label: "Manual" }, { value: "automatic", label: "Automatic" }]} /></Field>}
