@@ -1,13 +1,10 @@
+import { isLocalOrigin } from "../api/localOrigin";
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, Loader, PageHeader, Select, Stack } from "../design-system";
 
 type Run = components["schemas"]["Run"];
 
-function isLocalOrigin(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  return host === "localhost" || host.endsWith(".localhost") || /^127(?:\.\d{1,3}){3}$/.test(host) || host === "[::1]";
-}
 
 export function RunTerminal() {
   const local = isLocalOrigin(window.location.hostname);

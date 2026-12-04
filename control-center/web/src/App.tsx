@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExampleScreen } from "./design-system/showcase/ExampleScreen";
+import { RunView } from "./screens/RunView";
 import { RunTerminal } from "./screens/RunTerminal";
 import { ReviewOrders } from "./screens/ReviewOrders";
 import { Maintenance } from "./screens/Maintenance";
@@ -24,6 +25,8 @@ function useHash(): string {
  */
 export function App() {
   const hash = useHash();
+  const run = /^#\/runs(?:\/([a-z0-9][a-z0-9-]*))?$/.exec(hash);
+  if (run) return <RunView id={run[1] || ""} />;
   if (hash === "#/terminal") return <RunTerminal />;
   if (hash === "#/witness") return <ReviewOrders />;
   if (hash === "#/settings/maintenance") return <Maintenance />;

@@ -48,3 +48,22 @@ The panel's **Maintenance** page at `/#/settings/maintenance` lists stale
 worktrees for the service's configured rig and asks before cleanup.
 The MCP tools are `list_stale_worktrees` and `clean_stale_worktrees`.
 Both surfaces run the same pack commands and ownership checks as the CLI.
+
+## Run previews
+
+Select an active run under **Runs**, or open `/#/runs/RUN-ID`. Under
+**Local build**, select **Start preview**. When the build passes its
+profile health check the panel shows the running state and recent log
+lines. **Open local build** opens its isolated URL on the host. A paired
+device can start, inspect and stop the build and see the host URL.
+
+```bash
+bulletfarm --rig RIG env start RUN --json
+bulletfarm --rig RIG env status RUN --json
+bulletfarm --rig RIG env stop RUN --json
+```
+
+The equivalent MCP tools are `start_run_environment`,
+`get_run_environment` and `stop_run_environment`. Each takes the run
+`id`. A repeated start returns the same instance. Stopping the build
+runs the profile stop command and removes the preview data directory.
