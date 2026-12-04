@@ -288,6 +288,27 @@ type Progress struct {
 	Total  int `json:"total"`
 }
 
+// ReviewHistoryEntry defines model for ReviewHistoryEntry.
+type ReviewHistoryEntry struct {
+	ChangeNumber int `json:"changeNumber"`
+
+	// CostMicrousd Recorded cost in millionths of a US dollar when priced.
+	CostMicrousd  *int64   `json:"costMicrousd,omitempty"`
+	FindingsCount int      `json:"findingsCount"`
+	Forge         string   `json:"forge"`
+	Id            string   `json:"id"`
+	Lanes         []string `json:"lanes"`
+	OrderName     string   `json:"orderName"`
+	Posted        bool     `json:"posted"`
+	Repository    string   `json:"repository"`
+	ReviewedAt    string   `json:"reviewedAt,omitempty"`
+
+	// Tokens Recorded input, output and cache tokens across the review convoy.
+	Tokens  *int64 `json:"tokens,omitempty"`
+	Url     string `json:"url,omitempty"`
+	Verdict string `json:"verdict"`
+}
+
 // ReviewOrder defines model for ReviewOrder.
 type ReviewOrder struct {
 	Caps          ReviewOrderCaps    `json:"caps,omitempty"`
@@ -427,6 +448,12 @@ type ExchangePairingJSONBody struct {
 	Name string `json:"name,omitempty"`
 }
 
+// ListReviewHistoryParams defines parameters for ListReviewHistory.
+type ListReviewHistoryParams struct {
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // SetReviewOrderEnabledJSONBody defines parameters for SetReviewOrderEnabled.
 type SetReviewOrderEnabledJSONBody struct {
 	Enabled *bool `json:"enabled"`
@@ -473,6 +500,9 @@ type ServerInterface interface {
 	// Exchange a one-time pairing code for a device session.
 	// (POST /api/v1/pairings/exchange)
 	ExchangePairing(w http.ResponseWriter, r *http.Request)
+	// Completed Witness reviews, most recent first.
+	// (GET /api/v1/review-history)
+	ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams)
 	// Review watches, including disabled and automatically paused orders.
 	// (GET /api/v1/review-orders)
 	ListReviewOrders(w http.ResponseWriter, r *http.Request)
@@ -675,6 +705,49 @@ func (siw *ServerInterfaceWrapper) ExchangePairing(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExchangePairing(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListReviewHistory operation middleware
+func (siw *ServerInterfaceWrapper) ListReviewHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReviewHistoryParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReviewHistory(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1021,6 +1094,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/orders", wrapper.ListOrders)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings", wrapper.CreatePairing)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings/exchange", wrapper.ExchangePairing)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-history", wrapper.ListReviewHistory)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-orders", wrapper.ListReviewOrders)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.RemoveReviewOrder)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.CreateReviewOrder)
@@ -1235,6 +1309,35 @@ type ExchangePairing403JSONResponse Error
 func (response ExchangePairing403JSONResponse) VisitExchangePairingResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListReviewHistoryRequestObject struct {
+	Params ListReviewHistoryParams
+}
+
+type ListReviewHistoryResponseObject interface {
+	VisitListReviewHistoryResponse(w http.ResponseWriter) error
+}
+
+type ListReviewHistory200JSONResponse struct {
+	HasMore bool                 `json:"hasMore"`
+	Reviews []ReviewHistoryEntry `json:"reviews"`
+}
+
+func (response ListReviewHistory200JSONResponse) VisitListReviewHistoryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListReviewHistory400JSONResponse Error
+
+func (response ListReviewHistory400JSONResponse) VisitListReviewHistoryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -1491,6 +1594,9 @@ type StrictServerInterface interface {
 	// Exchange a one-time pairing code for a device session.
 	// (POST /api/v1/pairings/exchange)
 	ExchangePairing(ctx context.Context, request ExchangePairingRequestObject) (ExchangePairingResponseObject, error)
+	// Completed Witness reviews, most recent first.
+	// (GET /api/v1/review-history)
+	ListReviewHistory(ctx context.Context, request ListReviewHistoryRequestObject) (ListReviewHistoryResponseObject, error)
 	// Review watches, including disabled and automatically paused orders.
 	// (GET /api/v1/review-orders)
 	ListReviewOrders(ctx context.Context, request ListReviewOrdersRequestObject) (ListReviewOrdersResponseObject, error)
@@ -1744,6 +1850,32 @@ func (sh *strictHandler) ExchangePairing(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExchangePairingResponseObject); ok {
 		if err := validResponse.VisitExchangePairingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListReviewHistory operation middleware
+func (sh *strictHandler) ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams) {
+	var request ListReviewHistoryRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListReviewHistory(ctx, request.(ListReviewHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListReviewHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListReviewHistoryResponseObject); ok {
+		if err := validResponse.VisitListReviewHistoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

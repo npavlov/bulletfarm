@@ -19,9 +19,7 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// api implements the generated strict server interface. Every read goes to
-// the live-state source; nothing is answered from the poller's memory or
-// the SQLite store.
+// api reads live state from the engine and completed history from SQLite.
 type api struct {
 	source   livestate.Source
 	network  config.Config

@@ -97,8 +97,10 @@ func (s *Store) ImportHistory(ctx context.Context, runner gcexec.Runner, rig str
 				final[id] = b
 			}
 		}
+	}
+	for _, b := range byID {
 		if b.field("bf.order_name") != "" && b.field("bf.verdict") != "" {
-			if err := recordReview(ctx, tx, b); err != nil {
+			if err := recordReview(ctx, tx, b, byID[b.field("bf.workflow_id")].field("gc.input_convoy_id")); err != nil {
 				return fmt.Errorf("review %s: %w", b.ID, err)
 			}
 		}
@@ -164,7 +166,7 @@ func (b historyBead) number(names ...string) (int, error) {
 	return n, nil
 }
 
-func recordReview(ctx context.Context, tx *sql.Tx, b historyBead) error {
+func recordReview(ctx context.Context, tx *sql.Tx, b historyBead, convoyID string) error {
 	number, err := b.number("bf.change_number")
 	if err != nil {
 		return err
@@ -180,10 +182,20 @@ func recordReview(ctx context.Context, tx *sql.Tx, b historyBead) error {
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO reviews(id,order_name,forge,repository,change_number,head_sha,verdict,findings_count,posted,reviewed_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET order_name=excluded.order_name,forge=excluded.forge,
+	lanes := b.field("bf.review_lanes")
+	if lanes == "" {
+		lanes = "[]"
+	}
+	var names []string
+	if err := json.Unmarshal([]byte(lanes), &names); err != nil || names == nil {
+		return fmt.Errorf("invalid bf.review_lanes")
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO reviews(id,order_name,forge,host,repository,change_number,head_sha,verdict,findings_count,posted,reviewed_at,lanes,convoy_id)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET order_name=excluded.order_name,forge=excluded.forge,host=excluded.host,
 		repository=excluded.repository,change_number=excluded.change_number,head_sha=excluded.head_sha,verdict=excluded.verdict,
-		findings_count=excluded.findings_count,posted=excluded.posted,reviewed_at=excluded.reviewed_at`,
-		b.ID, b.field("bf.order_name"), b.field("bf.forge"), b.field("bf.repository"), number, b.field("bf.head_sha"), b.field("bf.verdict"), count, posted, b.Closed)
+		findings_count=excluded.findings_count,posted=excluded.posted,reviewed_at=excluded.reviewed_at,lanes=excluded.lanes,
+		convoy_id=coalesce(nullif(excluded.convoy_id,''),reviews.convoy_id)`,
+		b.ID, b.field("bf.order_name"), b.field("bf.forge"), b.field("bf.host"), b.field("bf.repository"), number, b.field("bf.head_sha"),
+		b.field("bf.verdict"), count, posted, b.Closed, lanes, convoyID)
 	return err
 }

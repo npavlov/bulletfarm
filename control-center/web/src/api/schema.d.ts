@@ -141,6 +141,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Completed Witness reviews, most recent first. */
+        get: operations["listReviewHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review-orders": {
         parameters: {
             query?: never;
@@ -333,6 +350,29 @@ export interface components {
             max_parallel_reviews?: number;
             max_inline_comments?: number;
             pause_after_failures?: number;
+        };
+        ReviewHistoryEntry: {
+            id: string;
+            orderName: string;
+            forge: string;
+            repository: string;
+            changeNumber: number;
+            url?: string;
+            reviewedAt?: string;
+            verdict: string;
+            findingsCount: number;
+            posted: boolean;
+            lanes: string[];
+            /**
+             * Format: int64
+             * @description Recorded input, output and cache tokens across the review convoy.
+             */
+            tokens?: number;
+            /**
+             * Format: int64
+             * @description Recorded cost in millionths of a US dollar when priced.
+             */
+            costMicrousd?: number;
         };
         ReviewOrderSettings: {
             /** @enum {string} */
@@ -668,6 +708,41 @@ export interface operations {
                 };
             };
             502: components["responses"]["UpstreamError"];
+        };
+    };
+    listReviewHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviews and recorded usage from the derived history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reviews: components["schemas"]["ReviewHistoryEntry"][];
+                        hasMore: boolean;
+                    };
+                };
+            };
+            /** @description Invalid page bounds. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listReviewOrders: {

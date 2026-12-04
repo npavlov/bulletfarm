@@ -1,0 +1,45 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+)
+
+type ReviewHistoryEntry struct {
+	ID, OrderName, Forge, Host, Repository, ReviewedAt, Verdict string
+	ChangeNumber, FindingsCount                                 int
+	Posted                                                      bool
+	Lanes                                                       []string
+	Tokens, CostMicrousd                                        *int64
+}
+
+// ReviewHistory groups usage by the input convoy of each completed review.
+// An unpriced observation makes the total cost unknown for that review.
+func (s *Store) ReviewHistory(ctx context.Context, limit, offset int) ([]ReviewHistoryEntry, error) {
+	rows, err := s.DB.QueryContext(ctx, `WITH page AS (
+		SELECT * FROM reviews ORDER BY julianday(coalesce(nullif(reviewed_at,''),recorded_at)) DESC,id DESC LIMIT ? OFFSET ?
+	)
+	SELECT r.id,r.order_name,r.forge,r.host,r.repository,r.change_number,r.verdict,r.findings_count,r.posted,coalesce(r.reviewed_at,''),r.lanes,
+		sum(u.input_tokens+u.output_tokens+u.cache_read_tokens+u.cache_write_tokens),
+		CASE WHEN min(u.cost_microusd)>0 THEN sum(u.cost_microusd) END
+	FROM page r LEFT JOIN token_usage u ON r.convoy_id<>'' AND u.run_id=r.convoy_id
+	GROUP BY r.id ORDER BY julianday(coalesce(nullif(r.reviewed_at,''),r.recorded_at)) DESC,r.id DESC`, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []ReviewHistoryEntry{}
+	for rows.Next() {
+		var e ReviewHistoryEntry
+		var lanes string
+		if err := rows.Scan(&e.ID, &e.OrderName, &e.Forge, &e.Host, &e.Repository, &e.ChangeNumber, &e.Verdict, &e.FindingsCount, &e.Posted,
+			&e.ReviewedAt, &lanes, &e.Tokens, &e.CostMicrousd); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(lanes), &e.Lanes); err != nil {
+			return nil, err
+		}
+		result = append(result, e)
+	}
+	return result, rows.Err()
+}
