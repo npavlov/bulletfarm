@@ -1,0 +1,9 @@
+HTTP/2.0 406 Not Acceptable
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+X-Ratelimit-Resource: core
+
+{"message":"Sorry, the diff exceeded the maximum number of files (300).","errors":[{"resource":"PullRequest","field":"diff","code":"too_large"}],"status":"406"}

@@ -1,0 +1,950 @@
+# shellcheck shell=bash
+# lib/forge.sh — one interface over GitHub (gh) and GitLab (glab).
+#
+#   . lib/forge.sh
+#   bf_forge_use github example-org/widgets        # or set BULLETFARM_FORGE*
+#   bf_forge_list_prs | jq '.[].number'
+#
+# Or run it as a command:  lib/forge.sh [--forge F --repo R --host H] OP ARGS
+#
+# Operations (every one prints JSON on stdout; docs/forge.md has the shapes):
+#   bf_forge_list_prs                         open PRs/MRs with metadata
+#   bf_forge_get_pr NUMBER                    one PR/MR, same shape
+#   bf_forge_changed_paths NUMBER             changed files of one PR/MR
+#   bf_forge_diff NUMBER [--raw]              its unified diff
+#   bf_forge_post_review NUMBER REVIEW_FILE   inline comments + one summary,
+#                                             idempotent by a marker per comment
+#   bf_forge_post_inline NUMBER PATH LINE SIDE BODY_FILE [KEY]
+#   bf_forge_post_summary NUMBER BODY_FILE [KEY]
+#   bf_forge_add_label NUMBER LABEL           creates the label when missing
+#   bf_forge_remove_label NUMBER LABEL
+#   bf_forge_open_draft SOURCE TITLE BODY_FILE [TARGET]
+#   bf_forge_read_issue NUMBER                title, body, labels
+#
+# Exit codes: 0 ok, 1 other error, 2 usage or configuration, 3 not found,
+# 4 authentication or permission, 5 rate limited after bounded retries.
+# On failure stdout carries {"error": {...}} and stderr one readable line.
+#
+# The forge comes from BULLETFARM_FORGE (github | gitlab), the repository from
+# BULLETFARM_FORGE_REPO (owner/name, or group[/subgroup]/project) and an
+# optional BULLETFARM_FORGE_HOST (GitHub Enterprise, self-hosted GitLab).
+# Every call goes through `gh api` / `glab api` with -i, so status codes and
+# rate-limit headers are read the same way on both forges.
+#
+# Tuning: BF_FORGE_RETRIES (3), BF_FORGE_MAX_WAIT seconds (60),
+# BF_FORGE_MAX_PAGES (50). Tests: BF_FORGE_SLEEP (command used to wait),
+# BF_FORGE_NOW (epoch seconds used against rate-limit reset headers).
+
+[ -n "${BF_FORGE_SH:-}" ] && return 0
+BF_FORGE_SH=1
+
+# shellcheck source=lib/common.sh
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
+BF_FORGE_MARKER="bulletfarm-review"
+
+# bf_forge_use FORGE REPO [HOST] — select the forge for this shell.
+bf_forge_use() {
+  BULLETFARM_FORGE="${1:-}"
+  BULLETFARM_FORGE_REPO="${2:-}"
+  BULLETFARM_FORGE_HOST="${3:-}"
+  export BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST
+}
+
+# ---------------------------------------------------------------- errors
+
+_bf_forge_kind() {
+  case "$1" in
+    0) echo ok ;; 2) echo usage ;; 3) echo not_found ;;
+    4) echo auth ;; 5) echo rate_limited ;; *) echo error ;;
+  esac
+}
+
+# _bf_forge_fail CODE MESSAGE [HTTP_STATUS] — print the error object, return CODE.
+_bf_forge_fail() {
+  local code="$1" msg="$2" st="${3:-0}"
+  case "$st" in ''|*[!0-9]*) st=0 ;; esac
+  bf_err "forge: $msg"
+  jq -nc --arg k "$(_bf_forge_kind "$code")" --arg m "$msg" --argjson c "$code" --argjson s "$st" \
+    '{error: {kind: $k, code: $c, http_status: (if $s == 0 then null else $s end), message: $m}}'
+  return "$code"
+}
+
+# _bf_forge_die CODE — fail with the message the transport left behind.
+_bf_forge_die() { _bf_forge_fail "$1" "${_BF_MSG:-forge request failed}" "${_BF_STATUS:-0}"; }
+
+_bf_forge_usage() { _bf_forge_fail 2 "$1"; }
+
+_bf_forge_is_num() { case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -gt 0 ]; }
+
+# ---------------------------------------------------------------- setup
+
+_bf_forge_setup() {
+  if ! command -v jq >/dev/null 2>&1; then
+    bf_err "forge: jq not found on PATH"
+    printf '{"error":{"kind":"usage","code":2,"http_status":null,"message":"jq not found on PATH"}}\n'
+    return 2
+  fi
+  _BF_FORGE="${BULLETFARM_FORGE:-}"
+  _BF_REPO="${BULLETFARM_FORGE_REPO:-}"
+  case "$_BF_FORGE" in
+    github) _BF_CLI=gh;   _BF_HOST="${BULLETFARM_FORGE_HOST:-github.com}" ;;
+    gitlab) _BF_CLI=glab; _BF_HOST="${BULLETFARM_FORGE_HOST:-gitlab.com}" ;;
+    "") _bf_forge_usage "no forge selected: set BULLETFARM_FORGE to github or gitlab (or call bf_forge_use)"; return ;;
+    *) _bf_forge_usage "unknown forge '$_BF_FORGE': expected github or gitlab"; return ;;
+  esac
+  case "$_BF_REPO" in
+    /*|*/|*//*|"") _bf_forge_usage "BULLETFARM_FORGE_REPO must be owner/name (GitHub) or group[/subgroup]/project (GitLab), got '$_BF_REPO'"; return ;;
+    */*) ;;
+    *) _bf_forge_usage "BULLETFARM_FORGE_REPO must be owner/name (GitHub) or group[/subgroup]/project (GitLab), got '$_BF_REPO'"; return ;;
+  esac
+  if [ "$_BF_FORGE" = github ]; then
+    case "$_BF_REPO" in */*/*) _bf_forge_usage "a GitHub repository is owner/name, got '$_BF_REPO'"; return ;; esac
+    _BF_GH_OWNER="${_BF_REPO%%/*}"
+    _BF_GH_NAME="${_BF_REPO#*/}"
+    _BF_REPO_EP="repos/$_BF_REPO"
+  else
+    _BF_REPO_EP="projects/$(_bf_forge_uri "$_BF_REPO")"
+  fi
+  if ! command -v "$_BF_CLI" >/dev/null 2>&1; then
+    _bf_forge_usage "$_BF_CLI not found on PATH (needed for forge '$_BF_FORGE')"
+    return
+  fi
+}
+
+# _bf_forge_run IMPL ARGS... — run one operation in a subshell with its own
+# temp directory, so its state never leaks into the caller.
+_bf_forge_run() {
+  (
+    _bf_forge_setup || exit $?
+    _BF_T="$(mktemp -d "${TMPDIR:-/tmp}/bf-forge.XXXXXX")" || exit 1
+    # shellcheck disable=SC2064 # expand now: the path is fixed for this run
+    trap "rm -rf '$_BF_T'" EXIT
+    "$@"
+  )
+}
+
+_bf_forge_uri() { jq -rn --arg v "$1" '$v | @uri'; }
+
+# ---------------------------------------------------------------- transport
+
+# _bf_forge_header NAME — a response header of the last call, any case.
+_bf_forge_header() {
+  awk -v h="$1" '
+    BEGIN { h = tolower(h) }
+    { i = index($0, ":")
+      if (i && tolower(substr($0, 1, i - 1)) == h) {
+        v = substr($0, i + 1); sub(/^[ \t]+/, "", v); sub(/[ \t\r]+$/, "", v); print v; exit
+      } }' "$_BF_T/headers"
+}
+
+# _bf_forge_split — cut the CLI's -i output into status, headers and body.
+_bf_forge_split() {
+  : > "$_BF_T/headers"
+  : > "$_BF_T/body"
+  _BF_STATUS="$(awk -v H="$_BF_T/headers" -v B="$_BF_T/body" '
+    NR == 1 && /^HTTP\/[0-9.]+ [0-9][0-9][0-9]/ { split($0, a, " "); st = a[2]; inh = 1; next }
+    inh { sub(/\r$/, ""); if ($0 == "") { inh = 0; next } print > H; next }
+    { print > B }
+    END { print st + 0 }' "$_BF_T/out")"
+}
+
+# _bf_forge_classify CLI_EXIT ENDPOINT — ok | not_found | auth | rate | retry | other
+_bf_forge_classify() {
+  local rc="$1" ep="$2" s="$_BF_STATUS"
+  if [ "$s" -eq 0 ]; then
+    # No HTTP response at all: the CLI failed before talking to the forge.
+    if [ "$rc" -eq 0 ]; then echo ok; return; fi
+    if grep -qiE 'auth login|authenticat|unauthori|bad credentials|HTTP 401|not logged' "$_BF_T/err"; then
+      echo auth
+    else
+      echo other
+    fi
+    return
+  fi
+  case "$s" in
+    2??)
+      if [ "$ep" = graphql ] && jq -e 'any(.errors[]?; .type == "RATE_LIMITED")' "$_BF_T/body" >/dev/null 2>&1; then
+        echo rate
+      else
+        echo ok
+      fi ;;
+    404|410) echo not_found ;;
+    401) echo auth ;;
+    429) echo rate ;;
+    403)
+      if [ "$(_bf_forge_header x-ratelimit-remaining)" = 0 ] || [ -n "$(_bf_forge_header retry-after)" ] \
+        || grep -qi 'rate limit' "$_BF_T/body"; then
+        echo rate
+      else
+        echo auth
+      fi ;;
+    5??) echo retry ;;
+    *) echo other ;;
+  esac
+}
+
+# _bf_forge_wait CLASS ATTEMPT — seconds to wait before the next attempt.
+_bf_forge_wait() {
+  local v now
+  if [ "$1" = rate ]; then
+    v="$(_bf_forge_header retry-after)"
+    case "$v" in ''|*[!0-9]*) ;; *) [ "$v" -lt 1 ] && v=1; echo "$v"; return ;; esac
+    v="$(_bf_forge_header x-ratelimit-reset)"
+    [ -n "$v" ] || v="$(_bf_forge_header ratelimit-reset)"
+    case "$v" in
+      ''|*[!0-9]*) ;;
+      *) now="${BF_FORGE_NOW:-$(date +%s)}"; v=$((v - now + 1)); [ "$v" -lt 1 ] && v=1; echo "$v"; return ;;
+    esac
+  fi
+  echo $((1 << $2))
+}
+
+# _bf_forge_body_message — the forge's own error text from the last body.
+_bf_forge_body_message() {
+  local m
+  m="$(jq -r 'if type == "object" then
+      (.message // .error // (.errors[0].message?) // empty)
+      | if type == "string" then . else tojson end
+    else empty end' "$_BF_T/body" 2>/dev/null | head -n 1)"
+  [ -n "$m" ] || m="$(grep -v '^[[:space:]]*$' "$_BF_T/err" 2>/dev/null | head -n 1)"
+  printf '%s' "$m"
+}
+
+# _bf_forge_api METHOD ENDPOINT [BODY_FILE] [ACCEPT] — one request with
+# bounded retries on rate limits and 5xx. Leaves _BF_STATUS, the body in
+# $_BF_T/body and headers in $_BF_T/headers; returns 0, 1, 3, 4 or 5 and sets
+# _BF_MSG on failure. Call it directly, never in $(...).
+_bf_forge_api() {
+  local method="$1" ep="$2" input="${3:-}" accept="${4:-}"
+  local attempt=0 rc class wait detail
+  local retries="${BF_FORGE_RETRIES:-3}" maxwait="${BF_FORGE_MAX_WAIT:-60}"
+  _BF_MSG=""
+  while :; do
+    set -- api -i -X "$method" --hostname "$_BF_HOST"
+    [ -n "$accept" ] && set -- "$@" -H "Accept: $accept"
+    [ -n "$input" ] && set -- "$@" -H "Content-Type: application/json" --input "$input"
+    set -- "$@" "$ep"
+    "$_BF_CLI" "$@" > "$_BF_T/out" 2> "$_BF_T/err"
+    rc=$?
+    _bf_forge_split
+    # No status line but the CLI named one on stderr: use it.
+    if [ "$_BF_STATUS" -eq 0 ] && [ "$rc" -ne 0 ]; then
+      _BF_STATUS="$(grep -Eo 'HTTP [0-9][0-9][0-9]' "$_BF_T/err" | head -n 1 | cut -c6-)"
+      _BF_STATUS="${_BF_STATUS:-0}"
+    fi
+    class="$(_bf_forge_classify "$rc" "$ep")"
+    detail="$(_bf_forge_body_message)"
+    case "$class" in
+      ok) return 0 ;;
+      not_found) _BF_MSG="not found: $method $ep${detail:+ ($detail)}"; return 3 ;;
+      auth) _BF_MSG="not authorized: $method $ep${detail:+ ($detail)}; check '$_BF_CLI auth status --hostname $_BF_HOST'"; return 4 ;;
+      other)
+        if [ "$_BF_STATUS" -eq 0 ]; then
+          _BF_MSG="$_BF_CLI failed (exit $rc) on $method $ep${detail:+: $detail}"
+        else
+          _BF_MSG="HTTP $_BF_STATUS on $method $ep${detail:+: $detail}"
+        fi
+        return 1 ;;
+    esac
+    attempt=$((attempt + 1))
+    wait="$(_bf_forge_wait "$class" "$attempt")"
+    if [ "$attempt" -gt "$retries" ] || [ "$wait" -gt "$maxwait" ]; then
+      if [ "$class" = rate ]; then
+        _BF_MSG="rate limited on $method $ep (next try allowed in ${wait}s, gave up after $attempt attempt(s))"
+        return 5
+      fi
+      _BF_MSG="HTTP $_BF_STATUS on $method $ep after $attempt attempt(s)${detail:+: $detail}"
+      return 1
+    fi
+    bf_err "forge: $class (HTTP $_BF_STATUS) on $method $ep; waiting ${wait}s ($attempt/$retries)"
+    "${BF_FORGE_SLEEP:-sleep}" "$wait"
+  done
+}
+
+# _bf_forge_req ... — _bf_forge_api, printing the error object on failure.
+_bf_forge_req() { _bf_forge_api "$@" || _bf_forge_die $?; }
+
+_bf_forge_has_next() {
+  case "$(_bf_forge_header link)" in *'rel="next"'*) return 0 ;; esac
+  [ -n "$(_bf_forge_header x-next-page)" ]
+}
+
+# _bf_forge_all ENDPOINT OUT — GET every page of a list endpoint into one
+# JSON array in OUT. Page size 100; more than BF_FORGE_MAX_PAGES pages is an
+# error rather than a silently truncated list.
+_bf_forge_all() {
+  local ep="$1" out="$2" page=1 sep="?" max="${BF_FORGE_MAX_PAGES:-50}"
+  case "$ep" in *\?*) sep="&" ;; esac
+  : > "$_BF_T/pages"
+  while :; do
+    _bf_forge_req GET "${ep}${sep}per_page=100&page=$page" || return
+    if ! jq -ce 'if type == "array" then . else error("not a list") end' "$_BF_T/body" >> "$_BF_T/pages" 2>/dev/null; then
+      _bf_forge_fail 1 "unexpected response from GET $ep: not a JSON list"
+      return
+    fi
+    _bf_forge_has_next || break
+    page=$((page + 1))
+    if [ "$page" -gt "$max" ]; then
+      _bf_forge_fail 1 "GET $ep has more than $max pages (raise BF_FORGE_MAX_PAGES)"
+      return
+    fi
+  done
+  jq -s 'add // []' "$_BF_T/pages" > "$out"
+}
+
+# ---------------------------------------------------------------- shared jq
+
+# GitHub REST pull request -> the PR shape.
+_BF_GH_PR_JQ='{
+  number, title, author: (.user.login // "ghost"),
+  labels: [(.labels // [])[] | .name],
+  draft: (.draft // false),
+  state: (if .merged_at then "merged" elif .state == "open" then "open" else "closed" end),
+  source_branch: .head.ref, target_branch: .base.ref, head_sha: .head.sha,
+  updated_at, changed_lines: ((.additions // 0) + (.deletions // 0)), url: .html_url
+}'
+
+# GitHub GraphQL pull request node -> the PR shape.
+_BF_GH_NODE_JQ='{
+  number, title, author: (.author.login // "ghost"),
+  labels: [(.labels.nodes // [])[] | .name],
+  draft: .isDraft, state: "open",
+  source_branch: .headRefName, target_branch: .baseRefName, head_sha: .headRefOid,
+  updated_at: .updatedAt, changed_lines: ((.additions // 0) + (.deletions // 0)), url
+}'
+
+_BF_GH_LIST_Q='query($owner: String!, $name: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: OPEN, first: 50, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number title url isDraft additions deletions updatedAt
+        headRefName baseRefName headRefOid
+        author { login }
+        labels(first: 100) { nodes { name } }
+      }
+    }
+  }
+}'
+
+# GitLab merge request -> the PR shape; $lines is the changed line count.
+# GitLab marks a draft by a title prefix; the shape keeps the title bare.
+_BF_GL_MR_JQ='(.draft // .work_in_progress // false) as $draft | {
+  number: .iid,
+  title: (if $draft then (.title | sub("^\\s*(\\[draft\\]|\\(draft\\)|draft:|wip:)\\s*"; ""; "i")) else .title end),
+  author: (.author.username // "ghost"),
+  labels: [(.labels // [])[] | if type == "object" then .name else . end],
+  draft: $draft,
+  state: (if .state == "opened" or .state == "locked" then "open" else .state end),
+  source_branch, target_branch, head_sha: .sha,
+  updated_at: ((.updated_at // "") | sub("\\.[0-9]+Z$"; "Z")), changed_lines: $lines, url: .web_url
+}'
+
+# Counts of added and removed lines in a hunk text without file headers.
+_BF_COUNT_JQ='def counts: (. // "") | split("\n")
+  | {additions: (map(select(startswith("+"))) | length),
+     deletions: (map(select(startswith("-"))) | length)};'
+
+# ---------------------------------------------------------------- PRs
+
+_bf_gh_list_prs() {
+  local cursor="" page=0 max="${BF_FORGE_MAX_PAGES:-50}"
+  : > "$_BF_T/prs"
+  while :; do
+    jq -n --arg q "$_BF_GH_LIST_Q" --arg o "$_BF_GH_OWNER" --arg n "$_BF_GH_NAME" --arg c "$cursor" \
+      '{query: $q, variables: {owner: $o, name: $n, cursor: (if $c == "" then null else $c end)}}' > "$_BF_T/req.json"
+    _bf_forge_req POST graphql "$_BF_T/req.json" || return
+    _bf_gh_graphql_errors || return
+    jq -c ".data.repository.pullRequests.nodes[] | $_BF_GH_NODE_JQ" "$_BF_T/body" >> "$_BF_T/prs"
+    [ "$(jq -r '.data.repository.pullRequests.pageInfo.hasNextPage' "$_BF_T/body")" = true ] || break
+    cursor="$(jq -r '.data.repository.pullRequests.pageInfo.endCursor' "$_BF_T/body")"
+    page=$((page + 1))
+    if [ "$page" -ge "$max" ]; then
+      _bf_forge_fail 1 "more than $max pages of pull requests (raise BF_FORGE_MAX_PAGES)"
+      return
+    fi
+  done
+  jq -s '.' "$_BF_T/prs"
+}
+
+# _bf_gh_graphql_errors — turn GraphQL "errors" in a 200 response into exit codes.
+_bf_gh_graphql_errors() {
+  local t m
+  jq -e '(.errors // []) | length > 0' "$_BF_T/body" >/dev/null 2>&1 || return 0
+  t="$(jq -r '.errors[0].type // ""' "$_BF_T/body")"
+  m="$(jq -r '.errors[0].message // "GraphQL error"' "$_BF_T/body")"
+  case "$t" in
+    NOT_FOUND) _bf_forge_fail 3 "not found: $m" ;;
+    FORBIDDEN) _bf_forge_fail 4 "not authorized: $m" ;;
+    *) _bf_forge_fail 1 "GraphQL error${t:+ $t}: $m" ;;
+  esac
+}
+
+_bf_gl_list_prs() {
+  local iid lines
+  _bf_forge_all "$_BF_REPO_EP/merge_requests?state=opened&order_by=updated_at&sort=desc" "$_BF_T/mrs.json" || return
+  : > "$_BF_T/prs"
+  for iid in $(jq -r '.[].iid' "$_BF_T/mrs.json"); do
+    _bf_gl_files "$iid" "$_BF_T/files.json" || return
+    lines="$(jq '[.[] | .additions + .deletions] | add // 0' "$_BF_T/files.json")"
+    jq -c --argjson i "$iid" --argjson lines "$lines" ".[] | select(.iid == \$i) | $_BF_GL_MR_JQ" \
+      "$_BF_T/mrs.json" >> "$_BF_T/prs"
+  done
+  jq -s '.' "$_BF_T/prs"
+}
+
+_bf_forge_list_prs_impl() { "_bf_$(_bf_forge_short)_list_prs"; }
+_bf_forge_short() { if [ "$_BF_FORGE" = github ]; then echo gh; else echo gl; fi; }
+
+bf_forge_list_prs() { _bf_forge_run _bf_forge_list_prs_impl; }
+
+_bf_gh_get_pr() {
+  _bf_forge_req GET "$_BF_REPO_EP/pulls/$1" || return
+  jq "$_BF_GH_PR_JQ" "$_BF_T/body"
+}
+
+_bf_gl_get_pr() {
+  local lines
+  _bf_forge_req GET "$_BF_REPO_EP/merge_requests/$1" || return
+  cp -f "$_BF_T/body" "$_BF_T/mr.json"
+  _bf_gl_files "$1" "$_BF_T/files.json" || return
+  lines="$(jq '[.[] | .additions + .deletions] | add // 0' "$_BF_T/files.json")"
+  jq --argjson lines "$lines" "$_BF_GL_MR_JQ" "$_BF_T/mr.json"
+}
+
+_bf_forge_get_pr_impl() {
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "get_pr: NUMBER must be a positive integer, got '${1:-}'"; return; }
+  "_bf_$(_bf_forge_short)_get_pr" "$1"
+}
+bf_forge_get_pr() { _bf_forge_run _bf_forge_get_pr_impl "$@"; }
+
+# ---------------------------------------------------------------- files and diff
+
+# _bf_X_files NUMBER OUT — changed files with their hunks:
+# [{path, old_path, status, additions, deletions, patch}]
+_bf_gh_files() {
+  _bf_forge_all "$_BF_REPO_EP/pulls/$1/files" "$_BF_T/raw-files.json" || return
+  jq '[.[] | {
+      path: .filename, old_path: (.previous_filename // .filename),
+      status: (if .status == "added" then "added" elif .status == "removed" then "deleted"
+               elif .status == "renamed" then "renamed" else "modified" end),
+      additions: (.additions // 0), deletions: (.deletions // 0), patch: (.patch // "")}]' \
+    "$_BF_T/raw-files.json" > "$2"
+}
+
+_bf_gl_files() {
+  _bf_forge_all "$_BF_REPO_EP/merge_requests/$1/diffs" "$_BF_T/raw-files.json" || return
+  jq "$_BF_COUNT_JQ"' [.[] | (.diff | counts) as $c | {
+      path: .new_path, old_path: (.old_path // .new_path),
+      status: (if .new_file then "added" elif .deleted_file then "deleted"
+               elif .renamed_file then "renamed" else "modified" end),
+      additions: $c.additions, deletions: $c.deletions, patch: (.diff // "")}]' \
+    "$_BF_T/raw-files.json" > "$2"
+}
+
+_bf_forge_changed_paths_impl() {
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "changed_paths: NUMBER must be a positive integer, got '${1:-}'"; return; }
+  "_bf_$(_bf_forge_short)_files" "$1" "$_BF_T/files.json" || return
+  jq '[.[] | del(.patch)]' "$_BF_T/files.json"
+}
+bf_forge_changed_paths() { _bf_forge_run _bf_forge_changed_paths_impl "$@"; }
+
+# _bf_forge_assemble_diff FILES_JSON — a unified diff from per-file hunks.
+_bf_forge_assemble_diff() {
+  jq -j '.[] |
+    "diff --git a/\(.old_path) b/\(.path)\n"
+    + (if .status == "added" then "--- /dev/null\n" else "--- a/\(.old_path)\n" end)
+    + (if .status == "deleted" then "+++ /dev/null\n" else "+++ b/\(.path)\n" end)
+    + (.patch | if . == "" or endswith("\n") then . else . + "\n" end)' "$1"
+}
+
+_bf_forge_diff_impl() {
+  local n="${1:-}" raw="" rc
+  [ "${2:-}" = --raw ] && raw=1
+  _bf_forge_is_num "$n" || { _bf_forge_usage "diff: NUMBER must be a positive integer, got '$n'"; return; }
+  if [ "$_BF_FORGE" = github ]; then
+    _bf_forge_api GET "$_BF_REPO_EP/pulls/$n" "" "application/vnd.github.diff"
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+      cp -f "$_BF_T/body" "$_BF_T/diff"
+    elif [ "$rc" -eq 1 ] && [ "$_BF_STATUS" = 406 ]; then
+      # Too large for the diff media type: assemble it from the file list.
+      _bf_gh_files "$n" "$_BF_T/files.json" || return
+      _bf_forge_assemble_diff "$_BF_T/files.json" > "$_BF_T/diff"
+    else
+      _bf_forge_die "$rc"
+      return
+    fi
+  else
+    _bf_gl_files "$n" "$_BF_T/files.json" || return
+    _bf_forge_assemble_diff "$_BF_T/files.json" > "$_BF_T/diff"
+  fi
+  if [ -n "$raw" ]; then
+    cat "$_BF_T/diff"
+  else
+    jq -Rs --argjson n "$n" '{number: $n, diff: .}' "$_BF_T/diff"
+  fi
+}
+bf_forge_diff() { _bf_forge_run _bf_forge_diff_impl "$@"; }
+
+# ---------------------------------------------------------------- comments
+
+# _bf_forge_locate FILES_JSON PATH SIDE LINE — where LINE sits in the diff:
+# "added - NEW", "removed OLD -", "context OLD NEW", or "none - -".
+_bf_forge_locate() {
+  jq -r --arg p "$2" '.[] | select(.path == $p) | .patch' "$1" | awk -v side="$3" -v want="$4" '
+    /^@@/ {
+      split($0, a, " ")
+      o = a[2]; sub(/^-/, "", o); sub(/,.*/, "", o)
+      n = a[3]; sub(/^\+/, "", n); sub(/,.*/, "", n)
+      o += 0; n += 0; inh = 1; next
+    }
+    !inh { next }
+    {
+      c = substr($0, 1, 1)
+      if (c == "\\") next
+      if (c == "+") { if (side == "new" && n == want) { print "added - " n; found = 1; exit } n++; next }
+      if (c == "-") { if (side == "old" && o == want) { print "removed " o " -"; found = 1; exit } o++; next }
+      if ((side == "new" && n == want) || (side == "old" && o == want)) { print "context " o " " n; found = 1; exit }
+      o++; n++
+    }
+    END { if (!found) print "none - -" }'
+}
+
+_bf_forge_hash() {
+  if command -v shasum >/dev/null 2>&1; then
+    printf '%s' "$1" | shasum -a 1 | cut -c1-16
+  elif command -v sha1sum >/dev/null 2>&1; then
+    printf '%s' "$1" | sha1sum | cut -c1-16
+  else
+    printf '%s' "$1" | cksum | tr -c '0-9\n' '-' | cut -d- -f1
+  fi
+}
+
+_bf_forge_clean_key() { printf '%s' "$1" | tr -c 'A-Za-z0-9._:-' '_'; }
+
+# _bf_forge_keys_from FILE — markers found in a JSON list of comments/notes.
+_bf_forge_keys_from() {
+  jq -r --arg m "$BF_FORGE_MARKER" '.[] | (.body // "")
+    | scan("<!-- " + $m + " key=([A-Za-z0-9._:-]+) -->") | .[0]' "$1"
+}
+
+_bf_gh_pr_context() {
+  _bf_forge_req GET "$_BF_REPO_EP/pulls/$1" || return
+  _BF_HEAD="$(jq -r '.head.sha' "$_BF_T/body")"
+}
+
+_bf_gl_pr_context() {
+  _bf_forge_req GET "$_BF_REPO_EP/merge_requests/$1" || return
+  _BF_HEAD="$(jq -r '.sha // ""' "$_BF_T/body")"
+  _BF_GL_BASE="$(jq -r '.diff_refs.base_sha // ""' "$_BF_T/body")"
+  _BF_GL_START="$(jq -r '.diff_refs.start_sha // ""' "$_BF_T/body")"
+  _BF_GL_DHEAD="$(jq -r '.diff_refs.head_sha // ""' "$_BF_T/body")"
+  _BF_GL_WEB="$(jq -r '.web_url // ""' "$_BF_T/body")"
+}
+
+_bf_gh_existing_keys() {
+  _bf_forge_all "$_BF_REPO_EP/pulls/$1/comments" "$_BF_T/c1.json" || return
+  _bf_forge_all "$_BF_REPO_EP/issues/$1/comments" "$_BF_T/c2.json" || return
+  { _bf_forge_keys_from "$_BF_T/c1.json"; _bf_forge_keys_from "$_BF_T/c2.json"; } > "$_BF_T/keys"
+}
+
+_bf_gl_existing_keys() {
+  _bf_forge_all "$_BF_REPO_EP/merge_requests/$1/notes" "$_BF_T/c1.json" || return
+  _bf_forge_keys_from "$_BF_T/c1.json" > "$_BF_T/keys"
+}
+
+# Posting primitives: NUMBER BODY_FILE [...]. They set _BF_RES_ID, _BF_RES_URL
+# and _BF_RES_STATUS (posted | fallback) and return the transport's code.
+_bf_gh_post_note() {
+  jq -n --rawfile b "$2" '{body: $b}' > "$_BF_T/req.json"
+  _bf_forge_api POST "$_BF_REPO_EP/issues/$1/comments" "$_BF_T/req.json" || return
+  _BF_RES_ID="$(jq -r '.id | tostring' "$_BF_T/body")"
+  _BF_RES_URL="$(jq -r '.html_url // ""' "$_BF_T/body")"
+  _BF_RES_STATUS=posted
+}
+
+_bf_gl_post_note() {
+  jq -n --rawfile b "$2" '{body: $b}' > "$_BF_T/req.json"
+  _bf_forge_api POST "$_BF_REPO_EP/merge_requests/$1/notes" "$_BF_T/req.json" || return
+  _BF_RES_ID="$(jq -r '.id | tostring' "$_BF_T/body")"
+  _BF_RES_URL="${_BF_GL_WEB:+$_BF_GL_WEB#note_$_BF_RES_ID}"
+  _BF_RES_STATUS=posted
+}
+
+# _bf_X_post_inline NUMBER BODY_FILE PATH OLD_PATH KIND OLD NEW
+_bf_gh_post_inline() {
+  local line side
+  if [ "$5" = removed ]; then line="$6"; side=LEFT; else line="$7"; side=RIGHT; fi
+  jq -n --rawfile b "$2" --arg c "$_BF_HEAD" --arg p "$3" --argjson l "$line" --arg s "$side" \
+    '{body: $b, commit_id: $c, path: $p, line: $l, side: $s}' > "$_BF_T/req.json"
+  _bf_forge_api POST "$_BF_REPO_EP/pulls/$1/comments" "$_BF_T/req.json" || return
+  _BF_RES_ID="$(jq -r '.id | tostring' "$_BF_T/body")"
+  _BF_RES_URL="$(jq -r '.html_url // ""' "$_BF_T/body")"
+  _BF_RES_STATUS=posted
+}
+
+_bf_gl_post_inline() {
+  if [ -z "$_BF_GL_BASE" ] || [ -z "$_BF_GL_START" ] || [ -z "$_BF_GL_DHEAD" ]; then
+    _BF_STATUS=400; _BF_MSG="merge request has no diff_refs yet"
+    return 1
+  fi
+  jq -n --rawfile b "$2" --arg np "$3" --arg op "$4" --arg k "$5" --arg o "$6" --arg n "$7" \
+    --arg base "$_BF_GL_BASE" --arg start "$_BF_GL_START" --arg head "$_BF_GL_DHEAD" '
+    {body: $b, position: ({position_type: "text", base_sha: $base, start_sha: $start, head_sha: $head,
+                           old_path: $op, new_path: $np}
+      + (if $k == "removed" then {old_line: ($o | tonumber)}
+         elif $k == "added" then {new_line: ($n | tonumber)}
+         else {old_line: ($o | tonumber), new_line: ($n | tonumber)} end))}' > "$_BF_T/req.json"
+  _bf_forge_api POST "$_BF_REPO_EP/merge_requests/$1/discussions" "$_BF_T/req.json" || return
+  _BF_RES_ID="$(jq -r '.notes[0].id | tostring' "$_BF_T/body")"
+  _BF_RES_URL="${_BF_GL_WEB:+$_BF_GL_WEB#note_$_BF_RES_ID}"
+  # GitLab can accept a position it cannot anchor and keep a plain note.
+  if [ "$(jq -r '.notes[0].type // ""' "$_BF_T/body")" = DiffNote ]; then
+    _BF_RES_STATUS=posted
+  else
+    _BF_RES_STATUS=fallback
+  fi
+}
+
+# _bf_forge_marked BODY_FILE KEY OUT [PREFIX] — the body as posted, marker last.
+_bf_forge_marked() {
+  { [ -n "${4:-}" ] && printf '%s\n\n' "$4"
+    cat "$1"
+    printf '\n\n<!-- %s key=%s -->' "$BF_FORGE_MARKER" "$2"
+  } > "$3"
+}
+
+# _bf_forge_result KIND KEY PATH LINE SIDE STATUS [CODE] — one result line.
+_bf_forge_result() {
+  jq -nc --arg kind "$1" --arg key "$2" --arg path "$3" --arg line "$4" --arg side "$5" \
+    --arg st "$6" --arg id "${_BF_RES_ID:-}" --arg url "${_BF_RES_URL:-}" \
+    --arg code "${7:-0}" --arg msg "${_BF_MSG:-}" '
+    {kind: $kind, key: $key, status: $st, id: (if $id == "" then null else $id end),
+     url: (if $url == "" then null else $url end)}
+    + (if $kind == "inline" then {path: $path, line: ($line | tonumber? // null), side: $side} else {} end)
+    + (if $st == "failed" then {error: {kind: ($code | tonumber | if . == 2 then "usage" elif . == 3 then "not_found"
+          elif . == 4 then "auth" elif . == 5 then "rate_limited" else "error" end), message: $msg}} else {} end)' \
+    >> "$_BF_T/results"
+}
+
+_bf_forge_post_review_impl() {
+  local n="${1:-}" file="${2:-}" f count i path line side key loc kind old new rc first_rc=0 s
+  _bf_forge_is_num "$n" || { _bf_forge_usage "post_review: NUMBER must be a positive integer, got '$n'"; return; }
+  [ -f "$file" ] || { _bf_forge_usage "post_review: review file not found: '$file'"; return; }
+  if ! jq -e 'type == "object" and ((.comments // []) | type == "array")
+      and ((.summary // "") | type == "string" or type == "object")' "$file" >/dev/null 2>&1; then
+    _bf_forge_usage "post_review: $file must be {\"summary\": ..., \"comments\": [...]}"
+    return
+  fi
+  f="$(_bf_forge_short)"
+  "_bf_${f}_pr_context" "$n" || return
+  "_bf_${f}_files" "$n" "$_BF_T/files.json" || return
+  "_bf_${f}_existing_keys" "$n" || return
+  : > "$_BF_T/results"
+
+  count="$(jq '(.comments // []) | length' "$file")"
+  i=0
+  while [ "$i" -lt "$count" ]; do
+    _BF_RES_ID="" _BF_RES_URL="" _BF_MSG=""
+    jq -j ".comments[$i].body // \"\" | if type == \"string\" then . else tojson end" "$file" > "$_BF_T/cbody"
+    # Fields joined by the unit separator: unlike a tab, it never collapses.
+    IFS=$'\037' read -r path line side key <<EOF
+$(jq -r ".comments[$i] | [(.path // \"\"), (.line // \"\" | tostring), (.side // \"new\"), (.key // \"\" | tostring)] | join(\"\u001f\")" "$file")
+EOF
+    i=$((i + 1))
+    if [ -z "$path" ] || ! _bf_forge_is_num "$line" || [ ! -s "$_BF_T/cbody" ]; then
+      _BF_MSG="comment needs path, a positive line and a body"
+      _bf_forge_result inline "${key:-}" "$path" "$line" "$side" failed 2
+      [ "$first_rc" -eq 0 ] && first_rc=2
+      continue
+    fi
+    case "$side" in new|old) ;; *)
+      _BF_MSG="side must be new or old, got '$side'"
+      _bf_forge_result inline "$key" "$path" "$line" "$side" failed 2
+      [ "$first_rc" -eq 0 ] && first_rc=2
+      continue ;;
+    esac
+    if [ -z "$key" ]; then
+      key="$(_bf_forge_hash "$path|$side|$line|$(cat "$_BF_T/cbody")")"
+    else
+      key="$(_bf_forge_clean_key "$key")"
+    fi
+    if grep -qxF "$key" "$_BF_T/keys"; then
+      _bf_forge_result inline "$key" "$path" "$line" "$side" skipped
+      continue
+    fi
+    loc="$(_bf_forge_locate "$_BF_T/files.json" "$path" "$side" "$line")"
+    read -r kind old new <<EOF
+$loc
+EOF
+    rc=1
+    if [ "$kind" != none ]; then
+      _bf_forge_marked "$_BF_T/cbody" "$key" "$_BF_T/pbody"
+      "_bf_${f}_post_inline" "$n" "$_BF_T/pbody" "$path" \
+        "$(jq -r --arg p "$path" '[.[] | select(.path == $p) | .old_path][0] // $p' "$_BF_T/files.json")" \
+        "$kind" "$old" "$new"
+      rc=$?
+    fi
+    # Not in the diff, or refused as a position: post it unanchored instead.
+    if [ "$kind" = none ] || { [ "$rc" -eq 1 ] && case "$_BF_STATUS" in 400|422) true ;; *) false ;; esac; }; then
+      _bf_forge_marked "$_BF_T/cbody" "$key" "$_BF_T/pbody" "\`$path:$line\`"
+      "_bf_${f}_post_note" "$n" "$_BF_T/pbody"
+      rc=$?
+      [ "$rc" -eq 0 ] && _BF_RES_STATUS=fallback
+    fi
+    if [ "$rc" -eq 0 ]; then
+      _bf_forge_result inline "$key" "$path" "$line" "$side" "$_BF_RES_STATUS"
+      printf '%s\n' "$key" >> "$_BF_T/keys"
+    else
+      _bf_forge_result inline "$key" "$path" "$line" "$side" failed "$rc"
+      [ "$first_rc" -eq 0 ] && first_rc=$rc
+    fi
+  done
+
+  # The summary: a string, or {body, key}. Default key "summary".
+  jq -j '.summary // "" | if type == "object" then (.body // "") else . end' "$file" > "$_BF_T/cbody"
+  if [ -s "$_BF_T/cbody" ]; then
+    _BF_RES_ID="" _BF_RES_URL="" _BF_MSG="" rc=0
+    key="$(jq -r '.summary | if type == "object" then (.key // "") else "" end' "$file")"
+    key="$(_bf_forge_clean_key "${key:-summary}")"
+    if grep -qxF "$key" "$_BF_T/keys"; then
+      s=skipped
+    else
+      _bf_forge_marked "$_BF_T/cbody" "$key" "$_BF_T/pbody"
+      if "_bf_${f}_post_note" "$n" "$_BF_T/pbody"; then
+        s=posted
+      else
+        rc=$?
+        s=failed
+        [ "$first_rc" -eq 0 ] && first_rc=$rc
+      fi
+    fi
+    _bf_forge_result summary "$key" "" "" "" "$s" "${rc:-0}"
+  fi
+
+  jq -s --argjson n "$n" --arg h "$_BF_HEAD" '
+    {number: $n, head_sha: $h,
+     comments: [.[] | select(.kind == "inline")],
+     summary: ([.[] | select(.kind == "summary")][0] // null),
+     counts: (reduce .[] as $r ({posted: 0, fallback: 0, skipped: 0, failed: 0}; .[$r.status] += 1))}' \
+    "$_BF_T/results"
+  return "$first_rc"
+}
+bf_forge_post_review() { _bf_forge_run _bf_forge_post_review_impl "$@"; }
+
+# bf_forge_post_inline NUMBER PATH LINE SIDE BODY_FILE [KEY]
+bf_forge_post_inline() {
+  local tmp rc
+  [ -f "${5:-}" ] || { _bf_forge_fail 2 "post_inline: body file not found: '${5:-}'"; return; }
+  tmp="$(mktemp "${TMPDIR:-/tmp}/bf-forge-review.XXXXXX")" || return 1
+  jq -n --arg p "${2:-}" --arg l "${3:-}" --arg s "${4:-}" --rawfile b "$5" --arg k "${6:-}" \
+    '{comments: [{path: $p, line: ($l | tonumber? // $l), side: $s, body: $b}
+                 + (if $k == "" then {} else {key: $k} end)]}' > "$tmp"
+  bf_forge_post_review "${1:-}" "$tmp"
+  rc=$?
+  rm -f "$tmp"
+  return "$rc"
+}
+
+# bf_forge_post_summary NUMBER BODY_FILE [KEY]
+bf_forge_post_summary() {
+  local tmp rc
+  [ -f "${2:-}" ] || { _bf_forge_fail 2 "post_summary: body file not found: '${2:-}'"; return; }
+  tmp="$(mktemp "${TMPDIR:-/tmp}/bf-forge-review.XXXXXX")" || return 1
+  jq -n --rawfile b "$2" --arg k "${3:-}" \
+    '{summary: ({body: $b} + (if $k == "" then {} else {key: $k} end)), comments: []}' > "$tmp"
+  bf_forge_post_review "${1:-}" "$tmp"
+  rc=$?
+  rm -f "$tmp"
+  return "$rc"
+}
+
+# ---------------------------------------------------------------- labels
+
+_bf_forge_label_args() {
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "label: NUMBER must be a positive integer, got '${1:-}'"; return; }
+  [ -n "${2:-}" ] || { _bf_forge_usage "label: LABEL must not be empty"; return; }
+  case "$2" in *,*) _bf_forge_usage "label: LABEL must not contain a comma, got '$2'"; return ;; esac
+}
+
+_bf_gh_add_label() {
+  local rc
+  _bf_forge_req GET "$_BF_REPO_EP/issues/$1" || return
+  _bf_forge_api GET "$_BF_REPO_EP/labels/$(_bf_forge_uri "$2")"
+  rc=$?
+  if [ "$rc" -eq 3 ]; then
+    jq -n --arg n "$2" '{name: $n, color: "ededed"}' > "$_BF_T/req.json"
+    _bf_forge_api POST "$_BF_REPO_EP/labels" "$_BF_T/req.json"
+    rc=$?
+    # 422: created meanwhile by someone else; fine.
+    [ "$rc" -ne 0 ] && [ "$_BF_STATUS" = 422 ] && rc=0
+  fi
+  [ "$rc" -eq 0 ] || { _bf_forge_die "$rc"; return; }
+  jq -n --arg n "$2" '{labels: [$n]}' > "$_BF_T/req.json"
+  _bf_forge_req POST "$_BF_REPO_EP/issues/$1/labels" "$_BF_T/req.json" || return
+  jq --argjson n "$1" '{number: $n, labels: [.[].name]}' "$_BF_T/body"
+}
+
+_bf_gh_remove_label() {
+  local rc
+  _bf_forge_req GET "$_BF_REPO_EP/issues/$1" || return
+  cp -f "$_BF_T/body" "$_BF_T/issue.json"
+  _bf_forge_api DELETE "$_BF_REPO_EP/issues/$1/labels/$(_bf_forge_uri "$2")"
+  rc=$?
+  case "$rc" in
+    0) jq --argjson n "$1" '{number: $n, labels: [.[].name]}' "$_BF_T/body" ;;
+    # 404 here means the label was not on it: already removed.
+    3) jq --argjson n "$1" --arg l "$2" '{number: $n, labels: [.labels[].name | select(. != $l)]}' "$_BF_T/issue.json" ;;
+    *) _bf_forge_die "$rc" ;;
+  esac
+}
+
+_bf_gl_add_label() {
+  local rc
+  _bf_forge_req GET "$_BF_REPO_EP/merge_requests/$1" || return
+  _bf_forge_api GET "$_BF_REPO_EP/labels/$(_bf_forge_uri "$2")"
+  rc=$?
+  if [ "$rc" -eq 3 ]; then
+    jq -n --arg n "$2" '{name: $n, color: "#ededed"}' > "$_BF_T/req.json"
+    _bf_forge_api POST "$_BF_REPO_EP/labels" "$_BF_T/req.json"
+    rc=$?
+    # 409: created meanwhile by someone else; fine.
+    [ "$rc" -ne 0 ] && [ "$_BF_STATUS" = 409 ] && rc=0
+  fi
+  [ "$rc" -eq 0 ] || { _bf_forge_die "$rc"; return; }
+  jq -n --arg n "$2" '{add_labels: $n}' > "$_BF_T/req.json"
+  _bf_forge_req PUT "$_BF_REPO_EP/merge_requests/$1" "$_BF_T/req.json" || return
+  jq --argjson n "$1" '{number: $n, labels: [.labels[] | if type == "object" then .name else . end]}' "$_BF_T/body"
+}
+
+_bf_gl_remove_label() {
+  jq -n --arg n "$2" '{remove_labels: $n}' > "$_BF_T/req.json"
+  _bf_forge_req PUT "$_BF_REPO_EP/merge_requests/$1" "$_BF_T/req.json" || return
+  jq --argjson n "$1" '{number: $n, labels: [.labels[] | if type == "object" then .name else . end]}' "$_BF_T/body"
+}
+
+_bf_forge_add_label_impl() { _bf_forge_label_args "$@" || return; "_bf_$(_bf_forge_short)_add_label" "$1" "$2"; }
+_bf_forge_remove_label_impl() { _bf_forge_label_args "$@" || return; "_bf_$(_bf_forge_short)_remove_label" "$1" "$2"; }
+bf_forge_add_label() { _bf_forge_run _bf_forge_add_label_impl "$@"; }
+bf_forge_remove_label() { _bf_forge_run _bf_forge_remove_label_impl "$@"; }
+
+# ---------------------------------------------------------------- draft PR
+
+_bf_gh_open_draft() {
+  local src="$1" title="$2" bodyf="$3" target="$4" rc
+  if [ -z "$target" ]; then
+    _bf_forge_req GET "$_BF_REPO_EP" || return
+    target="$(jq -r '.default_branch' "$_BF_T/body")"
+  fi
+  jq -n --arg h "$src" --arg b "$target" --arg t "$title" --rawfile d "$bodyf" \
+    '{title: $t, body: $d, head: $h, base: $b, draft: true}' > "$_BF_T/req.json"
+  _bf_forge_api POST "$_BF_REPO_EP/pulls" "$_BF_T/req.json"
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    jq '{number, url: .html_url, existing: false}' "$_BF_T/body"
+    return
+  fi
+  [ "$_BF_STATUS" = 422 ] || { _bf_forge_die "$rc"; return; }
+  # 422 is also "a pull request already exists": return that one.
+  _BF_SAVED_MSG="$_BF_MSG"
+  _bf_forge_req GET "$_BF_REPO_EP/pulls?state=open&head=$(_bf_forge_uri "$_BF_GH_OWNER:$src")" || return
+  if [ "$(jq 'length' "$_BF_T/body")" -gt 0 ]; then
+    jq '.[0] | {number, url: .html_url, existing: true}' "$_BF_T/body"
+  else
+    _bf_forge_fail 1 "$_BF_SAVED_MSG" 422
+  fi
+}
+
+_bf_gl_open_draft() {
+  local src="$1" title="$2" bodyf="$3" target="$4" rc
+  if [ -z "$target" ]; then
+    _bf_forge_req GET "$_BF_REPO_EP" || return
+    target="$(jq -r '.default_branch' "$_BF_T/body")"
+  fi
+  case "$title" in Draft:*|draft:*) ;; *) title="Draft: $title" ;; esac
+  jq -n --arg s "$src" --arg b "$target" --arg t "$title" --rawfile d "$bodyf" \
+    '{source_branch: $s, target_branch: $b, title: $t, description: $d}' > "$_BF_T/req.json"
+  _bf_forge_api POST "$_BF_REPO_EP/merge_requests" "$_BF_T/req.json"
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    jq '{number: .iid, url: .web_url, existing: false}' "$_BF_T/body"
+    return
+  fi
+  [ "$_BF_STATUS" = 409 ] || { _bf_forge_die "$rc"; return; }
+  # 409: an open merge request already exists for this source branch.
+  _BF_SAVED_MSG="$_BF_MSG"
+  _bf_forge_req GET "$_BF_REPO_EP/merge_requests?state=opened&source_branch=$(_bf_forge_uri "$src")" || return
+  if [ "$(jq 'length' "$_BF_T/body")" -gt 0 ]; then
+    jq '.[0] | {number: .iid, url: .web_url, existing: true}' "$_BF_T/body"
+  else
+    _bf_forge_fail 1 "$_BF_SAVED_MSG" 409
+  fi
+}
+
+_bf_forge_open_draft_impl() {
+  [ -n "${1:-}" ] || { _bf_forge_usage "open_draft: SOURCE branch is required"; return; }
+  [ -n "${2:-}" ] || { _bf_forge_usage "open_draft: TITLE is required"; return; }
+  [ -f "${3:-}" ] || { _bf_forge_usage "open_draft: body file not found: '${3:-}'"; return; }
+  "_bf_$(_bf_forge_short)_open_draft" "$1" "$2" "$3" "${4:-}"
+}
+bf_forge_open_draft() { _bf_forge_run _bf_forge_open_draft_impl "$@"; }
+
+# ---------------------------------------------------------------- issues
+
+_bf_forge_read_issue_impl() {
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "read_issue: NUMBER must be a positive integer, got '${1:-}'"; return; }
+  if [ "$_BF_FORGE" = github ]; then
+    _bf_forge_req GET "$_BF_REPO_EP/issues/$1" || return
+    jq '{number, title, body: (.body // ""), labels: [.labels[] | if type == "object" then .name else . end],
+         state: (if .state == "open" then "open" else "closed" end), url: .html_url}' "$_BF_T/body"
+  else
+    _bf_forge_req GET "$_BF_REPO_EP/issues/$1" || return
+    jq '{number: .iid, title, body: (.description // ""), labels: [.labels[] | if type == "object" then .name else . end],
+         state: (if .state == "opened" then "open" else "closed" end), url: .web_url}' "$_BF_T/body"
+  fi
+}
+bf_forge_read_issue() { _bf_forge_run _bf_forge_read_issue_impl "$@"; }
+
+# ---------------------------------------------------------------- command
+
+_bf_forge_main() {
+  local op
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --forge) BULLETFARM_FORGE="${2:-}"; shift 2 ;;
+      --repo) BULLETFARM_FORGE_REPO="${2:-}"; shift 2 ;;
+      --host) BULLETFARM_FORGE_HOST="${2:-}"; shift 2 ;;
+      *) break ;;
+    esac
+  done
+  export BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST
+  op="${1:-}"
+  [ $# -gt 0 ] && shift
+  case "$op" in
+    list-prs) bf_forge_list_prs "$@" ;;
+    get-pr) bf_forge_get_pr "$@" ;;
+    changed-paths) bf_forge_changed_paths "$@" ;;
+    diff) bf_forge_diff "$@" ;;
+    post-review) bf_forge_post_review "$@" ;;
+    post-inline) bf_forge_post_inline "$@" ;;
+    post-summary) bf_forge_post_summary "$@" ;;
+    add-label) bf_forge_add_label "$@" ;;
+    remove-label) bf_forge_remove_label "$@" ;;
+    open-draft) bf_forge_open_draft "$@" ;;
+    read-issue) bf_forge_read_issue "$@" ;;
+    *)
+      bf_err "usage: forge.sh [--forge github|gitlab] [--repo R] [--host H] OP ARGS"
+      bf_err "  OP: list-prs | get-pr N | changed-paths N | diff N [--raw] | post-review N FILE"
+      bf_err "      post-inline N PATH LINE SIDE BODY_FILE [KEY] | post-summary N BODY_FILE [KEY]"
+      bf_err "      add-label N LABEL | remove-label N LABEL | open-draft SRC TITLE BODY_FILE [TARGET]"
+      bf_err "      read-issue N"
+      return 2 ;;
+  esac
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  _bf_forge_main "$@"
+  exit $?
+fi

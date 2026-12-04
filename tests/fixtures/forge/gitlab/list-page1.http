@@ -1,0 +1,11 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+Ratelimit-Limit: 2000
+Ratelimit-Remaining: 1990
+Ratelimit-Reset: 1796400000
+X-Page: 1
+X-Per-Page: 100
+X-Next-Page: 2
+Link: <https://gitlab.com/api/v4/projects/1001/merge_requests?order_by=updated_at&page=2&per_page=100&sort=desc&state=opened>; rel="next", <https://gitlab.com/api/v4/projects/1001/merge_requests?order_by=updated_at&page=1&per_page=100&sort=desc&state=opened>; rel="first"
+
+[{"id":3307,"iid":7,"project_id":1001,"title":"Add retry to the fetch client","description":"See the linked issue.","state":"opened","author":{"id":57,"username":"alice-dev","name":"alice-dev"},"labels":["enhancement"],"draft":false,"work_in_progress":false,"source_branch":"feature/retry","target_branch":"main","sha":"3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d","updated_at":"2026-11-30T10:00:00.000Z","web_url":"https://gitlab.com/example-group/tools/widgets/-/merge_requests/7"},{"id":3308,"iid":8,"project_id":1001,"title":"Draft: Rename config loader","description":"See the linked issue.","state":"opened","author":{"id":58,"username":"bob-dev","name":"bob-dev"},"labels":[],"draft":true,"work_in_progress":true,"source_branch":"chore/rename-loader","target_branch":"main","sha":"8b2e4d6f0a1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a","updated_at":"2026-11-29T16:30:00.000Z","web_url":"https://gitlab.com/example-group/tools/widgets/-/merge_requests/8"}]

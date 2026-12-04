@@ -1,0 +1,40 @@
+# GitLab fixtures for tests/lib/forge_test.sh. Format: tests/fixtures/forge/fake-cli.sh
+# Project: example-group/tools/widgets (invented), so the path is URL-encoded.
+
+# list: two pages of merge requests, then the diffs of each for its line count
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=100&page=1 list-page1.http
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=100&page=2 list-page2.http
+@auth GET projects/example-group%2Ftools%2Fwidgets/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=100&page=1 auth.http
+@nologin GET projects/example-group%2Ftools%2Fwidgets/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=100&page=1 nologin.stderr
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/diffs?per_page=100&page=1 diffs-7.http
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/8/diffs?per_page=100&page=1 diffs-8.http
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/9/diffs?per_page=100&page=1 diffs-9.http
+
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7 mr-7.http
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/404 not-found.http
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/404/diffs?per_page=100&page=1 not-found.http
+
+# notes: a human and a system note on the first run, our markers on the rerun
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/notes?per_page=100&page=1 notes-first.http notes-marked-p1.http
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/notes?per_page=100&page=2 notes-marked-p2.http
+POST projects/example-group%2Ftools%2Fwidgets/merge_requests/7/discussions discussion-created.http discussion-created.http discussion-created.http discussion-created.http position-refused.http
+POST projects/example-group%2Ftools%2Fwidgets/merge_requests/7/notes note-created.http
+
+# issues: plain, rate limited once, rate limited for an hour, a 502 once
+GET projects/example-group%2Ftools%2Fwidgets/issues/12 rate-limited.http issue-12.http
+GET projects/example-group%2Ftools%2Fwidgets/issues/13 rate-limited-long.http
+GET projects/example-group%2Ftools%2Fwidgets/issues/14 bad-gateway.http issue-12.http
+GET projects/example-group%2Ftools%2Fwidgets/issues/404 not-found.http
+
+# labels
+GET projects/example-group%2Ftools%2Fwidgets/labels/needs%20review label-missing.http
+POST projects/example-group%2Ftools%2Fwidgets/labels label-created.http
+@label_add PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7 mr-7-after-add.http
+@label_remove PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7 mr-7-after-remove.http
+@label_absent PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7 mr-7-unchanged.http
+
+# draft MRs
+GET projects/example-group%2Ftools%2Fwidgets project.http
+POST projects/example-group%2Ftools%2Fwidgets/merge_requests mr-created.http
+@draft_exists POST projects/example-group%2Ftools%2Fwidgets/merge_requests mr-exists.http
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests?state=opened&source_branch=feature%2Fretry mr-list-existing.http

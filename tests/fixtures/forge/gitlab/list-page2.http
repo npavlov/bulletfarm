@@ -1,0 +1,10 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+Ratelimit-Limit: 2000
+Ratelimit-Remaining: 1990
+Ratelimit-Reset: 1796400000
+X-Page: 2
+X-Per-Page: 100
+X-Next-Page: 
+
+[{"id":3309,"iid":9,"project_id":1001,"title":"Fix typo in README","description":"See the linked issue.","state":"opened","author":{"id":59,"username":"carol-dev","name":"carol-dev"},"labels":["docs","small"],"draft":false,"work_in_progress":false,"source_branch":"fix/readme-typo","target_branch":"develop","sha":"c0ffee1234567890abcdef1234567890abcdef12","updated_at":"2026-11-28T08:15:00.000Z","web_url":"https://gitlab.com/example-group/tools/widgets/-/merge_requests/9"}]

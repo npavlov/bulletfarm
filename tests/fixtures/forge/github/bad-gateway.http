@@ -1,0 +1,4 @@
+HTTP/2.0 502 Bad Gateway
+Content-Type: text/html
+
+<html><body>Bad gateway</body></html>

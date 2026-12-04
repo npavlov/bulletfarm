@@ -1,0 +1,10 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+Ratelimit-Limit: 2000
+Ratelimit-Remaining: 1990
+Ratelimit-Reset: 1796400000
+X-Page: 1
+X-Per-Page: 100
+X-Next-Page: 
+
+[{"old_path":"src/client/fetch.js","new_path":"src/client/fetch.js","a_mode":"100644","b_mode":"100644","new_file":false,"renamed_file":false,"deleted_file":false,"diff":"@@ -10,6 +10,9 @@ import { request } from './request.js';\n import { log } from './log.js';\n \n export async function fetchJson(url) {\n-  const res = await request(url);\n-  return res.json();\n+  const res = await withRetry(() => request(url), 3);\n+  if (!res.ok) {\n+    throw new Error('HTTP ' + res.status);\n+  }\n+  return res.json();\n }\n"},{"old_path":"src/client/retry.js","new_path":"src/client/retry.js","a_mode":"100644","b_mode":"100644","new_file":true,"renamed_file":false,"deleted_file":false,"diff":"@@ -0,0 +1,3 @@\n+export async function withRetry(fn, times) {\n+  for (let i = 0; ; i++) { try { return await fn(); } catch (e) { if (i + 1 >= times) throw e; } }\n+}\n"},{"old_path":"docs/fetch.md","new_path":"docs/fetching.md","a_mode":"100644","b_mode":"100644","new_file":false,"renamed_file":true,"deleted_file":false,"diff":""}]

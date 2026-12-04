@@ -1,0 +1,11 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+Ratelimit-Limit: 2000
+Ratelimit-Remaining: 1990
+Ratelimit-Reset: 1796400000
+X-Page: 1
+X-Per-Page: 100
+X-Next-Page: 2
+Link: <https://gitlab.com/api/v4/projects/1001/merge_requests/7/notes?page=2&per_page=100>; rel="next"
+
+[{"id":9003,"type":"DiffNote","body":"Retry count is hard-coded.\n\n<!-- bulletfarm-review key=f1 -->","author":{"username":"review-bot"},"system":false,"noteable_iid":7},{"id":9004,"type":"DiffNote","body":"x\n\n<!-- bulletfarm-review key=f2 -->","author":{"username":"review-bot"},"system":false,"noteable_iid":7},{"id":9005,"type":"DiffNote","body":"x\n\n<!-- bulletfarm-review key=f3 -->","author":{"username":"review-bot"},"system":false,"noteable_iid":7}]

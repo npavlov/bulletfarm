@@ -1,0 +1,9 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v3; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+X-Ratelimit-Resource: core
+
+[{"sha":"0000000000000000000000000000000000000000","filename":"src/client/fetch.js","status":"modified","additions":5,"deletions":2,"changes":7,"patch":"@@ -10,6 +10,9 @@ import { request } from './request.js';\n import { log } from './log.js';\n \n export async function fetchJson(url) {\n-  const res = await request(url);\n-  return res.json();\n+  const res = await withRetry(() => request(url), 3);\n+  if (!res.ok) {\n+    throw new Error('HTTP ' + res.status);\n+  }\n+  return res.json();\n }"},{"sha":"0000000000000000000000000000000000000000","filename":"src/client/retry.js","status":"added","additions":3,"deletions":0,"changes":3,"patch":"@@ -0,0 +1,3 @@\n+export async function withRetry(fn, times) {\n+  for (let i = 0; ; i++) { try { return await fn(); } catch (e) { if (i + 1 >= times) throw e; } }\n+}"},{"sha":"0000000000000000000000000000000000000000","filename":"docs/fetching.md","status":"renamed","additions":0,"deletions":0,"changes":0,"previous_filename":"docs/fetch.md"}]
