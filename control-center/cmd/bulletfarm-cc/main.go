@@ -47,6 +47,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "serve":
 		return serve(args, stderr)
+	case "check-receipt":
+		return checkReceipt(args, stderr)
 	case "db":
 		return runDB(args, stdout, stderr)
 	case "service":

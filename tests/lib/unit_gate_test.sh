@@ -41,8 +41,23 @@ echo '[{"id":"root","metadata":{"gc.drain_member_id":"unit"}}]' > "$T_SCRATCH/ro
 assign() {
   jq -n --arg sha "$sha" --arg files "$1" '{id:"unit",metadata:{"bf.run_id":"run-1","bf.unit_id":"widget","bf.base_commit":$sha,"bf.unit_paths":$files}}' > "$T_SCRATCH/unit.json"
 }
+receipt_dir="$city/.gc/bulletfarm/receipts/run-1"
+mkdir -p "$receipt_dir"
+# The Go suite covers the schema engine. Pack-only fixtures can run on a
+# host with gc and bd before the control center has been built.
+if [ -z "${BULLETFARM_CC_BIN:-}" ]; then
+  export BULLETFARM_CC_BIN="$T_SCRATCH/receipt-checker"
+  cat > "$BULLETFARM_CC_BIN" <<'CHECKER'
+#!/bin/bash
+[ "$1" = check-receipt ] && [ -f "$2" ] && [ -f "$3" ] || exit 1
+exit 0
+CHECKER
+  chmod +x "$BULLETFARM_CC_BIN"
+fi
 assign '["client/it works"]'
 gate="$(bash "$T_ROOT/lib/unit-gate.sh" install "$city" widget "$rig" "$base")" || exit 1
+t_status 'missing receipt returns to Hand' 1 "$gate"
+jq -n --arg tree "$tree" --arg sha "$sha" '{receipt:"bulletfarm/implementer/v1",role:"implementer",run_id:"run-1",unit_id:"widget",worktree:$tree,branch:"bulletfarm/unit-run-1/widget",bead_id:"iteration",attempt:1,status:"done",summary:"Scoped change",commits:[{sha:$sha,subject:"Implement the unit"}],files:[{path:"client/it works",status:"added"}],outside_surface:[],commands:[],acceptance:[{criterion:"Client works",met:true,evidence:"client check"}]}' > "$receipt_dir/iteration.json"
 t_status 'failed scoped check' 1 "$gate"
 t_contains 'failed command returned to engine' 'client-check' "$T_OUT"
 t_not_contains 'whole rig skipped' 'global-check' "$T_OUT"

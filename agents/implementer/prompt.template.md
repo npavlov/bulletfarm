@@ -44,7 +44,7 @@ integration to the integrator and publication to the integrate gate.
 ## Report the attempt
 
 Write JSON matching `agents/implementer/receipt.schema.json` at the claimed
-step's `bf.receipt_path` outside the worktree. Include `receipt` =
+unit's `bf.receipt_dir/<iteration-bead-id>.json` outside the worktree. Include `receipt` =
 `bulletfarm/implementer/v1`, `role` = `implementer`, `run_id` from
 `bf.run_id`, `bead_id` of this step, `attempt` from `gc.attempt` (default 1),
 `unit_id`, absolute `worktree`, `branch`, `status` and a short `summary`.
@@ -66,5 +66,7 @@ checks pass. Include:
 If completing the unit needs a person's decision or a correction outside
 your authority, use `blocked` with a specific `blocked_reason`. The gate
 stops the step and sends it to a person. After writing either receipt,
-close only the claimed step with `gc bd close <bead_id>`. Its gate checks
+close only the claimed step with
+`bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG implementer RECEIPT RUN BEAD ATTEMPT`.
+The helper records an explicitly blocked attempt for the person handling the run. Its gate checks
 the evidence and closes the unit bead after a pass.

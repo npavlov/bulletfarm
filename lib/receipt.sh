@@ -1,0 +1,40 @@
+# shellcheck shell=bash
+# Validate a role's artifact offline, including the identity of its gc attempt.
+BF_RECEIPT_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+
+bf_receipt_check() {
+  [ "$#" -eq 5 ] || { echo 'expected ROLE FILE RUN BEAD ATTEMPT' >&2; return 75; }
+  local role="$1" receipt="$2" run="$3" bead="$4" attempt="$5" rc=0
+  local binary="${BULLETFARM_CC_BIN:-bulletfarm-cc}"
+  [[ "$role" =~ ^[a-z][a-z0-9-]*$ ]] || return 75
+  if [ -z "${BULLETFARM_CC_BIN:-}" ] && ! command -v "$binary" >/dev/null; then
+    binary="$BF_RECEIPT_LIB/../control-center/bin/bulletfarm-cc"
+  fi
+  command -v "$binary" >/dev/null || { echo 'receipt validation requires bulletfarm-cc' >&2; return 75; }
+  "$binary" check-receipt "$BF_RECEIPT_LIB/../agents/$role/receipt.schema.json" "$receipt" || rc=$?
+  case "$rc" in 0|3) ;; 1) return 1 ;; *) return 75 ;; esac
+  jq -e --arg run "$run" --arg bead "$bead" --arg attempt "$attempt" \
+    '.run_id==$run and .bead_id==$bead and (.attempt|tostring)==$attempt' "$receipt" >/dev/null || {
+      echo 'receipt run_id, bead_id or attempt does not match the current assignment' >&2; return 1;
+    }
+  return "$rc"
+}
+
+# Mark a validated blocked attempt before gc observes the subject close.
+# A gate runs after close, when its dispatcher already holds the subject.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  [ "$#" -eq 8 ] && [ "$1" = finish ] || { echo 'expected finish CITY RIG ROLE FILE RUN BEAD ATTEMPT' >&2; exit 2; }
+  city="$2"; rig="$3"; role="$4"; file="$5"; run="$6"; bead="$7"; attempt="$8"
+  rc=0
+  bf_receipt_check "$role" "$file" "$run" "$bead" "$attempt" || rc=$?
+  gc_bd=("${GC_BIN:-gc}" --city "$city" --rig "$rig" bd)
+  case "$rc" in
+    3)
+      reason="$(jq -er '.blocked_reason' "$file")" || exit 1
+      "${gc_bd[@]}" update "$bead" --set-metadata gc.failure_class=hard \
+        --set-metadata gc.outcome=fail --set-metadata "gc.failure_reason=$reason" >/dev/null || exit 75 ;;
+    0|1) ;; # A malformed receipt goes to the gate for a normal retry.
+    *) exit 75 ;;
+  esac
+  "${gc_bd[@]}" close "$bead"
+fi

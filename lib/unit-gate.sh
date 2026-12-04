@@ -3,6 +3,7 @@
 set -u
 dir="$(cd "$(dirname "$0")" && pwd -P)"
 . "$dir/worktree.sh"
+. "$dir/receipt.sh"
 [ "$#" -eq 5 ] || { bf_err 'usage: unit-gate.sh install|check CITY RIG_NAME RIG WORKTREE_BASE'; exit 75; }
 mode="$1"; city="$2"; name="$3"; rig="$4"; base="$5"
 [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || exit 75
@@ -33,5 +34,14 @@ run="$(field bf.run_id <<< "$assignment")" && unit="$(field bf.unit_id <<< "$ass
   _bf_worktree_id "$run" && _bf_worktree_id "$unit" || { bf_err 'unit gate needs a valid run and unit assignment'; exit 75; }
 tree="$(_bf_worktree_path "$rig" "$base" "$run/units/$unit")" &&
   _bf_worktree_owned "$rig" "$tree" "bulletfarm/unit-$run/$unit" || { bf_err 'assigned unit checkout unavailable'; exit 75; }
+[[ "$GC_BEAD_ID" =~ ^[[:alnum:]][[:alnum:]_.-]*$ ]] || { bf_err 'invalid iteration id'; exit 75; }
+attempt="$(jq -er '(.["gc.attempt"] // "1") | tostring | select(test("^[1-9][0-9]*$"))' <<< "$iteration")" || exit 75
+receipt="$city/.gc/bulletfarm/receipts/$run/$GC_BEAD_ID.json"
+bf_receipt_check implementer "$receipt" "$run" "$GC_BEAD_ID" "$attempt" || {
+  rc=$?; [ "$rc" = 3 ] && rc=1; exit "$rc";
+}
+jq -e --arg unit "$unit" --arg tree "$tree" --arg branch "bulletfarm/unit-$run/$unit" \
+  '.unit_id==$unit and .worktree==$tree and .branch==$branch' "$receipt" >/dev/null ||
+  { bf_err 'receipt must name the assigned unit, worktree and branch'; exit 1; }
 ruby --disable-gems "$dir/unit-gate.rb" "$city" "$name" "$tree" <<< "$assignment" || exit "$?"
 beads close "$member" --reason "Unit $unit passed the profile checks" >/dev/null || exit 75
