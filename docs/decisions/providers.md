@@ -98,6 +98,20 @@ Neither is built yet.
 | ACP transport | supported | not supported | Default tmux transport for both. |
 | Login | `claude` login or `ANTHROPIC_*` env | `codex login` (ChatGPT) or `OPENAI_*` env | Preflight checks the active CLI is on PATH. For Claude Code it also checks the exit status of `claude auth status` without starting a model session. |
 
+## City pack and routing
+
+`city/create.sh` renders the city's own `pack.toml` from
+`city/pack.toml.in`. Its `[imports.bulletfarm]` section points to the pack
+checkout. The binding name `bulletfarm` determines both the operator command
+namespace (`gc bulletfarm <verb>`) and each rig agent's qualified name
+(`<rig>/bulletfarm.<role>`). Formula steps address these names through
+`metadata.gc.run_target`. Keep the binding name when changing the source
+path so those commands and routes keep working.
+
+During setup, `gc doctor --fix --check builtin-pack-imports` adds gc's
+bundled core and bd imports. It can rewrite the city pack's formatting and
+comments. Keep these explanations here so they also survive later repairs.
+
 ## Observed side effects to deal with later
 
 - A rig agent's default working directory is the rig root, and on first launch
@@ -105,5 +119,3 @@ Neither is built yet.
   rig's `.gitignore`. The rule "the rig's own checkout is never modified"
   needs agents to work in run worktrees (`work_dir`) before the first real
   run.
-- `city/create.sh` runs `gc doctor --fix --check builtin-pack-imports`, which
-  rewrites the city's `pack.toml` and drops its comments.
