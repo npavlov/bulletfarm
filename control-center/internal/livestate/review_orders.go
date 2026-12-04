@@ -15,7 +15,7 @@ import (
 
 // ListReviewOrders reads the pack's validated watch list. It includes the
 // disabled watches which the engine omits from its scheduled order list.
-func (c *Client) ListReviewOrders(ctx context.Context) ([]apigen.ReviewOrder, error) {
+func (c *Client) ListReviewOrders(ctx context.Context, pausedOnly bool) ([]apigen.ReviewOrder, error) {
 	const op = "gc bulletfarm order list"
 	var result struct {
 		Orders []struct {
@@ -23,7 +23,11 @@ func (c *Client) ListReviewOrders(ctx context.Context) ([]apigen.ReviewOrder, er
 			Reason string `json:"pause_reason"`
 		} `json:"orders"`
 	}
-	if err := c.runJSON(ctx, op, &result, "bulletfarm", "order", "list", "--json"); err != nil {
+	args := []string{"bulletfarm", "order", "list", "--json"}
+	if pausedOnly {
+		args = append(args, "--paused-only")
+	}
+	if err := c.runJSON(ctx, op, &result, args...); err != nil {
 		return nil, err
 	}
 	if result.Orders == nil {

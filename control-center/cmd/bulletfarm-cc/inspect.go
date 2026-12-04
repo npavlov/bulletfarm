@@ -24,9 +24,10 @@ func inspect(args []string, stdout, stderr io.Writer) int {
 	f.SetOutput(stderr)
 	city := f.String("city", "", "city directory")
 	rig := f.String("rig", "", "rig name")
+	progressOnly := f.Bool("progress-only", false, "read progress without the design document")
 	featuresOnly := f.Bool("features-only", false, "list feature pipeline roots")
 	dbPath := f.String("db", "", "derived database")
-	if err := f.Parse(args); err != nil || *city == "" || *rig == "" || f.NArg() > 1 {
+	if err := f.Parse(args); err != nil || *city == "" || *rig == "" || f.NArg() > 1 || (*progressOnly && f.NArg() != 1) || (*featuresOnly && f.NArg() != 0) {
 		return 2
 	}
 	bin := os.Getenv("GC_BIN")
@@ -51,7 +52,11 @@ func inspect(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	detail, err := client.GetRun(ctx, f.Arg(0))
+	read := client.GetRun
+	if *progressOnly {
+		read = client.GetRunProgress
+	}
+	detail, err := read(ctx, f.Arg(0))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

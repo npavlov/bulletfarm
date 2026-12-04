@@ -281,7 +281,10 @@ bf_order_validate() {
 bf_order_validate_dir() {
   local dir="${1:-}" f rc worst=0 all
   if [ -z "$dir" ]; then bf_err "orders: no orders directory given"; return 2; fi
-  [ -e "$dir" ] || return 0
+  if [ ! -e "$dir" ]; then
+    if [ "${2:-}" = json ]; then printf '[]\n'; fi
+    return 0
+  fi
   if [ ! -d "$dir" ]; then bf_err "orders: $dir is not a directory"; return 2; fi
   all="$(mktemp "${TMPDIR:-/tmp}/bf-orders.XXXXXX")" || return 2
   for f in "$dir"/"$BF_ORDER_PREFIX"*.toml; do
@@ -304,6 +307,9 @@ bf_order_validate_dir() {
       [ "$worst" -lt 1 ] && worst=1
     fi
   fi
+  if [ "$worst" -eq 0 ] && [ "${2:-}" = json ]; then
+    jq -s . "$all" || worst=2
+  fi
   rm -f "$all" "$all.dup"
   return "$worst"
 }
@@ -324,6 +330,7 @@ _bf_orders_main() {
       done
       return "$worst" ;;
     json) [ $# -eq 1 ] || { bf_err "usage: orders.sh json FILE"; return 2; }; bf_order_json "$1" ;;
+    json-dir) [ "$#" -eq 1 ] || return 2; bf_order_validate_dir "$1" json ;;
     validate-dir) [ $# -eq 1 ] || { bf_err "usage: orders.sh validate-dir DIR"; return 2; }; bf_order_validate_dir "$1" ;;
     *)
       bf_err "usage: orders.sh validate FILE... | json FILE | validate-dir DIR"

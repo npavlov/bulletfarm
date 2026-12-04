@@ -24,11 +24,11 @@ class ReviewOrders
     output
   end
 
-  def list(json)
+  def list(json, paused_only: false)
     orders = if File.directory?(@dir)
                File.open(@dir) do |lock|
                  lock.flock(File::LOCK_SH)
-                 read_orders
+                 read_orders(paused_only: paused_only)
                end
              else
                []
@@ -42,13 +42,21 @@ class ReviewOrders
     end
   end
 
-  def read_orders
-    check('validate-dir', @dir)
-    Dir.glob(File.join(@dir, 'review-*.toml')).sort.map do |path|
-      record = JSON.parse(check('json', path))
-      reason = File.read(path)[PAUSED, 1]
-      record['pause_reason'] = reason if reason && !record['enabled']
-      record
+  def read_orders(paused_only: false)
+    if paused_only
+      return Dir.glob(File.join(@dir, 'review-*.toml')).sort.each_with_object([]) do |path, paused|
+        next unless File.file?(path)
+        reason = File.foreach(path).lazy.map { |line| line[PAUSED, 1] }.find(&:itself)
+        next unless reason
+        record = JSON.parse(check('json', path))
+        paused << record.merge('pause_reason' => reason) unless record['enabled']
+      end
+    end
+
+    JSON.parse(check('json-dir', @dir)).each do |record|
+      next if record['enabled']
+      reason = File.read(record.fetch('file'))[PAUSED, 1]
+      record['pause_reason'] = reason if reason
     end
   end
 
@@ -176,8 +184,9 @@ if $PROGRAM_NAME == __FILE__
   begin
     dir, json, action, *args = ARGV
     manager = ReviewOrders.new(dir)
-    if action == 'list' && args.empty?
-      manager.list(json == '1')
+    if action == 'list'
+      raise UsageError, 'expected list [--paused-only]' unless args.empty? || args == ['--paused-only']
+      manager.list(json == '1', paused_only: !args.empty?)
     else
       raise UsageError, '--json is supported only by order list' if json == '1'
       manager.change(action, args.shift, args)

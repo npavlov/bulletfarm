@@ -41,6 +41,11 @@ type agentID struct {
 type runID struct {
 	ID string `json:"id" jsonschema:"Run convoy id"`
 }
+type runView struct {
+	ID           string `json:"id" jsonschema:"Run convoy id"`
+	ProgressOnly bool   `json:"progressOnly,omitempty" jsonschema:"Skip the design document"`
+}
+
 type gateRequest struct {
 	ID   string `json:"id" jsonschema:"Feature run id"`
 	Gate string `json:"gate" jsonschema:"Gate attempt controlId shown by get_run"`
@@ -126,11 +131,22 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_agents", "List the Bullet Farm agent sessions on this rig.", "GET", noArgs("/api/v1/agents"))
 	bind(server, api, "get_agent", "Read an agent session and its current assignment.", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
 	bind(server, api, "stop_agent", "Suspend the selected active agent session.", "POST", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID) + "/stop", nil })
-	bind(server, api, "get_run", "Read a run and its units.", "GET", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID), nil })
+	bind(server, api, "get_run", "Read a run and its units.", "GET", func(in runView) (string, any) {
+		path := "/api/v1/runs/" + url.PathEscape(in.ID)
+		if in.ProgressOnly {
+			path += "?progressOnly=true"
+		}
+		return path, nil
+	})
 	bind(server, api, "list_orders", "List orders known to Gas City.", "GET", noArgs("/api/v1/orders"))
 	bind(server, api, "dispatch_review", "Start a manual Witness review or preview matching changes with dryRun.", "POST",
 		func(in apigen.DispatchReviewJSONRequestBody) (string, any) { return "/api/v1/reviews/dispatch", in })
-	bind(server, api, "list_review_orders", "List configured Witness review watches.", "GET", noArgs("/api/v1/review-orders"))
+	bind(server, api, "list_review_orders", "List configured Witness review watches.", "GET", func(in apigen.ListReviewOrdersParams) (string, any) {
+		if in.PausedOnly {
+			return "/api/v1/review-orders?pausedOnly=true", nil
+		}
+		return "/api/v1/review-orders", nil
+	})
 	bind(server, api, "list_review_history", "Read review history, newest first. Limit defaults to 50 (1–100); offset defaults to 0.", "GET", reviewHistory)
 	named := func(name string) string { return "/api/v1/review-orders/" + url.PathEscape(name) }
 	withSettings := func(in orderSettings) (string, any) { return named(in.Name), in.Settings }

@@ -124,6 +124,19 @@ func TestGetRun(t *testing.T) {
 	}
 }
 
+func TestProgressSkipsDesignRead(t *testing.T) {
+	f := newFake()
+	const list = "bd list --all --include-ephemeral --include-gates --limit 0 --json "
+	f.Set(list+"--id bf-run-1", `[{"id":"bf-run-1","metadata":{"bf.flow":"full","bf.phase":"implementing"}}]`)
+	f.Set(list+"--metadata-field bf.run_id=bf-run-1", "[]")
+	srv, _ := newServer(t, f, pinger{})
+	var result apigen.RunDetail
+	code := getJSON(t, srv.URL+"/api/v1/runs/bf-run-1?progressOnly=true", &result)
+	if code != 200 || result.Phase != "implementing" || len(result.Units) != 2 || result.Design != "" {
+		t.Fatalf("unexpected progress response: %d %+v", code, result)
+	}
+}
+
 func TestUpstreamFailureIs502(t *testing.T) {
 	f := newFake()
 	f.SetResponse("convoy list --json", gcexec.Response{

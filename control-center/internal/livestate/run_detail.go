@@ -121,7 +121,7 @@ func (c *Client) rigFeatures(ctx context.Context) ([]apigen.Run, error) {
 
 // The main convoy owns a separate unit convoy. Native check beads also live
 // under their workflow roots, including one nested workflow per drained unit.
-func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error {
+func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, includeDesign bool) error {
 	id := detail.Run.Id
 	rows, err := c.runBeads(ctx, "--id", id)
 	if err != nil {
@@ -138,7 +138,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail) error 
 	detail.Flow = meta["bf.flow"]
 	detail.Mode = meta["bf.mode"]
 	detail.ProposalUrl = meta["bf.pr_url"]
-	if meta["bf.flow"] == "full" {
+	if includeDesign && meta["bf.flow"] == "full" {
 		design, err := c.RunDesign(ctx, "read", id, "", "", nil)
 		if err != nil {
 			return err

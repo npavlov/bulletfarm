@@ -241,13 +241,17 @@ func (f *fakeSource) GetRun(_ context.Context, id string) (apigen.RunDetail, err
 	return apigen.RunDetail{}, livestate.ErrNotFound
 }
 
+func (f *fakeSource) GetRunProgress(ctx context.Context, id string) (apigen.RunDetail, error) {
+	return f.GetRun(ctx, id)
+}
+
 func (f *fakeSource) ListOrders(context.Context) ([]apigen.Order, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]apigen.Order(nil), f.orders...), f.err
 }
 
-func (f *fakeSource) ListReviewOrders(context.Context) ([]apigen.ReviewOrder, error) {
+func (f *fakeSource) ListReviewOrders(context.Context, bool) ([]apigen.ReviewOrder, error) {
 	return nil, nil
 }
 

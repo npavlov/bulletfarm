@@ -196,9 +196,12 @@ The full contract is `control-center/web/src/design-system/README.md`. In short:
   Progress, design, local build and the local worktree terminal belong to the
   selected feature. Agents lists live rig sessions for inspection and suspension.
   A host operator can attach read-only to the selected agent session.
-- **Automatizations groups automation types and their schedules.** Code review
-  is the first type. A future opt-in watch may start AI Manual QA for eligible
-  GitHub PRs and GitLab MRs.
+- **Automatizations lists configured automations.** New Automations opens a
+  type picker. Each available type has its own creation wizard, and saving
+  returns to the list. Code review is the first type. A future opt-in watch
+  may start AI Manual QA for eligible GitHub PRs and GitLab MRs.
+- **Read only data needed by the current view.** Scope live queries to the
+  selected rig, feature or session and fetch detailed artifacts when opened.
 - **Every visible element comes from the design system.** Screens do not write
   their own buttons, inputs, tables, dialogs or status labels.
 - **Reuse first**: an existing component, a variant of one, or a composition.

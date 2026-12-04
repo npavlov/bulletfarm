@@ -78,7 +78,11 @@ func (a *api) ListRuns(ctx context.Context, req apigen.ListRunsRequestObject) (a
 }
 
 func (a *api) GetRun(ctx context.Context, req apigen.GetRunRequestObject) (apigen.GetRunResponseObject, error) {
-	d, err := a.source.GetRun(ctx, req.RunId)
+	read := a.source.GetRun
+	if req.Params.ProgressOnly {
+		read = a.source.GetRunProgress
+	}
+	d, err := read(ctx, req.RunId)
 	if errors.Is(err, livestate.ErrNotFound) {
 		return apigen.GetRun404JSONResponse{Error: "not_found", Message: "No run with id " + strconv.Quote(req.RunId) + "."}, nil
 	}

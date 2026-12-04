@@ -2,27 +2,32 @@ import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, DataTable, KeyValue, Link, Loader, LogView, Panel, Stack } from "../design-system";
 
+import { AbortRun } from "./AbortRun";
 import { ReworkRun } from "./ReworkRun";
 import { GateActions } from "./GateActions";
 import { ManualQA } from "./ManualQA";
 
 type Detail = components["schemas"]["RunDetail"];
 
-export function RunProgress({ run }: { run: string }) {
+export function RunProgress({ run, onRead }: { run: string; onRead?: (summary: Detail["run"]) => void }) {
   const [detail, setDetail] = useState<Detail>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     async function read() {
-      const response = await fetch(`/api/v1/runs/${encodeURIComponent(run)}`, { signal: controller.signal });
+      const response = await fetch(`/api/v1/runs/${encodeURIComponent(run)}?progressOnly=true`, { signal: controller.signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not read this run.");
-      if (!controller.signal.aborted) { setDetail(data); setError(""); }
+      if (!controller.signal.aborted) {
+        setDetail(data);
+        onRead?.(data.run);
+        setError("");
+      }
     }
     read().catch((e: Error) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [run, revision]);
+  }, [run, revision, onRead]);
   return <Stack><Panel title="Feature progress" actions={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Refresh progress</Button>}>
     <Stack>
       {error && <Banner tone="bad">{error}</Banner>}
@@ -59,5 +64,6 @@ export function RunProgress({ run }: { run: string }) {
     {detail?.run.status === "closed" && detail.proposalUrl &&
       <ReworkRun run={run} full={detail.flow === "full"} onStarted={() => setRevision(v => v + 1)} />}
     {detail?.run.status === "closed" && detail.proposalUrl && <ManualQA run={run} onRework={() => setRevision(v => v + 1)} />}
+    {detail && <AbortRun id={run} enabled={detail.run.status !== "closed"} onAborted={() => setRevision(v => v + 1)} />}
   </Stack>;
 }

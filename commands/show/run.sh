@@ -6,8 +6,16 @@ dir="$(cd "$(dirname "$0")" && pwd -P)"
 bf_cli_parse "$@" || exit 2
 [ "$BF_HELP" = 0 ] || { cat "$dir/help.md"; exit 0; }
 set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
-[ "$#" -eq 1 ] && [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { cat "$dir/help.md" >&2; exit 2; }
-result="$(bf_run_inspect "$1")"
+run=
+options=()
+for arg in "$@"; do
+  case "$arg" in
+    --progress-only) options=(--progress-only) ;;
+    *) [ -z "$run" ] && [[ "$arg" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { cat "$dir/help.md" >&2; exit 2; }; run="$arg" ;;
+  esac
+done
+[ -n "$run" ] || { cat "$dir/help.md" >&2; exit 2; }
+result="$(bf_run_inspect ${options[@]+"${options[@]}"} "$run")"
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
   jq -r '"\(.run.id)  \(.run.title)  [\(.phase // .run.status)]",
     (if .flow then "Flow: \(.flow)" else empty end),

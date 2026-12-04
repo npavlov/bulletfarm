@@ -5,23 +5,23 @@ import {
   Banner, Button, DataTable, EmptyState, Grid, Link, Loader, Mono,
   PageHeader, Panel, Pill, Row, Stack, Stat, Tabs,
 } from "../design-system";
-import { AbortRun } from "./AbortRun";
 import { RunDesign } from "./RunDesign";
 import { RunEnvironment } from "./RunEnvironment";
 import { RunProgress } from "./RunProgress";
-
 import { RunTerminal } from "./RunTerminal";
 
 type Run = components["schemas"]["Run"];
 
 export function RunView({ id, view }: { id: string; view: string }) {
+  const [summary, setSummary] = useState<Run>();
   const [runs, setRuns] = useState<Run[]>();
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (id) return;
     const controller = new AbortController();
     async function read() {
-      const response = await fetch(id ? "/api/v1/runs" : "/api/v1/runs?featuresOnly=true", { signal: controller.signal });
+      const response = await fetch("/api/v1/runs?featuresOnly=true", { signal: controller.signal });
       if (!response.ok) throw new Error("Could not list active features.");
       const list: components["schemas"]["RunList"] = await response.json();
       if (!controller.signal.aborted) {
@@ -37,7 +37,7 @@ export function RunView({ id, view }: { id: string; view: string }) {
   const problem = error && <Banner tone="bad" action={<Button size="sm" onClick={refresh}>Retry</Button>}>{error}</Banner>;
   if (id) {
     const base = "/features/" + encodeURIComponent(id);
-    const selected = runs?.find(run => run.id === id);
+    const selected = summary?.id === id ? summary : runs?.find(run => run.id === id);
     return <Stack gap={5}>
       <Row gap={2}><Link href="#/features">All features</Link><Mono>{id}</Mono></Row>
       <PageHeader title={selected?.title || id} />
@@ -45,11 +45,7 @@ export function RunView({ id, view }: { id: string; view: string }) {
         items={[{ id: "progress", label: "Progress" }, { id: "design", label: "Design" }, { id: "environment", label: "Local build" },
           ...(isLocalOrigin(window.location.hostname) ? [{ id: "terminal", label: "Terminal" }] : [])]}
         onChange={tab => { window.location.hash = tab === "progress" ? base : base + "/" + tab; }} />
-      {problem}
-      {view === "progress" && <>
-        <RunProgress key={id + "/" + revision} run={id} />
-        <AbortRun key={id} id={id} enabled={Boolean(selected)} onAborted={refresh} />
-      </>}
+      {view === "progress" && <RunProgress key={id} run={id} onRead={setSummary} />}
       {view === "terminal" && <RunTerminal key={id} id={id} />}
       {view === "design" && <RunDesign key={id} run={id} />}
       {view === "environment" && <RunEnvironment key={id} run={id} />}

@@ -9,8 +9,8 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
 
-func (a *api) ListReviewOrders(ctx context.Context, _ apigen.ListReviewOrdersRequestObject) (apigen.ListReviewOrdersResponseObject, error) {
-	orders, err := a.source.ListReviewOrders(ctx)
+func (a *api) ListReviewOrders(ctx context.Context, req apigen.ListReviewOrdersRequestObject) (apigen.ListReviewOrdersResponseObject, error) {
+	orders, err := a.source.ListReviewOrders(ctx, req.Params.PausedOnly)
 	if err != nil {
 		if e, ok := upstream(err); ok {
 			return apigen.ListReviewOrders502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil

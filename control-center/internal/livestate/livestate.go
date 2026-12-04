@@ -35,8 +35,9 @@ type Source interface {
 	ListRuns(ctx context.Context) ([]apigen.Run, error)
 	ListFeatures(ctx context.Context) ([]apigen.Run, error)
 	GetRun(ctx context.Context, id string) (apigen.RunDetail, error)
+	GetRunProgress(ctx context.Context, id string) (apigen.RunDetail, error)
 	ListOrders(ctx context.Context) ([]apigen.Order, error)
-	ListReviewOrders(ctx context.Context) ([]apigen.ReviewOrder, error)
+	ListReviewOrders(ctx context.Context, pausedOnly bool) ([]apigen.ReviewOrder, error)
 	ChangeReviewOrder(ctx context.Context, action, name string, settings *apigen.ReviewOrderSettings) error
 }
 
@@ -197,6 +198,15 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 // run). A formula run whose step beads are not tracked by the convoy would
 // need a bead query on gc.root_bead_id instead.
 func (c *Client) GetRun(ctx context.Context, id string) (apigen.RunDetail, error) {
+	return c.getRun(ctx, id, true)
+}
+
+// GetRunProgress supplies the progress view without opening the design document.
+func (c *Client) GetRunProgress(ctx context.Context, id string) (apigen.RunDetail, error) {
+	return c.getRun(ctx, id, false)
+}
+
+func (c *Client) getRun(ctx context.Context, id string, includeDesign bool) (apigen.RunDetail, error) {
 	const op = "gc convoy status"
 	if id == "" || strings.HasPrefix(id, "-") {
 		return apigen.RunDetail{}, ErrNotFound
@@ -248,7 +258,7 @@ func (c *Client) GetRun(ctx context.Context, id string) (apigen.RunDetail, error
 		run.UnitIds = ids
 	}
 	detail := apigen.RunDetail{Run: run, Units: units}
-	if err := c.enrichRun(ctx, &detail); err != nil {
+	if err := c.enrichRun(ctx, &detail, includeDesign); err != nil {
 		return apigen.RunDetail{}, err
 	}
 	return detail, nil
