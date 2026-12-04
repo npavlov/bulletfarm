@@ -139,11 +139,11 @@ t_eq "host inferred without SSH port" gitlab.example.org "$(git config --file "$
 t_eq "GitLab inferred" gitlab "$(git config --file "$cfg" rig.rig.forge)"
 t_eq "nested namespace inferred" group/subgroup/widget "$(git config --file "$cfg" rig.rig.repository)"
 t_contains "metadata read on selected host" "--hostname gitlab.example.org projects/group%2Fsubgroup%2Fwidget" "$(cat "$S/calls")"
-git -C "$S/rig" remote set-url origin https://example-credential@github.com/group/widget.git
+git -C "$S/rig" remote set-url origin https://sample-credential@github.example.test/group/widget.git
 t_status "unreadable repo stops setup" 1 env BF_TEST_REPO_DENIED=1 PATH="$S/bin:$PATH" \
   "$T_ROOT/bin/bulletfarm" init --yes --city "$S/denied" --rig-path "$S/rig"
 t_eq "refusal does not create city" no "$([ -e "$S/denied" ] && echo yes || echo no)"
-t_not_contains "URL credentials never enter output" "example-credential" "$T_OUT"
+t_not_contains "URL credentials never enter output" "sample-credential" "$T_OUT"
 git -C "$S/rig" remote set-url origin git@github.com:group/widget.git
 t_status "SCP origin and explicit repository override" 0 cli --yes --city "$S/override" --rig-path "$S/rig" --repo newer/widget
 t_eq "override wins" newer/widget "$(git config --file "$S/override/.gc/bulletfarm.conf" rig.rig.repository)"
