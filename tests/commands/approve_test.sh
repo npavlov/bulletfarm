@@ -41,6 +41,12 @@ t_eq 'gate remains open' open "$(jq -r '."demo-approval".status' "$BF_FIXTURE_DB
 sed '1s/.*/# Edited design/' "$T_SCRATCH/valid" > "$spec/design.md"
 touch "$tree/unrelated"
 git -C "$tree" add unrelated
+design() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo design "$run" "$@" --json; }
+t_status 'read the current design' 0 design
+digest="$(jq -r .sha256 <<< "$T_OUT")"
+t_status 'conflicting edit preserved' 1 design --file "$T_SCRATCH/valid" --if-sha256 "$(printf '%064d' 0)"
+t_status 'replace the reviewed revision' 0 design --file "$spec/design.md" --if-sha256 "$digest"
+t_status 'refuse unseen revision on guarded approval' 1 "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo approve "$run" --if-sha256 "$(printf '%064d' 0)" --json
 t_status 'approve edited plan' 0 approve
 rev="$(git -C "$tree" rev-parse HEAD)"
 t_eq 'accept exact revision' "$rev" "$(jq -r .design_commit <<< "$T_OUT")"

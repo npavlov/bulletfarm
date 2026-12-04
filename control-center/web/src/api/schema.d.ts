@@ -267,6 +267,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/design": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        /** Read the design currently available for review. */
+        get: operations["getRunDesign"];
+        /** Save edits if the displayed design is still current. */
+        put: operations["editRunDesign"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recheck and approve the current design. */
+        post: operations["approveRunDesign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Return the design to the Architect with a note. */
+        post: operations["sendBackRunDesign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{runId}/environment": {
         parameters: {
             query?: never;
@@ -411,6 +469,26 @@ export interface components {
         Progress: {
             closed: number;
             total: number;
+        };
+        DesignActionResult: {
+            run_id: string;
+            phase: string;
+            design_path: string;
+            plan_generation: number;
+            content?: string;
+            sha256?: string;
+            approval_id?: string | null;
+            design_commit?: string | null;
+            convoy_id?: string | null;
+            workflow_id?: string | null;
+            plan_workflow?: string | null;
+        };
+        DesignEdit: {
+            content: string;
+            sha256: string;
+        };
+        DesignRevision: {
+            note: string;
         };
         /** @description A run is a Gas City convoy; `id` is the convoy bead id. */
         Run: {
@@ -1077,6 +1155,145 @@ export interface operations {
                 content?: never;
             };
             /** @description The watch or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    getRunDesign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current design and planning state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignActionResult"];
+                };
+            };
+            /** @description Invalid input or the run cannot accept this action. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    editRunDesign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignEdit"];
+            };
+        };
+        responses: {
+            /** @description Current design and planning state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignActionResult"];
+                };
+            };
+            /** @description Invalid input or the run cannot accept this action. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    approveRunDesign: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Approve only if the current design matches the revision being reviewed. */
+                "X-Design-SHA256"?: string;
+            };
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current design and planning state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignActionResult"];
+                };
+            };
+            /** @description Invalid input or the run cannot accept this action. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    sendBackRunDesign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignRevision"];
+            };
+        };
+        responses: {
+            /** @description Current design and planning state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignActionResult"];
+                };
+            };
+            /** @description Invalid input or the run cannot accept this action. */
             400: {
                 headers: {
                     [name: string]: unknown;

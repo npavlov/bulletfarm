@@ -229,6 +229,32 @@ type DependencyStatus struct {
 	Version string `json:"version,omitempty"`
 }
 
+// DesignActionResult defines model for DesignActionResult.
+type DesignActionResult struct {
+	ApprovalId     string  `json:"approval_id,omitempty"`
+	Content        *string `json:"content,omitempty"`
+	ConvoyId       string  `json:"convoy_id,omitempty"`
+	DesignCommit   string  `json:"design_commit,omitempty"`
+	DesignPath     string  `json:"design_path"`
+	Phase          string  `json:"phase"`
+	PlanGeneration int     `json:"plan_generation"`
+	PlanWorkflow   string  `json:"plan_workflow,omitempty"`
+	RunId          string  `json:"run_id"`
+	Sha256         string  `json:"sha256,omitempty"`
+	WorkflowId     string  `json:"workflow_id,omitempty"`
+}
+
+// DesignEdit defines model for DesignEdit.
+type DesignEdit struct {
+	Content string `json:"content"`
+	Sha256  string `json:"sha256"`
+}
+
+// DesignRevision defines model for DesignRevision.
+type DesignRevision struct {
+	Note string `json:"note"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	// Error A stable, machine-readable code.
@@ -506,6 +532,12 @@ type SetReviewOrderEnabledJSONBody struct {
 	Enabled *bool `json:"enabled"`
 }
 
+// ApproveRunDesignParams defines parameters for ApproveRunDesign.
+type ApproveRunDesignParams struct {
+	// XDesignSHA256 Approve only if the current design matches the revision being reviewed.
+	XDesignSHA256 *string `json:"X-Design-SHA256,omitempty"`
+}
+
 // SetNetworkJSONRequestBody defines body for SetNetwork for application/json ContentType.
 type SetNetworkJSONRequestBody SetNetworkJSONBody
 
@@ -520,6 +552,12 @@ type EditReviewOrderJSONRequestBody = ReviewOrderSettings
 
 // SetReviewOrderEnabledJSONRequestBody defines body for SetReviewOrderEnabled for application/json ContentType.
 type SetReviewOrderEnabledJSONRequestBody SetReviewOrderEnabledJSONBody
+
+// EditRunDesignJSONRequestBody defines body for EditRunDesign for application/json ContentType.
+type EditRunDesignJSONRequestBody = DesignEdit
+
+// SendBackRunDesignJSONRequestBody defines body for SendBackRunDesign for application/json ContentType.
+type SendBackRunDesignJSONRequestBody = DesignRevision
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -583,6 +621,15 @@ type ServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(w http.ResponseWriter, r *http.Request, runId string)
+	// Recheck and approve the current design.
+	// (POST /api/v1/runs/{runId}/approve)
+	ApproveRunDesign(w http.ResponseWriter, r *http.Request, runId string, params ApproveRunDesignParams)
+	// Read the design currently available for review.
+	// (GET /api/v1/runs/{runId}/design)
+	GetRunDesign(w http.ResponseWriter, r *http.Request, runId string)
+	// Save edits if the displayed design is still current.
+	// (PUT /api/v1/runs/{runId}/design)
+	EditRunDesign(w http.ResponseWriter, r *http.Request, runId string)
 	// Stop the local build and remove preview data.
 	// (DELETE /api/v1/runs/{runId}/environment)
 	StopRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
@@ -592,6 +639,9 @@ type ServerInterface interface {
 	// Start the verified local build and wait for readiness.
 	// (PUT /api/v1/runs/{runId}/environment)
 	StartRunEnvironment(w http.ResponseWriter, r *http.Request, runId string)
+	// Return the design to the Architect with a note.
+	// (POST /api/v1/runs/{runId}/send-back)
+	SendBackRunDesign(w http.ResponseWriter, r *http.Request, runId string)
 	// Open a tmux window on the host for this run (loopback only).
 	// (POST /api/v1/runs/{runId}/terminal)
 	OpenRunTerminal(w http.ResponseWriter, r *http.Request, runId string)
@@ -1125,6 +1175,129 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ApproveRunDesign operation middleware
+func (siw *ServerInterfaceWrapper) ApproveRunDesign(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ApproveRunDesignParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Design-SHA256" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Design-SHA256")]; found {
+		var XDesignSHA256 string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Design-SHA256", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Design-SHA256", valueList[0], &XDesignSHA256, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Design-SHA256", Err: err})
+			return
+		}
+
+		params.XDesignSHA256 = &XDesignSHA256
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveRunDesign(w, r, runId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRunDesign operation middleware
+func (siw *ServerInterfaceWrapper) GetRunDesign(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunDesign(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EditRunDesign operation middleware
+func (siw *ServerInterfaceWrapper) EditRunDesign(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EditRunDesign(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // StopRunEnvironment operation middleware
 func (siw *ServerInterfaceWrapper) StopRunEnvironment(w http.ResponseWriter, r *http.Request) {
 
@@ -1215,6 +1388,39 @@ func (siw *ServerInterfaceWrapper) StartRunEnvironment(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StartRunEnvironment(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendBackRunDesign operation middleware
+func (siw *ServerInterfaceWrapper) SendBackRunDesign(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendBackRunDesign(w, r, runId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1397,9 +1603,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}/enabled", wrapper.SetReviewOrderEnabled)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.GetRunDesign)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.EditRunDesign)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StopRunEnvironment)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.GetRunEnvironment)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StartRunEnvironment)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/send-back", wrapper.SendBackRunDesign)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
 
 	return m
@@ -1951,6 +2161,113 @@ func (response GetRun502JSONResponse) VisitGetRunResponse(w http.ResponseWriter)
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ApproveRunDesignRequestObject struct {
+	RunId  string `json:"runId"`
+	Params ApproveRunDesignParams
+}
+
+type ApproveRunDesignResponseObject interface {
+	VisitApproveRunDesignResponse(w http.ResponseWriter) error
+}
+
+type ApproveRunDesign200JSONResponse DesignActionResult
+
+func (response ApproveRunDesign200JSONResponse) VisitApproveRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveRunDesign400JSONResponse Error
+
+func (response ApproveRunDesign400JSONResponse) VisitApproveRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveRunDesign502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ApproveRunDesign502JSONResponse) VisitApproveRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunDesignRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type GetRunDesignResponseObject interface {
+	VisitGetRunDesignResponse(w http.ResponseWriter) error
+}
+
+type GetRunDesign200JSONResponse DesignActionResult
+
+func (response GetRunDesign200JSONResponse) VisitGetRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunDesign400JSONResponse Error
+
+func (response GetRunDesign400JSONResponse) VisitGetRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunDesign502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response GetRunDesign502JSONResponse) VisitGetRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditRunDesignRequestObject struct {
+	RunId string `json:"runId"`
+	Body  *EditRunDesignJSONRequestBody
+}
+
+type EditRunDesignResponseObject interface {
+	VisitEditRunDesignResponse(w http.ResponseWriter) error
+}
+
+type EditRunDesign200JSONResponse DesignActionResult
+
+func (response EditRunDesign200JSONResponse) VisitEditRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditRunDesign400JSONResponse Error
+
+func (response EditRunDesign400JSONResponse) VisitEditRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditRunDesign502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response EditRunDesign502JSONResponse) VisitEditRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type StopRunEnvironmentRequestObject struct {
 	RunId string `json:"runId"`
 }
@@ -2023,6 +2340,42 @@ func (response StartRunEnvironment200JSONResponse) VisitStartRunEnvironmentRespo
 type StartRunEnvironment502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response StartRunEnvironment502JSONResponse) VisitStartRunEnvironmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SendBackRunDesignRequestObject struct {
+	RunId string `json:"runId"`
+	Body  *SendBackRunDesignJSONRequestBody
+}
+
+type SendBackRunDesignResponseObject interface {
+	VisitSendBackRunDesignResponse(w http.ResponseWriter) error
+}
+
+type SendBackRunDesign200JSONResponse DesignActionResult
+
+func (response SendBackRunDesign200JSONResponse) VisitSendBackRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SendBackRunDesign400JSONResponse Error
+
+func (response SendBackRunDesign400JSONResponse) VisitSendBackRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SendBackRunDesign502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response SendBackRunDesign502JSONResponse) VisitSendBackRunDesignResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
 
@@ -2125,6 +2478,15 @@ type StrictServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(ctx context.Context, request GetRunRequestObject) (GetRunResponseObject, error)
+	// Recheck and approve the current design.
+	// (POST /api/v1/runs/{runId}/approve)
+	ApproveRunDesign(ctx context.Context, request ApproveRunDesignRequestObject) (ApproveRunDesignResponseObject, error)
+	// Read the design currently available for review.
+	// (GET /api/v1/runs/{runId}/design)
+	GetRunDesign(ctx context.Context, request GetRunDesignRequestObject) (GetRunDesignResponseObject, error)
+	// Save edits if the displayed design is still current.
+	// (PUT /api/v1/runs/{runId}/design)
+	EditRunDesign(ctx context.Context, request EditRunDesignRequestObject) (EditRunDesignResponseObject, error)
 	// Stop the local build and remove preview data.
 	// (DELETE /api/v1/runs/{runId}/environment)
 	StopRunEnvironment(ctx context.Context, request StopRunEnvironmentRequestObject) (StopRunEnvironmentResponseObject, error)
@@ -2134,6 +2496,9 @@ type StrictServerInterface interface {
 	// Start the verified local build and wait for readiness.
 	// (PUT /api/v1/runs/{runId}/environment)
 	StartRunEnvironment(ctx context.Context, request StartRunEnvironmentRequestObject) (StartRunEnvironmentResponseObject, error)
+	// Return the design to the Architect with a note.
+	// (POST /api/v1/runs/{runId}/send-back)
+	SendBackRunDesign(ctx context.Context, request SendBackRunDesignRequestObject) (SendBackRunDesignResponseObject, error)
 	// Open a tmux window on the host for this run (loopback only).
 	// (POST /api/v1/runs/{runId}/terminal)
 	OpenRunTerminal(ctx context.Context, request OpenRunTerminalRequestObject) (OpenRunTerminalResponseObject, error)
@@ -2697,6 +3062,92 @@ func (sh *strictHandler) GetRun(w http.ResponseWriter, r *http.Request, runId st
 	}
 }
 
+// ApproveRunDesign operation middleware
+func (sh *strictHandler) ApproveRunDesign(w http.ResponseWriter, r *http.Request, runId string, params ApproveRunDesignParams) {
+	var request ApproveRunDesignRequestObject
+
+	request.RunId = runId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApproveRunDesign(ctx, request.(ApproveRunDesignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveRunDesign")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveRunDesignResponseObject); ok {
+		if err := validResponse.VisitApproveRunDesignResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRunDesign operation middleware
+func (sh *strictHandler) GetRunDesign(w http.ResponseWriter, r *http.Request, runId string) {
+	var request GetRunDesignRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRunDesign(ctx, request.(GetRunDesignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRunDesign")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRunDesignResponseObject); ok {
+		if err := validResponse.VisitGetRunDesignResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EditRunDesign operation middleware
+func (sh *strictHandler) EditRunDesign(w http.ResponseWriter, r *http.Request, runId string) {
+	var request EditRunDesignRequestObject
+
+	request.RunId = runId
+
+	var body EditRunDesignJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EditRunDesign(ctx, request.(EditRunDesignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EditRunDesign")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EditRunDesignResponseObject); ok {
+		if err := validResponse.VisitEditRunDesignResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // StopRunEnvironment operation middleware
 func (sh *strictHandler) StopRunEnvironment(w http.ResponseWriter, r *http.Request, runId string) {
 	var request StopRunEnvironmentRequestObject
@@ -2768,6 +3219,39 @@ func (sh *strictHandler) StartRunEnvironment(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartRunEnvironmentResponseObject); ok {
 		if err := validResponse.VisitStartRunEnvironmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendBackRunDesign operation middleware
+func (sh *strictHandler) SendBackRunDesign(w http.ResponseWriter, r *http.Request, runId string) {
+	var request SendBackRunDesignRequestObject
+
+	request.RunId = runId
+
+	var body SendBackRunDesignJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendBackRunDesign(ctx, request.(SendBackRunDesignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendBackRunDesign")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendBackRunDesignResponseObject); ok {
+		if err := validResponse.VisitSendBackRunDesignResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

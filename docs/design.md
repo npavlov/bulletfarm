@@ -78,3 +78,23 @@ success, `json` returns the plan object in authored unit order and `files`
 returns a map from each unit ID to its sorted writable file paths. Save
 that ownership at dispatch so later work cannot change another unit's
 assignment. A refused plan prints its reason on stderr.
+
+## Review and revise
+
+Open the run under **Runs** in the panel. Its technical design is editable
+while the run awaits approval. Save edits before approving or include a
+revision note to send the design back to the Architect. Equivalent CLI
+operations are available for the same rig:
+
+```bash
+bulletfarm design RUN --json
+bulletfarm design RUN --file edited-design.md --if-sha256 DIGEST
+bulletfarm approve RUN --if-sha256 DIGEST
+bulletfarm send-back RUN --note 'Explain how existing entries keep their order.'
+```
+
+Saving compares the digest against the revision originally read. Approval
+rechecks the entire design and the confirmed profile, commits the reviewed
+file on the run branch, and queues one isolated Hand per unit. A send-back
+keeps the same spec and run worktree and passes the note to a new planning
+attempt. Automatic runs proceed directly from the Architect's validated design.

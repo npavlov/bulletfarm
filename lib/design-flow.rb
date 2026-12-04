@@ -41,13 +41,16 @@ class DesignFlow
     @meta.fetch("bf.#{key}") { raise "run has no bf.#{key}" }
   end
 
-  def with_run
+  def with_run(optional: false)
     lock_dir = File.join(@city, '.gc/bulletfarm/run-locks', @name)
     FileUtils.mkdir_p(lock_dir)
     File.open(File.join(lock_dir, @run), 'a', 0600) do |lock|
       lock.flock(File::LOCK_EX)
       @item = record(@run)
-      @meta = @item.fetch('metadata')
+      @meta = @item.fetch('metadata', {}) || {}
+      if optional && (@meta['bf.flow'] != 'full' || @item['status'] == 'closed' || @meta['bf.rig'] != @name)
+        return {'run_id' => @run, 'phase' => 'unavailable', 'design_path' => '', 'plan_generation' => 0}
+      end
       raise 'expected an open full-flow run convoy' unless @item['issue_type'] == 'convoy' &&
         @item['status'] != 'closed' && field('flow') == 'full' && field('rig') == @name
       @tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; dir="$(_bf_worktree_path "$2" "$3" "$4/run")" &&
@@ -120,22 +123,50 @@ class DesignFlow
     old
   end
 
-  def accept_design
+  def accept_design(expected = nil)
     design = inspect_design
+    raise 'design changed since it was read; reload before approving' if expected && design.fetch('sha256') != expected
     revision = commit_design(design.fetch('sha256'))
     update('design_commit' => revision, 'design_sha256' => design.fetch('sha256'), 'phase' => 'approved')
   end
 
-  def approve
+  def approve(expected = nil)
     raise 'expected manual mode' unless field('mode') == 'manual'
     return state if field('phase') == 'implementing'
     unless field('phase') == 'approved'
       raise 'run is not awaiting approval' unless field('phase') == 'awaiting_approval'
-      accept_design
+      accept_design(expected)
     end
     gate_id = field('approval_id')
     command(*@bd, 'gate', 'resolve', gate_id) unless record(gate_id)['status'] == 'closed'
     start_units
+  end
+
+  def read_design
+    raise 'design.md must be a file inside the spec folder' if File.symlink?(@design)
+    return state unless File.file?(@design)
+    content = File.read(@design, encoding: 'UTF-8')
+    raise 'design.md must contain UTF-8 text' unless content.valid_encoding?
+    state.merge('content' => content, 'sha256' => Digest::SHA256.hexdigest(content))
+  end
+
+  def edit_design(file, digest)
+    raise 'run is not awaiting approval' unless field('mode') == 'manual' && field('phase') == 'awaiting_approval'
+    raise 'supply the current design SHA-256' unless digest && digest.match?(/\A[0-9a-f]{64}\z/)
+    current = read_design
+    raise 'design changed since it was read; reload before saving' unless current['sha256'] == digest
+    replacement = File.read(file, encoding: 'UTF-8')
+    raise 'design.md must contain UTF-8 text' unless replacement.valid_encoding?
+    require 'tempfile'
+    Tempfile.create('.design', @spec) do |tmp|
+      tmp.binmode
+      tmp.write(replacement)
+      tmp.chmod(File.stat(@design).mode & 0777)
+      tmp.close
+      raise 'design changed since it was read; reload before saving' unless read_design['sha256'] == digest
+      File.rename(tmp.path, @design)
+    end
+    read_design
   end
 
   def state
@@ -150,13 +181,15 @@ if $PROGRAM_NAME == __FILE__
   begin
     action, city, name, rig, base, run, detail, artifact = ARGV
     flow = DesignFlow.new(city, name, rig, base, run)
-    result = flow.with_run do
+    result = flow.with_run(optional: action == 'read') do
       case action
       when 'submit' then flow.submit(detail)
+      when 'read' then flow.read_design
+      when 'edit' then flow.edit_design(detail, artifact)
       when 'queue' then flow.queue_architect
       when 'send-back' then flow.send_back(detail)
       when 'verify' then flow.verify_planning(detail, artifact)
-      when 'approve' then flow.approve
+      when 'approve' then flow.approve(detail)
       else raise 'unknown design action'
       end
     end

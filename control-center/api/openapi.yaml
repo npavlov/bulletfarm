@@ -374,6 +374,98 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/design:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRunDesign
+      tags: [runs]
+      summary: Read the design currently available for review.
+      responses:
+        "200":
+          description: Current design and planning state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignActionResult" }
+        "400":
+          description: Invalid input or the run cannot accept this action.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    put:
+      operationId: editRunDesign
+      tags: [runs]
+      summary: Save edits if the displayed design is still current.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DesignEdit" }
+      responses:
+        "200":
+          description: Current design and planning state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignActionResult" }
+        "400":
+          description: Invalid input or the run cannot accept this action.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/approve:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: approveRunDesign
+      parameters:
+        - in: header
+          name: X-Design-SHA256
+          description: Approve only if the current design matches the revision being reviewed.
+          schema: { type: string, pattern: "^[0-9a-f]{64}$", x-go-type-skip-optional-pointer: false }
+      tags: [runs]
+      summary: Recheck and approve the current design.
+      responses:
+        "200":
+          description: Current design and planning state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignActionResult" }
+        "400":
+          description: Invalid input or the run cannot accept this action.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/send-back:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: sendBackRunDesign
+      tags: [runs]
+      summary: Return the design to the Architect with a note.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DesignRevision" }
+      responses:
+        "200":
+          description: Current design and planning state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignActionResult" }
+        "400":
+          description: Invalid input or the run cannot accept this action.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/environment:
     parameters:
       - name: runId
@@ -587,6 +679,32 @@ components:
       properties:
         closed: { type: integer }
         total: { type: integer }
+    DesignActionResult:
+      type: object
+      required: [run_id, phase, design_path, plan_generation]
+      properties:
+        run_id: { type: string }
+        phase: { type: string }
+        design_path: { type: string }
+        plan_generation: { type: integer }
+        content: { type: string, x-go-type-skip-optional-pointer: false }
+        sha256: { type: string }
+        approval_id: { type: string, nullable: true }
+        design_commit: { type: string, nullable: true }
+        convoy_id: { type: string, nullable: true }
+        workflow_id: { type: string, nullable: true }
+        plan_workflow: { type: string, nullable: true }
+    DesignEdit:
+      type: object
+      required: [content, sha256]
+      properties:
+        content: { type: string }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+    DesignRevision:
+      type: object
+      required: [note]
+      properties:
+        note: { type: string, minLength: 1 }
     Run:
       type: object
       description: A run is a Gas City convoy; `id` is the convoy bead id.
