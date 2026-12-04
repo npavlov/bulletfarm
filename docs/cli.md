@@ -141,3 +141,13 @@ categories and the current estimated cost. Days use UTC. Use `--group run`
 to rank pipeline runs and Witness reviews, then `--group unit --run ID` to
 inspect the assignments. The Guzzoline spend chart and `get_usage` MCP tool
 read the same observations. An incomplete cost is shown as unpriced.
+
+`bulletfarm budget show [RUN]` displays token limits and alerts for a run,
+the current UTC day, and Witness for that UTC day. Set the default for each
+run with `bulletfarm budget set run 100000`, or override one with
+`bulletfarm budget set run 200000 RUN`. Set city limits with
+`bulletfarm budget set day 500000` and `bulletfarm budget set witness 50000`.
+Zero disables a limit. `bulletfarm budget inherit RUN` restores the run
+default. Usage includes input, output and both cache categories. At 80%
+the panel shows a warning and `get_budgets` returns `warning`; at 100% it
+returns `exhausted`. The Guzzoline panel and `set_budget` change the same limits.

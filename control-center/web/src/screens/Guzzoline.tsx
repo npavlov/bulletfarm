@@ -1,3 +1,4 @@
+import { Budgets } from "./Budgets";
 import { Spend } from "./Spend";
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
@@ -40,6 +41,7 @@ export function Guzzoline() {
   }
   return <Stack>
     <PageHeader title="GUZZOLINE" />
+    <Budgets />
     <Spend revision={revision} />
     <Panel title="Model prices · USD per million tokens"><Stack>
       {error && <Banner tone="bad">{error}</Banner>}
