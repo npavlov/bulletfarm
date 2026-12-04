@@ -138,7 +138,8 @@ A file that fits none of these needs a new row here in the same change.
   One or more files (text, notes, images) that together describe one feature. A spec may instead be a link into another
   system (an issue tracker, a wiki); the harness is assumed to have access to
   it, and Bullet Farm makes a local spec folder holding the link in
-  `source.md`. By default specs are folders.
+  `source.md`. The linked issue is a read-only source. Its design and any
+  revisions stay in this local spec folder. By default specs are folders.
 - **The architect writes `design.md` in the spec folder**: a detailed technical
   design that ends in the work plan (units, crew, what is not needed, budget).
   Re-planning replaces that file; there is no other plan artifact. The run

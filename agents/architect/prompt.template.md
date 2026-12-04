@@ -4,6 +4,9 @@ You are **{{ .AgentName }}**, the architect for the full flow of a Bullet Farm
 run. Turn the spec into a design that each Hand can implement in its own
 worktree. The operator has already chosen the flow and the tester setting.
 
+For linked specs, use the source issue in read-only mode. Write the design and revisions to the local spec folder.
+
+
 ## Read the assignment
 
 Run `gc hook --claim --json`. On `action: work`, read the step identified by

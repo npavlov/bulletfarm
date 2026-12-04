@@ -17,6 +17,11 @@ t_status 'standalone Markdown file' 0 resolve notes/ordering.md
 t_eq 'one-file folder in run commit' 'Ordering matters.' "$(git -C "$tree" show HEAD:specs/demo/ordering.md)"
 t_status 'source link without a fetch' 0 resolve https://example.invalid/issues/4 demo-link
 t_eq 'link committed into assigned worktree' 'https://example.invalid/issues/4' "$(git -C "$tree" show HEAD:specs/demo-link/source.md)"
+for url in https://github.com/example/widgets/issues/4 https://gitlab.com/example/widgets/-/issues/4; do
+  host="${url#https://}"; host="${host%%.*}"
+  t_status "$host issue is a local spec reference" 0 resolve "$url" "$host-example"
+  t_eq "$host source preserves the exact URL" "$url" "$(git -C "$tree" show "HEAD:specs/$host-example/source.md")"
+done
 t_status 'safe retry' 0 resolve https://example.invalid/issues/4 demo-link
 t_status 'detect collision when previous link differs' 1 resolve https://example.invalid/issues/5 demo-link
 t_status 'outside the rig' 1 resolve ../outside
