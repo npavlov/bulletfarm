@@ -431,8 +431,50 @@ class RuleCollector
   end
 end
 
+# Ruby's fnmatch treats a trailing ** like a single star. A final **/*
+# expresses every descendant, including dotfiles, in the canonical dialect.
+def rule_glob_matches?(glob, path)
+  return true if glob == '**'
+  glob = "#{glob}/*" if glob.end_with?('/**')
+  File.fnmatch?(glob, path, File::FNM_PATHNAME | File::FNM_DOTMATCH)
+end
+
+def select_rules(bundle, tree, audience, surface)
+  raise ArgumentError, 'expected implement or review audience' unless %w[implement review].include?(audience)
+  paths = Set.new
+  surface.each do |entry|
+    entry = entry.delete_prefix('./')
+    if entry.empty? || entry.start_with?('/') || entry.split('/').include?('..')
+      raise ArgumentError, "expected a worktree-relative path or glob, got #{entry.inspect}"
+    end
+    if entry == '.'
+      paths.merge(tree.paths)
+    elsif tree.paths.include?(entry)
+      paths.add(entry)
+    elsif entry.match?(/[?*\[{]/)
+      patterns = expand_braces(entry)
+      paths.merge(tree.paths.select { |p| patterns.any? { |glob| rule_glob_matches?(glob, p) } })
+    else
+      # A named file may be new. A directory covers its tracked descendants.
+      paths.add(entry)
+      prefix = entry.delete_suffix('/') + '/'
+      paths.merge(tree.paths.select { |p| p.start_with?(prefix) })
+    end
+  end
+  bundle.select do |rule|
+    next false unless ['all', audience].include?(rule[:audience])
+    scope = rule[:scope]
+    scope == 'always' || scope == ['**'] ||
+      scope.any? { |glob| paths.any? { |p| rule_glob_matches?(glob, p) } }
+  end
+end
+
 begin
-  puts JSON.generate(RuleCollector.new(RuleTree.new(ARGV.fetch(0))).collect)
+  mode = ARGV.shift
+  tree = RuleTree.new(ARGV.fetch(0))
+  bundle = RuleCollector.new(tree).collect
+  bundle = select_rules(bundle, tree, ARGV.fetch(1), ARGV.drop(2)) if mode == 'select'
+  puts JSON.generate(bundle)
 rescue ArgumentError, IndexError, JSON::ParserError, Psych::Exception, SystemCallError => e
   warn "rules: #{e.message}"
   exit 1

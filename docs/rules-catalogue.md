@@ -522,9 +522,15 @@ time into separate patterns (with Claude's budget of 1,000). Conversion:
 | Nested directory files | `<dir>/**` |
 
 A rule is **in force** for a piece of work when any of its globs matches a
-path the work reads or changes. How the injector decides that before the work
-starts (for example from the paths in the Imperator's plan) is bf-0bl.2.3 and
-bf-0bl.2.4.
+path the work reads or changes. Use
+`lib/rules.sh --select WORKTREE implement|review [PATH_OR_GLOB...]`
+(`bf_rules_select` in a sourced shell) for the assignment. Pass its paths
+relative to the worktree and quote each glob so the shell passes it verbatim.
+Directories and globs select tracked files. Exact paths also cover planned
+files before creation. When a new path is identified, include it explicitly
+before working on it. With no paths, selection gives the audience's global
+rules and global description index. Selected records retain their original
+order and provenance.
 
 ## Decided proposals
 

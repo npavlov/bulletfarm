@@ -8,9 +8,22 @@ bf_rules_collect() {
     printf 'usage: bf_rules_collect WORKTREE\n' >&2
     return 2
   fi
-  ruby --disable-gems "$BF_RULES_COLLECTOR" "$1"
+  ruby --disable-gems "$BF_RULES_COLLECTOR" collect "$1"
+}
+
+bf_rules_select() {
+  if [ "$#" -lt 2 ]; then
+    printf 'usage: bf_rules_select WORKTREE implement|review [PATH_OR_GLOB...]\n' >&2
+    return 2
+  fi
+  ruby --disable-gems "$BF_RULES_COLLECTOR" select "$@"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  bf_rules_collect "$@"
+  if [ "${1:-}" = --select ]; then
+    shift
+    bf_rules_select "$@"
+  else
+    bf_rules_collect "$@"
+  fi
 fi
