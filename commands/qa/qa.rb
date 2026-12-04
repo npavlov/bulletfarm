@@ -2,10 +2,19 @@ require 'tempfile'
 require_relative '../../lib/design-flow'
 require_relative '../env/preview'
 
+class QAInfrastructureError < StandardError; end
+
 class ManualQA < DesignFlow
   def initialize(city, name, rig, base, run)
     super
     @pack = File.expand_path('../..', __dir__)
+  end
+
+  def command(*args, input: '')
+    super
+  rescue StandardError => e
+    raise QAInfrastructureError, e.message if args.first == @gc.first
+    raise
   end
 
   def runs
@@ -106,7 +115,14 @@ class ManualQA < DesignFlow
         raise 'Manual QA requires a finished feature with a published revision on this rig'
       end
       active = runs.find { |row| row['status'] != 'closed' && row.dig('metadata','bf.qa_head') == sha }
-      return view(active) if active && active.dig('metadata','bf.qa_state') == 'running'
+      if active
+        state = active.dig('metadata', 'bf.qa_state')
+        return view(active) if state == 'running'
+        if %w[done blocked].include?(state)
+          command(*@bd, 'close', active.fetch('id'), '--reason', 'Complete recorded QA result')
+          return view(active)
+        end
+      end
       qa = active && active.fetch('id')
       unless qa
         attrs = {'bf.rig'=>@name, 'bf.qa_source'=>@run, 'bf.qa_head'=>sha, 'bf.qa_state'=>'preparing'}
@@ -188,6 +204,8 @@ class ManualQA < DesignFlow
     path = File.join(dir, id + '.json')
     begin
       receipt = check_report(path, it, m, dir, qa, id)
+    rescue QAInfrastructureError
+      raise
     rescue StandardError => e
       Preview.new(@city, @name, qa).stop
       set(qa, 'bf.qa_state'=>'blocked','bf.qa_message'=>e.message)
@@ -209,6 +227,7 @@ class ManualQA < DesignFlow
     Tempfile.create('qa-receipt', dir) do |tmp|
       tmp.write(raw); tmp.flush
       _out, error, code = Open3.capture3(binary, 'check-receipt', File.join(@pack,'agents/manual-qa/receipt.schema.json'), tmp.path)
+      raise QAInfrastructureError, 'QA receipt checker is unavailable' if code.exitstatus == 75
       raise "invalid QA receipt: #{error.strip}" unless code.exitstatus == (r['status'] == 'blocked' ? 3 : 0)
     end
     raise 'QA receipt identity differs from the assignment' unless r['source_run_id'] == @run && r['run_id'] == qa &&
@@ -243,6 +262,9 @@ if $PROGRAM_NAME == __FILE__
     else abort 'unknown QA action'
     end
     puts(json == '1' ? JSON.generate(state) : JSON.pretty_generate(state))
+  rescue QAInfrastructureError => e
+    warn "qa: #{e.message}"
+    exit(action == 'gate' ? 75 : 1)
   rescue StandardError => e
     warn "qa: #{e.message}"
     exit 1
