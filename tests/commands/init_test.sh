@@ -19,6 +19,7 @@ esac
 STUB
 printf '#!/bin/sh\nexit 0\n' > "$S/bin/bd"
 chmod +x "$S/bin/"*
+unset BULLETFARM_INIT_YES BULLETFARM_HARNESS BULLETFARM_RUN_MODE BULLETFARM_DEFAULT_BRANCH BULLETFARM_FORGE_REPO GC_CITY GC_CITY_PATH
 unset BULLETFARM_RIG BULLETFARM_RIG_DIR BULLETFARM_CITY_DIR BULLETFARM_WORKTREE_BASE BULLETFARM_FORGE
 wizard() {
   printf '\n\nwidget\nrelease\n%s\ngitlab\nteam/group/widget\nclaude\nautomatic\n%s\n' "$2" "$3" |
@@ -40,4 +41,23 @@ bf_resolve_rig "$S/city"
 t_eq "resolver uses configured base" "$S/custom base" "$BF_WORKTREE_BASE"
 t_eq "resolver uses configured forge" gitlab "$BF_RIG_FORGE"
 t_status "existing city is preserved" 2 wizard city "$S/other" yes
+cli() { PATH="$S/bin:$PATH" "$T_ROOT/bin/bulletfarm" init "$@" </dev/null; }
+t_status "non-interactive minimal flags" 0 cli --yes --city "$S/minimal" --rig-path="$S/rig" --repo example/widget
+t_contains "safe run mode by default" "Run mode:       manual" "$T_OUT"
+t_status "missing repository" 2 cli --yes --city "$S/missing" --rig-path "$S/rig"
+t_eq "missing answer writes nothing" no "$([ -e "$S/missing" ] && echo yes || echo no)"
+t_status "bad mode" 2 cli --yes --city "$S/bad" --rig-path "$S/rig" --repo example/widget --mode invalid
+t_status "missing option value" 2 cli --harness --yes
+t_status "unknown option" 2 cli --force
+t_status "all answers supplied by environment, flags take precedence" 0 env \
+  PATH="$S/bin:$PATH" BULLETFARM_INIT_YES=1 BULLETFARM_CITY_DIR="$S/env-city" \
+  BULLETFARM_RIG_DIR="$S/rig" BULLETFARM_RIG=envrig BULLETFARM_DEFAULT_BRANCH=stable \
+  BULLETFARM_WORKTREE_BASE="$S/env base" BULLETFARM_FORGE=gitlab BULLETFARM_FORGE_REPO=group/widget \
+  BULLETFARM_HARNESS=claude BULLETFARM_RUN_MODE=automatic \
+  "$T_ROOT/bin/bulletfarm" init --default-branch=release </dev/null
+cfg="$S/env-city/.gc/bulletfarm.conf"
+t_eq "flag beats branch environment" release "$(git config --file "$cfg" rig.envrig.defaultBranch)"
+t_eq "worktree base from environment" "$S/env base" "$(git config --file "$cfg" rig.envrig.worktreeBase)"
+t_eq "mode from environment" automatic "$(git config --file "$cfg" rig.envrig.runMode)"
+t_eq "repo from environment" group/widget "$(git config --file "$cfg" rig.envrig.repository)"
 t_done
