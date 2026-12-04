@@ -30,6 +30,7 @@ automatic (unrequested) QA; multi-user management.
 | `city/` | Templates a new city is created from (`city.toml.in`, `pack.toml.in`, `providers.toml`, `gitignore`) and `create.sh`, which makes a city from them. |
 | `formulas/` | Work graphs: one `.toml` per track (pipeline, review, QA). |
 | `orders/` | Scheduled tracks every city runs from the pack (none yet). Review orders are not here: they live in the city, one per watched repository (`<city>/orders/review-<name>.toml`, see `docs/orders.md`). |
+| `template-fragments/` | Shared Gas City prompt fragments used across agent roles and harnesses. |
 | `agents/<role>/` | One directory per agent role: its prompt template and receipt schema. |
 | `bin/` | `bulletfarm`, the operator CLI: dispatches `bulletfarm <verb>` to `commands/<verb>/run.sh` (see `docs/cli.md`). |
 | `commands/<verb>/` | Operator verbs, discovered by the CLI. Dispatch and check scripts live with their verb. |

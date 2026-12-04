@@ -19,11 +19,18 @@ bf_rules_select() {
   ruby --disable-gems "$BF_RULES_COLLECTOR" select "$@"
 }
 
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  if [ "${1:-}" = --select ]; then
-    shift
-    bf_rules_select "$@"
-  else
-    bf_rules_collect "$@"
+bf_rules_prompt() {
+  if [ "$#" -lt 2 ]; then
+    printf 'usage: bf_rules_prompt WORKTREE implement|review [PATH_OR_GLOB...]\n' >&2
+    return 2
   fi
+  ruby --disable-gems "$BF_RULES_COLLECTOR" prompt "$@"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  case "${1:-}" in
+    --select) shift; bf_rules_select "$@" ;;
+    --prompt) shift; bf_rules_prompt "$@" ;;
+    *) bf_rules_collect "$@" ;;
+  esac
 fi

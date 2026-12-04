@@ -532,6 +532,17 @@ before working on it. With no paths, selection gives the audience's global
 rules and global description index. Selected records retain their original
 order and provenance.
 
+Gas City appends the shared `bulletfarm-rig-rules` fragment to every pack
+role's prompt. Sessions claim their assignment after startup. The fragment
+instructs the agent to run `lib/rules.sh --prompt WORKTREE AUDIENCE [PATH_OR_GLOB...]`
+after the claim, using the worktree and paths of that assignment. The helper
+prints source, scope and body for applicable rules, or a description for an
+index entry. Its limit is 32 KiB of UTF-8 including headers, newlines and
+warnings. When the selected rules exceed that limit it keeps whole entries,
+giving later, more specific rules first choice of space. The retained
+entries are printed in their original order with a warning. The full JSON
+selection remains available through `--select`.
+
 ## Decided proposals
 
 The owner accepted all eight proposals on 2026-12-04; the collector

@@ -469,12 +469,42 @@ def select_rules(bundle, tree, audience, surface)
   end
 end
 
+RULE_PROMPT_BYTES = 32 * 1024
+RULE_TRUNCATION_WARNING = "Warning: the rig rules exceed the prompt limit. Use --select to list all applicable sources.\n"
+
+def prompt_block(rule)
+  scope = rule[:scope] == 'always' ? 'all paths' : JSON.generate(rule[:scope])
+  content = if rule[:activation] == 'description'
+              "Read this source when relevant: #{rule[:description]}"
+            else
+              rule[:text]
+            end
+  "Source #{rule[:source].to_json} (#{scope})\n#{content}\n"
+end
+
+def render_rules(bundle)
+  return "No rig instructions apply.\n" if bundle.empty?
+  blocks = bundle.map { |r| prompt_block(r) }
+  return blocks.join("\n") if blocks.sum(&:bytesize) + blocks.size - 1 <= RULE_PROMPT_BYTES
+
+  # Give higher precedence rules space first, then display accepted blocks
+  # in the normal general-to-specific order. Each block stays intact.
+  remaining = RULE_PROMPT_BYTES - RULE_TRUNCATION_WARNING.bytesize
+  kept = []
+  blocks.reverse_each do |block|
+    next if block.bytesize + 1 > remaining
+    remaining -= block.bytesize + 1
+    kept << block
+  end
+  (kept.reverse << RULE_TRUNCATION_WARNING).join("\n")
+end
+
 begin
   mode = ARGV.shift
   tree = RuleTree.new(ARGV.fetch(0))
   bundle = RuleCollector.new(tree).collect
-  bundle = select_rules(bundle, tree, ARGV.fetch(1), ARGV.drop(2)) if mode == 'select'
-  puts JSON.generate(bundle)
+  bundle = select_rules(bundle, tree, ARGV.fetch(1), ARGV.drop(2)) unless mode == 'collect'
+  print(mode == 'prompt' ? render_rules(bundle) : JSON.generate(bundle) + "\n")
 rescue ArgumentError, IndexError, JSON::ParserError, Psych::Exception, SystemCallError => e
   warn "rules: #{e.message}"
   exit 1
