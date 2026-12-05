@@ -25,7 +25,7 @@ The project packages that work as a [Gas City](https://github.com/gastownhall/ga
 | Area | Available in the repository | Planned for version 1 |
 |---|---|---|
 | Pipeline | City creation, preflight, provider tiers, agent prompts and receipt schemas, and collection of repository rules. | Dispatch a spec, approve or return a design, run unit gates, test acceptance criteria and open a draft pull or merge request. |
-| Witness | A shared GitHub/GitLab forge interface and validation for per-repository review orders. | Watch new PRs and MRs according to order filters. Reviewers record findings. A gate posts them when the order permits it. |
+| Code Review | A shared GitHub/GitLab forge interface and validation for per-repository review orders. | Watch new PRs and MRs according to order filters. Reviewers record findings. A gate posts them when the order permits it. |
 | Control center | A native Go service with a local HTTP API for health, runs, units, orders and change events. The web showcase runs independently with sample data. | Live operator screens, paired-device access and MCP tools for the same operator actions. |
 | Guzzoline | Budget and spend components in the web showcase. | Attribute token usage to each run, unit, role and model. |
 
@@ -41,7 +41,7 @@ flowchart TD
     approve --> hands
     hands --> gates[Unit gates] --> tester[Tester where selected] --> integrate[Integrator merges into run branch]
     integrate --> final[Integrate gate runs full checks] --> draft[Draft PR or MR]
-    draft -. Matching review order .-> witness[Witness review]
+    draft -. Matching review order .-> witness[Code Review]
     panel[Control center] -. Tracks progress and Guzzoline .-> gates
 ```
 

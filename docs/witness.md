@@ -1,6 +1,6 @@
-# Witness reviewers
+# Code Review
 
-Witness reviews a proposed change at its recorded head commit. The cheap-tier
+Reviewers inspect a proposed change at its recorded head commit. The cheap-tier
 triage reviewer uses the change summary, changed paths, confirmed profile
 surfaces and relevant project rules to select lanes. Surface names and globs
 come from the rig. The same service or manual surface can need different
@@ -84,7 +84,7 @@ post mode is enabled. Report mode records the result locally.
 
 For a published pipeline run, read its PR or MR comments with
 `bulletfarm review-fixes RUN`. The result includes a snapshot digest and a
-stable ID for each comment, including posted Witness findings. To send
+stable ID for each comment, including findings posted by Code Review. To send
 specific feedback to the original pipeline, run:
 
     bulletfarm review-fixes RUN --snapshot DIGEST --comment ID --comment ANOTHER_ID

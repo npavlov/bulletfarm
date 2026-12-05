@@ -12,7 +12,7 @@ for the task in hand, say so and ask — do not work around it.
 Version 1 is three things:
 
 1. **The pipeline** — spec → architect plan → implementers → draft PR/MR.
-2. **Witness** — automatic code review of new PRs/MRs.
+2. **Code Review** — one-off and automatic review of PRs/MRs.
 3. **The control center** — progress, control, token analytics, MCP.
 
 The pipeline ends at the draft PR/MR. The project's CI handles deployment.
@@ -123,7 +123,7 @@ A file that fits none of these needs a new row here in the same change.
   feature-local testing per unit. The operator chooses the spec and approval
   mode. Direct flow keeps its optional Tester, enabled by default.
 - **The integrate gate, not an agent, pushes and opens the draft PR/MR**, as
-  in Witness: only a gate writes to the forge, and a draft exists only when
+  in Code Review: only a gate writes to the forge, and a draft exists only when
   every check passed.
 - **A `blocked` receipt stops the step at once** and goes to a person; no
   retries are spent on it.
@@ -158,7 +158,7 @@ A file that fits none of these needs a new row here in the same change.
   publication and convoy closure alone do not authorize cleanup.
 - **Gates run the project profile's commands.**
 
-## Witness (code review)
+## Code Review
 
 - Review is switched on per **forge + repository** as an **order** with
   filters (authors, labels, target branch, paths, drafts). Orders can be
@@ -241,7 +241,7 @@ generated: edit `brand/generate.py` and run it, never edit an SVG by hand.
 | Rig | The repository being worked on. |
 | Architect | The strong model that writes the technical design and plans the crew. |
 | Hands | The implementers the architect engages. |
-| Witness | The code review track. |
+| Code Review | The code review track. |
 | Guzzoline | Token spend and budgets. |
 | Harvest | A finished run. |
 

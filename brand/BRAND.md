@@ -73,7 +73,7 @@ typeset.
 | Rig | The repository the farm works on. |
 | Architect | The strong model that reads a spec, writes its technical design and plans the crew. |
 | Hands | The implementers the architect assigns. |
-| Witness | The automatic code review track. |
+| Code Review | One-off and automatic review of PRs/MRs. |
 | Guzzoline | Token spend and budgets. |
 | Harvest | A finished run: the merge request it produced. |
 
