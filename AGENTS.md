@@ -103,7 +103,9 @@ A file that fits none of these needs a new row here in the same change.
   `city/providers.toml`). See `docs/decisions/providers.md`.
 - **Strong plans, cheap implements.** The architect runs on the strong tier. It
   writes the system design and assigns each full-flow unit to a fixed specialist:
-  Backend, Frontend or Fullstack. Use Fullstack for a cohesive cross-layer
+  Backend, Frontend, Fullstack or Security. Assign Security when the unit
+  implements a protection such as authorization, secret handling or validation
+  of untrusted input. Use Fullstack for a cohesive cross-layer
   change or shared tooling. The design explains the selection.
 - **The roles**: architect (`strong`) writes the design; hands (`cheap`)
   implement its units; solo (`standard`) implements a whole spec in the
@@ -165,6 +167,9 @@ A file that fits none of these needs a new row here in the same change.
   `glab` and fixture-based contract tests. Live GitLab verification is deferred.
 - Reviewers only record findings. **The gate is the only thing that writes to
   the forge.**
+- Select a dedicated Security Reviewer for changes affecting trust boundaries,
+  access decisions, sensitive data or untrusted input. This reviewer is
+  independent of the agent that wrote the code.
 - Select specialist reviewers for the scenarios a change affects. A final
   reviewer checks their evidence against the reviewed revision, merges
   findings about the same defect and records confidence separately from
