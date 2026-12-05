@@ -212,7 +212,8 @@ The full contract is `control-center/web/src/design-system/README.md`. In short:
   type and source. Its detail shows progress, relevant changed files and
   type-specific actions and results. The selected feature owns design approval,
   local build and the local worktree terminal. Agents lists live rig sessions
-  for inspection and suspension. A host operator can attach read-only.
+  for inspection and suspension. A live agent links to its session detail,
+  where a host operator can inspect its current work in tmux read-only.
 - **Automations lists configured rules.** New opens a modal type picker.
   Code Review and AI Manual QA each have a creation wizard. Saving returns to
   the list. An enabled QA automation starts a run when a GitHub PR or GitLab MR
@@ -220,6 +221,9 @@ The full contract is `control-center/web/src/design-system/README.md`. In short:
 - **Run status explains what happens next.** The panel, CLI and MCP expose what
   a run is waiting for, who or what can advance it and the last confirmed
   transition when available.
+- **Run and automation type pickers use square tiles.** Each tile has a
+  distinct pixel-art illustration, a type name and a short explanation of
+  the work and its result. Automation tiles also identify the trigger.
 - **Read only data needed by the current view.** Scope live queries to the
   selected rig, feature or session and fetch detailed artifacts when opened.
 - **Every visible element comes from the design system.** Screens do not write
