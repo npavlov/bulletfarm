@@ -114,8 +114,9 @@ A file that fits none of these needs a new row here in the same change.
 - **Tester checks feature-local behavior in the assigned worktree.** It writes
   and runs focused tests for criteria observable there. Integration and
   end-to-end scenarios belong to **Manual QA**, which exercises the finished
-  feature hands-on only when the user explicitly starts Manual QA through
-  the CLI, panel or MCP. A Tester handoff records scenarios without starting QA.
+  feature hands-on when the operator starts QA or enables a QA automation.
+  QA derives a test plan from the spec and uses Playwright MCP for browser
+  scenarios. A Tester handoff records scenarios without starting QA.
 - **Full-flow staffing is automatic.** The Architect selects independent
   feature-local testing per unit. The operator chooses the spec and approval
   mode. Direct flow keeps its optional Tester, enabled by default.
@@ -147,9 +148,12 @@ A file that fits none of these needs a new row here in the same change.
   Re-planning replaces that file; there is no other plan artifact. The run
   works on the spec folder in its own worktree, and `design.md` is committed
   with the code, so it is part of the PR.
-- **Two modes per run.** Manual: the architect writes `design.md` and the run
-  stops for a person to read, edit and approve it. Automatic: once
-  `design.md` is written, the architect engages the implementers itself.
+- **Design review precedes implementation in both full-flow modes.** A separate
+  agent reviews the architect’s `design.md` and can return it for revision.
+  Automatic mode proceeds when the review passes. Manual mode then waits for
+  a person to approve the reviewed plan or send it back. Direct flow skips design review.
+- **Retain the feature worktree through PR/MR approval and merge.** Draft
+  publication and convoy closure alone do not authorize cleanup.
 - **Gates run the project profile's commands.**
 
 ## Witness (code review)
@@ -166,6 +170,8 @@ A file that fits none of these needs a new row here in the same change.
   findings about the same defect and records confidence separately from
   severity. The publication gate uses that confidence to keep unsupported
   or duplicate comments out of the review.
+- Routine agent handoffs and rework context exclude cosmetic nits and unsupported
+  findings. Verified actionable findings carry severity and confidence.
 - An order can run report-only (nothing posted).
 - **A review order is a gc exec order file in the city's `orders/`**, one per
   forge + repository: gc's `[order]` holds `enabled` and `interval`,
@@ -192,14 +198,16 @@ A file that fits none of these needs a new row here in the same change.
 
 The full contract is `control-center/web/src/design-system/README.md`. In short:
 
-- **The operator panel opens on Features.** New feature starts a pipeline.
-  Progress, design, local build and the local worktree terminal belong to the
-  selected feature. Agents lists live rig sessions for inspection and suspension.
-  A host operator can attach read-only to the selected agent session.
-- **Automatizations lists configured automations.** New Automations opens a
-  type picker. Each available type has its own creation wizard, and saving
-  returns to the list. Code review is the first type. A future opt-in watch
-  may start AI Manual QA for eligible GitHub PRs and GitLab MRs.
+- **The operator panel opens on current runs.** New opens a modal to start a
+  Feature (full or direct), AI Manual QA or Code Review. Each run carries its
+  type and source. Its detail shows progress, relevant changed files and
+  type-specific actions and results. The selected feature owns design approval,
+  local build and the local worktree terminal. Agents lists live rig sessions
+  for inspection and suspension. A host operator can attach read-only.
+- **Automations lists configured rules.** New opens a modal type picker.
+  Code Review and AI Manual QA each have a creation wizard. Saving returns to
+  the list. An enabled QA automation starts a run when a GitHub PR or GitLab MR
+  in its repository moves from draft to ready for review.
 - **Read only data needed by the current view.** Scope live queries to the
   selected rig, feature or session and fetch detailed artifacts when opened.
 - **Every visible element comes from the design system.** Screens do not write
