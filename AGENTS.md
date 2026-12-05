@@ -205,7 +205,14 @@ A file that fits none of these needs a new row here in the same change.
 
 ## Control center UI: the design system
 
-The full contract is `control-center/web/src/design-system/README.md`. In short:
+Build on the current control center and its design system. The clickable
+prototype illustrates operator workflows. Use the earlier control center as a
+reference for interaction details that worked well. Agents may refine layout,
+wording and navigation as they exercise each workflow with realistic data.
+Judge the result by whether an operator can understand the state, take the
+intended action and verify its outcome.
+
+The component contract is `control-center/web/src/design-system/README.md`.
 
 - **The operator panel opens on current runs.** New opens a modal to start a
   Feature (full or direct), AI Manual QA or Code Review. Each run carries its
@@ -221,9 +228,10 @@ The full contract is `control-center/web/src/design-system/README.md`. In short:
 - **Run status explains what happens next.** The panel, CLI and MCP expose what
   a run is waiting for, who or what can advance it and the last confirmed
   transition when available.
-- **Run and automation type pickers use square tiles.** Each tile has a
-  distinct pixel-art illustration, a type name and a short explanation of
-  the work and its result. Automation tiles also identify the trigger.
+- **Make the choices in New run and New automation easy to distinguish.**
+  Explain what each choice does, its result and, for a rule, its trigger.
+  Square cards with distinct pixel art are the preferred visual direction.
+  Adapt their dimensions and arrangement to the content and available space.
 - **Read only data needed by the current view.** Scope live queries to the
   selected rig, feature or session and fetch detailed artifacts when opened.
 - **Every visible element comes from the design system.** Screens do not write
