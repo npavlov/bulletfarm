@@ -130,10 +130,14 @@ A file that fits none of these needs a new row here in the same change.
 - **No automatic escalation.** A failed gate re-engages the same agent on the
   same tier. Nothing moves to a stronger model on its own.
 - **Every token is attributed** to run → unit → role → model, for both
-  harnesses.
+  harnesses. Guzzoline reports spend by formula and by participating agent
+  within a formula execution, with visibility into handoff costs.
 
 ## Pipeline
 
+- **Dispatch pins the starting commit.** Record the target branch and its resolved
+  commit when creating the run. Create the initial worktree from that commit
+  and preserve it as run provenance across retries, resumes and branch updates.
 - **Two flows, chosen by the operator at dispatch** (CLI, panel and MCP;
   `--flow full` is the default): **full** — the architect writes the design,
   hands implement its units, the tester checks, the integrator merges; and
@@ -213,6 +217,9 @@ The full contract is `control-center/web/src/design-system/README.md`. In short:
   Code Review and AI Manual QA each have a creation wizard. Saving returns to
   the list. An enabled QA automation starts a run when a GitHub PR or GitLab MR
   in its repository moves from draft to ready for review.
+- **Run status explains what happens next.** The panel, CLI and MCP expose what
+  a run is waiting for, who or what can advance it and the last confirmed
+  transition when available.
 - **Read only data needed by the current view.** Scope live queries to the
   selected rig, feature or session and fetch detailed artifacts when opened.
 - **Every visible element comes from the design system.** Screens do not write
