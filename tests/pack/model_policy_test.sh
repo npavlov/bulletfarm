@@ -11,7 +11,7 @@ git init -q "$rig" || exit 1
 config() { gc --city "$city" config show --json 2>/dev/null; }
 resolved="$(config)" || exit 1
 tier() { printf '%s' "$resolved" | jq -er --arg role "$1" '[.config.Agents[] | select(.Dir=="demo" and .Name==$role) | .OptionDefaults.model] | if length==1 then first else error("missing or ambiguous role") end'; }
-for entry in architect:strong backend:cheap frontend:cheap fullstack:cheap implementer:cheap integrator:cheap solo:standard tester:standard scout:cheap review-triage:cheap reviewer-cheap:cheap reviewer:standard reviewer-strong:strong; do
+for entry in architect:strong design-reviewer:strong backend:cheap frontend:cheap fullstack:cheap security:cheap implementer:cheap integrator:cheap solo:standard tester:standard scout:cheap review-triage:cheap reviewer-cheap:cheap reviewer:standard reviewer-strong:strong reviewer-security-cheap:cheap reviewer-security:standard reviewer-security-strong:strong; do
   t_eq "default tier for ${entry%:*}" "${entry#*:}" "$(tier "${entry%:*}")"
 done
 
@@ -57,4 +57,5 @@ check_retry() {
 }
 check_retry bulletfarm-unit implement implementer standard --var implementer=demo/bulletfarm.implementer --var "unit_gate=$gate" || exit 1
 check_retry bulletfarm-plan plan architect strong --var architect=demo/bulletfarm.architect --var run_id=demo-run --var assignment=demo-assignment --var "plan_gate=$gate" || exit 1
+check_retry bulletfarm-design-review review design-reviewer strong --var reviewer=demo/bulletfarm.design-reviewer --var run_id=demo-run --var assignment=demo-review --var "review_gate=$gate" || exit 1
 t_done

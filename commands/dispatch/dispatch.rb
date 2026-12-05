@@ -35,17 +35,22 @@ begin
     meta = row.fetch('metadata')
     raise 'expected a full-flow run on this rig' unless row['issue_type'] == 'convoy' && %w[full direct].include?(meta['bf.flow']) && meta['bf.rig'] == name
     run, target, ref, flow_kind = resume, meta.fetch('bf.target'), meta.fetch('bf.spec_ref'), meta.fetch('bf.flow')
+    start = meta['bf.start_commit'].to_s
+    unless start.match?(/\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/)
+      raise 'legacy run has no pinned starting commit; dispatch a new run instead of guessing its origin'
+    end
   else
     rig_data = JSON.parse(checked(*gc, 'rig', 'list', '--json')).fetch('rigs').find { |r| r['name'] == name && !r['hq'] }
     raise 'rig has no default branch' unless rig_data && !(target = rig_data['default_branch']).to_s.empty?
     checked('git', 'check-ref-format', "refs/heads/#{target}")
     checked('git', '-C', rig, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', "+refs/heads/#{target}:refs/remotes/origin/#{target}")
     revision = checked('git', '-C', rig, 'rev-parse', "refs/remotes/origin/#{target}^{commit}")
+    start = revision
     spec = RunSpec.new(rig, ARGV.first, revision)
     ref = spec.reference
     attrs = {'bf.rig' => name, 'bf.flow' => flow_kind, 'bf.mode' => mode,
              'bf.phase' => 'preparing', 'bf.plan_generation' => (flow_kind == 'full' ? '1' : '0'),
-             'bf.spec_ref' => ref, 'bf.target' => target}
+             'bf.spec_ref' => ref, 'bf.target' => target, 'bf.start_commit' => start}
     if flow_kind == 'full'
       attrs['bf.crew_policy'] = 'specialists'
     else
@@ -62,8 +67,8 @@ begin
   end
   raise 'invalid convoy ID returned by gc' unless run.match?(/\A[a-z0-9][a-z0-9-]*\z/)
   lib = File.join(pack, 'lib')
-  tree = checked('/bin/bash', '-c', '. "$1/worktree.sh"; bf_worktree_run "$2" "$3" "$4" "$5"',
-                 'prepare-run', lib, rig, base, run, target)
+  tree = checked('/bin/bash', '-c', '. "$1/worktree.sh"; bf_worktree_run "$2" "$3" "$4" "$5" "$6"',
+                 'prepare-run', lib, rig, base, run, target, start)
   # Re-read pinned startup state under the same lock used by subsequent
   # approvals. Concurrent resumes can only prepare/attach a generation once.
   lock_dir = File.join(city, '.gc/bulletfarm/run-locks', name)
@@ -72,7 +77,7 @@ begin
     lock.flock(File::LOCK_EX)
     row = JSON.parse(checked(*bd, 'show', run, '--json')).first
     if row.fetch('metadata')['bf.phase'] == 'preparing'
-      spec = RunSpec.new(rig, ref, checked('git', '-C', tree, 'rev-parse', 'HEAD'))
+      spec = RunSpec.new(rig, ref, start)
       checked('/bin/bash', File.join(lib, 'profile.sh'), 'confirmed', city, name, tree)
       spec.prepare(tree, run)
       initial = checked('git', '-C', tree, 'rev-parse', 'HEAD')

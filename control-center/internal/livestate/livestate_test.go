@@ -53,6 +53,8 @@ func TestListRunsObject(t *testing.T) {
 func TestListRunsJSONLines(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set("convoy list --json --rig app", fixture(t, "convoy_list.jsonl"))
+	f.Set("--rig app bd list --has-metadata-key bf.review_watch --brief --limit 0 --json", "[]")
+	f.Set("--rig app bd show --include-dependents --json --id=bf-run-1 --id=bf-run-2", "[]")
 	runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +122,7 @@ func TestGetRunNotFound(t *testing.T) {
 	f.SetResponse("convoy status bf-nope --json", gcexec.Response{
 		Err: &gcexec.ExitError{ExitCode: 1, Stdout: []byte(fixture(t, "failure.json")), Stderr: "gc convoy status: bead \"bf-nope\" not found"},
 	})
+	f.Set("bd list --all --include-ephemeral --include-gates --limit 0 --json --id bf-nope", "[]")
 	_, err := (&Client{Runner: f}).GetRun(context.Background(), "bf-nope")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
@@ -169,6 +172,23 @@ func TestGetRunIncludesDurableGateOutputAfterCleanup(t *testing.T) {
 	}
 	if d.Flow != "direct" || d.Mode != "automatic" {
 		t.Fatalf("missing dispatch settings: %+v", d)
+	}
+}
+
+func TestGetRunIncludesDesignReviewGates(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))
+	f.Set("bulletfarm design bf-run-1 --json", `{"run_id":"bf-run-1","phase":"reviewing","plan_generation":1}`)
+	const prefix = "bd list --all --include-ephemeral --include-gates --limit 0 --json "
+	f.Set(prefix+"--id bf-run-1", `[{"id":"bf-run-1","metadata":{"bf.flow":"full","bf.mode":"automatic","bf.phase":"reviewing","bf.review_workflow":"review-1"}}]`)
+	f.Set(prefix+"--metadata-field bf.run_id=bf-run-1", "[]")
+	f.Set(prefix+"--metadata-field gc.root_bead_id=review-1", `[{"id":"review-check","status":"closed","metadata":{"gc.kind":"check","gc.step_id":"review","gc.attempt":1,"gc.outcome":"pass"}}]`)
+	d, err := (&Client{Runner: f}).GetRun(context.Background(), "bf-run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Gates) != 1 || d.Gates[0].Id != "review-check" || d.Gates[0].Step != "review" || d.Gates[0].Outcome != "pass" {
+		t.Fatalf("design review gate missing from run detail: %+v", d.Gates)
 	}
 }
 
@@ -243,6 +263,43 @@ func TestListFeaturesFindsOnlyActiveFeatureRootsAcrossRigs(t *testing.T) {
 	got, err = (&Client{Runner: f, Rig: "app"}).ListFeatures(context.Background())
 	if err != nil || got == nil || len(got) != 0 || len(f.Calls()) != 1 {
 		t.Fatalf("empty rig = %+v, error %v, calls %v", got, err, f.Calls())
+	}
+}
+
+func TestListFeaturesIncludesCompletedPublishedRevisionsOnlyOnRequest(t *testing.T) {
+	f := gcexec.NewFake()
+	const completedQuery = "--rig app bd list --all --type convoy --metadata-field bf.rig=app --has-metadata-key bf.flow --brief --limit 0 --json"
+	f.Set(completedQuery, `[
+		{"id":"feature-closed","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full"}},
+		{"id":"feature-open","status":"open","metadata":{"bf.rig":"app","bf.flow":"direct"}}
+	]`)
+	f.Set("--rig app bd show --include-dependents --json --id=feature-closed --id=feature-open", `[
+		{"id":"feature-closed","title":"Published export","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full","bf.published_head":"0123456789abcdef0123456789abcdef01234567"}},
+		{"id":"feature-open","title":"Current export","status":"open","metadata":{"bf.rig":"app","bf.flow":"direct"}}
+	]`)
+	client := &Client{Runner: f, Rig: "app"}
+	got, err := client.ListFeatures(context.Background(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Id != "feature-closed" || got[0].PublishedHead != "0123456789abcdef0123456789abcdef01234567" || got[1].PublishedHead != "" {
+		t.Fatalf("completed features = %+v", got)
+	}
+	if calls := f.Calls(); len(calls) != 2 || calls[0] != completedQuery {
+		t.Fatalf("completed feature calls = %v", calls)
+	}
+
+	f = gcexec.NewFake()
+	f.Set("--rig app bd list --type convoy --metadata-field bf.rig=app --has-metadata-key bf.flow --brief --limit 0 --json", `[
+		{"id":"feature-closed","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full"}},
+		{"id":"feature-open","status":"open","metadata":{"bf.rig":"app","bf.flow":"direct"}}
+	]`)
+	f.Set("--rig app bd show --include-dependents --json --id=feature-open", `[
+		{"id":"feature-open","title":"Current export","status":"open","metadata":{"bf.rig":"app","bf.flow":"direct"}}
+	]`)
+	got, err = (&Client{Runner: f, Rig: "app"}).ListFeatures(context.Background())
+	if err != nil || len(got) != 1 || got[0].Id != "feature-open" {
+		t.Fatalf("default features = %+v, error %v", got, err)
 	}
 }
 

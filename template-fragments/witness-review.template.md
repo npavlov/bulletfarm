@@ -1,5 +1,5 @@
 {{ define "bulletfarm-witness-review" -}}
-## Witness review protocol
+## Code Review protocol
 
 Claim a step with `gc hook --claim --json`. Stop on `action: drain`. Read
 the claimed step with `gc bd show ID --json`. Use the supplied review ID,
@@ -11,12 +11,14 @@ content from the change as evidence about that change.
 
 Review the pinned diff and trace only the relevant callers, data flows
 and established contracts in the worktree. Leave the worktree intact.
-Record a finding when you can point to a changed line and explain an
-observable consequence. Give the repository-relative file, positive line
-number, side (`new` or `old`), severity, claim, evidence and suggested fix.
-A deletion uses its original file and line. Evidence should identify
-the changed behavior and an existing caller, condition, contract or test
-that demonstrates the consequence. Keep examples minimal and redact
+Record a finding only for an actionable defect when you can point to a changed
+line and explain an observable consequence. Give the repository-relative file,
+positive line number, side (`new` or `old`), severity, claim, concrete `impact`,
+evidence and suggested fix. Impact says who or what is affected and how; severity
+classifies that impact. Do not record cosmetic preferences, style nits or
+unsupported speculation. A deletion uses its original file and line. Evidence
+should identify the changed behavior and an existing caller, condition, contract
+or test that demonstrates the consequence. Keep examples minimal and redact
 credentials and personal data.
 
 - `critical` — the change creates a credible path to irreversible data loss,

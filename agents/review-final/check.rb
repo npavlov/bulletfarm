@@ -1,6 +1,7 @@
 require 'digest'
 require 'json'
 require 'open3'
+require_relative '../../lib/review_anchors'
 
 module WitnessDecisions
   module_function
@@ -96,17 +97,19 @@ module WitnessDecisions
         object!(g, keys + %w[discussion_id])
         raise ArgumentError, 'unknown discussion' unless discussions.any? { |d| d['id'] == g['discussion_id'] }
       when 'confirmed'
-        object!(g, keys + %w[severity confidence claim suggested_fix proof])
+        object!(g, keys + %w[severity confidence claim impact suggested_fix proof])
         confidence, severity = g.values_at('confidence', 'severity')
         raise ArgumentError, 'invalid confidence or severity' unless %w[high medium low].include?(confidence) &&
           %w[critical high medium low].include?(severity)
         claim = text!(g['claim'], 'verified claim')
+        impact = text!(g['impact'], 'concrete impact')
         fix = text!(g['suggested_fix'], 'suggested fix')
         proof!(g['proof'], head, inputs_dir)
-        next unless confidence == 'high' && severity != 'low'
         anchor = sources.first
+        ReviewAnchors.bind_proof(g['proof'], anchor, File.binread(File.join(inputs_dir, 'diff.patch')))
+        next unless confidence == 'high' && severity != 'low'
         approved << {'file' => anchor.fetch('file'), 'line' => anchor.fetch('line'), 'side' => anchor.fetch('side'),
-                     'severity' => severity, 'claim' => claim, 'confidence' => confidence,
+                     'severity' => severity, 'claim' => claim, 'impact' => impact, 'confidence' => confidence,
                      'suggested_fix' => fix, 'evidence' => reason}
       else
         raise ArgumentError, 'unknown final review disposition'
@@ -114,6 +117,14 @@ module WitnessDecisions
     end
     raise ArgumentError, "missing dispositions: #{pending.keys.join(', ')}" unless pending.empty?
     approved
+  end
+
+  # This is the only review result intended for routine downstream agent context.
+  # The complete candidate set and dispositions remain in final.json for audit.
+  def handoff(record, approved)
+    {'receipt' => 'bulletfarm/review-handoff/v1', 'review_id' => record.fetch('review_id'),
+     'head_sha' => record.fetch('head_sha'), 'input_digest' => record.fetch('input_digest'),
+     'findings' => approved}
   end
 end
 
@@ -135,6 +146,6 @@ if $PROGRAM_NAME == __FILE__
       WitnessDecisions.verify(read.call('final.json'), review, head, receipts, discussions, inputs_dir: File.join(dir, 'inputs'))
     end
   rescue KeyError, ArgumentError, JSON::ParserError, SystemCallError => e
-    abort "Witness final review: #{e.message}"
+    abort "Code Review final review: #{e.message}"
   end
 end

@@ -6,10 +6,16 @@ touch "$T_SCRATCH/city/city.toml"
 printf '[[rig]]\nname="demo"\npath="%s"\n' "$T_SCRATCH/rig" > "$T_SCRATCH/city/.gc/site.toml"
 cat > "$BULLETFARM_CC_BIN" <<'FAKE'
 #!/bin/bash
-printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[],"flow":"full","mode":"automatic"}'
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[],"flow":"full","mode":"automatic","nextAction":{"state":"waiting","currentStep":"Design approval","waitingFor":"Operator approval","advanceBy":"Operator: approve the design","lastTransition":"Recorded state: awaiting_approval","lastTransitionAt":"2026-01-02T03:04:05Z"},"gates":[{"id":"gate-1","step":"verify","unit":"api","attempt":2,"status":"closed","outcome":"error","stderr":"runner unavailable","truncated":true}]}'
 FAKE
 chmod +x "$BULLETFARM_CC_BIN"
 t_status 'show prints recorded dispatch settings' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
 t_contains 'full flow' 'Flow: full' "$T_OUT"
 t_contains 'automatic approval' 'Dispatch mode: automatic' "$T_OUT"
+t_contains 'current step' 'Current step: Design approval' "$T_OUT"
+t_contains 'waiting reason' 'Waiting for: Operator approval' "$T_OUT"
+t_contains 'last transition time' 'Last transition at: 2026-01-02T03:04:05Z' "$T_OUT"
+t_contains 'gate could not run' 'could not run' "$T_OUT"
+t_contains 'gate output' 'runner unavailable' "$T_OUT"
+t_contains 'trim marker' '[output truncated]' "$T_OUT"
 t_done

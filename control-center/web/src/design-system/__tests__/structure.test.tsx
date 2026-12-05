@@ -6,7 +6,7 @@ import { AppShell, Button, Divider, EmptyState, Grid, PageHeader, Panel, Row, St
 
 const sections = [
   { id: "runs", label: "Runs", count: 3 },
-  { id: "witness", label: "Witness" },
+  { id: "witness", label: "Code Review" },
   { id: "orders", label: "Orders" },
 ];
 
@@ -28,15 +28,26 @@ describe("Tabs", () => {
   it("has one tab stop and points tabs at their panels", () => {
     render(<Tabs label="Run" variant="secondary" items={sections} defaultValue="witness" panelId={(id) => `panel-${id}`} />);
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.filter((t) => t.tabIndex === 0)).toEqual([screen.getByRole("tab", { name: "Witness" })]);
-    expect(screen.getByRole("tab", { name: "Witness" })).toHaveAttribute("aria-controls", "panel-witness");
+    expect(tabs.filter((t) => t.tabIndex === 0)).toEqual([screen.getByRole("tab", { name: "Code Review" })]);
+    expect(screen.getByRole("tab", { name: "Code Review" })).toHaveAttribute("aria-controls", "panel-witness");
     expect(screen.getByRole("tablist")).toHaveAttribute("data-variant", "secondary");
   });
 
   it("is controlled when given a value", async () => {
     render(<Tabs label="Sections" items={sections} value="witness" />);
     await userEvent.click(screen.getByRole("tab", { name: "Orders" }));
-    expect(screen.getByRole("tab", { name: "Witness" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Code Review" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("renders route navigation as native links with a current page", async () => {
+    const onChange = vi.fn();
+    render(<Tabs label="Sections" variant="navigation" items={sections} defaultValue="runs" href={id => `#/${id}`} onChange={onChange} />);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByRole("link", { name: "Runs 3" })).toHaveAttribute("aria-current", "page");
+    const orders = screen.getByRole("link", { name: "Orders" });
+    expect(orders).toHaveAttribute("href", "#/orders");
+    await userEvent.click(orders);
+    expect(onChange).toHaveBeenCalledWith("orders");
   });
 
   it("has no accessibility violations", async () => {
@@ -114,7 +125,7 @@ describe("EmptyState", () => {
   it("says what will appear and offers the first action", async () => {
     const { container } = render(
       <EmptyState title="NO REVIEW ORDERS" icon="witness" action={<Button tone="primary">Create order</Button>}>
-        An order tells Witness which repository to watch.
+        An order tells Code Review which repository to watch.
       </EmptyState>,
     );
     expect(screen.getByRole("heading", { level: 2, name: "NO REVIEW ORDERS" })).toBeInTheDocument();
@@ -142,7 +153,9 @@ describe("AppShell", () => {
     expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toContainElement(screen.getByRole("heading", { name: "RUNS" }));
     expect(screen.getByText("Read-only")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: "Witness" }));
+    const review = screen.getByRole("link", { name: "Code Review" });
+    expect(review).toHaveAttribute("href", "#/witness");
+    await userEvent.click(review);
     expect(onNavigate).toHaveBeenCalledWith("witness");
   });
 

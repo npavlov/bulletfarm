@@ -1,12 +1,12 @@
 # The forge interface
 
 `lib/forge.sh` is the one place Bullet Farm talks to a forge. The pipeline
-opens draft PRs/MRs through it, and Witness reads PRs/MRs and posts comments
+opens draft PRs/MRs through it, and Code Review reads PRs/MRs and posts comments
 through it. GitHub goes through the `gh` CLI and GitLab through `glab`; every
 call is `<cli> api -i`, so status codes, pagination and rate-limit headers are
 handled the same way on both.
 
-In Witness, only the gate calls the writing operations (`post_*`, labels).
+In Code Review, only the gate calls the writing operations (`post_*`, labels).
 Reviewers record findings; they never call this library to write.
 
 ## Selecting a forge
@@ -152,7 +152,7 @@ are included when the source exposes them. System notes, identified bot
 accounts and Bullet Farm's marked posts are excluded.
 
 `bf_forge_feedback NUMBER` (CLI `feedback NUMBER`) also includes authored
-automation comments and existing Witness posts for explicit operator selection.
+automation comments and existing Code Review posts for explicit operator selection.
 System events and pending reviews are excluded.
 
 ### Idempotency

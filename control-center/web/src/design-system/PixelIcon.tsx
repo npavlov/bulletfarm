@@ -16,7 +16,7 @@ export interface PixelIconProps {
   /** Gives the icon a name for assistive technology. Without it, the icon is decorative. */
   label?: string;
   /**
-   * "brand" (default) colours the track icons (Architect, Witness, Guzzoline)
+   * "brand" (default) colours the track icons (Architect, Code Review, Guzzoline)
    * from their tokens; "inherit" takes the surrounding text colour. Interface
    * icons always inherit.
    */

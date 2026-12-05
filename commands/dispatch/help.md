@@ -3,9 +3,13 @@ Start a feature run from a spec folder in the rig, a Markdown file, or a link.
     bulletfarm [--city DIR] [--rig NAME] dispatch SPEC [--flow full|direct] [--mode manual|automatic] [--no-tester] [--json]
     bulletfarm [--city DIR] [--rig NAME] dispatch --resume RUN [--json]
 
-Manual mode waits for review of design.md. Automatic mode dispatches a valid
-design immediately. The default is manual. Full flow assigns Backend, Frontend or Fullstack
-to each unit and engages a Tester where the design calls for independent
+Both modes require an independent review of the exact design.md revision.
+Automatic mode dispatches after that review passes; Manual mode then waits for
+approval. The default is manual. Full flow assigns Backend, Frontend, Fullstack
+or Security to each unit and engages a Tester where the design calls for independent
 verification. Direct flow sends the spec to Solo and includes a Tester
-unless the operator chooses --no-tester. Both use the rig’s default branch.
-A startup failure after run creation prints the ID to resume.
+unless the operator chooses --no-tester. Both record the rig’s target branch
+and its resolved starting commit before creating the worktree. A later target
+move does not change that origin; an intentional update is a separate merge.
+A startup failure after run creation prints the ID to resume. Legacy runs
+without recorded starting provenance cannot be resumed.

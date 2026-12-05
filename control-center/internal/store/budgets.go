@@ -6,7 +6,7 @@ import (
 )
 
 // BudgetUsage reads a consistent snapshot of the named run's lifetime spend,
-// all city usage today and the Witness subset of today's usage. Days are UTC.
+// all city usage today and the Code Review subset of today's usage. Days are UTC.
 func (s *Store) BudgetUsage(ctx context.Context, run string, now time.Time) (runTokens, dayTokens, witnessTokens int64, err error) {
 	start := now.UTC().Truncate(24 * time.Hour)
 	query := `WITH ` + witnessConvoys + `, included AS (

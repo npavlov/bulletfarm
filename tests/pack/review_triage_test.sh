@@ -1,4 +1,4 @@
-# Contract: Witness triage uses the confirmed profile's surface globs and
+# Contract: Code Review triage uses the confirmed profile's surface globs and
 # produces a review plan bound to the observed head, ready for routing.
 . "$(dirname "$0")/../helpers.sh"
 t_scratch

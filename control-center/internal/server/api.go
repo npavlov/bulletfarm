@@ -19,6 +19,30 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+type storageHealthReader interface {
+	StorageHealth(ctx context.Context, cityDir, logPath string) apigen.StorageHealth
+}
+
+func unavailableStorage(detail string) apigen.StorageHealth {
+	return apigen.StorageHealth{
+		Status:    apigen.StorageUnavailable,
+		CheckedAt: time.Now().UTC(),
+		Database: apigen.DatabaseStorage{
+			Status:        apigen.StorageUnavailable,
+			Detail:        detail,
+			ObjectsStatus: apigen.ObjectsUnavailable,
+			Objects:       []apigen.DatabaseObject{},
+			Growth:        apigen.StorageGrowth{Detail: detail},
+		},
+		Artifacts: apigen.ArtifactStorage{Status: apigen.StorageUnavailable, Detail: detail, Groups: []apigen.ArtifactGroup{}},
+		Maintenance: apigen.MaintenanceState{
+			HistoryRetention: "Unavailable while storage health cannot be read.",
+			SampleRetention:  "Unavailable while storage health cannot be read.",
+			LogRotation:      "Unavailable while storage health cannot be read.",
+		},
+	}
+}
+
 // api reads live state from the engine and completed history from SQLite.
 type api struct {
 	budgetChanged chan<- struct{}
@@ -28,6 +52,7 @@ type api struct {
 	devices       DeviceDirectory
 	sessions      *auth.Sessions
 	store         Pinger
+	logPath       string
 }
 
 var _ apigen.StrictServerInterface = (*api)(nil)
@@ -56,18 +81,30 @@ func (a *api) GetHealth(ctx context.Context, _ apigen.GetHealthRequestObject) (a
 		h.Store = apigen.DependencyStatus{Ok: true}
 	}
 
-	if !h.Gc.Ok || !h.Store.Ok {
+	if reader, ok := a.store.(storageHealthReader); ok && h.Store.Ok {
+		h.Storage = reader.StorageHealth(ctx, a.network.CityDir, a.logPath)
+	} else {
+		detail := "Storage details require a control center store with health reporting."
+		if !h.Store.Ok {
+			detail = "Storage details are unavailable while SQLite is unhealthy: " + h.Store.Detail
+		}
+		h.Storage = unavailableStorage(detail)
+	}
+
+	if !h.Gc.Ok || !h.Store.Ok || h.Storage.Status != apigen.StorageOK {
 		h.Status = apigen.Degraded
 	}
 	return apigen.GetHealth200JSONResponse(h), nil
 }
 
 func (a *api) ListRuns(ctx context.Context, req apigen.ListRunsRequestObject) (apigen.ListRunsResponseObject, error) {
-	list := a.source.ListRuns
+	var runs []apigen.Run
+	var err error
 	if req.Params.FeaturesOnly {
-		list = a.source.ListFeatures
+		runs, err = a.source.ListFeatures(ctx, req.Params.IncludeCompleted)
+	} else {
+		runs, err = a.source.ListRuns(ctx)
 	}
-	runs, err := list(ctx)
 	if err != nil {
 		if e, ok := upstream(err); ok {
 			return apigen.ListRuns502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -101,6 +138,23 @@ func (a *api) GetRun(ctx context.Context, req apigen.GetRunRequestObject) (apige
 		}
 	}
 	return apigen.GetRun200JSONResponse(d), nil
+}
+
+func (a *api) GetRunChanges(ctx context.Context, req apigen.GetRunChangesRequestObject) (apigen.GetRunChangesResponseObject, error) {
+	changes, err := a.source.GetRunChanges(ctx, req.RunId, req.Params.Path)
+	if errors.Is(err, livestate.ErrNotFound) {
+		return apigen.GetRunChanges404JSONResponse{Error: "not_found", Message: "No run with id " + strconv.Quote(req.RunId) + "."}, nil
+	}
+	if errors.Is(err, livestate.ErrInvalidChangePath) {
+		return apigen.GetRunChanges400JSONResponse{Error: "bad_request", Message: "The requested path is not changed in this run."}, nil
+	}
+	if err != nil {
+		if e, ok := upstream(err); ok {
+			return apigen.GetRunChanges502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
+		}
+		return nil, err
+	}
+	return apigen.GetRunChanges200JSONResponse(changes), nil
 }
 
 func (a *api) ListOrders(ctx context.Context, _ apigen.ListOrdersRequestObject) (apigen.ListOrdersResponseObject, error) {

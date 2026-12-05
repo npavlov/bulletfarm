@@ -1,7 +1,7 @@
 import { AbortRun } from "./AbortRun";
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
-import { Banner, Button, DataTable, KeyValue, Loader, Panel, Stack } from "../design-system";
+import { Banner, Button, DataTable, KeyValue, Link, Loader, Panel, Stack } from "../design-system";
 
 type Report = components["schemas"]["ManualQAReport"];
 type History = components["schemas"]["ManualQAHistory"];
@@ -76,14 +76,21 @@ export function ManualQA({ run, onRework }: { run: string; onRework?(): void }) 
       <Button disabled={!reports || active || starting} onClick={start}>{starting ? "Starting QA…" : "Start Manual QA"}</Button>
       {reports?.map(report => <Stack key={report.qaRunId}>
         <KeyValue items={[
-          { label: "QA run", value: report.qaRunId, data: true }, { label: "State", value: report.state },
+          { label: "QA run", value: <Link href={"#/runs/" + encodeURIComponent(report.qaRunId)}>{report.qaRunId}</Link>, data: true }, { label: "State", value: report.state },
           { label: "Tested revision", value: report.headSha, data: true },
+          ...(report.automationName ? [{ label: "Automation", value: report.automationName }] : []),
+          ...(report.changeUrl ? [{ label: "Source change", value: <Link href={report.changeUrl}>Open pull or merge request</Link> }] : []),
           ...(report.summary ? [{ label: "Summary", value: report.summary }] : []),
         ]} />
+        {!!report.plan?.length && <DataTable label="QA test plan" rows={report.plan} columns={[
+          { key: "id", label: "Scenario" }, { key: "criterion", label: "Criterion" }, { key: "driver", label: "Driver" },
+          { key: "action", label: "Planned action" }, { key: "expected", label: "Expected" },
+        ]} />}
         <AbortRun id={report.qaRunId} enabled={report.state === "preparing" || report.state === "running"} onAborted={() => setRevision(v => v + 1)} />
         {report.blockedReason && <Banner tone="bad">{report.blockedReason}</Banner>}
-        {!!report.criteria?.length && <DataTable label="QA acceptance results" rows={report.criteria.map(c => ({ ...c, id: c.criterion }))}
-          columns={[{ key: "criterion", label: "Criterion" }, { key: "result", label: "Result" },
+        {!!report.criteria?.length && <DataTable label="QA acceptance results" rows={report.criteria.map(c => ({ ...c, id: c.scenario_id,
+          driver: report.plan?.find(scenario => scenario.id === c.scenario_id)?.driver ?? "unrecorded" }))}
+          columns={[{ key: "criterion", label: "Criterion" }, { key: "driver", label: "Driver" }, { key: "result", label: "Result" },
             { key: "action", label: "Action taken" }, { key: "evidence", label: "Observation" }]} />}
         {report.criteria?.some(c => c.result === "fail") &&
           <Button disabled={!!reworking || reworked === report.qaRunId} onClick={() => rework(report)}>

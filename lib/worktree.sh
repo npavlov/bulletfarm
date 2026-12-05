@@ -46,18 +46,27 @@ _bf_worktree_add() {
   printf '%s\n' "$target"
 }
 
-# bf_worktree_run RIG BASE RUN DEFAULT_BRANCH
+# bf_worktree_run RIG BASE RUN DEFAULT_BRANCH START_COMMIT
+# START_COMMIT is immutable run provenance, recorded by dispatch before this
+# helper runs. Never replace it with the target branch's later position.
 bf_worktree_run() {
-  [ "$#" -eq 4 ] || { bf_err 'usage: bf_worktree_run RIG BASE RUN DEFAULT_BRANCH'; return 2; }
-  local rig="$1" base="$2" run="$3" default="$4" target commit branch
+  [ "$#" -eq 5 ] || { bf_err 'usage: bf_worktree_run RIG BASE RUN DEFAULT_BRANCH START_COMMIT'; return 2; }
+  local rig="$1" base="$2" run="$3" default="$4" commit="$5" target branch head
   _bf_worktree_id "$run" || return 2
   git check-ref-format "refs/heads/$default" || { bf_err "worktree: invalid default branch"; return 2; }
+  [[ "$commit" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || { bf_err "worktree: invalid starting commit"; return 2; }
+  commit="$(git -C "$rig" rev-parse --verify "$commit^{commit}")" || return 1
   branch="bulletfarm/run-$run"
   target="$(_bf_worktree_path "$rig" "$base" "$run/run")" || return 1
-  if _bf_worktree_owned "$rig" "$target" "$branch"; then printf '%s\n' "$target"; return 0; fi
-  git -C "$rig" fetch --no-tags --no-write-fetch-head origin \
-    "+refs/heads/$default:refs/remotes/origin/$default" >&2 || return 1
-  commit="$(git -C "$rig" rev-parse --verify "refs/remotes/origin/$default^{commit}")" || return 1
+  if _bf_worktree_owned "$rig" "$target" "$branch"; then
+    head="$(git -C "$target" rev-parse --verify 'HEAD^{commit}')" || return 1
+    git -C "$target" merge-base --is-ancestor "$commit" "$head" || {
+      bf_err "worktree: run $run does not contain its recorded starting commit"
+      return 1
+    }
+    printf '%s\n' "$target"
+    return 0
+  fi
   _bf_worktree_add "$rig" "$target" "$branch" "$commit"
 }
 

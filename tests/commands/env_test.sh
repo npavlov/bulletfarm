@@ -36,7 +36,7 @@ ruby --disable-gems -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$
 git -C "$BULLETFARM_RIG_DIR" add .
 git -C "$BULLETFARM_RIG_DIR" -c user.name=Demo -c user.email=demo@example.test commit -qm base
 git -C "$BULLETFARM_RIG_DIR" push -q origin main
-bf_worktree_run "$BULLETFARM_RIG_DIR" "$BULLETFARM_WORKTREE_BASE" example main >/dev/null || exit 1
+bf_worktree_run "$BULLETFARM_RIG_DIR" "$BULLETFARM_WORKTREE_BASE" example main "$(git -C "$BULLETFARM_RIG_DIR" rev-parse HEAD)" >/dev/null || exit 1
 printf '[[rig]]\nname = "demo"\npath = "%s"\n' "$BULLETFARM_RIG_DIR" > "$BULLETFARM_CITY_DIR/.gc/site.toml"
 export BF_ENV_FIXTURE_CLI="$T_ROOT/bin/bulletfarm"
 cat > "$GC_BIN" <<'FAKE'

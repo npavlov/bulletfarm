@@ -9,7 +9,7 @@ it("opens units of the selected review and preserves unknown cost", async () => 
   const fetch = vi.fn(async (url: string) => {
     const params = new URL(url, "http://localhost").searchParams;
     const group = params.get("group");
-    const row = {track:"Witness", tokens:13, input:13, output:0, cacheRead:0, cacheWrite:0, unpriced:1, costMicrousd:null};
+    const row = {track:"Code Review", tokens:13, input:13, output:0, cacheRead:0, cacheWrite:0, unpriced:1, costMicrousd:null};
     if (group === "run") return Response.json([{...row,key:"review-7",label:"example/repo #7"}]);
     if (group === "unit" && params.get("run") === "review-7") return Response.json([{...row,key:"triage",label:"Triage assignment"}]);
     return Response.json([]);

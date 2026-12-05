@@ -31,6 +31,35 @@ it("saves changes with the reviewed digest and approves the saved design", async
   expect(fetch.mock.calls.some(([url]) => url === "/api/v1/runs/bf-run/approve")).toBe(true);
 });
 
+it("renders the technical document and its work plan as separate views", async () => {
+  const content = `# Export design
+
+Use the existing repository.
+
+\`\`\`bulletfarm-plan
+{"schema":2,"token_budget":12000,"units":[{"id":"export","role":"fullstack","tester":true,"title":"Export records","surface":["commands/export"],"acceptance":["Records retain their order."],"needs":[]}],"not_needed":[{"work":"Migration","reason":"The schema already fits."}]}
+\`\`\``;
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    run_id: "bf-run",
+    phase: "awaiting_approval",
+    content,
+    sha256: "reviewed-sha",
+    plan_generation: 1,
+    design_review_verdict: "passed",
+    design_reviewed_sha256: "reviewed-sha",
+    design_review_summary: "Unit ownership, dependencies and acceptance criteria passed.",
+  })));
+  render(<RunDesign run="bf-run" />);
+  expect(await screen.findByRole("heading", { name: "Export design" })).toBeVisible();
+  expect(screen.getByText("passed · this revision")).toBeVisible();
+  expect(screen.getByText("Unit ownership, dependencies and acceptance criteria passed.")).toBeVisible();
+  const plan = screen.getByRole("region", { name: "Plan" });
+  expect(plan).toHaveTextContent("Fullstack Hand · independent Tester · commands/export");
+  expect(plan).toHaveTextContent("Records retain their order.");
+  expect(plan).toHaveTextContent("Migration");
+  expect(screen.queryByText(/bulletfarm-plan/)).not.toBeInTheDocument();
+});
+
 it("includes the operator note when returning a design", async () => {
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     if (url.endsWith("/send-back")) expect(JSON.parse(String(init.body))).toEqual({ note: "Specify ordering" });
@@ -40,8 +69,24 @@ it("includes the operator note when returning a design", async () => {
   const user = userEvent.setup();
   render(<RunDesign run="bf-run" />);
   const button = await screen.findByRole("button", { name: "Send back to Architect" });
-  expect(button).toBeDisabled();
-  await user.type(screen.getByRole("textbox", { name: "Revision note" }), "Specify ordering");
+  expect(button).toBeEnabled();
+  await user.type(screen.getByRole("textbox", { name: "Revision note (optional)" }), "Specify ordering");
   await user.click(button);
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/send-back"))).toBe(true);
+});
+
+it("can return the design without a note", async () => {
+  let phase = "awaiting_approval";
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/send-back")) {
+      expect(JSON.parse(String(init.body))).toEqual({ note: "" });
+      phase = "replanning";
+    }
+    return Response.json({ run_id: "bf-run", phase, content: "# Design", plan_generation: 2 });
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(<RunDesign run="bf-run" />);
+  await userEvent.click(await screen.findByRole("button", { name: "Send back to Architect" }));
+  expect(await screen.findByText("replanning")).toBeVisible();
   expect(fetch.mock.calls.some(([url]) => url.endsWith("/send-back"))).toBe(true);
 });

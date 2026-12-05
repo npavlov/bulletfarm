@@ -20,10 +20,11 @@
       "type": "array", "minItems": 1,
       "items": {
         "type": "object", "additionalProperties": false,
-        "required": ["criterion", "result", "action", "evidence"],
+        "required": ["scenario_id", "criterion", "result", "action", "evidence"],
         "if": { "properties": { "result": { "enum": ["pass", "fail"] } } },
         "then": { "required": ["interaction_ids"] },
         "properties": {
+          "scenario_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$" },
           "criterion": { "type": "string", "pattern": "\\S" },
           "result": { "enum": ["pass", "fail", "untested"] },
           "action": { "type": "string", "pattern": "\\S" },

@@ -140,7 +140,7 @@ paired browser's cookie can use that cookie instead.
 
 Use `tools/list` to discover the operations available on the running
 version. They use the same handlers as the HTTP API. For example,
-`list_review_orders` shows configured Witness watches and
+`list_review_orders` shows configured Code Review watches and
 `set_review_order_enabled` accepts an order name and an `enabled` boolean.
 
 ### Claude Code and Codex on the host
@@ -279,22 +279,39 @@ running during either operation. Reset preserves paired devices and the
 source records in gc, beads and harness transcripts. Only installed
 importers can recreate the corresponding derived rows.
 
-The panel's **Maintenance** page at `/#/settings/maintenance` and MCP
-tools `back_up_database` and `reset_derived_history` use the same store.
-Panel and MCP backups go into an owner-private `backups/` directory
-beside the active database. The response names the completed host file.
-Resetting history from the panel requires confirmation.
+The panel's **Health** workspace at `/#/health` and MCP tools
+`back_up_database` and `reset_derived_history` use the same store. The former
+`/#/settings/maintenance` bookmark opens Health; there is no second Maintenance
+destination. Panel and MCP backups go into an owner-private `backups/`
+directory beside the active database. The response names the completed host
+file. Resetting history from the panel requires confirmation.
 
-### Claude usage
+`bulletfarm health --json`, the Health workspace and MCP `get_health` return the
+same read model. It reports the main database and live WAL sizes, schema and
+journal state, and table/index allocations from SQLite `dbstat` when the driver
+supports it. Runtime artifacts, session artifacts, the service log and backups
+are measured separately. A missing directory is an empty artifact group; a
+permission, symlink or read failure is explicitly unavailable and is never
+presented as a healthy zero.
 
-The importer selects Claude sessions whose gc template belongs to the
-Bullet Farm pack. It obtains the transcript path from gc and stores the
-response ID, model, timestamp and input, output, cache-read and cache-write
-counts. Session ID and response ID identify an observation across imports.
-When multiple assistant records describe one response, the final usage
-observation replaces the earlier one.
+Health records at most one derived size sample per hour, retains samples for 30
+days, and compares the oldest retained sample with the latest. Growth appears
+only after two samples at different times. A partial read is not recorded as a
+zero-valued sample. History reset preserves these bounded samples, paired
+devices and live gc/beads state. Derived history and service logs have no
+automatic deletion; their manual maintenance policy is shown alongside the
+backup count, backup bytes and latest backup timestamp.
+
+### Harness usage
+
+The importer selects Claude Code and Codex sessions whose gc template belongs
+to the Bullet Farm pack. It obtains each transcript path from gc and stores the
+response ID, model, timestamp and token categories. Session ID and response ID
+identify an observation across imports. Codex per-response records and older
+per-turn deltas, including compressed rollouts, are described in
+[Guzzoline usage accounting](guzzoline.md).
 
 Claims identify the active assignment by session ID and claim time through
-closure. The importer attaches the run, unit and recorded tier for a unique
-matching assignment. Usage outside an identifiable assignment is retained
-with empty attribution fields. Only accounting fields enter SQLite.
+closure. The importer attaches the run, unit, attempt and recorded tier for a
+unique matching assignment. Usage outside an identifiable assignment is
+retained with empty attribution fields. Only accounting fields enter SQLite.

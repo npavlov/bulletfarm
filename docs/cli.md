@@ -134,17 +134,44 @@ and rig, the service verifies that selection before touching the preview.
 A successful response goes to stdout. An HTTP
 refusal returns 1, and an unavailable service returns 2 with a diagnostic.
 
+### Health and storage maintenance
+
+`bulletfarm health` checks the control center, Gas City and SQLite and reports
+current database/artifact sizes, measured hourly growth, table/index sizes when
+available, backups and retention state. `--json` returns the same read model as
+the Health workspace and MCP `get_health`. Exit 1 means any dependency or
+storage read is degraded; unavailable metrics are described rather than shown
+as healthy zeroes.
+
+The Health workspace retains the confirmed backup, derived-history reset and
+stale-worktree cleanup controls. Their CLI equivalents remain `db backup`, `db
+reset`, `worktree list-stale` and `worktree clean-stale`; their MCP tools are
+`back_up_database`, `reset_derived_history`, `list_stale_worktrees` and
+`clean_stale_worktrees`.
+
 ### Run status and details
 
-`bulletfarm status --rig RIG` lists the open convoys in that rig. Add
-`--features-only` to show the pipeline roots listed under **Features**.
-`bulletfarm show RUN --rig RIG` reads the plan, assigned units, gate
-attempts, recorded token total and draft link. Both accept `--json` and
-`--city DIR`. They share the control center's run reader and work while
-the server is stopped. A missing token total means the collector has no
-observations for that run. After cleanup, an older gate may retain only
-its verdict. Open the feature in the panel or use the `get_run` MCP tool for the
-same details.
+`bulletfarm status --rig RIG` lists active Feature, AI Manual QA and Code Review runs in that rig, including their type, source and progress. Older runs with missing metadata are marked legacy. Add
+`--features-only` to show only pipeline roots. Add `--include-completed` to
+include finished features and their recorded `publishedHead` revisions for QA.
+`bulletfarm show RUN --rig RIG` reads the selected Feature, AI Manual QA or
+Code Review detail. It shows the confirmed current step, waiting reason, who
+can advance it and last transition, plus assigned units and gate attempts.
+Feature detail includes its design, token total and draft link; QA includes
+its pinned revision, plan, criteria and evidence; Code Review includes its
+target, reviewed revision and publication-verified findings. Both commands
+accept `--json` and `--city DIR`. They share the control center's run reader
+and work while the server is stopped. A missing token total means the
+collector has no observations for that run. After cleanup, an older gate may
+retain only its verdict. Open the run in the panel or use the `get_run` MCP
+tool for the same details.
+
+`bulletfarm changes RUN` lists committed changes after the recorded immutable
+implementation baseline plus staged, unstaged and untracked files. Add
+`--path PATH` for one file's patch. It distinguishes an empty comparison from
+an unavailable worktree or missing legacy baseline, and never creates or
+modifies a checkout. The run's Changes tab and MCP `get_run_changes` expose the
+same read; patches are fetched only for the selected file.
 
 ### Manual QA of a finished feature
 
@@ -153,6 +180,33 @@ same details.
 each criterion. Both accept `--json`. The run panel and the
 `start_manual_qa` and `list_manual_qa_reports` MCP tools use the same
 dispatch and history. See [Manual QA](manual-qa.md).
+
+### Draft-to-ready QA automations
+
+`bulletfarm qa-order` manages the second automation type independently of Code
+Review. Create a disabled watch, inspect it, then explicitly enable it:
+
+```sh
+bulletfarm qa-order create qa-demo --forge github --repository acme/storefront
+bulletfarm qa-order list --json
+bulletfarm qa-order enable qa-demo
+```
+
+Use `qa-order create NAME --settings JSON` or `--file PATH` for an optional
+host, rig, description, interval or timeout. `qa-order edit` accepts the same
+settings or file input and preserves the enabled state. `qa-order disable NAME`
+pauses the watch and `qa-order remove NAME` deletes it. The CLI, panel and MCP
+tools `list_qa_orders`, `create_qa_order`, `edit_qa_order`,
+`set_qa_order_enabled` and `remove_qa_order` use the same validated city order
+files.
+
+`bulletfarm qa-sweep qa-NAME` runs one sweep. The first observation only
+establishes state: an already-ready PR/MR is not a transition. A previously
+observed draft becoming ready starts QA for its matching finished feature at
+the pinned published revision. Repeat delivery and later draft/ready cycles at
+the same head are deduplicated; a new revision is eligible after a new observed
+transition. A failed change is reported without starving later viable changes.
+See [Orders and automations](orders.md#ai-manual-qa-orders).
 
 ## Guzzoline model prices
 
@@ -166,12 +220,29 @@ an amount. The Guzzoline panel and the `list_model_prices` and
 `bulletfarm tokens --group day|track|role|model` (also available as
 `bulletfarm usage`) groups the four token
 categories and the current estimated cost. Days use UTC. Use `--group run`
-to rank pipeline runs and Witness reviews, then `--group unit --run ID` to
+to rank pipeline runs and Code Review reviews, then `--group unit --run ID` to
 inspect the assignments. The Guzzoline spend chart and `get_usage` MCP tool
 read the same observations. An incomplete cost is shown as unpriced.
 
+`bulletfarm tokens report` reconciles imported executions by formula, with run
+wall-clock time, measured tokens, estimated cost and observable handoff waiting.
+Add a run ID (`bulletfarm tokens report RUN`) to drill into every claimed
+attempt, role, model and unit. Repeated roles and retries remain separate;
+attempt totals reconcile to the execution and formula without double counting
+nested units. Runs or attempts with no observations are marked as missing
+telemetry. Models without a configured rate make the affected cost unpriced.
+Usage with no imported execution remains in an explicit unattributed total.
+
+Handoff waiting is the claim-to-first-response interval: queueing, session
+startup and context preparation can all contribute. Execution is measured from
+the first response to claim close. These durations are null when their endpoint
+is unavailable. Input tokens are not presented as a measurement of context
+rereading, and no monetary handoff cost is invented from them. The Guzzoline
+formula report and `get_usage_report` MCP tool expose the same data. See
+[Guzzoline usage accounting](guzzoline.md) for collector and attribution rules.
+
 `bulletfarm budget show [RUN]` displays token limits and alerts for a run,
-the current UTC day, and Witness for that UTC day. Set the default for each
+the current UTC day, and Code Review for that UTC day. Set the default for each
 run with `bulletfarm budget set run 100000`, or override one with
 `bulletfarm budget set run 200000 RUN`. Set city limits with
 `bulletfarm budget set day 500000` and `bulletfarm budget set witness 50000`.
@@ -194,7 +265,7 @@ accounting log.
 
 `bulletfarm abort RUN [--json]` cancels the run's native assignments, including
 steps held at their token budget. Use the feature convoy, the Manual QA run
-ID, or the Witness intake or workflow ID. The panel asks for confirmation
+ID, or the Code Review intake or workflow ID. The panel asks for confirmation
 under Features, Manual QA, Review now, or an exhausted run's Guzzoline budget.
 The MCP tool is `abort_run`.
 
@@ -203,7 +274,7 @@ stops its preview and removes its safely archived worktrees. The command
 reports any checkouts with local files or unpublished commits. After saving
 those changes, repeat the command to retry cleanup. When a session also
 holds unrelated work, abort reports the conflict and leaves its runtime and
-checkouts available. Witness keeps its audit files and skips the canceled
+checkouts available. Code Review keeps its audit files and skips the canceled
 revision on scheduled sweeps. To request that revision again, use
 `bulletfarm review --order ORDER --force CHANGE`.
 

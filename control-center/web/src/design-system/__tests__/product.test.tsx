@@ -51,6 +51,17 @@ describe("PlanView", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("shows the selected specialist, Tester and protection criteria", () => {
+    render(<PlanView crew={{ kind: "hands", count: 1 }} units={[{
+      ...api,
+      role: "security",
+      tester: true,
+      securityAcceptance: ["Another account cannot request this link"],
+    }]} />);
+    expect(screen.getByRole("region", { name: "Plan" })).toHaveTextContent("Security Hand · independent Tester · api/auth");
+    expect(screen.getByRole("list", { name: "Security acceptance for u1" })).toHaveTextContent("Another account cannot request this link");
+  });
+
   it("shows unit statuses once the run is going, in words", () => {
     render(
       <PlanView

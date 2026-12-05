@@ -61,18 +61,31 @@ t_eq 'concurrent dispatch reuses active QA' "$qa" "$(bf qa "$source_id" --json |
 tree="$BULLETFARM_WORKTREE_BASE/$qa/run"
 t_eq 'isolated QA checkout pinned to published commit' "$head" "$(git -C "$tree" rev-parse HEAD)"
 drive() { ruby --disable-gems "$T_ROOT/commands/qa/drive.rb" "$city" demo "$qa" "$@"; }
-t_status 'origin cannot escape isolated preview' 1 drive GET '//example.invalid/no'
-observed="$(drive GET /result)" || exit 1
-t_eq 'driver exercised HTTP product' '200/recorded' "$(jq -r '(.status|tostring)+"/"+.body' <<< "$observed")"
+t_status 'origin cannot escape isolated preview' 1 drive recorded-result demo-step 1 GET '//example.invalid/no'
 root="$(engine bd show "$qa" --json | jq -r '.[0].metadata["bf.qa_workflow"]')"
 rows="$(engine bd list --all --include-ephemeral --limit 0 --metadata-field "gc.root_bead_id=$root" --json)"
+id="$(jq -er '.[]|select(.metadata["gc.step_ref"]=="plan.iteration.1")|.id' <<< "$rows")" || exit 1
+control="$(jq -er '.[]|select(.metadata["gc.kind"]=="ralph" and .metadata["gc.step_id"]=="plan")|.id' <<< "$rows")" || exit 1
+dest="$city/.gc/bulletfarm/receipts/$qa/$id.json"
+jq -n --arg source "$source_id" --arg qa "$qa" --arg head "$head" --arg id "$id" \
+  '{receipt:"bulletfarm/qa-plan/v1",role:"qa-planner",run_id:$qa,source_run_id:$source,head_sha:$head,bead_id:$id,attempt:1,status:"done",summary:"Planned HTTP and browser scenarios.",scenarios:[
+   {id:"recorded-result",criterion:"The result is recorded.",driver:"http",action:"GET /result",expected:"The recorded result is returned."},
+   {id:"keyboard-control",criterion:"Graphical control is keyboard accessible.",driver:"browser",action:"Focus and activate the control.",expected:"The control responds to keyboard input."}]}' > "$dest"
+engine bd close "$id" >/dev/null || exit 1
+t_status 'native QA gate validates the criterion-linked plan' 0 engine convoy control "$control"
+t_contains 'planning gate passed' 'action=pass' "$T_OUT"
+rows="$(engine bd list --all --include-ephemeral --limit 0 --metadata-field "gc.root_bead_id=$root" --json)"
 id="$(jq -er '.[]|select(.metadata["gc.step_ref"]=="exercise.iteration.1")|.id' <<< "$rows")" || exit 1
-control="$(jq -er '.[]|select(.metadata["gc.kind"]=="ralph")|.id' <<< "$rows")" || exit 1
+observed="$(drive recorded-result "$id" 1 GET /result)" || exit 1
+t_eq 'driver exercised HTTP product after planning' '200/recorded' "$(jq -r '(.status|tostring)+"/"+.body' <<< "$observed")"
+rows="$(engine bd list --all --include-ephemeral --limit 0 --metadata-field "gc.root_bead_id=$root" --json)"
+id="$(jq -er '.[]|select(.metadata["gc.step_ref"]=="exercise.iteration.1")|.id' <<< "$rows")" || exit 1
+control="$(jq -er '.[]|select(.metadata["gc.kind"]=="ralph" and .metadata["gc.step_id"]=="exercise")|.id' <<< "$rows")" || exit 1
 dest="$city/.gc/bulletfarm/receipts/$qa/$id.json"
 jq -n --arg source "$source_id" --arg qa "$qa" --arg head "$head" --arg id "$id" --arg ref "$(jq -r .id <<< "$observed")" \
   '{receipt:"bulletfarm/manual-qa/v1",role:"manual-qa",run_id:$qa,source_run_id:$source,head_sha:$head,bead_id:$id,attempt:1,status:"done",summary:"Result recorded; browser scenario untested.",criteria:[
-   {criterion:"The result is recorded.",result:"pass",action:"GET /result",evidence:"200 recorded",interaction_ids:[$ref]},
-   {criterion:"Graphical control is keyboard accessible.",result:"untested",action:"Checked supported drivers",evidence:"Browser interaction is unavailable."}]}' > "$dest"
+   {scenario_id:"recorded-result",criterion:"The result is recorded.",result:"pass",action:"GET /result",evidence:"200 recorded",interaction_ids:[$ref]},
+   {scenario_id:"keyboard-control",criterion:"Graphical control is keyboard accessible.",result:"untested",action:"Checked Playwright MCP availability",evidence:"Playwright MCP is unavailable in this fixture."}]}' > "$dest"
 engine bd close "$id" >/dev/null || exit 1
 t_status 'native QA gate accepts evidence and releases preview' 0 engine convoy control "$control"
 t_contains 'gate passed' 'action=pass' "$T_OUT"

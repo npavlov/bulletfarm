@@ -116,7 +116,7 @@ ICONS = {
         ["........", "X..XX..X", "XX.XX.XX", "XXXXXXXX",
          "XXXXXXXX", ".XXXXXX.", "........", "........"],
     ),
-    # Witness — code review: an eye.
+    # Code Review — an eye. The legacy witness key keeps existing UI links stable.
     "witness": (
         "sand",
         ["........", "..XXXX..", ".X.XX.X.", "X..XX..X",
@@ -231,8 +231,9 @@ def build():
         "lockup-on-dark.svg": lockup("sand"),
         "lockup-on-light.svg": lockup("ink"),
     }
+    labels = {"architect": "Architect", "witness": "Code Review", "guzzoline": "Guzzoline"}
     for name, (colour, grid) in ICONS.items():
-        files["icon-%s.svg" % name] = svg(8, 8, cell_rects(chars(grid, colour)), name.capitalize())
+        files["icon-%s.svg" % name] = svg(8, 8, cell_rects(chars(grid, colour)), labels[name])
     for name, grid in UI_ICONS.items():
         title = name.replace("-", " ").capitalize()
         files["icon-%s.svg" % name] = svg(8, 8, cell_rects(chars(grid, "sand")), title)

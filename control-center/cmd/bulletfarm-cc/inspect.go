@@ -26,8 +26,9 @@ func inspect(args []string, stdout, stderr io.Writer) int {
 	rig := f.String("rig", "", "rig name")
 	progressOnly := f.Bool("progress-only", false, "read progress without the design document")
 	featuresOnly := f.Bool("features-only", false, "list feature pipeline roots")
+	includeCompleted := f.Bool("include-completed", false, "include finished features with features-only")
 	dbPath := f.String("db", "", "derived database")
-	if err := f.Parse(args); err != nil || *city == "" || *rig == "" || f.NArg() > 1 || (*progressOnly && f.NArg() != 1) || (*featuresOnly && f.NArg() != 0) {
+	if err := f.Parse(args); err != nil || *city == "" || *rig == "" || f.NArg() > 1 || (*progressOnly && f.NArg() != 1) || (*featuresOnly && f.NArg() != 0) || (*includeCompleted && !*featuresOnly) {
 		return 2
 	}
 	bin := os.Getenv("GC_BIN")
@@ -35,13 +36,15 @@ func inspect(args []string, stdout, stderr io.Writer) int {
 		bin = "gc"
 	}
 	ctx := context.Background()
-	client := livestate.Client{Runner: gcexec.Exec{Binary: bin, CityDir: *city}, Rig: *rig}
+	client := livestate.Client{Runner: gcexec.Exec{Binary: bin, CityDir: *city}, CityDir: *city, Rig: *rig}
 	if f.NArg() == 0 {
-		list := client.ListRuns
+		var runs []apigen.Run
+		var err error
 		if *featuresOnly {
-			list = client.ListFeatures
+			runs, err = client.ListFeatures(ctx, *includeCompleted)
+		} else {
+			runs, err = client.ListRuns(ctx)
 		}
-		runs, err := list(ctx)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1

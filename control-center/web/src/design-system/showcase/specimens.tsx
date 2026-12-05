@@ -30,6 +30,7 @@ import {
   pixelIconNames,
   Row,
   RunCard,
+  RunTypeCard,
   SegmentBar,
   SegmentedControl,
   Select,
@@ -397,7 +398,7 @@ const core: Specimen[] = [
       <Stack>
         <Meter label="Run 0412" value={184220} max={400000} unit="tok" />
         <Meter label="Today" value={1704880} max={2000000} unit="tok" />
-        <Meter label="Witness, this week" value={910400} max={800000} unit="tok" />
+        <Meter label="Code Review, this week" value={910400} max={800000} unit="tok" />
       </Stack>
     ),
   },
@@ -461,7 +462,7 @@ const core: Specimen[] = [
           label="Sections"
           items={[
             { id: "runs", label: "Runs", count: 3 },
-            { id: "witness", label: "Witness" },
+            { id: "witness", label: "Code Review" },
             { id: "guzzoline", label: "Guzzoline" },
             { id: "orders", label: "Orders" },
           ]}
@@ -526,7 +527,7 @@ const core: Specimen[] = [
         defaultActive="runs"
         tabs={[
           { id: "runs", label: "Runs", count: 3 },
-          { id: "witness", label: "Witness" },
+          { id: "witness", label: "Code Review" },
           { id: "orders", label: "Orders" },
         ]}
         banner={<Banner tone="idle">Connected from another device.</Banner>}
@@ -540,7 +541,7 @@ const core: Specimen[] = [
     note: "What a view shows before it has anything, and the first action.",
     render: () => (
       <EmptyState title="NO REVIEW ORDERS" icon="witness" action={<Button tone="primary">Create order</Button>}>
-        An order tells Witness which repository to watch and which merge requests to review. Create one to start
+        An order tells Code Review which repository to watch and which merge requests to review. Create one to start
         automatic review.
       </EmptyState>
     ),
@@ -611,6 +612,17 @@ const core: Specimen[] = [
     ),
   },
   {
+    name: "RunTypeCard",
+    note: "Illustrated Feature, AI Manual QA, and Code Review choices, with selected and disabled states.",
+    render: () => (
+      <Grid min="sm">
+        <RunTypeCard kind="feature" description="Plan and implement one specification." result="A draft pull or merge request." selected />
+        <RunTypeCard kind="qa" description="Exercise a finished feature against its acceptance criteria." result="A hands-on QA report." />
+        <RunTypeCard kind="review" description="Review one pull or merge request through an existing watch." result="Verified review findings." disabled />
+      </Grid>
+    ),
+  },
+  {
     name: "RunCard",
     note: "One run in a list: title, id, crew, tokens, state and units.",
     render: () => (
@@ -631,6 +643,7 @@ const core: Specimen[] = [
           tokens={21904}
           tone="wait"
           status="awaiting approval"
+          nextAction={{ currentStep: "Design review", waitingFor: "Operator approval", advanceBy: "Approve or revise the reviewed plan" }}
           segments={["ok", "wait", "idle", "idle", "idle"]}
           actions={<Button size="sm" tone="primary">Review plan</Button>}
         />

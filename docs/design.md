@@ -4,8 +4,9 @@ For a full-flow run, the architect writes `design.md` in the assigned spec
 folder in the run worktree. A linked spec keeps `source.md` in that folder.
 Read the spec and its linked material, scoped instructions, confirmed rig
 profile and relevant code before writing the design. On a send-back, use the
-person's note to replace the same file. The approved design travels with
-the feature on the run branch.
+person's note or the independent Design Reviewer's material findings to replace
+the same file. The reviewed and approved design travels with the feature on the
+run branch.
 
 Start with a technical design a Hand can implement directly. Describe what
 changes and why, components and files, interface and data shapes, failure
@@ -50,11 +51,17 @@ of their lines. Leave only whitespace after the closing fence.
 ```
 
 For each unit, assign `backend` for services, storage and programmatic
-interfaces, `frontend` for user-facing interactions, or `fullstack` for a
-cohesive cross-layer change or shared tooling. Explain the choice in the
-technical design. Assign `tester: true` where an independent feature-local
-test can establish an acceptance criterion. Each implementer still runs the
-profile checks for its work. Manual QA of integrated behavior is on demand.
+interfaces, `frontend` for user-facing interactions, `fullstack` for a cohesive
+cross-layer change or shared tooling, or `security` for a unit implementing a
+protection such as authorization, secret handling or validation of untrusted
+input. Explain the choice in the technical design. A Security unit additionally
+requires a nonempty `security_acceptance` array of explicit, observable
+protection criteria; other roles omit that field. Those criteria are handed to
+both the Security Hand and its selected Tester alongside ordinary `acceptance`.
+
+Assign `tester: true` where an independent feature-local test can establish an
+acceptance criterion. Each implementer still runs the profile checks for its
+work. Manual QA of integrated behavior is on demand.
 The number of assignments follows from the units. Dependencies between
 units belong in `needs`.
 
@@ -91,10 +98,24 @@ assignment. A refused plan prints its reason on stderr.
 
 ## Review and revise
 
+Every Full design next goes to an independent Design Reviewer on the strong
+tier. It checks the spec, acceptance criteria, unit ownership, dependencies and
+security staffing without editing or dispatching. Its receipt binds the verdict
+to the planning generation and full SHA-256 of `design.md`. Material findings
+return that exact revision to the Architect with the required changes, advance
+the planning generation and require another review. The run retains the return
+reason and review gate output for the CLI, panel and MCP.
+
+A passing review releases an Automatic run to specialist dispatch. In Manual
+mode it instead releases the reviewed design to the operator. Approval is
+refused if the bytes differ from the passing verdict. Saving an operator edit
+invalidates that verdict and queues a fresh independent review before approval.
+
 Open the feature under **Features** in the panel. Its technical design is editable
-while the run awaits approval. Save edits before approving or include a
-revision note to send the design back to the Architect. Equivalent CLI
-operations are available for the same rig:
+while the run awaits approval. Save edits to send that revision through review
+again, approve the currently reviewed revision, or include a revision note to
+send the design back to the Architect. Equivalent CLI operations are available
+for the same rig:
 
 ```bash
 bulletfarm design RUN --json
@@ -104,15 +125,17 @@ bulletfarm send-back RUN --note 'Explain how existing entries keep their order.'
 ```
 
 Saving compares the digest against the revision originally read. Approval
-rechecks the entire design and the confirmed profile, commits the reviewed
-file on the run branch, and queues one isolated Hand per unit. A send-back
-keeps the same spec and run worktree and passes the note to a new planning
-attempt. Automatic runs proceed directly from the Architect's validated design.
+rechecks the entire design, its passing review digest and the confirmed profile,
+commits the reviewed file on the run branch, and queues one isolated Hand per
+unit. A send-back keeps the same spec and run worktree and passes the note to a
+new planning attempt. Automatic runs proceed only after the same independent
+review; neither the Architect nor its agent receipt can dispatch units.
 
 ## Start a run
 
-Choose the rig in the CLI or select **Features → New feature** in the panel and enter a spec path or
-link. Dispatch runs preflight, opens an isolated worktree at the rig's
+Choose the rig in the CLI or select **Runs → New run** in the panel and enter a spec path or
+link. **Settings → New features** remembers the default Manual or Automatic approval mode on this
+device; every dispatch still confirms its own mode. Dispatch runs preflight, opens an isolated worktree at the rig's
 configured default branch, checks the confirmed project profile and
 queues the Architect. The run ID is its owned convoy in the rig's bead
 store.
@@ -159,7 +182,8 @@ pass. Choose `--no-tester` to omit the Direct flow’s Tester.
 `BF_TEST_PIPELINE_LIVE=1 tests/run.sh pipeline` creates a disposable city,
 rig and bare Git remote under the system temporary directory. Fixture workers
 produce real attempt receipts. The native control dispatcher executes the
-plan, both Hand and Tester gates and integration. The test checks the workflow
+plan, independent design review, Backend and Security Hand gates, Tester and
+integration. The test checks the workflow
 verdict, the remote Git revision and a single recorded draft call through
 the offline forge. It requires gc, bd, Dolt, Go and the pack's shell tools.
 
@@ -167,8 +191,8 @@ the offline forge. It requires gc, bd, Dolt, Go and the pack's shell tools.
 
 Use `bulletfarm rework RUN --note "Explain the required change"`, the
 finished run's **Rework** panel, or the `rework_run` MCP tool. Full runs
-return to the Architect with that note and follow the original manual or
-automatic approval setting. Supply a repeated `--unit ID` to send just
+return to the Architect with that note, then pass through independent review
+and the original manual or automatic approval setting. Supply a repeated `--unit ID` to send just
 those units back through the Hands, configured Tester and Integrator.
 Their published prerequisites remain in the base commit. Direct runs send
 the note to Solo and retain the original Tester setting.

@@ -8,6 +8,24 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/store"
 )
 
+func (a *api) GetUsageReport(ctx context.Context, req apigen.GetUsageReportRequestObject) (apigen.GetUsageReportResponseObject, error) {
+	s, ok := a.store.(interface {
+		UsageReport(context.Context, string, []apigen.ModelPrice) (apigen.UsageReport, error)
+	})
+	if !ok {
+		return nil, errors.New("usage store unavailable")
+	}
+	prices, err := a.network.Prices()
+	if err != nil {
+		return nil, err
+	}
+	report, err := s.UsageReport(ctx, req.Params.Run, prices)
+	if errors.Is(err, store.ErrUsageRun) {
+		return apigen.GetUsageReport404JSONResponse{Error: "not_found", Message: "No imported formula execution with id " + req.Params.Run + "."}, nil
+	}
+	return apigen.GetUsageReport200JSONResponse(report), err
+}
+
 func (a *api) GetUsage(ctx context.Context, req apigen.GetUsageRequestObject) (apigen.GetUsageResponseObject, error) {
 	s, ok := a.store.(interface {
 		Usage(context.Context, string, string, []apigen.ModelPrice) ([]apigen.UsageGroup, error)

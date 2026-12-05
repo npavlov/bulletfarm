@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/review-handoff/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["receipt", "review_id", "head_sha", "input_digest", "findings"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/review-handoff/v1" },
+    "review_id": { "type": "string", "minLength": 1 },
+    "head_sha": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+    "input_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "line", "side", "severity", "claim", "impact", "confidence", "suggested_fix", "evidence"],
+        "properties": {
+          "file": { "type": "string", "minLength": 1 },
+          "line": { "type": "integer", "minimum": 1 },
+          "side": { "enum": ["new", "old"] },
+          "severity": { "enum": ["critical", "high", "medium"] },
+          "claim": { "type": "string", "pattern": "\\S" },
+          "impact": { "type": "string", "pattern": "\\S" },
+          "confidence": { "const": "high" },
+          "suggested_fix": { "type": "string", "pattern": "\\S" },
+          "evidence": { "type": "string", "pattern": "\\S" }
+        }
+      }
+    }
+  }
+}

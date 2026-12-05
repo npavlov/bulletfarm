@@ -525,7 +525,7 @@ _bf_forge_hash() {
 
 _bf_forge_clean_key() { printf '%s' "$1" | tr -c 'A-Za-z0-9._:-' '_'; }
 
-# Normalize human comments and review bodies for Witness. IDs include the
+# Normalize human comments and review bodies for Code Review. IDs include the
 # endpoint kind because GitHub uses independent comment and review sequences.
 _bf_forge_discussions_impl() {
   _bf_forge_is_num "${1:-}" || { _bf_forge_usage "discussions: expected change number"; return; }

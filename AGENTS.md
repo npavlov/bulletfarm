@@ -225,6 +225,12 @@ The component contract is `control-center/web/src/design-system/README.md`.
   Code Review and AI Manual QA each have a creation wizard. Saving returns to
   the list. An enabled QA automation starts a run when a GitHub PR or GitLab MR
   in its repository moves from draft to ready for review.
+- **Health is the operator storage workspace.** It combines database size and
+  measured growth, table/index statistics when SQLite provides them,
+  runtime/log/session artifact growth, retention state, database backup/reset
+  and stale-worktree cleanup. Maintenance is not a separate destination; its
+  former bookmark opens Health. Missing measurements stay explicitly
+  unavailable, and SQLite samples remain derived data rather than live state.
 - **Run status explains what happens next.** The panel, CLI and MCP expose what
   a run is waiting for, who or what can advance it and the last confirmed
   transition when available.

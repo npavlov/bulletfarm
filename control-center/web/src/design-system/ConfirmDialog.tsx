@@ -43,6 +43,7 @@ export function ConfirmDialog({
     <Dialog
       open={open}
       onClose={onCancel}
+      dismissible={!loading}
       title={title}
       actions={
         <>

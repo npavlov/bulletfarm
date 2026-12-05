@@ -89,6 +89,7 @@ describe("SegmentBar", () => {
   it("says in words what the colours show", () => {
     render(<SegmentBar segments={["ok", "ok", "wait", "idle", "bad"]} />);
     expect(screen.getByRole("img", { name: "Units: 2 done, 1 in motion, 1 failed, 1 not started" })).toBeInTheDocument();
+    expect(screen.getByText("Units: 2 done, 1 in motion, 1 failed, 1 not started")).toBeVisible();
   });
 
   it("handles no segments", () => {

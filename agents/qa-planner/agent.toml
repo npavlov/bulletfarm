@@ -1,0 +1,7 @@
+description = "QA planner: derives a criterion-linked hands-on test plan for one pinned feature revision."
+scope = "rig"
+option_defaults = { model = "standard" }
+min_active_sessions = 0
+max_active_sessions = 2
+wake_mode = "fresh"
+idle_timeout = "30m"

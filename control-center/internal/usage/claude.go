@@ -79,6 +79,7 @@ func CurrentAssignments(ctx context.Context, r gcexec.Runner, rig, sessionID str
 }
 
 type assignment struct {
+	id              string
 	since, until    time.Time
 	run, unit, tier string
 }
@@ -176,15 +177,26 @@ func loadClaims(ctx context.Context, r gcexec.Runner, rig string) (map[string][]
 		}
 		id := c.value("gc.session_id")
 		work := c.work(members[c.value("gc.root_bead_id")])
-		bySession[id] = append(bySession[id], assignment{start, end, work.Run, work.Unit, c.value("bf.tier")})
+		bySession[id] = append(bySession[id], assignment{id: c.ID, since: start, until: end, run: work.Run, unit: work.Unit, tier: c.value("bf.tier")})
 	}
 	return bySession, err
 }
 
-// ImportClaude resolves transcripts from the gc session store, not the
+// Import refreshes both supported harnesses from gc-owned sessions.
+func Import(ctx context.Context, r gcexec.Runner, rig string, st *store.Store) error {
+	return importProviders(ctx, r, rig, st, map[string]bool{"claude": true, "codex": true})
+}
+
+// ImportClaude is retained for budget checks compiled against the original
+// Claude-only collector. The service uses Import so both harnesses stay fresh.
+func ImportClaude(ctx context.Context, r gcexec.Runner, rig string, st *store.Store) error {
+	return importProviders(ctx, r, rig, st, map[string]bool{"claude": true})
+}
+
+// importProviders resolves transcripts from the gc session store, not the
 // user's global list of personal chats. Each session is independently
 // committed so a missing archived transcript cannot starve newer sessions.
-func ImportClaude(ctx context.Context, r gcexec.Runner, rig string, st *store.Store) error {
+func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store.Store, providers map[string]bool) error {
 	out, err := r.Run(ctx, "session", "list", "--state", "all", "--json")
 	if err != nil {
 		return err
@@ -201,7 +213,7 @@ func ImportClaude(ctx context.Context, r gcexec.Runner, rig string, st *store.St
 	}
 	var owned []session
 	for _, s := range list.Sessions {
-		if s.Provider == "claude" && strings.HasPrefix(path.Base(s.Template), "bulletfarm.") && (rig == "" || s.Rig == rig) {
+		if providers[s.Provider] && strings.HasPrefix(path.Base(s.Template), "bulletfarm.") && (rig == "" || s.Rig == rig) {
 			owned = append(owned, s)
 		}
 	}
@@ -231,6 +243,18 @@ func ImportClaude(ctx context.Context, r gcexec.Runner, rig string, st *store.St
 }
 
 func importSession(ctx context.Context, r gcexec.Runner, s session, claims []assignment, st *store.Store) error {
+	role := strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")
+	attempts := make([]store.UsageAttempt, 0, len(claims))
+	for _, a := range claims {
+		if a.id == "" {
+			continue
+		}
+		attempts = append(attempts, store.UsageAttempt{ID: a.id, SessionID: s.ID, RunID: a.run, UnitID: a.unit,
+			Role: role, Tier: a.tier, ClaimedAt: a.since, ClosedAt: a.until})
+	}
+	if err := st.RecordAttempts(ctx, attempts); err != nil {
+		return err
+	}
 	out, err := r.Run(ctx, "session", "logs", s.ID, "--tail", "1", "--json")
 	if err != nil {
 		return err
@@ -257,7 +281,13 @@ func importSession(ctx context.Context, r gcexec.Runner, s session, claims []ass
 	if !info.Mode().IsRegular() {
 		return errors.New("expected a regular transcript file")
 	}
-	records, err := readClaude(ctx, io.LimitReader(f, info.Size()), s, claims)
+	reader := io.LimitReader(f, info.Size())
+	var records []store.UsageRecord
+	if s.Provider == "codex" {
+		records, err = readCodex(ctx, reader, s, claims)
+	} else {
+		records, err = readClaude(ctx, reader, s, claims)
+	}
 	if err != nil {
 		return err
 	}
@@ -306,31 +336,7 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 			}
 			record := store.UsageRecord{SessionID: s.ID, SourceRef: event.Message.ID, Role: role, Harness: "claude", Provider: s.Provider, Model: event.Message.Model,
 				Input: u.Input, Output: u.Output, CacheRead: u.Read, CacheWrite: u.Write, OccurredAt: at}
-			var active *assignment
-			for i := range claims {
-				a := &claims[i]
-				if at.Before(a.since) || (!a.until.IsZero() && at.After(a.until)) {
-					continue
-				}
-				if active != nil {
-					active = nil
-					break
-				}
-				active = a
-			}
-			if active != nil {
-				record.RunID, record.UnitID, record.Tier = active.run, active.unit, active.tier
-				// Legacy unit recipes predate explicit tier metadata. These
-				// fixed role defaults apply only to an identified unit.
-				if active.run != "" && active.unit != "" && record.Tier == "" {
-					switch role {
-					case "implementer", "backend", "frontend", "fullstack":
-						record.Tier = "cheap"
-					case "tester":
-						record.Tier = "standard"
-					}
-				}
-			}
+			attribute(&record, claims)
 			records = append(records, record)
 		}
 		if atEnd {
@@ -338,4 +344,37 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 		}
 	}
 	return records, nil
+}
+
+// attribute assigns only a uniquely matching claim. Overlapping claims stay
+// unattributed instead of guessing and potentially double counting a retry.
+func attribute(record *store.UsageRecord, claims []assignment) {
+	var active *assignment
+	for i := range claims {
+		a := &claims[i]
+		if record.OccurredAt.Before(a.since) || (!a.until.IsZero() && record.OccurredAt.After(a.until)) {
+			continue
+		}
+		if active != nil {
+			return
+		}
+		active = a
+	}
+	if active == nil {
+		return
+	}
+	record.AttemptID = active.id
+	record.RunID, record.UnitID, record.Tier = active.run, active.unit, active.tier
+	// Legacy unit recipes predate explicit tier metadata. These fixed role
+	// defaults apply only to an identified unit.
+	if active.run != "" && active.unit != "" && record.Tier == "" {
+		switch record.Role {
+		case "architect":
+			record.Tier = "strong"
+		case "implementer", "backend", "frontend", "fullstack", "security", "integrator":
+			record.Tier = "cheap"
+		case "solo", "tester":
+			record.Tier = "standard"
+		}
+	}
 }

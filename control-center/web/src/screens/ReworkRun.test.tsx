@@ -15,6 +15,8 @@ it("sends the operator's feedback and selected units on request", async () => {
   await user.type(screen.getByRole("textbox",{name:/Feedback/}),"Address the empty result.");
   await user.type(screen.getByRole("textbox",{name:/Design units/}),"encoder{enter}");
   await user.click(screen.getByRole("button",{name:"Reopen run"}));
+  expect(fetch).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button",{name:"Confirm rework"}));
   expect(fetch).toHaveBeenCalledWith("/api/v1/runs/demo-1/rework", expect.objectContaining({
     method:"POST",body:JSON.stringify({note:"Address the empty result.",units:["encoder"]}),
   }));

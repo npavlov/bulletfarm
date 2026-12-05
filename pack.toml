@@ -27,6 +27,10 @@ agent = "architect"
 
 [[pack.requires]]
 scope = "rig"
+agent = "design-reviewer"
+
+[[pack.requires]]
+scope = "rig"
 agent = "implementer"
 
 [[pack.requires]]
@@ -40,6 +44,10 @@ agent = "frontend"
 [[pack.requires]]
 scope = "rig"
 agent = "fullstack"
+
+[[pack.requires]]
+scope = "rig"
+agent = "security"
 
 [[pack.requires]]
 scope = "rig"
@@ -75,11 +83,27 @@ agent = "reviewer-strong"
 
 [[pack.requires]]
 scope = "rig"
+agent = "reviewer-security-cheap"
+
+[[pack.requires]]
+scope = "rig"
+agent = "reviewer-security"
+
+[[pack.requires]]
+scope = "rig"
+agent = "reviewer-security-strong"
+
+[[pack.requires]]
+scope = "rig"
 agent = "review-final"
 
 [[pack.requires]]
 scope = "rig"
 agent = "manual-qa"
+
+[[pack.requires]]
+scope = "rig"
+agent = "qa-planner"
 
 [agent_defaults]
 append_fragments = ["bulletfarm-rig-rules"]

@@ -13,13 +13,18 @@ class ReviewOrders
   PAUSED = /^# bulletfarm-auto-paused: ([^\r\n]+)$/
   RESUMED = /^# bulletfarm-review-resumed: (\S+)$/
   CHECKER = File.expand_path('../../lib/orders.sh', __dir__)
+  QA_CHECKER = File.expand_path('../../lib/qa-orders.sh', __dir__)
 
-  def initialize(dir)
+  def initialize(dir, kind = 'review')
+    raise UsageError, 'unknown order kind' unless %w[review qa].include?(kind)
     @dir = dir
+    @kind = kind
+    @prefix = "#{kind}-"
+    @checker = kind == 'qa' ? QA_CHECKER : CHECKER
   end
 
   def check(*args)
-    output, status = Open3.capture2('/bin/bash', CHECKER, *args)
+    output, status = Open3.capture2('/bin/bash', @checker, *args)
     exit status.exitstatus unless status.success?
     output
   end
@@ -44,7 +49,7 @@ class ReviewOrders
 
   def read_orders(paused_only: false)
     if paused_only
-      return Dir.glob(File.join(@dir, 'review-*.toml')).sort.each_with_object([]) do |path, paused|
+      return Dir.glob(File.join(@dir, "#{@prefix}*.toml")).sort.each_with_object([]) do |path, paused|
         next unless File.file?(path)
         reason = File.foreach(path).lazy.map { |line| line[PAUSED, 1] }.find(&:itself)
         next unless reason
@@ -61,8 +66,8 @@ class ReviewOrders
   end
 
   def change(action, name, args, expected: nil, pause_reason: nil)
-    unless name && name.match?(/\Areview-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?\z/)
-      raise UsageError, 'expected a review order name (review-...)'
+    unless name && name.match?(/\A#{@prefix}[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?\z/)
+      raise UsageError, "expected a #{@kind} order name (#{@prefix}...)"
     end
     options = {}
     args.each_slice(2) do |key, value|
@@ -108,8 +113,8 @@ class ReviewOrders
                 end
       # gc scans only top-level TOML. Staging beneath orders/ also ensures
       # the final rename stays on the same filesystem.
-      Dir.mktmpdir('.review-stage-', @dir) do |stage|
-        Dir.glob(File.join(@dir, 'review-*.toml')).each do |other|
+      Dir.mktmpdir(".#{@kind}-stage-", @dir) do |stage|
+        Dir.glob(File.join(@dir, "#{@prefix}*.toml")).each do |other|
           File.symlink(other, File.join(stage, File.basename(other))) unless other == path
         end
         candidate = File.join(stage, File.basename(path))
@@ -146,13 +151,15 @@ class ReviewOrders
   # values are TOML literals; the same checker validates file and JSON input.
   def settings_order(name, settings)
     raise UsageError, 'settings must be an object' unless settings.is_a?(Hash)
-    order = { 'trigger' => 'cooldown', 'interval' => '5m', 'exec' => "gc bulletfarm review-sweep #{name}", 'enabled' => false }
+    order = { 'trigger' => 'cooldown', 'interval' => '5m', 'exec' => "gc bulletfarm #{@kind}-sweep #{name}", 'enabled' => false }
     %w[description interval timeout].each do |key|
       order[key] = settings.delete(key) if settings.key?(key)
     end
-    filters = settings.delete('filters') || {}
-    caps = settings.delete('caps') || {}
-    sections = { 'order' => order, 'review' => settings, 'review.filters' => filters, 'review.caps' => caps }
+    sections = { 'order' => order, @kind => settings }
+    if @kind == 'review'
+      sections['review.filters'] = settings.delete('filters') || {}
+      sections['review.caps'] = settings.delete('caps') || {}
+    end
     sections.map do |table, fields|
       raise UsageError, "#{table} must be an object" unless fields.is_a?(Hash)
       values = fields.map do |key, value|
@@ -183,7 +190,7 @@ end
 if $PROGRAM_NAME == __FILE__
   begin
     dir, json, action, *args = ARGV
-    manager = ReviewOrders.new(dir)
+    manager = ReviewOrders.new(dir, ENV.fetch('BF_ORDER_KIND', 'review'))
     if action == 'list'
       raise UsageError, 'expected list [--paused-only]' unless args.empty? || args == ['--paused-only']
       manager.list(json == '1', paused_only: !args.empty?)

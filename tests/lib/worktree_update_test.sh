@@ -21,7 +21,7 @@ PROFILE
 echo before > "$rig/feature"
 touch "$rig/verified"
 git -C "$rig" add . && git -C "$rig" commit -qm base && git -C "$rig" push -q origin main || exit 1
-run="$(bf_worktree_run "$rig" "$base" run-a main)" || exit 1
+run="$(bf_worktree_run "$rig" "$base" run-a main "$(git -C "$rig" rev-parse HEAD)")" || exit 1
 update() { bf_worktree_update "$city" demo "$rig" "$base" run-a main demo-a.1 full; }
 t_status "unconfirmed profile cannot run merge checks" 1 update
 approval="$city/.gc/bulletfarm/profiles/demo/confirmed.sha256"

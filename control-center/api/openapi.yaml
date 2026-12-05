@@ -172,7 +172,7 @@ paths:
   /api/v1/runs/{runId}/abort:
     post:
       operationId: abortRun
-      summary: Abort one feature, Witness intake or Manual QA run and clean eligible checkouts.
+      summary: Abort one feature, Code Review intake or Manual QA run and clean eligible checkouts.
       parameters:
         - { name: runId, in: path, required: true, schema: { type: string } }
       responses:
@@ -198,7 +198,7 @@ paths:
           schema: { type: string }
       responses:
         "200":
-          description: Run, UTC day and daily Witness budget meters.
+          description: Run, UTC day and daily Code Review budget meters.
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/BudgetMeter" } }
@@ -240,6 +240,26 @@ paths:
               schema: { type: array, items: { $ref: "#/components/schemas/UsageGroup" } }
         "400":
           description: Invalid grouping.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/usage/report:
+    get:
+      operationId: getUsageReport
+      summary: Reconcile formula executions, agent attempts, elapsed time and observable handoff waiting.
+      parameters:
+        - name: run
+          in: query
+          description: Include the agent-attempt drilldown for this imported formula execution.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Formula overview and, when selected, one execution. Null costs and durations are unavailable, never zero estimates.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsageReport" }
+        "404":
+          description: No imported formula execution has this ID.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -482,6 +502,10 @@ paths:
       operationId: listRuns
       parameters:
         - { name: featuresOnly, in: query, schema: { type: boolean } }
+        - name: includeCompleted
+          in: query
+          description: With featuresOnly, include closed feature runs so a finished published revision can be selected for QA.
+          schema: { type: boolean }
       tags: [runs]
       summary: Open runs (Gas City convoys) with progress.
       responses:
@@ -520,11 +544,40 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/changes:
+    get:
+      operationId: getRunChanges
+      tags: [runs]
+      summary: Read committed and uncommitted changes in a run's verified owned worktree.
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string, minLength: 1 } }
+        - name: path
+          in: query
+          description: Return the patch for this changed file in addition to the metadata list.
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Changed files, or an explicit unavailable/empty state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunChanges" }
+        "400":
+          description: The requested path is not part of this run's changes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: No such run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/reviews/dispatch:
     post:
       operationId: dispatchReview
       tags: [orders]
-      summary: Start one Witness review or preview an order's eligible changes.
+      summary: Start one Code Review review or preview an order's eligible changes.
       requestBody:
         required: true
         content:
@@ -547,7 +600,7 @@ paths:
     get:
       operationId: listReviewHistory
       tags: [orders]
-      summary: Completed Witness reviews, most recent first.
+      summary: Completed Code Review reviews, most recent first.
       parameters:
         - { in: query, name: limit, schema: { type: integer, default: 50, minimum: 1, maximum: 100, x-go-type-skip-optional-pointer: false } }
         - { in: query, name: offset, schema: { type: integer, default: 0, minimum: 0, x-go-type-skip-optional-pointer: false } }
@@ -600,7 +653,7 @@ paths:
     post:
       operationId: createReviewOrder
       tags: [orders]
-      summary: Create a disabled Witness order.
+      summary: Create a disabled Code Review order.
       requestBody:
         required: true
         content:
@@ -638,7 +691,7 @@ paths:
     delete:
       operationId: removeReviewOrder
       tags: [orders]
-      summary: Remove a Witness order.
+      summary: Remove a Code Review order.
       responses:
         "204":
           description: Order removed.
@@ -678,6 +731,102 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/qa-orders:
+    get:
+      operationId: listQaOrders
+      tags: [orders]
+      summary: AI Manual QA watches, including disabled orders.
+      responses:
+        "200":
+          description: Watch status from the city's validated QA order files.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders]
+                properties:
+                  orders: { type: array, items: { $ref: "#/components/schemas/QaOrder" } }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/qa-orders/{name}:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^qa-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
+    post:
+      operationId: createQaOrder
+      tags: [orders]
+      summary: Create a disabled AI Manual QA order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QaOrderSettings" }
+      responses:
+        "204": { description: Order created. }
+        "400":
+          description: The watch or requested change is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+    put:
+      operationId: editQaOrder
+      tags: [orders]
+      summary: Replace QA settings and preserve the enabled state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QaOrderSettings" }
+      responses:
+        "204": { description: Order edited. }
+        "400":
+          description: The watch or requested change is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+    delete:
+      operationId: removeQaOrder
+      tags: [orders]
+      summary: Remove an AI Manual QA order.
+      responses:
+        "204": { description: Order removed. }
+        "400":
+          description: The watch or requested change is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+  /api/v1/qa-orders/{name}/enabled:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^qa-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
+    put:
+      operationId: setQaOrderEnabled
+      tags: [orders]
+      summary: Enable or disable draft-to-ready Manual QA.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean, x-go-type: "*bool" }
+      responses:
+        "204": { description: Order updated. }
+        "400":
+          description: The watch or requested change is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
   /api/v1/runs/{runId}/design:
     parameters:
       - { name: runId, in: path, required: true, schema: { type: string } }
@@ -1078,6 +1227,90 @@ components:
         cacheWrite: { type: integer, format: int64 }
         costMicrousd: { type: integer, format: int64, nullable: true, x-go-type: "*int64" }
         unpriced: { type: integer, format: int64, description: Number of observations without a known price. }
+    UsageSummary:
+      type: object
+      required: [observations, tokens, input, output, cacheRead, cacheWrite, costMicrousd, unpriced]
+      properties:
+        observations: { type: integer, format: int64, description: Number of measured model responses; missing telemetry has zero observations. }
+        tokens: { type: integer, format: int64 }
+        input: { type: integer, format: int64 }
+        output: { type: integer, format: int64 }
+        cacheRead: { type: integer, format: int64 }
+        cacheWrite: { type: integer, format: int64 }
+        costMicrousd: { type: integer, format: int64, nullable: true, x-go-type: "*int64" }
+        unpriced: { type: integer, format: int64, description: Number of observations without a known price. }
+    FormulaExecution:
+      type: object
+      required: [runId, title, startedAt]
+      properties:
+        runId: { type: string }
+        title: { type: string }
+        startedAt: { type: string }
+    FormulaUsage:
+      type: object
+      required: [formula, runs, measuredRuns, missingTelemetryRuns, elapsedSeconds, unmeasuredElapsedRuns, handoffWaitSeconds, unmeasuredHandoffs, executionSeconds, unmeasuredExecutions, executions, usage]
+      properties:
+        formula: { type: string, description: Empty only when the imported execution has no formula name. }
+        runs: { type: integer, format: int64 }
+        measuredRuns: { type: integer, format: int64 }
+        missingTelemetryRuns: { type: integer, format: int64 }
+        elapsedSeconds: { type: integer, format: int64, description: Sum of known run wall-clock durations; concurrent nested units are not added to it. }
+        unmeasuredElapsedRuns: { type: integer, format: int64 }
+        handoffWaitSeconds: { type: integer, format: int64, description: Sum of known claim-to-first-response waits across attempts. }
+        unmeasuredHandoffs: { type: integer, format: int64 }
+        executionSeconds: { type: integer, format: int64, description: Sum of known first-response-to-claim-close intervals across attempts. }
+        unmeasuredExecutions: { type: integer, format: int64 }
+        executions: { type: array, items: { $ref: "#/components/schemas/FormulaExecution" } }
+        usage: { $ref: "#/components/schemas/UsageSummary" }
+    AgentUsage:
+      type: object
+      required: [attemptId, sessionId, unitId, role, harness, provider, model, tier, telemetryStatus, claimedAt, closedAt, firstUsageAt, lastUsageAt, handoffWaitSeconds, executionSeconds, usage]
+      properties:
+        attemptId: { type: string, description: Claimed iteration bead. Empty for legacy or ambiguously attributed observations. }
+        sessionId: { type: string }
+        unitId: { type: string }
+        role: { type: string }
+        harness: { type: string }
+        provider: { type: string }
+        model: { type: string }
+        tier: { type: string }
+        telemetryStatus: { type: string, enum: [measured, missing], x-enum-varnames: [TelemetryMeasured, TelemetryMissing] }
+        claimedAt: { type: string }
+        closedAt: { type: string }
+        firstUsageAt: { type: string }
+        lastUsageAt: { type: string }
+        handoffWaitSeconds: { type: integer, format: int64, nullable: true, x-go-type: "*int64", description: Observable claim-to-first-response wait; null when either endpoint is unavailable. }
+        executionSeconds: { type: integer, format: int64, nullable: true, x-go-type: "*int64", description: Observable first-response-to-claim-close interval; null when either endpoint is unavailable. }
+        usage: { $ref: "#/components/schemas/UsageSummary" }
+    ExecutionUsage:
+      type: object
+      required: [runId, formula, title, startedAt, finishedAt, elapsedSeconds, handoffWaitSeconds, unmeasuredHandoffs, executionSeconds, unmeasuredExecutions, usage, agents]
+      properties:
+        runId: { type: string }
+        formula: { type: string }
+        title: { type: string }
+        startedAt: { type: string }
+        finishedAt: { type: string }
+        elapsedSeconds: { type: integer, format: int64, nullable: true, x-go-type: "*int64" }
+        handoffWaitSeconds: { type: integer, format: int64 }
+        unmeasuredHandoffs: { type: integer, format: int64 }
+        executionSeconds: { type: integer, format: int64 }
+        unmeasuredExecutions: { type: integer, format: int64 }
+        usage: { $ref: "#/components/schemas/UsageSummary" }
+        agents: { type: array, items: { $ref: "#/components/schemas/AgentUsage" }, description: One row per participating attempt and model. Token totals sum exactly to execution usage, including an unattributed row when necessary. }
+    UsageReport:
+      type: object
+      required: [formulas, unattributed, handoffMethod]
+      properties:
+        formulas: { type: array, items: { $ref: "#/components/schemas/FormulaUsage" } }
+        execution:
+          nullable: true
+          x-go-type: "*ExecutionUsage"
+          x-go-type-skip-optional-pointer: false
+          allOf:
+            - $ref: "#/components/schemas/ExecutionUsage"
+        unattributed: { $ref: "#/components/schemas/UsageSummary", description: Usage with no imported formula execution, retained instead of dropped. }
+        handoffMethod: { type: string, description: Explains the first-response wait proxy and why input tokens are not a context-reread measurement. }
     ModelPrice:
       type: object
       description: USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places.
@@ -1144,12 +1377,28 @@ components:
         state: { type: string, enum: [preparing, running, done, blocked, aborted] }
         summary: { type: string }
         blockedReason: { type: string }
+        automationName: { type: string, description: QA order that started this run, when automatic. }
+        changeNumber: { type: integer }
+        changeUrl: { type: string }
+        plan:
+          type: array
+          description: Validated criterion-linked scenarios for this pinned revision.
+          items:
+            type: object
+            required: [id, criterion, driver, action, expected]
+            properties:
+              id: { type: string }
+              criterion: { type: string }
+              driver: { type: string, enum: [browser, http] }
+              action: { type: string }
+              expected: { type: string }
         criteria:
           type: array
           items:
             type: object
-            required: [criterion, result, action, evidence]
+            required: [scenario_id, criterion, result, action, evidence]
             properties:
+              scenario_id: { type: string }
               criterion: { type: string }
               result: { type: string, enum: [pass, fail, untested] }
               action: { type: string }
@@ -1213,7 +1462,7 @@ components:
           description: A sentence for a person.
     Health:
       type: object
-      required: [status, version, gc, store]
+      required: [status, version, gc, store, storage]
       properties:
         status:
           type: string
@@ -1225,6 +1474,83 @@ components:
           $ref: "#/components/schemas/DependencyStatus"
         store:
           $ref: "#/components/schemas/DependencyStatus"
+        storage:
+          $ref: "#/components/schemas/StorageHealth"
+    StorageHealth:
+      type: object
+      description: Point-in-time storage reads and bounded hourly growth samples. An unavailable area never turns a missing measurement into a healthy zero.
+      required: [status, checkedAt, database, artifacts, maintenance]
+      properties:
+        status: { $ref: "#/components/schemas/StorageReadStatus" }
+        checkedAt: { type: string, format: date-time }
+        database: { $ref: "#/components/schemas/DatabaseStorage" }
+        artifacts: { $ref: "#/components/schemas/ArtifactStorage" }
+        maintenance: { $ref: "#/components/schemas/MaintenanceState" }
+    StorageReadStatus:
+      type: string
+      enum: [ok, degraded, unavailable]
+      x-enum-varnames: [StorageOK, StorageDegraded, StorageUnavailable]
+    DatabaseStorage:
+      type: object
+      required: [status, sizeBytes, mainBytes, walBytes, journalMode, schemaVersion, objectsStatus, objects, growth]
+      properties:
+        status: { $ref: "#/components/schemas/StorageReadStatus" }
+        detail: { type: string }
+        sizeBytes: { type: integer, format: int64, minimum: 0, description: Main database file plus its live WAL, excluding backups. Meaningful only when status is not unavailable. }
+        mainBytes: { type: integer, format: int64, minimum: 0 }
+        walBytes: { type: integer, format: int64, minimum: 0 }
+        journalMode: { type: string }
+        schemaVersion: { type: integer, minimum: 0 }
+        objectsStatus: { type: string, enum: [ok, unavailable], x-enum-varnames: [ObjectsOK, ObjectsUnavailable], description: SQLite dbstat supplies table and index sizes only when the driver provides it. }
+        objectsDetail: { type: string }
+        objects: { type: array, items: { $ref: "#/components/schemas/DatabaseObject" } }
+        growth: { $ref: "#/components/schemas/StorageGrowth" }
+    DatabaseObject:
+      type: object
+      required: [name, kind, sizeBytes]
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [table, index, other], x-enum-varnames: [DatabaseTable, DatabaseIndex, DatabaseOther] }
+        sizeBytes: { type: integer, format: int64, minimum: 0, description: Pages allocated to this object, including internal btree pages. }
+    StorageGrowth:
+      type: object
+      required: [available, samples, detail]
+      properties:
+        available: { type: boolean }
+        samples: { type: integer, minimum: 0 }
+        from: { type: string, format: date-time, x-go-type: "*time.Time" }
+        to: { type: string, format: date-time, x-go-type: "*time.Time" }
+        deltaBytes: { type: integer, format: int64, x-go-type: "*int64" }
+        detail: { type: string, description: Why growth is unavailable, or the measured time window. }
+    ArtifactStorage:
+      type: object
+      required: [status, groups]
+      properties:
+        status: { $ref: "#/components/schemas/StorageReadStatus" }
+        detail: { type: string }
+        groups: { type: array, items: { $ref: "#/components/schemas/ArtifactGroup" } }
+    ArtifactGroup:
+      type: object
+      required: [id, label, location, status, files, sizeBytes, growth]
+      properties:
+        id: { type: string, enum: [runtime, sessions, service-log, backups], x-enum-varnames: [ArtifactRuntime, ArtifactSessions, ArtifactServiceLog, ArtifactBackups] }
+        label: { type: string }
+        location: { type: string, description: Stable relative location or service log filename, not credentials or file contents. }
+        status: { type: string, enum: [ok, unavailable], x-enum-varnames: [ArtifactOK, ArtifactUnavailable] }
+        detail: { type: string }
+        files: { type: integer, format: int64, minimum: 0 }
+        sizeBytes: { type: integer, format: int64, minimum: 0 }
+        growth: { $ref: "#/components/schemas/StorageGrowth" }
+    MaintenanceState:
+      type: object
+      required: [historyRetention, sampleRetention, logRotation, backupCount, backupsBytes]
+      properties:
+        historyRetention: { type: string }
+        sampleRetention: { type: string }
+        logRotation: { type: string }
+        backupCount: { type: integer, format: int64, minimum: 0 }
+        backupsBytes: { type: integer, format: int64, minimum: 0 }
+        lastBackupAt: { type: string, format: date-time, x-go-type: "*time.Time" }
     DependencyStatus:
       type: object
       required: [ok]
@@ -1264,6 +1590,12 @@ components:
         convoy_id: { type: string, nullable: true }
         workflow_id: { type: string, nullable: true }
         plan_workflow: { type: string, nullable: true }
+        review_workflow: { type: string, nullable: true }
+        review_design_sha256: { type: string, nullable: true, description: Design digest submitted to the independent reviewer. }
+        design_reviewed_sha256: { type: string, nullable: true, description: Exact design digest covered by the latest passing review. }
+        design_review_verdict: { type: string, nullable: true, description: Independent design review verdict for the current planning generation. }
+        design_review_reason: { type: string, nullable: true, description: Material findings or operator feedback returned to the Architect. }
+        design_review_summary: { type: string, nullable: true, description: Independent reviewer and plan-checker result summary. }
     DesignEdit:
       type: object
       required: [content, sha256]
@@ -1274,7 +1606,7 @@ components:
       type: object
       required: [note]
       properties:
-        note: { type: string, minLength: 1 }
+        note: { type: string, description: Optional feedback; blank requests a general design revision. }
     Run:
       type: object
       description: A run is a Gas City convoy; `id` is the convoy bead id.
@@ -1289,6 +1621,31 @@ components:
         target:
           type: string
           description: The target branch, when the convoy has one.
+        kind:
+          type: string
+          enum: [feature, qa, review, legacy]
+          description: The run track, or legacy when its metadata is unavailable.
+        source:
+          type: string
+          description: Specification, source feature, or reviewed change that started this run.
+        sourceRunId:
+          type: string
+          description: Finished feature run that a Manual QA run exercises.
+        sourceUrl:
+          type: string
+          description: Source specification or pull/merge request URL when recorded.
+        orderName:
+          type: string
+          description: Review order used for a one-off or automation-triggered Code Review.
+        createdAt:
+          type: string
+          format: date-time
+          x-go-type: string
+        nextAction:
+          $ref: "#/components/schemas/RunNextAction"
+        publishedHead:
+          type: string
+          description: Exact published feature revision available to Manual QA.
         unitIds:
           type: array
           items: { type: string }
@@ -1329,6 +1686,81 @@ components:
         gates:
           type: array
           items: { $ref: "#/components/schemas/RunGate" }
+        baseCommit:
+          type: string
+          description: Immutable dispatch commit used as the original change baseline.
+        publishedHead:
+          type: string
+          description: Published feature revision available to Manual QA.
+        nextAction:
+          $ref: "#/components/schemas/RunNextAction"
+        qa:
+          $ref: "#/components/schemas/ManualQAReport"
+        review:
+          $ref: "#/components/schemas/ReviewRun"
+    RunChanges:
+      type: object
+      required: [runId, state, baseCommit, worktree, files]
+      properties:
+        runId: { type: string }
+        state:
+          type: string
+          enum: [ready, empty, worktree_unavailable, baseline_unavailable]
+          description: Unavailable provenance and worktrees are distinct from a real empty diff.
+        baseCommit: { type: string, description: Immutable implementation baseline, or the published revision for QA. }
+        worktree: { type: string, description: Expected owned run worktree; never created by this read. }
+        files:
+          type: array
+          items: { $ref: "#/components/schemas/RunChange" }
+        selected:
+          $ref: "#/components/schemas/RunChange"
+    RunChange:
+      type: object
+      required: [path, oldPath, status, binary]
+      properties:
+        path: { type: string }
+        oldPath: { type: string, description: Original path for a rename, otherwise empty. }
+        status: { type: string, enum: [added, modified, deleted, renamed] }
+        binary: { type: boolean }
+        patch: { type: string, description: Present only on the selected file. }
+    RunNextAction:
+      type: object
+      description: Confirmed gc/beads state; never inferred from inactivity.
+      required: [state, currentStep, waitingFor, advanceBy]
+      properties:
+        state: { type: string, enum: [active, waiting, blocked, completed, unavailable] }
+        currentStep: { type: string }
+        waitingFor: { type: string }
+        advanceBy: { type: string, description: Who or what can advance the run. }
+        lastTransition: { type: string }
+        lastTransitionAt: { type: string, format: date-time, x-go-type: string }
+    ReviewRun:
+      type: object
+      required: [orderName, forge, repository, changeNumber, headSha, lanes, findings]
+      properties:
+        orderName: { type: string }
+        forge: { type: string, enum: [github, gitlab] }
+        host: { type: string }
+        repository: { type: string }
+        changeNumber: { type: integer }
+        changeUrl: { type: string }
+        headSha: { type: string }
+        verdict: { type: string }
+        posted: { type: boolean, x-go-type-skip-optional-pointer: false }
+        lanes: { type: array, items: { type: string } }
+        findings: { type: array, items: { $ref: "#/components/schemas/ReviewFinding" } }
+    ReviewFinding:
+      type: object
+      required: [claim, severity, confidence, evidence, suggestedFix]
+      properties:
+        path: { type: string }
+        line: { type: integer }
+        side: { type: string, enum: [old, new] }
+        claim: { type: string }
+        severity: { type: string }
+        confidence: { type: string }
+        evidence: { type: string }
+        suggestedFix: { type: string }
     GateActionResult:
       type: object
       required: [runId, gateId, attempt, action, outcome, operator]
@@ -1418,6 +1850,25 @@ components:
         lanes: { type: array, items: { type: string } }
         tokens: { type: integer, format: int64, x-go-type-skip-optional-pointer: false, description: "Recorded input, output and cache tokens across the review convoy." }
         costMicrousd: { type: integer, format: int64, x-go-type-skip-optional-pointer: false, description: Recorded cost in millionths of a US dollar when priced. }
+    QaOrderSettings:
+      type: object
+      required: [forge, repository]
+      properties:
+        forge: { type: string, enum: [github, gitlab] }
+        repository: { type: string }
+        host: { type: string }
+        rig: { type: string }
+        interval: { type: string }
+        timeout: { type: string }
+        description: { type: string }
+    QaOrder:
+      allOf:
+        - $ref: "#/components/schemas/QaOrderSettings"
+        - type: object
+          required: [name, enabled]
+          properties:
+            name: { type: string }
+            enabled: { type: boolean }
     ReviewOrderSettings:
       type: object
       required: [forge, repository]

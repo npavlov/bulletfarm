@@ -88,6 +88,7 @@ describe("RunCard", () => {
         tone="wait"
         status="awaiting approval"
         segments={["ok", "wait", "idle"]}
+        nextAction={{ currentStep: "Design review", waitingFor: "Operator approval", advanceBy: "Approve or revise the reviewed plan" }}
         actions={<Button size="sm">Review plan</Button>}
       />,
     );
@@ -96,6 +97,10 @@ describe("RunCard", () => {
     expect(screen.getByText("awaiting approval")).toHaveAttribute("data-tone", "wait");
     expect(screen.getByRole("img", { name: "Units: 1 done, 1 in motion, 1 not started" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review plan" })).toBeInTheDocument();
+    expect(card).toHaveTextContent("Current step");
+    expect(card).toHaveTextContent("Design review");
+    expect(card).toHaveTextContent("Operator approval");
+    expect(card).toHaveTextContent("Approve or revise the reviewed plan");
     await expectNoA11yViolations(container);
   });
 

@@ -23,7 +23,7 @@ class RunAbort < DesignFlow
       source = record(@run)
     elsif source['issue_type'] == 'convoy' && m['gc.synthetic'].to_s == 'true'
       roots = rows.select { |r| fields(r)['gc.formula_name'] == 'bulletfarm-review' && fields(r)['gc.input_convoy_id'] == requested }
-      raise 'expected one Witness workflow for this convoy' unless roots.size == 1
+      raise 'expected one Code Review workflow for this convoy' unless roots.size == 1
       @run = fields(roots.first).fetch('gc.var.review_bead')
       source = record(@run)
     end
@@ -35,7 +35,7 @@ class RunAbort < DesignFlow
     elsif m['bf.review_watch'] && m['bf.order_name'] && m['bf.change_number'] && m['bf.head_sha']
       return ['witness', @run]
     end
-    raise 'expected a Bullet Farm feature, Witness review or Manual QA run on this rig'
+    raise 'expected a Bullet Farm feature, Code Review review or Manual QA run on this rig'
   end
 
   # Follow only the pack's run identity and gc's native membership/source
@@ -52,7 +52,7 @@ class RunAbort < DesignFlow
       assignments = all.select { |row| fields(row)['bf.run_id'] == @run && fields(row)['bf.unit_id'] }.map { |row| row['id'] }.to_set
       name = Regexp.escape(@run)
       unit_title = /\AUnits for #{name}(?:, rework \d+)?\z/
-      crew_title = /\ACrew for #{name}(?:-rw-\d+)?: (?:backend|frontend|fullstack), (?:tested|untested), \d+\z/
+      crew_title = /\ACrew for #{name}(?:-rw-\d+)?: (?:backend|frontend|fullstack|security), (?:tested|untested), \d+\z/
       all.each do |convoy|
         next unless convoy['issue_type'] == 'convoy'
         title = convoy['title'].to_s

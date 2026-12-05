@@ -72,7 +72,9 @@ class WitnessCheck
     target = handoffs.first.fetch('id')
     tier = decision.fetch('tier')
     role = {'cheap' => 'reviewer-cheap', 'standard' => 'reviewer', 'strong' => 'reviewer-strong'}.fetch(tier)
-    settings = { 'intake_id' => @id, 'reviewer' => "#{@rig}/bulletfarm.#{role}", 'tier' => tier, 'rig' => @rig,
+    security_role = {'cheap' => 'reviewer-security-cheap', 'standard' => 'reviewer-security', 'strong' => 'reviewer-security-strong'}.fetch(tier)
+    settings = { 'intake_id' => @id, 'reviewer' => "#{@rig}/bulletfarm.#{role}",
+                 'security_reviewer' => "#{@rig}/bulletfarm.#{security_role}", 'tier' => tier, 'rig' => @rig,
                  'review_run' => @meta.fetch('bf.run_id'), 'workspace' => @workspace, 'gate' => File.join(@city, '.gc', 'bulletfarm', 'review-gates', @rig + '.sh') }
     decision.fetch('lanes').each { |row| settings['select_' + row.fetch('lane').tr('-', '_')] = 'true' }
     bindings = settings.flat_map { |key, value| ['--var', "#{key}=#{value}"] }
@@ -120,8 +122,16 @@ class WitnessCheck
 
   def verify_final
     record = final_record
-    verified(record, checked_lanes)
-    gc('bd', 'update', @id, '--set-metadata', "bf.final_digest=#{digest(record)}")
+    approved = verified(record, checked_lanes)
+    handoff = WitnessDecisions.handoff(record, approved)
+    path = File.join(@workspace, 'handoff.json')
+    Tempfile.create('handoff', @workspace) do |tmp|
+      tmp.write(JSON.generate(handoff))
+      tmp.flush
+      File.rename(tmp.path, path)
+    end
+    gc('bd', 'update', @id, '--set-metadata', "bf.final_digest=#{digest(record)}",
+       '--set-metadata', "bf.handoff_digest=#{digest(handoff)}")
   end
 
   def publish
@@ -131,6 +141,13 @@ class WitnessCheck
     end
     lanes = checked_lanes
     approved = verified(record, lanes)
+    path = File.join(@workspace, 'handoff.json')
+    raise 'verified handoff is missing; request a fresh manual review' unless File.file?(path) && !File.symlink?(path)
+    handoff = JSON.parse(File.binread(path))
+    expected = WitnessDecisions.handoff(record, approved)
+    unless handoff == expected && @intake['bf.handoff_digest'] == digest(handoff)
+      raise 'verified handoff changed after final review; request a fresh manual review'
+    end
     if @intake.fetch('bf.mode') == 'post'
       current, status = Open3.capture2('/bin/bash', File.join(__dir__, 'discussions.sh'),
                                        @city, @rig, @id, @workspace, '--current')
@@ -140,7 +157,7 @@ class WitnessCheck
         raise 'human discussions changed after final review; request a fresh review before posting'
       end
     end
-    WitnessPublication.new(@city, @rig, @id, @workspace, @intake).run(approved, lanes.map { |r| r.fetch('lane') })
+    WitnessPublication.new(@city, @rig, @id, @workspace, @intake).run(handoff.fetch('findings'), lanes.map { |r| r.fetch('lane') })
   end
 
   def digest(record)
@@ -175,9 +192,9 @@ end
 begin
   WitnessCheck.new(ARGV.fetch(0),ARGV.fetch(1),ENV.fetch('GC_BEAD_ID')).run
 rescue WitnessInfrastructureError => e
-  warn "witness gate: #{e.message}"
+  warn "code review gate: #{e.message}"
   exit 75
 rescue StandardError => e
-  warn "witness gate: #{e.message}"
+  warn "code review gate: #{e.message}"
   exit 1
 end

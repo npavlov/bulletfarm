@@ -62,10 +62,16 @@ def validate(plan, policy)
   needs = {}
   units.each do |u|
     keys = %w[id title surface acceptance needs]
-    fields(u, specialists ? keys + %w[role tester] : keys, 'unit')
     if specialists
-      raise ArgumentError, "unit role must be backend, frontend or fullstack" unless %w[backend frontend fullstack].include?(u['role'])
+      keys += %w[role tester]
+      keys << 'security_acceptance' if u.is_a?(Hash) && (u['role'] == 'security' || u.key?('security_acceptance'))
+    end
+    fields(u, specialists ? keys : keys, 'unit')
+    if specialists
+      raise ArgumentError, "unit role must be backend, frontend, fullstack or security" unless %w[backend frontend fullstack security].include?(u['role'])
       raise ArgumentError, 'unit tester must be a boolean' unless [true, false].include?(u['tester'])
+      raise ArgumentError, 'security_acceptance requires the security role' if u['role'] != 'security' && u.key?('security_acceptance')
+      strings(u['security_acceptance'], "#{u['id']}.security_acceptance") if u['role'] == 'security'
     end
     id = u['id']
     raise ArgumentError, "bad unit id #{id.inspect}" unless id.is_a?(String) && id.match?(/\A[a-z0-9][a-z0-9-]*\z/)

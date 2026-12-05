@@ -39,13 +39,15 @@ module PipelineBuild
           command('git','-C',tree,'merge','--ff-only',revision)
         end
       end
+      acceptance = u.fetch('acceptance') + u.fetch('security_acceptance', [])
       attrs = {'bf.run_id' => @run, 'bf.unit_id' => unit, 'bf.base_commit' => revision,
                'bf.unit_paths' => JSON.generate(snapshot.fetch('files').fetch(unit)),
                'bf.worktree' => tree, 'bf.branch' => "bulletfarm/unit-#{@run}/#{unit}",
                'bf.spec_dir' => File.expand_path(Pathname.new(@spec).relative_path_from(Pathname.new(@tree)).to_s, tree),
                'bf.receipt_dir' => report, 'bf.tester' => (specialist ? u.fetch('tester') : testing).to_s,
-               'bf.unit_acceptance' => JSON.generate(u.fetch('acceptance')),
+               'bf.unit_acceptance' => JSON.generate(acceptance),
                'bf.unit_needs' => JSON.generate(u.fetch('needs'))}
+      attrs['bf.security_acceptance'] = JSON.generate(u.fetch('security_acceptance')) if u.key?('security_acceptance')
       if specialist
         attrs['bf.implementation_role'] = u.fetch('role')
         attrs['bf.tier'] = 'cheap'
@@ -55,7 +57,7 @@ module PipelineBuild
       attrs['bf.success_gate'] = "#{scope}-pass-#{unit}" if prerequisites.include?(unit)
       if rows.empty?
         command(*@bd, 'create', u.fetch('title'), '--id', id, '--silent',
-                '--description', u.fetch('acceptance').join("\n"), '--metadata', JSON.generate(attrs))
+                '--description', acceptance.join("\n"), '--metadata', JSON.generate(attrs))
       elsif attrs.any? { |k, v| rows.first.fetch('metadata', {})[k] != v }
         raise "existing bead #{id} has a different assignment"
       end
@@ -75,7 +77,7 @@ module PipelineBuild
     # gc projects edges inside a drain onto workflow roots. Those roots
     # close on failure too. A same-store blocker outside the unit convoy
     # is projected literally onto each dependent step; only a pass closes it.
-    automatic_gate = selected.empty? && @meta['bf.mode'] == 'automatic' && @meta['bf.plan_assignment']
+    automatic_gate = selected.empty? && @meta['bf.mode'] == 'automatic'
     if automatic_gate
       verdict = "#{@run}-design-pass-#{field('plan_generation')}"
       old = JSON.parse(command(*@bd, 'list', '--all', '--id', verdict, '--json'))

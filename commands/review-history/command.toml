@@ -1,4 +1,4 @@
-description = "Read completed Witness reviews and their measured usage"
+description = "Read completed Code Review reviews and their measured usage"
 
 [bulletfarm]
 json = true

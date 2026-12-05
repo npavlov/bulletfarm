@@ -77,11 +77,11 @@ func TestSpecialistClaimFollowsNativeDrainMember(t *testing.T) {
 	transcript := strings.NewReader(`{"type":"assistant","timestamp":"2026-01-01T01:15:00Z","message":{"id":"one","model":"fixture","usage":{"input_tokens":7}}}
 {"type":"assistant","timestamp":"2026-01-01T02:15:00Z","message":{"id":"gap","model":"fixture","usage":{"input_tokens":2}}}
 {"type":"assistant","timestamp":"2026-01-01T03:15:00Z","message":{"id":"two","model":"fixture","usage":{"input_tokens":5}}}`)
-	records, err := readClaude(ctx, transcript, session{ID: "worker", Template: "example/bulletfarm.backend"}, claims["worker"])
+	records, err := readClaude(ctx, transcript, session{ID: "worker", Template: "example/bulletfarm.security"}, claims["worker"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(records) != 3 || records[0].RunID != "run-a" || records[0].UnitID != "data" || records[0].Role != "backend" || records[0].Tier != "cheap" ||
+	if len(records) != 3 || records[0].RunID != "run-a" || records[0].UnitID != "data" || records[0].Role != "security" || records[0].Tier != "cheap" ||
 		records[1].RunID != "" || records[1].UnitID != "" || records[2].RunID != "run-b" || records[2].UnitID != "search" {
 		t.Fatalf("unexpected specialist accounting: %+v", records)
 	}

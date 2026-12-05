@@ -1,0 +1,4 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+
+{"data":{"repository":{"pullRequests":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}

@@ -33,17 +33,22 @@ const MinGCVersion = "1.5.1"
 type Source interface {
 	GCVersion(ctx context.Context) (string, error)
 	ListRuns(ctx context.Context) ([]apigen.Run, error)
-	ListFeatures(ctx context.Context) ([]apigen.Run, error)
+	ListFeatures(ctx context.Context, includeCompleted ...bool) ([]apigen.Run, error)
 	GetRun(ctx context.Context, id string) (apigen.RunDetail, error)
 	GetRunProgress(ctx context.Context, id string) (apigen.RunDetail, error)
+	GetRunChanges(ctx context.Context, id, path string) (apigen.RunChanges, error)
 	ListOrders(ctx context.Context) ([]apigen.Order, error)
 	ListReviewOrders(ctx context.Context, pausedOnly bool) ([]apigen.ReviewOrder, error)
 	ChangeReviewOrder(ctx context.Context, action, name string, settings *apigen.ReviewOrderSettings) error
+	ListQaOrders(ctx context.Context) ([]apigen.QaOrder, error)
+	ChangeQaOrder(ctx context.Context, action, name string, settings *apigen.QaOrderSettings) error
 }
 
 // Client implements Source on top of a gcexec.Runner.
 type Client struct {
 	Runner gcexec.Runner
+	// CityDir locates generated review artifacts when the host has them.
+	CityDir string
 	// Rig, when set, is passed as --rig to commands that read a rig's bead
 	// store (convoys and their beads). Empty lets gc discover it.
 	Rig string
@@ -182,6 +187,17 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 	if err != nil {
 		return nil, asUpstream(op, err)
 	}
+	if c.Rig != "" {
+		runs, err = c.addRunMetadata(ctx, runs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	for i := range runs {
+		if runs[i].Kind == "" {
+			runs[i].Kind = "legacy"
+		}
+	}
 	sort.Slice(runs, func(i, j int) bool { return runs[i].Id < runs[j].Id })
 	return runs, nil
 }
@@ -227,6 +243,9 @@ func (c *Client) getRun(ctx context.Context, id string, projection runProjection
 	}
 	out, err := c.run(ctx, op, c.rigArgs("convoy", "status", id, "--json")...)
 	if err != nil {
+		if notFound := notFoundOr(err); errors.Is(notFound, ErrNotFound) && projection != runUnitsOnly {
+			return c.getReviewRun(ctx, id, projection)
+		}
 		return apigen.RunDetail{}, notFoundOr(err)
 	}
 	var res struct {

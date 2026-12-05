@@ -28,10 +28,10 @@ func (c *Client) RunDesign(ctx context.Context, action, id, note, expected strin
 			args = append(args, "--if-sha256", expected)
 		}
 	case "send-back":
-		if strings.TrimSpace(note) == "" {
-			return state, fmt.Errorf("%w: a revision note is required", ErrDesignAction)
+		args = append(args, "send-back", id)
+		if strings.TrimSpace(note) != "" {
+			args = append(args, "--note", note)
 		}
-		args = append(args, "send-back", id, "--note", note)
 	case "edit":
 		if edit == nil {
 			return state, fmt.Errorf("%w: a design and digest are required", ErrDesignAction)

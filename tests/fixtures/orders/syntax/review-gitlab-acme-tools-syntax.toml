@@ -1,7 +1,7 @@
 # Every TOML form a review order may use, in one file. Invented data.
 
   [order]   # indented header, trailing comment
-description = 'Witness: "quoted" \no escape in a literal string'
+description = 'Code Review: "quoted" \no escape in a literal string'
 trigger="cooldown"
 interval = "1h30m"
 exec	=	"gc bulletfarm review-sweep review-gitlab-acme-tools-syntax"

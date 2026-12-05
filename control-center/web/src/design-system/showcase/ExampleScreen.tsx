@@ -48,6 +48,7 @@ const columns: DataTableColumn<Unit>[] = [
 
 export function ExampleScreen() {
   const [mode, setMode] = useState<"manual" | "auto">("manual");
+  const [runTab, setRunTab] = useState("units");
   return (
     <ToastProvider>
       <AppShell
@@ -57,7 +58,7 @@ export function ExampleScreen() {
         }}
         tabs={[
           { id: "runs", label: "Runs", count: 3 },
-          { id: "witness", label: "Witness" },
+          { id: "witness", label: "Code Review" },
           { id: "guzzoline", label: "Guzzoline" },
           { id: "orders", label: "Orders" },
         ]}
@@ -103,6 +104,7 @@ export function ExampleScreen() {
               tokens={21904}
               tone="wait"
               status="awaiting approval"
+              nextAction={{ currentStep: "Design review", waitingFor: "Operator approval", advanceBy: "Approve or revise the reviewed plan" }}
               segments={["ok", "wait", "idle", "idle", "idle"]}
             />
             <RunCard
@@ -119,18 +121,25 @@ export function ExampleScreen() {
             <Tabs
               label="Run 0413"
               variant="secondary"
-              defaultValue="units"
+              value={runTab}
+              onChange={setRunTab}
+              panelId={id => `example-run-${id}-panel`}
               items={[
                 { id: "plan", label: "Plan" },
                 { id: "units", label: "Units", count: 4 },
                 { id: "diff", label: "Diff" },
               ]}
             />
-            <DataTable label="Units of run 0413" density="compact" columns={columns} rows={units} />
-            <Meter label="Run budget" value={21904} max={400000} unit="tok" />
-            <Mono variant="block" label="Spec">
-              specs/passwordless-sign-in.md
-            </Mono>
+            <div role="tabpanel" id={`example-run-${runTab}-panel`} aria-labelledby={`example-run-${runTab}-panel-tab`}>
+              {runTab === "units" && <>
+                <DataTable label="Units of run 0413" density="compact" columns={columns} rows={units} />
+                <Meter label="Run budget" value={21904} max={400000} unit="tok" />
+              </>}
+              {runTab === "plan" && <Mono variant="block" label="Spec">
+                specs/passwordless-sign-in.md
+              </Mono>}
+              {runTab === "diff" && <Mono variant="block" label="Diff">+ const ready = true;</Mono>}
+            </div>
           </Panel>
         </Grid>
       </AppShell>

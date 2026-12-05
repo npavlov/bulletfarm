@@ -44,6 +44,7 @@
                   "reason",
                   "decision",
                   "claim",
+                  "impact",
                   "severity",
                   "confidence",
                   "suggested_fix",
@@ -67,6 +68,10 @@
                     "const": "confirmed"
                   },
                   "claim": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "impact": {
                     "type": "string",
                     "pattern": "\\S"
                   },

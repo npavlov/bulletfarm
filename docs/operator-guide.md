@@ -1,0 +1,108 @@
+# Operator guide
+
+Bullet Farm turns a committed feature specification into a reviewed draft pull
+or merge request. Gas City orchestrates the work; the control center, CLI and
+MCP expose the same operator actions. This guide explains the operating model
+and the day-2 actions. The [five-command quickstart](../README.md#quickstart)
+sets up a first city and run.
+
+## Concepts
+
+| Concept | Meaning |
+|---|---|
+| **Rig** | The Git repository Bullet Farm works on. Its own checkout is never modified by a run. The rig profile supplies stack-specific build, test and lint commands. |
+| **City** | The Gas City workspace that binds rigs, provider tiers, orders and local settings. It is separate from every rig. |
+| **Run** | One Feature, AI Manual QA or Code Review execution. A Feature run has a type, source, pinned target commit, current phase and explicit next action. |
+| **Plan** | The Architect's `design.md` in the spec folder: technical design, bounded units, specialist assignments, acceptance criteria, dependencies and budget. It is committed with the implementation. |
+| **Hands** | The cheap-tier Backend, Frontend, Fullstack or Security specialists implementing full-flow units. Each has its own branch and worktree. Direct flow uses Solo instead. |
+| **Order** | A city's scheduled automation. Code Review watches eligible PRs/MRs; an AI Manual QA order watches for an observed draft becoming ready. |
+| **Budget** | A Guzzoline spending limit and the historical token/cost measurements used to evaluate it. |
+| **Harvest** | A finished run. Its draft and history remain inspectable; publication alone does not authorize worktree cleanup. |
+
+Gas City and Beads own live state. SQLite contains derived history only: run
+and review history, token observations, formula attempts, paired devices and
+storage measurements. Resetting derived history does not change live agents,
+convoys, branches or forge objects.
+
+## Daily operation
+
+### Start and inspect
+
+Start the city with `gc start CITY`, run `bulletfarm --city CITY preflight`, and
+start `bulletfarm-cc -city CITY`. The panel opens on **Runs**. A run explains
+what it is waiting for, who can advance it and the last confirmed transition.
+Use **Refresh** after repairing an external dependency; use the run's explicit
+action instead of editing Beads state by hand.
+
+### Dispatch a feature
+
+Choose **Runs → New run → Feature**, or run:
+
+```sh
+bulletfarm --city CITY dispatch specs/my-feature --flow full --mode manual
+```
+
+The spec must exist on the rig's fetched target branch. Dispatch records that
+branch and commit before creating a worktree. **Full** produces a design and
+specialist units; **direct** sends the whole spec to Solo. Full flow selects
+feature-local Tester work per unit; direct flow includes a Tester by default.
+
+Both full-flow modes require independent review of the exact `design.md`
+digest. **Automatic** proceeds when that review passes. **Manual** then waits
+for an operator to approve the reviewed plan or send it back. Review material
+findings before approving. Sending back creates a revision and requires another
+independent review; an optional note can focus that revision.
+
+During implementation, **Progress** shows unit and gate attempts, **Changes**
+shows committed and uncommitted files, and **Design** retains the reviewed
+revision. The integrate gate—not an agent—pushes the run branch and opens one
+draft only after all checks pass.
+
+### Review and QA
+
+A Code Review order can be report-only or can publish verified findings through
+its gate. Filters control authors, labels, target branches, paths and drafts.
+Security-sensitive changes receive an independent Security Reviewer. Reviewers
+record findings; only the publication gate writes to the forge.
+
+AI Manual QA tests a finished feature at its pinned published revision. Start
+it from the source run or configure a draft-to-ready QA order. QA derives a
+criterion-linked plan, executes browser or HTTP scenarios and records evidence.
+A QA run does not silently retest a different head.
+
+### Agents and terminal
+
+**Agents** lists live rig sessions with their role, run and unit. Open a session
+to inspect its assignment or suspend it. The local terminal opens the existing
+tmux session in the run worktree on the host. It is never exposed to paired
+devices or MCP.
+
+## Day-2 operations
+
+| Situation | Operator action |
+|---|---|
+| A run is waiting for plan approval | Read the prose, structured units and independent review result; approve or send back that exact revision. |
+| A gate failed | Open the attempt output, repair the cause and use the run's retry/rework action. The same role and tier are re-engaged; there is no automatic model escalation. |
+| An agent returned `blocked` | Read the blocking reason and resolve the spec, credentials or dependency. Bullet Farm does not spend retries on a blocked receipt. |
+| Dispatch was interrupted after creating a run | Resume with `bulletfarm --city CITY dispatch --resume RUN`. The original starting commit is retained. Legacy runs without one cannot be resumed. |
+| Review feedback requires changes | Use the run's rework flow with the selected review snapshot; new work is checked and published through the same gates. |
+| A run must stop | Use **Abort** or `bulletfarm abort RUN`. Preserve its history and inspect worktrees before cleanup. |
+| A draft exists | Keep the feature worktree through PR/MR approval and merge. Use **Health → Stale worktrees** only for eligible closed work. |
+| Spend is growing | Inspect **Guzzoline** by formula, run, unit, role and model. Configure model prices and budgets; missing prices or telemetry remain explicit rather than becoming zero cost. |
+| Storage is growing | Inspect **Health** for measured database/artifact growth. Back up SQLite, clean eligible stale worktrees and, only when intended, reset derived history. |
+| A remote device needs access | Enable LAN listening, restart the service and pair the device with a short-lived one-time QR/link. List and revoke paired devices in **Settings**. |
+| The service is unhealthy | Run `bulletfarm health`, `bulletfarm-cc service status` and inspect the log path from `bulletfarm-cc service logs`. |
+
+## Interfaces and references
+
+Except for the host-only terminal, operator actions have CLI, panel and MCP
+equivalents. The HTTP contract is `control-center/api/openapi.yaml`; MCP uses
+Streamable HTTP at `/mcp`.
+
+- [CLI and command selection](cli.md)
+- [Pipeline design and plan format](design.md) · [Roles and receipts](roles.md)
+- [Project profiles](profile.md) · [Repository rules](rules-catalogue.md)
+- [Code Review](witness.md) · [Review and QA orders](orders.md)
+- [Manual QA](manual-qa.md) · [Worktree lifecycle](worktrees.md)
+- [Guzzoline accounting](guzzoline.md) · [Service, network and MCP](service.md)
+- [Operator action/API parity](operator-actions.md)

@@ -35,7 +35,7 @@ function MenuDemo() {
             { id: "report", label: "Switch to report-only", onSelect: () => setChosen("Switch to report-only") },
             {
               id: "remove",
-              label: "Remove order: Witness stops watching acme/storefront",
+              label: "Remove order: Code Review stops watching acme/storefront",
               tone: "danger",
               onSelect: () => setChosen("Remove order"),
             },
@@ -94,7 +94,7 @@ export const actionsMoreSpecimens: Specimen[] = [
       <Stack>
         <span>
           The plan is written into <Link href="/runs/0413/spec">the spec file</Link> itself; see the{" "}
-          <Link href="https://docs.example.org/bulletfarm/witness">Witness guide</Link> for review orders.
+          <Link href="https://docs.example.org/bulletfarm/witness">Code Review guide</Link> for review orders.
         </span>
         <Row>
           <Link href="https://forge.example.com/acme/storefront/pull/128" variant="standalone">

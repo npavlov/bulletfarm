@@ -19,6 +19,14 @@ check() { /bin/bash "$T_ROOT/lib/plan.sh" "$1" "$c" widget "$r" specs/export "${
 write_plan .
 t_status "specialist example" 0 check json specialists
 t_eq "distinct roles and per-unit testing" 'backend:true,fullstack:false' "$(jq -r '[.units[] | .role+":"+(.tester|tostring)]|join(",")' <<< "$T_OUT")"
+write_plan '.units[0].role="security" | .units[0].security_acceptance=["Untrusted input is rejected without changing stored state."]'
+t_status "Security assignment carries explicit protection criteria" 0 check json specialists
+t_eq "Security criteria are distinct from ordinary behavior" 'security:Untrusted input is rejected without changing stored state.' "$(jq -r '.units[0] | .role+":"+.security_acceptance[0]' <<< "$T_OUT")"
+for change in '.units[0].role="security"' '.units[0].role="security" | .units[0].security_acceptance=[]' '.units[0].security_acceptance=["Not a Security unit"]'; do
+  write_plan "$change"
+  t_status "reject malformed Security contract: $change" 1 check json specialists
+done
+write_plan .
 for change in 'del(.units[0].role)' '.units[0].role="implementer"' '.units[0].role="designer"' 'del(.units[0].tester)' '.units[0].tester="false"' '.units=[]' '.crew=2' '.units[0].tier="strong"'; do
   write_plan "$change"
   t_status "reject malformed specialist contract: $change" 1 check json specialists

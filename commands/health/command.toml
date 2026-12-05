@@ -1,4 +1,4 @@
-description = "Check the running control center, Gas City and SQLite"
+description = "Check service, database, artifact growth and maintenance health"
 
 [bulletfarm]
 json = true

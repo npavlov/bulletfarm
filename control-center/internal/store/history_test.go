@@ -14,11 +14,14 @@ func TestImportFinishedHistory(t *testing.T) {
 	const prefix = "--rig demo bd list --json --limit 0 "
 	f.Set(prefix+"--type convoy --all", `[
 	  {"id":"c1","issue_type":"convoy","status":"open","metadata":{"bf.spec_path":"specs/example"},"dependencies":[{"type":"tracks","depends_on_id":"u1"}]},
+	  {"id":"qa1","issue_type":"convoy","title":"Manual QA: Example","status":"open","created_at":"2026-01-01T00:00:00Z","metadata":{"bf.qa_source":"c1"},"dependencies":[{"type":"tracks","depends_on_id":"q1"}]},
 	  {"id":"c2","issue_type":"convoy","status":"open","metadata":{"bf.spec_path":"specs/later"}},
 	  {"id":"system","issue_type":"convoy","status":"closed","metadata":{"gc.synthetic":"true"}}]`)
 	const records = `[
 	  {"id":"workflow","status":"closed","closed_at":"2026-01-02T00:00:00Z","metadata":{"gc.kind":"workflow","gc.input_convoy_id":"c1","gc.outcome":"pass","gc.formula_name":"build"}},
+	  {"id":"qa-workflow","status":"closed","closed_at":"2026-01-03T00:00:00Z","metadata":{"gc.kind":"workflow","gc.input_convoy_id":"qa1","gc.outcome":"pass","gc.formula_name":"bulletfarm-qa"}},
 	  {"id":"u1","status":"closed","metadata":{"bf.unit_id":"storage","bf.unit_attempts":2}},
+	  {"id":"q1","status":"closed","metadata":{"bf.unit_id":"qa","bf.role":"manual-qa","gc.outcome":"pass"}},
 	  {"id":"r1","status":"closed","metadata":{"bf.order_name":"review-example","bf.change_number":"17","bf.forge":"gitlab","bf.repository":"demo/store","bf.verdict":"pass","bf.findings_count":1,"bf.posted":true}}]`
 	f.Set(prefix+"--status closed", records)
 	for i := 0; i < 2; i++ {
@@ -29,12 +32,18 @@ func TestImportFinishedHistory(t *testing.T) {
 	for _, q := range []string{
 		"SELECT count(*) FROM runs",
 		"SELECT count(*) FROM runs WHERE id='c1' AND rig='demo' AND outcome='pass' AND formula='build'",
+		"SELECT count(*) FROM runs WHERE id='qa1' AND outcome='pass' AND formula='bulletfarm-qa' AND started_at='2026-01-01T00:00:00Z'",
+		"SELECT count(*) FROM units WHERE run_id='qa1' AND step_ref='qa' AND role='manual-qa'",
 		"SELECT count(*) FROM units WHERE run_id='c1' AND step_ref='storage' AND attempts=2",
 		"SELECT count(*) FROM reviews WHERE id='r1' AND change_number=17 AND posted=1 AND findings_count=1",
 	} {
 		var n int
-		if err := s.DB.QueryRow(q).Scan(&n); err != nil || n != 1 {
-			t.Fatalf("%s: %d, %v", q, n, err)
+		want := 1
+		if q == "SELECT count(*) FROM runs" {
+			want = 2
+		}
+		if err := s.DB.QueryRow(q).Scan(&n); err != nil || n != want {
+			t.Fatalf("%s: %d, want %d, %v", q, n, want, err)
 		}
 	}
 	f.Set(prefix+"--status closed", `[

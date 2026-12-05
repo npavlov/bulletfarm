@@ -23,7 +23,7 @@ worker="$(jq -er '.id_mapping["bulletfarm-unit.implement.iteration.1"]' <<< "$co
 root="$(jq -er '.root_id' <<< "$cooked")" || exit 1
 engine bd update "$worker" --status deferred --set-metadata "bf.budget_run=$main" --set-metadata bf.budget_hold=true >/dev/null || exit 1
 . "$T_ROOT/lib/worktree.sh"
-run_tree="$(bf_worktree_run "$rig" "$BULLETFARM_WORKTREE_BASE" "$main" main)" || exit 1
+run_tree="$(bf_worktree_run "$rig" "$BULLETFARM_WORKTREE_BASE" "$main" main "$(git -C "$rig" rev-parse refs/remotes/origin/main^{commit})")" || exit 1
 dirty="$(bf_worktree_unit "$rig" "$BULLETFARM_WORKTREE_BASE" "$main" modified)" || exit 1
 clean="$(bf_worktree_unit "$rig" "$BULLETFARM_WORKTREE_BASE" "$main" clean)" || exit 1
 unpublished="$(bf_worktree_unit "$rig" "$BULLETFARM_WORKTREE_BASE" "$main" unpublished)" || exit 1
@@ -47,15 +47,15 @@ t_status 'abort a QA run independently' 0 bf "$qa"
 t_eq 'QA state' aborted "$(field "$qa" '.metadata["bf.qa_state"]')"
 t_eq 'QA worker closed' closed "$(field "$held" '.status')"
 t_eq 'QA source preserved' open "$(field "$other" '.status')"
-review="$(engine bd create 'Witness intake' --status in_progress --metadata '{"bf.review_watch":"github/example/fixture/project","bf.order_name":"review-demo","bf.change_number":7,"bf.head_sha":"sample"}' --silent)" || exit 1
+review="$(engine bd create 'Code Review intake' --status in_progress --metadata '{"bf.review_watch":"github/example/fixture/project","bf.order_name":"review-demo","bf.change_number":7,"bf.head_sha":"sample"}' --silent)" || exit 1
 cooked="$(engine formula cook bulletfarm-review --attach "$review" --var "review_bead=$review" --var rig=demo --var "workspace=$T_SCRATCH/review" --var "gate=$gate" --json)" || exit 1
 review_root="$(jq -er '.root_id' <<< "$cooked")" || exit 1
 triage="$(jq -er '.id_mapping["bulletfarm-review.triage.iteration.1"]' <<< "$cooked")" || exit 1
 engine bd update "$triage" --status deferred >/dev/null || exit 1
-t_status 'abort Witness by its workflow ID' 0 bf "$review_root"
+t_status 'abort Code Review by its workflow ID' 0 bf "$review_root"
 t_eq 'review verdict recorded' cancel "$(field "$review" '.metadata["bf.review_outcome"]')"
 t_eq 'held reviewer closed' closed "$(field "$triage" '.status')"
-t_eq 'unrelated feature survives Witness abort' open "$(field "$other" '.status')"
+t_eq 'unrelated feature survives Code Review abort' open "$(field "$other" '.status')"
 engine bd close "$other" >/dev/null || exit 1
 t_status 'natural completion cannot be overwritten' 1 bf "$other"
 t_done

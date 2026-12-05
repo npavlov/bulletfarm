@@ -246,7 +246,7 @@ describe("Select", () => {
   });
 
   it("has no accessibility violations", async () => {
-    const { container } = render(<Select label="Repository" placeholder="Choose" options={repos} hint="Watched by Witness." />);
+    const { container } = render(<Select label="Repository" placeholder="Choose" options={repos} hint="Watched by Code Review." />);
     await expectNoA11yViolations(container);
   });
 });

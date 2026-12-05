@@ -1,4 +1,4 @@
-description = "Witness final reviewer: verifies specialist evidence and decides which findings are ready to publish."
+description = "Code Review final reviewer: verifies specialist evidence and decides which findings are ready to publish."
 scope = "rig"
 option_defaults = { model = "strong" }
 min_active_sessions = 0

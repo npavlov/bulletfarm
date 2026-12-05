@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,8 +33,10 @@ func TestOpenAppliesSchemaInWAL(t *testing.T) {
 		}
 	}
 	v, err := SchemaVersion(ctx, s.DB)
-	if err != nil || v != 3 {
-		t.Fatalf("schema version %d, %v", v, err)
+	migrations, loadErr := LoadMigrations(migrationFS)
+	want := migrations[len(migrations)-1].Version
+	if err != nil || loadErr != nil || v != want {
+		t.Fatalf("schema version %d, want %d: %v %v", v, want, err, loadErr)
 	}
 }
 
@@ -59,8 +62,9 @@ func TestReopenIsIdempotent(t *testing.T) {
 	}
 	var applied int
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied)
-	if applied != 3 {
-		t.Fatalf("migrations recorded %d times", applied)
+	migrations, err := LoadMigrations(migrationFS)
+	if err != nil || applied != len(migrations) {
+		t.Fatalf("migrations recorded %d times, want %d: %v", applied, len(migrations), err)
 	}
 }
 
@@ -88,20 +92,25 @@ func TestTokenUsageDeduplicatesBySource(t *testing.T) {
 func TestFailedMigrationRollsBack(t *testing.T) {
 	ctx := context.Background()
 	s := openTemp(t)
+	current, err := SchemaVersion(ctx, s.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf("%04d_half", current+1)
 	bad := fstest.MapFS{
 		"migrations/0001_initial.sql":  {Data: []byte("SELECT 1;")},
 		"migrations/0002_existing.sql": {Data: []byte("SELECT 1;")},
-		"migrations/0004_half.sql":     {Data: []byte("CREATE TABLE half_done(x); THIS IS NOT SQL;")},
+		"migrations/" + name + ".sql":  {Data: []byte("CREATE TABLE half_done(x); THIS IS NOT SQL;")},
 	}
-	if err := Migrate(ctx, s.DB, bad); err == nil || !strings.Contains(err.Error(), "0004_half") {
-		t.Fatalf("want error naming 0003_half, got %v", err)
+	if err := Migrate(ctx, s.DB, bad); err == nil || !strings.Contains(err.Error(), name) {
+		t.Fatalf("want error naming %s, got %v", name, err)
 	}
 	var n int
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name='half_done'`).Scan(&n)
 	if n != 0 {
 		t.Fatal("partial migration left a table behind")
 	}
-	if v, _ := SchemaVersion(ctx, s.DB); v != 3 {
+	if v, _ := SchemaVersion(ctx, s.DB); v != current {
 		t.Fatalf("schema version moved to %d", v)
 	}
 }

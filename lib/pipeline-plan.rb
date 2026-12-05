@@ -1,5 +1,7 @@
 require 'json'
 
+class DesignRevisionRequested < StandardError; end
+
 module PipelinePlan
   def queue_architect
     generation = field('plan_generation').to_s
@@ -38,15 +40,57 @@ module PipelinePlan
       root = roots.first.fetch('id')
       raise 'unexpected planning workflow' unless record(root).fetch('metadata')['gc.formula_name'] == 'bulletfarm-plan'
     end
-    update('plan_assignment' => id, 'plan_workflow' => root, 'phase' => 'planning')
+    update('plan_assignment' => id, 'plan_workflow' => root, 'phase' => 'planning',
+           'review_assignment' => '', 'review_workflow' => '', 'review_design_sha256' => '',
+           'design_reviewed_sha256' => '')
+    state
+  end
+
+  def queue_design_review
+    generation = field('plan_generation').to_s
+    snapshot = inspect_design
+    digest = snapshot.fetch('sha256')
+    # The full digest makes retries idempotent and gives every edited revision
+    # its own assignment, even when a person edits without a new Architect run.
+    id = "#{@run}-review-#{generation}-#{digest}"
+    attrs = {'bf.run_id' => @run, 'bf.mode' => field('mode'), 'bf.worktree' => @tree,
+             'bf.spec_dir' => @spec, 'bf.receipt_dir' => File.join(@city, '.gc/bulletfarm/receipts', @run),
+             'bf.city' => @city, 'bf.rig' => @name, 'bf.rig_dir' => @rig, 'bf.worktree_base' => @base,
+             'bf.plan_generation' => generation,
+             'bf.plan_assignment' => @meta.fetch('bf.plan_assignment', "#{@run}-plan-#{generation}"),
+             'bf.design_sha256' => digest}
+    rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
+    if rows.empty?
+      command(*@bd, 'create', "Review design #{@run}, revision #{generation}", '--id', id, '--silent',
+              '--metadata', JSON.generate(attrs))
+    elsif attrs.any? { |k, v| rows.first.fetch('metadata', {})[k] != v }
+      raise 'existing design review assignment has different metadata'
+    end
+    roots = record(id).fetch('dependencies', []).select { |d| d['dependency_type'] == 'blocks' }
+    raise 'unexpected design review dependencies' if roots.size > 1
+    if roots.empty?
+      gate = command('/bin/bash', File.join(__dir__, 'review-gate.sh'), 'install',
+                     @city, @name, @rig, @base, @run, id).strip
+      outcome = JSON.parse(command(*@gc, 'formula', 'cook', 'bulletfarm-design-review', '--attach', id,
+        '--var', "reviewer=#{@name}/bulletfarm.design-reviewer", '--var', "run_id=#{@run}",
+        '--var', "assignment=#{id}", '--var', "review_gate=#{gate}", '--json'))
+      root = outcome.fetch('root_id')
+    else
+      root = roots.first.fetch('id')
+      raise 'unexpected design review workflow' unless record(root).fetch('metadata')['gc.formula_name'] == 'bulletfarm-design-review'
+    end
+    raise 'design changed while review was being queued' unless inspect_design.fetch('sha256') == digest
+    update('review_assignment' => id, 'review_workflow' => root, 'review_design_sha256' => digest,
+           'design_reviewed_sha256' => '', 'design_review_verdict' => '', 'phase' => 'reviewing')
     state
   end
 
   def send_back(note)
     raise 'expected manual mode' unless field('mode') == 'manual'
-    raise 'send-back needs a nonempty note' unless note && !note.strip.empty?
+    note = 'Revise the current design.' if note.nil? || note.strip.empty?
     if field('phase') == 'awaiting_approval'
-      update('replan_note' => note, 'plan_generation' => Integer(field('plan_generation')) + 1, 'phase' => 'replanning')
+      update('replan_note' => note, 'plan_generation' => Integer(field('plan_generation')) + 1,
+             'design_reviewed_sha256' => '', 'phase' => 'replanning')
     elsif @meta['bf.replan_note'] == note && field('phase') == 'planning'
       return state
     elsif field('phase') != 'replanning' || @meta['bf.replan_note'] != note
@@ -64,18 +108,67 @@ module PipelinePlan
                 'design_sha256' => snapshot.fetch('sha256'), 'unit_ids' => ids,
                 'single_agent' => ids.size == 1, 'replanned' => generation != '1'}
     expected.each { |key, value| raise "receipt #{key} disagrees with the design" unless receipt[key] == value }
-    if field('mode') == 'manual'
-      raise 'manual design must wait for approval' unless receipt['dispatch'].nil?
-      submit(generation)
-    else
-      actual = {'convoy_id' => field('unit_convoy'), 'workflow_id' => field('build_workflow')}
-      raise 'receipt dispatch does not match the implementation' unless receipt['dispatch'] == actual &&
-        field('phase') == 'implementing' && field('design_sha256') == snapshot.fetch('sha256')
-      verdict = "#{@run}-design-pass-#{generation}"
-      item = record(verdict)
-      raise 'unexpected design verdict' unless item.fetch('metadata')['bf.design_sha256'] == snapshot.fetch('sha256')
-      command(*@bd, 'close', verdict, '--reason', 'Architect receipt and accepted design verified') unless item['status'] == 'closed'
-      state
+    raise 'the Architect must leave dispatch to the reviewed design gate' unless receipt['dispatch'].nil?
+    queue_design_review
+  end
+
+  def verify_review(assignment, receipt_path)
+    raise 'stale design review assignment' unless field('review_assignment') == assignment
+    assigned = record(assignment).fetch('metadata')
+    generation = field('plan_generation').to_s
+    raise 'review assignment belongs to another run or generation' unless
+      assigned['bf.run_id'] == @run && assigned['bf.plan_generation'].to_s == generation &&
+      assigned['bf.design_sha256'] == field('review_design_sha256')
+    receipt = JSON.parse(File.read(receipt_path))
+    snapshot = inspect_design
+    units = snapshot.fetch('plan').fetch('units')
+    ids = units.map { |u| u.fetch('id') }
+    expected = {'mode' => field('mode'), 'design_path' => @design, 'spec_dir' => @spec,
+                'design_sha256' => snapshot.fetch('sha256'), 'plan_generation' => generation.to_i,
+                'unit_ids' => ids}
+    expected.each { |key, value| raise "review receipt #{key} disagrees with the assigned design" unless receipt[key] == value }
+    raise 'review verdict differs from the assigned revision' unless snapshot.fetch('sha256') == assigned['bf.design_sha256']
+    raise 'completed design review requires a verdict' unless receipt['status'] == 'done' && %w[pass revise].include?(receipt['verdict'])
+
+    if receipt['verdict'] == 'revise'
+      raise 'a returned design is already superseded' unless field('phase') == 'reviewing'
+      findings = receipt.fetch('findings')
+      raise 'revision requires material findings' unless findings.is_a?(Array) && !findings.empty?
+      findings.each do |finding|
+        raise 'finding names an unknown unit' if finding['unit_id'] && !ids.include?(finding['unit_id'])
+        raise 'finding must include a concrete required change' unless finding['required_change'].is_a?(String) && !finding['required_change'].strip.empty?
+      end
+      reason = ([receipt.fetch('summary')] + findings.map do |finding|
+        location = finding['unit_id'] || finding['criterion'] || finding.fetch('area')
+        "#{location}: #{finding.fetch('defect')} Required change: #{finding.fetch('required_change')}"
+      end).join("\n")
+      update('design_review_reason' => reason, 'design_review_verdict' => 'revise',
+             'design_review_summary' => receipt.fetch('summary'), 'design_review_receipt' => receipt_path,
+             'replan_note' => reason, 'plan_generation' => generation.to_i + 1, 'phase' => 'replanning')
+      queue_architect
+      raise DesignRevisionRequested, reason
     end
+
+    digest = snapshot.fetch('sha256')
+    update('design_reviewed_sha256' => digest, 'design_review_verdict' => 'pass',
+           'design_review_summary' => receipt.fetch('summary'), 'design_review_receipt' => receipt_path)
+    if field('mode') == 'manual'
+      if field('phase') == 'reviewing'
+        inspect_design
+        update('approval_id' => gate, 'phase' => 'awaiting_approval')
+      elsif !%w[awaiting_approval approved implementing].include?(field('phase'))
+        raise 'passing review cannot release the current run phase'
+      end
+      return state
+    end
+
+    accept_design if field('phase') == 'reviewing'
+    start_units if field('phase') == 'approved'
+    raise 'passing automatic review did not release implementation' unless field('phase') == 'implementing' && field('design_sha256') == digest
+    verdict = "#{@run}-design-pass-#{generation}"
+    item = record(verdict)
+    raise 'unexpected design verdict' unless item.fetch('metadata')['bf.design_sha256'] == digest
+    command(*@bd, 'close', verdict, '--reason', 'Independent review and accepted design verified') unless item['status'] == 'closed'
+    state
   end
 end

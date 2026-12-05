@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "bulletfarm/architect/v1",
   "title": "Architect receipt",
-  "description": "Written by the architect when it finishes its step. The step's gate validates it, then checks design.md and, in automatic mode, the dispatch it names. See docs/roles.md.",
+  "description": "Written by the architect when it finishes its step. The step's gate validates the receipt and design.md, then queues an independent design review. See docs/roles.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["receipt", "role", "run_id", "bead_id", "attempt", "status", "summary", "mode", "spec_dir"],
@@ -34,19 +34,8 @@
       "description": "Points a person should settle; also written into design.md."
     },
     "dispatch": {
-      "description": "Automatic mode only: what the dispatch command printed after it created the units. Null in manual mode.",
-      "oneOf": [
-        { "type": "null" },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["convoy_id", "workflow_id"],
-          "properties": {
-            "convoy_id": { "type": "string", "minLength": 1 },
-            "workflow_id": { "type": "string", "minLength": 1 }
-          }
-        }
-      ]
+      "description": "Always null. Only the trusted gate may dispatch, after independent design review and any required human approval.",
+      "type": "null"
     }
   },
   "allOf": [
@@ -65,14 +54,6 @@
     {
       "if": { "properties": { "single_agent": { "const": false } }, "required": ["single_agent"] },
       "then": { "properties": { "unit_ids": { "minItems": 2 } } }
-    },
-    {
-      "if": { "properties": { "mode": { "const": "manual" } } },
-      "then": { "properties": { "dispatch": { "type": "null" } } }
-    },
-    {
-      "if": { "properties": { "mode": { "const": "automatic" }, "status": { "const": "done" } } },
-      "then": { "properties": { "dispatch": { "type": "object" } } }
     }
   ]
 }

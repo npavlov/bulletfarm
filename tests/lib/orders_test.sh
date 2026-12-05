@@ -30,7 +30,7 @@ json() { bf_order_json "$1" | jq -cS "${2:-.}"; }
 t_eq "billing: defaults filled in" \
   "$(jq -cS . <<EOF
 {"name":"review-gitlab-acme-billing","file":"$BL",
- "description":"Witness: review new merge requests of acme/billing (GitLab)",
+ "description":"Code Review: review new merge requests of acme/billing (GitLab)",
  "enabled":false,"interval":"15m","interval_seconds":900,"timeout":"",
  "forge":"gitlab","host":"gitlab.com","repository":"acme/billing",
  "mode":"report","rig":"","reviewed_label":"ai-reviewed",
@@ -47,7 +47,7 @@ t_eq "storefront: filters as written" \
   "$(json "$SF" .filters)"
 
 # Every TOML form the subset allows, read exactly.
-t_eq "literal string kept verbatim" '"Witness: \"quoted\" \\no escape in a literal string"' "$(json "$SX" .description)"
+t_eq "literal string kept verbatim" '"Code Review: \"quoted\" \\no escape in a literal string"' "$(json "$SX" .description)"
 t_eq "\\u escape decoded" '"bot: reviewed ✓"' "$(json "$SX" .reviewed_label)"
 t_eq "multi-line list with comments and a trailing comma" '["renovate[bot]","dana.dev","erik_dev"]' "$(json "$SX" .filters.authors)"
 t_eq "globs kept as written" '["src/*.go","docs/**","web/app/[a-z]?.ts"]' "$(json "$SX" .filters.paths)"

@@ -1,0 +1,4 @@
+description = "Configure an AI Manual QA automation for a pull or merge request"
+
+[bulletfarm]
+json = true

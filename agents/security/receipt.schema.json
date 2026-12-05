@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/implementer/v1",
+  "title": "Hand (implementer) receipt",
+  "description": "Written by a Hand when it finishes one attempt at one unit. The unit's gate validates it, checks the commits and paths against the unit's surface, and re-runs the project profile's commands itself. See docs/roles.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["receipt", "role", "run_id", "bead_id", "attempt", "status", "summary", "unit_id", "worktree", "branch"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/implementer/v1" },
+    "role": { "const": "implementer" },
+    "run_id": { "type": "string", "minLength": 1, "description": "bf.run_id of the claimed bead." },
+    "bead_id": { "type": "string", "minLength": 1, "description": "The claimed step bead (one attempt of the unit)." },
+    "attempt": { "type": "integer", "minimum": 1, "description": "gc.attempt of the claimed bead; 1 when absent." },
+    "status": { "enum": ["done", "blocked"] },
+    "summary": { "type": "string", "minLength": 1, "description": "What changed, for the integrator and the PR description." },
+    "blocked_reason": { "type": "string", "minLength": 1 },
+    "unit_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "The unit id from design.md." },
+    "worktree": { "type": "string", "pattern": "^/", "description": "Absolute path of the worktree the Hand worked in." },
+    "branch": { "type": "string", "minLength": 1, "description": "The branch its commits are on." },
+    "commits": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sha", "subject"],
+        "properties": {
+          "sha": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
+          "subject": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "Commits this attempt made, oldest first, full SHAs. Each carries the trailer 'Bulletfarm-Unit: <unit_id>'."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "status"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "pattern": "^[^/]" },
+          "status": { "enum": ["added", "modified", "deleted", "renamed"] },
+          "old_path": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "Every path the commits change, relative to the worktree root."
+    },
+    "outside_surface": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "why"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "why": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "Paths in files that lie outside the unit's surface, each with the reason. A path outside the surface that is not listed here fails the gate."
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "command", "exit_code"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "description": "The project profile's key for the command, e.g. build, test, lint." },
+          "command": { "type": "string", "minLength": 1, "description": "The command as run, copied from the profile." },
+          "exit_code": { "type": "integer" }
+        }
+      },
+      "description": "Profile commands the Hand ran on its last pass. The gate re-runs its own; this is the Hand's account, not the verdict."
+    },
+    "acceptance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion", "met", "evidence"],
+        "properties": {
+          "criterion": { "type": "string", "minLength": 1, "description": "One acceptance criterion of the unit, as written in design.md." },
+          "met": { "type": "boolean" },
+          "evidence": { "type": "string", "minLength": 1, "description": "A test name, a command output line, or a file:line." }
+        }
+      },
+      "description": "One entry per acceptance criterion of the unit."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "blocked" } } },
+      "then": { "required": ["blocked_reason"] }
+    },
+    {
+      "if": { "properties": { "status": { "const": "done" } } },
+      "then": {
+        "required": ["commits", "files", "outside_surface", "commands", "acceptance"],
+        "properties": {
+          "commits": { "minItems": 1 },
+          "files": { "minItems": 1 },
+          "commands": { "items": { "properties": { "exit_code": { "const": 0 } } } },
+          "acceptance": { "minItems": 1, "items": { "properties": { "met": { "const": true } } } }
+        }
+      }
+    }
+  ]
+}

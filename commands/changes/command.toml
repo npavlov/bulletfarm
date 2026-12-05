@@ -1,0 +1,4 @@
+description = "Inspect changed files and patches in a run worktree"
+
+[bulletfarm]
+json = true

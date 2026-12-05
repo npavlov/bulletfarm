@@ -19,6 +19,12 @@ export interface PlanUnit {
   surface?: string;
   /** What must be true when the unit is done, one sentence each. */
   acceptance?: readonly string[];
+  /** Additional observable protection criteria for a Security unit. */
+  securityAcceptance?: readonly string[];
+  /** The fixed implementation specialist selected by the Architect. */
+  role?: string;
+  /** Whether an independent Tester checks this unit's feature-local behavior. */
+  tester?: boolean;
   /** Ids of the units that must finish first. Empty or absent: it starts first. */
   needs?: readonly string[];
   /** Only once the run is going. Default "idle" when a status is given. */
@@ -94,6 +100,12 @@ export function PlanView({ crew, budget, summary, units, notNeeded, actions }: P
             const tone = unit.tone ?? (unit.status ? "idle" : undefined);
             const status = unit.status ?? (unit.tone ? toneWords[unit.tone] : undefined);
             const needs = unit.needs && unit.needs.length > 0 ? `needs ${unit.needs.join(", ")}` : "starts first";
+            const assignment = [
+              unit.role ? `${unit.role[0]?.toUpperCase()}${unit.role.slice(1)} Hand` : undefined,
+              unit.tester === undefined ? undefined : unit.tester ? "independent Tester" : "no independent Tester",
+              unit.surface,
+              needs,
+            ].filter(Boolean).join(" · ");
             return (
               <li key={unit.id} className={styles.unit}>
                 <span className={styles.unitId}>{unit.id}</span>
@@ -102,10 +114,17 @@ export function PlanView({ crew, budget, summary, units, notNeeded, actions }: P
                     <span className={styles.unitTitle}>{unit.title}</span>
                     {tone && status ? <Pill tone={tone}>{status}</Pill> : null}
                   </div>
-                  <p className={styles.unitMeta}>{[unit.surface, needs].filter(Boolean).join(" · ")}</p>
+                  <p className={styles.unitMeta}>{assignment}</p>
                   {unit.acceptance && unit.acceptance.length > 0 ? (
                     <ul className={styles.acceptance} aria-label={`Acceptance for ${unit.id}`}>
                       {unit.acceptance.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {unit.securityAcceptance && unit.securityAcceptance.length > 0 ? (
+                    <ul className={styles.acceptance} aria-label={`Security acceptance for ${unit.id}`}>
+                      {unit.securityAcceptance.map((line) => (
                         <li key={line}>{line}</li>
                       ))}
                     </ul>

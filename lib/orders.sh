@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# lib/orders.sh — Witness review orders: one file per watched repository.
+# lib/orders.sh — Code Review review orders: one file per watched repository.
 #
 # A review order is a gc order file in the city, <city>/orders/review-*.toml.
 # Its [order] table is gc's own (trigger, interval, enabled, exec); its

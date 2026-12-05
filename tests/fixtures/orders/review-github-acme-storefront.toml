@@ -1,8 +1,8 @@
-# Witness review order for acme/storefront on GitHub (docs/orders.md).
+# Code Review review order for acme/storefront on GitHub (docs/orders.md).
 # Report-only: findings are recorded, nothing is posted to the forge.
 
 [order]
-description = "Witness: review new pull requests of acme/storefront (GitHub)"
+description = "Code Review: review new pull requests of acme/storefront (GitHub)"
 trigger = "cooldown"
 interval = "5m"
 exec = "gc bulletfarm review-sweep review-github-acme-storefront"

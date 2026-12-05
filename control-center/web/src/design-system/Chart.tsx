@@ -46,6 +46,9 @@ const LABEL_GAP = 6;
 const RIGHT_PAD = 6;
 /** Side of a line chart's square marker. */
 const MARKER = 8;
+/** Each series also has a non-colour key. */
+const DASHES = ["", "8 4", "2 3", "10 3 2 3"] as const;
+const MARKER_NAMES = ["square", "circle", "diamond", "triangle"] as const;
 
 interface Box {
   width: number;
@@ -85,6 +88,37 @@ function valueAt(series: ChartSeries, index: number): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+function SeriesPattern({ id, index }: { id: string; index: number }) {
+  return <pattern id={id} data-series={index + 1} data-pattern={index + 1} width="8" height="8" patternUnits="userSpaceOnUse">
+    <rect className={styles.patternBase} width="8" height="8" />
+    {index === 0 && <path className={styles.patternCut} d="M0 2H8 M0 6H8" />}
+    {index === 1 && <path className={styles.patternCut} d="M-2 2L2-2 M0 8L8 0 M6 10L10 6" />}
+    {index === 2 && <path className={styles.patternCut} d="M-2 2L2-2 M0 8L8 0 M6 10L10 6 M-2 6L2 10 M0 0L8 8 M6-2L10 2" />}
+    {index === 3 && <><circle className={styles.patternDot} cx="2" cy="2" r="1" /><circle className={styles.patternDot} cx="6" cy="6" r="1" /></>}
+  </pattern>;
+}
+
+function LineMarker({ index, x, y, title }: { index: number; x: number; y: number; title?: string }) {
+  const caption = title ? <title>{title}</title> : null;
+  const common = { className: styles.marker, "data-marker": MARKER_NAMES[index] };
+  if (index === 1) return <circle {...common} cx={x} cy={y} r={MARKER / 2}>{caption}</circle>;
+  if (index === 2) return <path {...common} d={`M${x} ${y - MARKER / 2}L${x + MARKER / 2} ${y}L${x} ${y + MARKER / 2}L${x - MARKER / 2} ${y}Z`}>{caption}</path>;
+  if (index === 3) return <path {...common} d={`M${x} ${y - MARKER / 2 - 1}L${x + MARKER / 2 + 1} ${y + MARKER / 2}L${x - MARKER / 2 - 1} ${y + MARKER / 2}Z`}>{caption}</path>;
+  return <rect {...common} x={x - MARKER / 2} y={y - MARKER / 2} width={MARKER} height={MARKER}>{caption}</rect>;
+}
+
+function LegendSymbol({ kind, index, patternBase }: { kind: ChartKind; index: number; patternBase: string }) {
+  if (kind === "line") return <svg className={styles.swatch} data-series={index + 1} viewBox="0 0 20 14" aria-hidden="true">
+    <path className={styles.legendLine} d="M1 7H19" strokeDasharray={DASHES[index]} data-dash={DASHES[index] || "solid"} />
+    <LineMarker index={index} x={10} y={7} />
+  </svg>;
+  const id = `${patternBase}-legend-${index + 1}`;
+  return <svg className={styles.swatch} viewBox="0 0 20 14" aria-hidden="true">
+    <defs><SeriesPattern id={id} index={index} /></defs>
+    <rect className={styles.legendFill} x="1" y="1" width="18" height="12" fill={`url(#${id})`} />
+  </svg>;
+}
+
 /** Token spend over time, by role or by model: grouped bars, stacked bars or lines. */
 export function Chart({
   kind,
@@ -98,6 +132,7 @@ export function Chart({
   empty = "Nothing to show yet.",
 }: ChartProps) {
   const captionId = useId();
+  const patternBase = `${useId().replace(/:/g, "")}-series`;
   const [plot, setPlot] = useState<HTMLDivElement | null>(null);
   const box = useBox(plot);
 
@@ -132,13 +167,14 @@ export function Chart({
               series={shown}
               values={values}
               totals={totals}
+              patternBase={patternBase}
               label={(s, i, v) => `${s} · ${categories[i] ?? ""}: ${withUnit(v)}`}
             />
           </div>
           <ul className={styles.legend}>
             {shown.map((s, i) => (
               <li key={i} className={styles.item}>
-                <span className={styles.swatch} data-series={i + 1} />
+                <LegendSymbol kind={kind} index={i} patternBase={patternBase} />
                 {s.name}
               </li>
             ))}
@@ -183,12 +219,13 @@ interface PlotProps {
   /** values[series][category], already cleaned. */
   values: readonly number[][];
   totals: readonly number[];
+  patternBase: string;
   /** The hover text of one value. */
   label: (series: string, category: number, value: number) => string;
 }
 
 /** The drawing, at the plot's real pixel size so text keeps its size. Hidden from assistive technology: the table carries the data. */
-function Plot({ kind, box, categories, series, values, totals, label }: PlotProps) {
+function Plot({ kind, box, categories, series, values, totals, patternBase, label }: PlotProps) {
   const { width, height, em } = box;
   const charWidth = em * CHAR_EM;
 
@@ -214,6 +251,10 @@ function Plot({ kind, box, categories, series, values, totals, label }: PlotProp
 
   return (
     <svg className={styles.svg} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      {kind !== "line" && <defs>{series.map((_, i) => {
+        const id = `${patternBase}-${i + 1}`;
+        return <SeriesPattern key={id} id={id} index={i} />;
+      })}</defs>}
       {ticks.map((tick, i) => (
         <g key={tick}>
           <line
@@ -242,6 +283,7 @@ function Plot({ kind, box, categories, series, values, totals, label }: PlotProp
                 key={`${c}-${i}`}
                 className={styles.bar}
                 data-series={i + 1}
+                fill={`url(#${patternBase}-${i + 1})`}
                 x={x0 + i * barWidth}
                 y={yTop}
                 width={barWidth}
@@ -269,6 +311,7 @@ function Plot({ kind, box, categories, series, values, totals, label }: PlotProp
                 key={`${c}-${i}`}
                 className={styles.bar}
                 data-series={i + 1}
+                fill={`url(#${patternBase}-${i + 1})`}
                 x={x}
                 y={yTop}
                 width={barWidth}
@@ -286,19 +329,8 @@ function Plot({ kind, box, categories, series, values, totals, label }: PlotProp
           const points = row.map((value, c) => `${c === 0 ? "M" : "L"}${center(c)} ${y(value)}`).join(" ");
           return (
             <g key={i} data-series={i + 1}>
-              <path className={styles.line} d={points} />
-              {row.map((value, c) => (
-                <rect
-                  key={c}
-                  className={styles.marker}
-                  x={center(c) - MARKER / 2}
-                  y={y(value) - MARKER / 2}
-                  width={MARKER}
-                  height={MARKER}
-                >
-                  <title>{label(s.name, c, value)}</title>
-                </rect>
-              ))}
+              <path className={styles.line} d={points} strokeDasharray={DASHES[i]} data-dash={DASHES[i] || "solid"} />
+              {row.map((value, c) => <LineMarker key={c} index={i} x={center(c)} y={y(value)} title={label(s.name, c, value)} />)}
             </g>
           );
         })}

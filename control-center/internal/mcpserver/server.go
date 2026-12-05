@@ -45,6 +45,10 @@ type runView struct {
 	ID           string `json:"id" jsonschema:"Run convoy id"`
 	ProgressOnly bool   `json:"progressOnly,omitempty" jsonschema:"Skip the design document"`
 }
+type runChangesRequest struct {
+	ID   string `json:"id" jsonschema:"Run convoy id"`
+	Path string `json:"path,omitempty" jsonschema:"Changed file whose patch should be returned"`
+}
 
 type gateRequest struct {
 	ID   string `json:"id" jsonschema:"Feature run id"`
@@ -94,11 +98,15 @@ type orderToggle struct {
 	Name    string `json:"name"`
 	Enabled bool   `json:"enabled"`
 }
+type qaOrderSettings struct {
+	Name     string                 `json:"name"`
+	Settings apigen.QaOrderSettings `json:"settings"`
+}
 
 func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "bulletfarm", Version: version.Get().Version}, nil)
 	noArgs := func(path string) func(empty) (string, any) { return func(empty) (string, any) { return path, nil } }
-	bind(server, api, "get_budgets", "Read run, UTC day and daily Witness token limits, consumption, warnings and exhausted scopes.", "GET", func(in apigen.GetBudgetsParams) (string, any) {
+	bind(server, api, "get_budgets", "Read run, UTC day and daily Code Review token limits, consumption, warnings and exhausted scopes.", "GET", func(in apigen.GetBudgetsParams) (string, any) {
 		return "/api/v1/budgets?run=" + url.QueryEscape(in.Run), nil
 	})
 	bind(server, api, "set_budget", "Set a city or run token limit. Zero disables the limit; inherit restores the default for a named run.", "PUT", func(in apigen.BudgetChange) (string, any) { return "/api/v1/budgets", in })
@@ -112,21 +120,35 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		}
 		return "/api/v1/usage?" + q.Encode(), nil
 	})
+	bind(server, api, "get_usage_report", "Reconcile formula executions and per-attempt agent tokens, cost, elapsed time and observable handoff waiting. Select a run for its drilldown.", "GET", func(in apigen.GetUsageReportParams) (string, any) {
+		if in.Run == "" {
+			return "/api/v1/usage/report", nil
+		}
+		return "/api/v1/usage/report?run=" + url.QueryEscape(in.Run), nil
+	})
 	bind(server, api, "list_model_prices", "List USD rates per million tokens for configured models.", "GET", noArgs("/api/v1/prices"))
 	bind(server, api, "set_model_price", "Set the four USD rates per million tokens for a model, including historical usage.", "PUT", func(in apigen.ModelPrice) (string, any) { return "/api/v1/prices", in })
-	bind(server, api, "get_health", "Read service health and dependency status.", "GET", noArgs("/api/v1/health"))
+	bind(server, api, "get_health", "Read service dependencies, database and artifact sizes, measured growth, and retention/maintenance state.", "GET", noArgs("/api/v1/health"))
 	bind(server, api, "retry_gate", "Re-run a pending gate verification on the same agent attempt.", "POST", func(in gateRequest) (string, any) { return gateRoute(in.ID, in.Gate, "retry"), nil })
 	bind(server, api, "skip_gate", "Record an operator skip for a pending gate with a reason.", "POST", func(in skipGateRequest) (string, any) {
 		return gateRoute(in.ID, in.Gate, "skip"), apigen.SkipGateJSONRequestBody{Reason: in.Reason}
 	})
-	bind(server, api, "abort_run", "Stop an active pipeline, Witness or Manual QA run. Unarchived worktrees are retained.", "POST", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/abort", nil })
+	bind(server, api, "abort_run", "Stop an active pipeline, Code Review or Manual QA run. Unarchived worktrees are retained.", "POST", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/abort", nil })
 	bind(server, api, "dispatch_run", "Dispatch a spec folder or link and return the new run.", "POST",
 		func(in apigen.DispatchRunJSONRequestBody) (string, any) { return "/api/v1/runs", in })
-	bind(server, api, "list_runs", "List open runs and progress.", "GET", func(in apigen.ListRunsParams) (string, any) {
+	bind(server, api, "list_runs", "List open runs and progress. With featuresOnly, includeCompleted exposes finished published revisions for Manual QA.", "GET", func(in apigen.ListRunsParams) (string, any) {
+		query := url.Values{}
 		if in.FeaturesOnly {
-			return "/api/v1/runs?featuresOnly=true", nil
+			query.Set("featuresOnly", "true")
 		}
-		return "/api/v1/runs", nil
+		if in.IncludeCompleted {
+			query.Set("includeCompleted", "true")
+		}
+		target := "/api/v1/runs"
+		if len(query) > 0 {
+			target += "?" + query.Encode()
+		}
+		return target, nil
 	})
 	bind(server, api, "list_agents", "List the Bullet Farm agent sessions on this rig.", "GET", func(in apigen.ListAgentsParams) (string, any) {
 		if in.State == "" {
@@ -136,17 +158,24 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	})
 	bind(server, api, "get_agent", "Read an agent session and its current assignment.", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
 	bind(server, api, "stop_agent", "Suspend the selected active agent session.", "POST", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID) + "/stop", nil })
-	bind(server, api, "get_run", "Read a run and its units.", "GET", func(in runView) (string, any) {
+	bind(server, api, "get_run", "Read a feature, QA or review run, its confirmed next action, units, gates and type-specific results.", "GET", func(in runView) (string, any) {
 		path := "/api/v1/runs/" + url.PathEscape(in.ID)
 		if in.ProgressOnly {
 			path += "?progressOnly=true"
 		}
 		return path, nil
 	})
+	bind(server, api, "get_run_changes", "List committed, staged, unstaged and untracked changes in a run's verified worktree; optionally read one file's patch.", "GET", func(in runChangesRequest) (string, any) {
+		path := "/api/v1/runs/" + url.PathEscape(in.ID) + "/changes"
+		if in.Path != "" {
+			path += "?path=" + url.QueryEscape(in.Path)
+		}
+		return path, nil
+	})
 	bind(server, api, "list_orders", "List orders known to Gas City.", "GET", noArgs("/api/v1/orders"))
-	bind(server, api, "dispatch_review", "Start a manual Witness review or preview matching changes with dryRun.", "POST",
+	bind(server, api, "dispatch_review", "Start a manual Code Review run or preview matching changes with dryRun.", "POST",
 		func(in apigen.DispatchReviewJSONRequestBody) (string, any) { return "/api/v1/reviews/dispatch", in })
-	bind(server, api, "list_review_orders", "List configured Witness review watches.", "GET", func(in apigen.ListReviewOrdersParams) (string, any) {
+	bind(server, api, "list_review_orders", "List configured Code Review watches.", "GET", func(in apigen.ListReviewOrdersParams) (string, any) {
 		if in.PausedOnly {
 			return "/api/v1/review-orders?pausedOnly=true", nil
 		}
@@ -155,12 +184,21 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_review_history", "Read review history, newest first. Limit defaults to 50 (1–100); offset defaults to 0.", "GET", reviewHistory)
 	named := func(name string) string { return "/api/v1/review-orders/" + url.PathEscape(name) }
 	withSettings := func(in orderSettings) (string, any) { return named(in.Name), in.Settings }
-	bind(server, api, "create_review_order", "Create a disabled Witness review order.", "POST", withSettings)
+	bind(server, api, "create_review_order", "Create a disabled Code Review order.", "POST", withSettings)
 	bind(server, api, "edit_review_order", "Replace a review order's settings, preserving its enabled state.", "PUT", withSettings)
-	bind(server, api, "set_review_order_enabled", "Enable or disable a Witness order.", "PUT", func(in orderToggle) (string, any) {
+	bind(server, api, "set_review_order_enabled", "Enable or disable a Code Review order.", "PUT", func(in orderToggle) (string, any) {
 		return named(in.Name) + "/enabled", map[string]bool{"enabled": in.Enabled}
 	})
-	bind(server, api, "remove_review_order", "Remove a Witness review order.", "DELETE", func(in orderName) (string, any) { return named(in.Name), nil })
+	bind(server, api, "remove_review_order", "Remove a Code Review review order.", "DELETE", func(in orderName) (string, any) { return named(in.Name), nil })
+	bind(server, api, "list_qa_orders", "List configured AI Manual QA watches.", "GET", noArgs("/api/v1/qa-orders"))
+	qaNamed := func(name string) string { return "/api/v1/qa-orders/" + url.PathEscape(name) }
+	qaWithSettings := func(in qaOrderSettings) (string, any) { return qaNamed(in.Name), in.Settings }
+	bind(server, api, "create_qa_order", "Create a disabled draft-to-ready AI Manual QA order.", "POST", qaWithSettings)
+	bind(server, api, "edit_qa_order", "Replace a QA order's settings, preserving its enabled state.", "PUT", qaWithSettings)
+	bind(server, api, "set_qa_order_enabled", "Enable or disable an AI Manual QA order.", "PUT", func(in orderToggle) (string, any) {
+		return qaNamed(in.Name) + "/enabled", map[string]bool{"enabled": in.Enabled}
+	})
+	bind(server, api, "remove_qa_order", "Remove an AI Manual QA order.", "DELETE", func(in orderName) (string, any) { return qaNamed(in.Name), nil })
 	bind(server, api, "get_network", "Show current and next-start listen addresses.", "GET", noArgs("/api/v1/network"))
 	bind(server, api, "set_network", "Set access for the next service start. Choose local or lan.", "PUT", func(in apigen.SetNetworkJSONRequestBody) (string, any) { return "/api/v1/network", in })
 	bind(server, api, "create_pairing", "Issue a five-minute pairing link and QR matrix; supersedes the previous invitation.", "POST", noArgs("/api/v1/pairings"))

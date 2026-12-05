@@ -24,6 +24,13 @@
   overflow-wrap: anywhere;
 }
 
+.source {
+  margin: var(--bf-space-2) 0 0;
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-text);
+  overflow-wrap: anywhere;
+}
+
 .full {
   grid-column: 1 / -1;
 }

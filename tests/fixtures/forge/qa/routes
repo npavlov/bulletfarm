@@ -1,0 +1,2 @@
+# One GitHub GraphQL listing, replaced by the QA sweep test between sweeps.
+POST graphql list.http

@@ -1,4 +1,4 @@
-description = "Witness triage: selects reviewer lanes from the change and the rig's confirmed surfaces."
+description = "Code Review triage: selects reviewer lanes from the change and the rig's confirmed surfaces."
 scope = "rig"
 option_defaults = { model = "cheap" }
 min_active_sessions = 0

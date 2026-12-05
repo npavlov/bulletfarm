@@ -8,7 +8,7 @@ git init -q --bare --initial-branch=main "$T_SCRATCH/remote"
 git clone -q "$T_SCRATCH/remote" "$BULLETFARM_RIG_DIR"
 git -C "$BULLETFARM_RIG_DIR" -c user.name=Demo -c user.email=demo@example.test commit --allow-empty -qm first
 git -C "$BULLETFARM_RIG_DIR" push -q origin main
-worktree="$(bf_worktree_run "$BULLETFARM_RIG_DIR" "$BULLETFARM_WORKTREE_BASE" run-a main)" || exit 1
+worktree="$(bf_worktree_run "$BULLETFARM_RIG_DIR" "$BULLETFARM_WORKTREE_BASE" run-a main "$(git -C "$BULLETFARM_RIG_DIR" rev-parse HEAD)")" || exit 1
 export BF_TMUX_LOG="$T_SCRATCH/tmux.log"
 cat > "$T_SCRATCH/bin/tmux" <<'FAKE'
 #!/bin/sh

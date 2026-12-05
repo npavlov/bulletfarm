@@ -10,7 +10,7 @@ import (
 
 var ErrUsageGroup = errors.New("choose day, track, role, model, run or unit; unit requires a run")
 
-// Convoys can acquire a review record after the usage was collected. Witness
+// Convoys can acquire a review record after the usage was collected. Code Review
 // roles identify reviews in flight, including sessions awaiting assignment.
 const witnessConvoys = `witness(convoy) AS (
 	SELECT convoy_id FROM reviews WHERE convoy_id<>''
@@ -18,8 +18,9 @@ const witnessConvoys = `witness(convoy) AS (
 )`
 
 const usageTracks = `, ` + witnessConvoys + `, classified AS (
-	SELECT p.*, CASE WHEN w.convoy IS NOT NULL OR role GLOB 'review-*' OR role GLOB 'reviewer*' THEN 'Witness'
-		WHEN role IN ('architect','backend','frontend','fullstack','implementer','integrator','solo','tester') OR run_id IN (SELECT id FROM runs) THEN 'Pipeline'
+	SELECT p.*, CASE WHEN role IN ('qa-planner','manual-qa') THEN 'Manual QA'
+		WHEN w.convoy IS NOT NULL OR role GLOB 'review-*' OR role GLOB 'reviewer*' THEN 'Code Review'
+		WHEN role IN ('architect','design-reviewer','backend','frontend','fullstack','implementer','integrator','security','solo','tester') OR run_id IN (SELECT id FROM runs) THEN 'Pipeline'
 		ELSE 'Unattributed' END track
 	FROM priced p LEFT JOIN witness w ON w.convoy=p.run_id
 )`

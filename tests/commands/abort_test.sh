@@ -43,7 +43,7 @@ fixture = RunAbort.new('/fixture/city', 'demo', '/fixture/rig', '/fixture/trees'
 fixture.instance_variable_set(:@track, 'pipeline')
 source = {'id'=>'demo-run', 'metadata'=>{}}
 member = {'id'=>'u1', 'metadata'=>{'bf.run_id'=>'demo-run', 'bf.unit_id'=>'api'}}
-crew = {'id'=>'crew-1', 'issue_type'=>'convoy', 'title'=>'Crew for demo-run-rw-2: backend, tested, 1'}
+crew = {'id'=>'crew-1', 'issue_type'=>'convoy', 'title'=>'Crew for demo-run-rw-2: security, tested, 1'}
 other = crew.merge('id'=>'crew-2')
 def fixture.record(id)
   members = id == 'crew-1' ? ['u1'] : ['u1', 'other-run-unit']

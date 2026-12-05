@@ -1,0 +1,95 @@
+package livestate
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
+)
+
+func TestQADetailIncludesPinnedPlanAndVerifiedResults(t *testing.T) {
+	city := t.TempDir()
+	dir := filepath.Join(city, ".gc", "bulletfarm", "receipts", "qa-one")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const head = "0123456789012345678901234567890123456789"
+	plan := []byte(`{"source_run_id":"feature-one","run_id":"qa-one","head_sha":"` + head + `","scenarios":[{"id":"saved-value","criterion":"Shows the saved value.","driver":"http","action":"GET /item","expected":"The saved value is returned."}]}`)
+	path := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(path, plan, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(plan)
+	report := `{"source_run_id":"feature-one","run_id":"qa-one","head_sha":"` + head + `","summary":"One criterion passed.","criteria":[{"scenario_id":"saved-value","criterion":"Shows the saved value.","result":"pass","action":"GET /item","evidence":"Response contained the saved value.","interaction_ids":["0123456789abcdef01234567"]}]}`
+	root := runBead{ID: "qa-one", Meta: beadFields{
+		"bf.qa_source": "feature-one", "bf.qa_head": head, "bf.qa_state": "done",
+		"bf.qa_plan": path, "bf.qa_plan_sha256": hex.EncodeToString(digest[:]), "bf.qa_report": report,
+	}}
+	detail := apigen.RunDetail{Run: apigen.Run{Id: "qa-one", Kind: "qa"}}
+	if err := (&Client{CityDir: city, Rig: "demo"}).setQADetail(&detail, root); err != nil {
+		t.Fatal(err)
+	}
+	if detail.Qa.SourceRunId != "feature-one" || detail.Qa.HeadSha != head || detail.PublishedHead != head || len(detail.Qa.Plan) != 1 || len(detail.Qa.Criteria) != 1 {
+		t.Fatalf("QA detail = %+v", detail.Qa)
+	}
+	if detail.Qa.Plan[0].Id != "saved-value" || detail.Qa.Criteria[0].Result != "pass" || detail.Qa.Criteria[0].Evidence == "" {
+		t.Fatalf("QA evidence = %+v", detail.Qa)
+	}
+}
+
+func TestReviewRunFallbackExposesOnlyVerifiedPublication(t *testing.T) {
+	f := gcexec.NewFake()
+	f.SetResponse("convoy status review-one --json --rig demo", gcexec.Response{
+		Err: &gcexec.ExitError{ExitCode: 1, Stdout: []byte(`{"ok":false,"error":{"code":"not_found","message":"not found"}}`)},
+	})
+	const head = "abcdefabcdefabcdefabcdefabcdefabcdefabcd"
+	root := `{"id":"review-one","title":"Review example/widgets !7","status":"closed","updated_at":"2026-01-03T04:05:06Z","metadata":{"bf.review_watch":"gitlab/gitlab.com/example/widgets","bf.order_name":"review-widgets","bf.forge":"gitlab","bf.host":"gitlab.com","bf.repository":"example/widgets","bf.change_number":7,"bf.head_sha":"` + head + `","bf.review_outcome":"pass","bf.verdict":"changes_requested","bf.posted":false,"bf.review_lanes":"[\"correctness\"]","bf.workflow_id":"review-workflow"}}`
+	list := "--rig demo bd list --all --include-ephemeral --include-gates --limit 0 --json "
+	f.Set(list+"--id review-one", "["+root+"]")
+	f.Set(list+"--metadata-field bf.run_id=review-one", `[{"id":"triage","title":"Select lanes","status":"closed","metadata":{"bf.run_id":"review-one","bf.unit_id":"triage","bf.review_phase":"triage"}}]`)
+	f.Set(list+"--metadata-field gc.root_bead_id=review-workflow", "[]")
+	city := t.TempDir()
+	dir := filepath.Join(city, ".gc", "bulletfarm", "reviews", "demo", "review-one")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	report := `{"head_sha":"` + head + `","summary":{"body":"verified"},"comments":[{"path":"service.go","side":"new","line":12,"body":"High: Retry limit is ignored.\n\nImpact: Requests can loop.\n\nEvidence: The retry branch returns without checking the counter.\n\nSuggested fix: Check the counter before retrying."}]}`
+	if err := os.WriteFile(filepath.Join(dir, "report.json"), []byte(report), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := (&Client{Runner: f, Rig: "demo", CityDir: city}).GetRun(context.Background(), "review-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Run.Kind != "review" || detail.Run.SourceUrl != "https://gitlab.com/example/widgets/-/merge_requests/7" || detail.Review.ChangeNumber != 7 || detail.Review.HeadSha != head {
+		t.Fatalf("review detail = %+v", detail)
+	}
+	if len(detail.Units) != 1 || detail.Run.Progress.Closed != 1 || len(detail.Review.Findings) != 1 {
+		t.Fatalf("review progress or findings = %+v", detail)
+	}
+	finding := detail.Review.Findings[0]
+	if finding.Claim != "Retry limit is ignored." || finding.Severity != "high" || finding.Confidence != "high" || finding.Evidence != "The retry branch returns without checking the counter." || finding.SuggestedFix != "Check the counter before retrying." {
+		t.Fatalf("finding = %+v", finding)
+	}
+	if detail.Review.Posted == nil || *detail.Review.Posted || detail.NextAction.State != "completed" {
+		t.Fatalf("review result = %+v next = %+v", detail.Review, detail.NextAction)
+	}
+}
+
+func TestReviewFallbackRejectsUnrelatedBead(t *testing.T) {
+	f := gcexec.NewFake()
+	f.SetResponse("convoy status feature-one --json", gcexec.Response{
+		Err: &gcexec.ExitError{ExitCode: 1, Stdout: []byte(`{"ok":false,"error":{"code":"not_found","message":"not found"}}`)},
+	})
+	f.Set("bd list --all --include-ephemeral --include-gates --limit 0 --json --id feature-one", `[{"id":"feature-one","metadata":{"bf.flow":"direct"}}]`)
+	_, err := (&Client{Runner: f}).GetRun(context.Background(), "feature-one")
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want not found, got %v", err)
+	}
+}

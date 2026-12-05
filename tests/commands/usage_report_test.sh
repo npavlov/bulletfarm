@@ -1,0 +1,39 @@
+. "$(dirname "$0")/../helpers.sh"
+t_scratch
+mkdir -p "$T_SCRATCH/bin" "$T_SCRATCH/city"
+touch "$T_SCRATCH/city/city.toml"
+export BULLETFARM_CITY_DIR="$T_SCRATCH/city" BF_TEST_DIR="$T_SCRATCH"
+cat > "$T_SCRATCH/bin/curl" <<'FAKE'
+#!/bin/bash
+output=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --output) output="$2"; shift 2 ;;
+    --) shift; break ;;
+    *) shift ;;
+  esac
+done
+printf '%s' "${1:-}" > "$BF_TEST_DIR/url"
+if [[ "${1:-}" == *'run=run-1'* ]]; then
+  execution='{"runId":"run-1","formula":"build","title":"Example","startedAt":"","finishedAt":"","elapsedSeconds":60,"handoffWaitSeconds":4,"unmeasuredHandoffs":0,"executionSeconds":50,"unmeasuredExecutions":0,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0},"agents":[{"attemptId":"attempt-1","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","tier":"cheap","telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":4,"executionSeconds":50,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0}}]}'
+else
+  execution=null
+fi
+summary='{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0}'
+printf '{"formulas":[{"formula":"build","runs":1,"measuredRuns":1,"missingTelemetryRuns":0,"elapsedSeconds":60,"unmeasuredElapsedRuns":0,"handoffWaitSeconds":4,"unmeasuredHandoffs":0,"executionSeconds":50,"unmeasuredExecutions":0,"executions":[{"runId":"run-1","title":"Example","startedAt":""}],"usage":%s}],"execution":%s,"unattributed":{"observations":0,"tokens":0,"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"costMicrousd":0,"unpriced":0},"handoffMethod":"Claim to first response"}' "$summary" "$execution" > "$output"
+printf 200
+FAKE
+chmod +x "$T_SCRATCH/bin/curl"
+export PATH="$T_SCRATCH/bin:$PATH"
+bf="$T_ROOT/bin/bulletfarm"
+t_status 'formula report JSON uses the shared API' 0 "$bf" tokens report --json
+t_eq 'formula returned' build "$(jq -r '.formulas[0].formula' <<< "$T_OUT")"
+t_eq 'overview endpoint' 'http://127.0.0.1:7788/api/v1/usage/report' "$(cat "$T_SCRATCH/url")"
+t_status 'selected execution prints attempt reconciliation' 0 "$bf" tokens report run-1
+t_contains 'attempt shown' attempt-1 "$T_OUT"
+t_contains 'handoff shown' 'HANDOFF WAIT S' "$T_OUT"
+t_eq 'run encoded in endpoint' 'http://127.0.0.1:7788/api/v1/usage/report?run=run-1' "$(cat "$T_SCRATCH/url")"
+t_status 'usage alias supports report JSON' 0 "$bf" usage report run-1 --json
+t_eq 'attempt JSON returned' attempt-1 "$(jq -r '.execution.agents[0].attemptId' <<< "$T_OUT")"
+t_status 'extra report operands rejected' 2 "$bf" tokens report run-1 extra
+t_done

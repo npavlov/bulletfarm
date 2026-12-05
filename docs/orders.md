@@ -1,6 +1,6 @@
-# Review orders
+# Orders and automations
 
-A review order switches Witness on for one repository on one forge. It says
+A review order switches Code Review on for one repository on one forge. It says
 which forge and repository to watch, how often to look, whether findings are
 posted or only recorded, which pull/merge requests qualify, and how much one
 order may do at once. This page is the file format. `lib/orders.sh` reads and
@@ -23,7 +23,7 @@ and `order remove NAME` to delete it. Changes appear on gc's next scan.
 The command uses a directory lock and a same-filesystem rename
 so concurrent commands validate against the current order files.
 
-In the control center, open **Automatizations → New Automations → Code review**.
+In the control center, open **Automatizations → New Automations → Code Review**.
 Choose a forge and repository, then enter filters, review limits and a schedule.
 Confirm the settings with **Create automation**. The new watch appears in the
 configured list disabled. Use the switch on the repository card
@@ -37,6 +37,86 @@ updates and removes a named watch with `POST`, `PUT` and `DELETE` on
 `/enabled` appended, using `PUT`. Create and edit pass the settings to
 `bulletfarm order create|edit NAME --settings JSON`, which validates them
 with the same checker as file-based edits.
+
+## AI Manual QA orders
+
+A QA order watches one GitHub repository or GitLab project for a specific
+transition: a PR/MR previously observed as a draft becomes ready for review.
+It then starts AI Manual QA for the matching finished source feature at its
+pinned published revision. A QA order and a Code Review order may watch the
+same repository; a duplicate QA order for the same forge, host and repository
+is rejected.
+
+Create a disabled watch, inspect it, then explicitly enable it:
+
+```bash
+bulletfarm --city "$CITY" qa-order create qa-demo --forge github --repository acme/storefront
+bulletfarm --city "$CITY" qa-order list --json
+bulletfarm --city "$CITY" qa-order enable qa-demo
+```
+
+Use `qa-order create NAME --settings JSON` or `--file PATH` to supply an
+optional `host`, `rig`, `description`, `interval` or `timeout`. `qa-order edit`
+accepts settings or a complete replacement file and preserves the enabled
+state. `qa-order disable NAME` pauses the watch; `qa-order remove NAME` deletes
+it. Every write is validated with the other QA orders and atomically renamed
+into the city's `orders/` directory.
+
+In the control center, open **Automatizations → New Automations**, choose **AI
+Manual QA**, and complete the wizard. It explains the observed-draft-to-ready
+trigger before configuration. Saving returns to the automation list with the
+new watch disabled. The repository card's switch explicitly enables or pauses
+it; edit and remove behave like their CLI equivalents.
+
+The panel uses `GET /api/v1/qa-orders`, `POST`, `PUT` and `DELETE` on
+`/api/v1/qa-orders/{name}`, and `PUT /api/v1/qa-orders/{name}/enabled`. MCP
+exposes the same operations as `list_qa_orders`, `create_qa_order`,
+`edit_qa_order`, `remove_qa_order` and `set_qa_order_enabled`.
+
+A QA file is named `qa-<name>.toml` and contains only `[order]` and `[qa]`:
+
+```toml
+[order]
+description = "AI Manual QA: acme/storefront draft to ready"
+trigger = "cooldown"
+interval = "5m"
+exec = "gc bulletfarm qa-sweep qa-demo"
+enabled = false
+timeout = "10m"
+
+[qa]
+forge = "github"
+repository = "acme/storefront"
+rig = "demo"
+```
+
+`host` is optional and defaults to `github.com` or `gitlab.com`; an empty `rig`
+uses the city's only rig. Intervals range from 1 minute to 24 hours and timeouts
+from 10 seconds to 1 hour. `lib/qa-orders.sh` applies the same strict TOML
+subset, order-name rules and atomic-write requirements as review orders.
+
+### Draft-to-ready sweep semantics
+
+gc invokes `gc bulletfarm qa-sweep <name>` on the configured cooldown. A
+disabled order exits before contacting the forge. The first observation of a
+change records its draft/ready state without starting QA, so an existing ready
+change is never mistaken for a transition. Only a previously observed draft
+that becomes ready qualifies.
+
+The sweep deduplicates repeat delivery of a transition for the same change and
+head, including repeated draft/ready cycles at an unchanged head. A new head
+becomes eligible only after another observed draft-to-ready transition. It
+also checks existing QA convoys before dispatch so a crash cannot create a
+duplicate run. The matching source feature must be finished, unique and
+published at the requested revision; missing or ambiguous prerequisites are
+reported rather than silently selecting another feature.
+
+Each automatic QA convoy records `bf.qa_order`, `bf.qa_change_number` and
+`bf.qa_change_url`, so Runs, the source feature history, CLI and MCP can trace
+the result back to its rule and PR/MR. Observation or dispatch failures are
+isolated per change: the sweep continues to later viable changes and reports
+every failure. A failed dispatch retains the prior draft observation for a
+later retry.
 
 ## Where orders live, and why
 
@@ -88,7 +168,7 @@ Re-review after new pushes and a token budget per order are left for later.
 
 ```toml
 [order]                      # gc's own table
-description = "Witness: review new pull requests of acme/storefront (GitHub)"
+description = "Code Review: review new pull requests of acme/storefront (GitHub)"
 trigger = "cooldown"
 interval = "5m"
 exec = "gc bulletfarm review-sweep review-github-acme-storefront"
@@ -206,11 +286,11 @@ check that these blocks match them.
 
 <!-- example: review-github-acme-storefront.toml -->
 ```toml
-# Witness review order for acme/storefront on GitHub (docs/orders.md).
+# Code Review review order for acme/storefront on GitHub (docs/orders.md).
 # Report-only: findings are recorded, nothing is posted to the forge.
 
 [order]
-description = "Witness: review new pull requests of acme/storefront (GitHub)"
+description = "Code Review: review new pull requests of acme/storefront (GitHub)"
 trigger = "cooldown"
 interval = "5m"
 exec = "gc bulletfarm review-sweep review-github-acme-storefront"
@@ -239,11 +319,11 @@ pause_after_failures = 3
 
 <!-- example: review-gitlab-acme-billing.toml -->
 ```toml
-# Witness review order for acme/billing on GitLab (docs/orders.md).
+# Code Review review order for acme/billing on GitLab (docs/orders.md).
 # Report-only, and created disabled: enable it once the filters look right.
 
 [order]
-description = "Witness: review new merge requests of acme/billing (GitLab)"
+description = "Code Review: review new merge requests of acme/billing (GitLab)"
 trigger = "cooldown"
 interval = "15m"
 exec = "gc bulletfarm review-sweep review-gitlab-acme-billing"
@@ -312,7 +392,7 @@ defaults:
 
 ```json
 {"name": "review-gitlab-acme-billing", "file": ".../review-gitlab-acme-billing.toml",
- "description": "Witness: review new merge requests of acme/billing (GitLab)",
+ "description": "Code Review: review new merge requests of acme/billing (GitLab)",
  "enabled": false, "interval": "15m", "interval_seconds": 900, "timeout": "",
  "forge": "gitlab", "host": "gitlab.com", "repository": "acme/billing",
  "mode": "report", "rig": "", "reviewed_label": "ai-reviewed",
@@ -371,7 +451,7 @@ workflow root with `gc.var.review_bead`. A repeated sweep can find the
 workflow from that field even if the previous sweep lost its reply.
 An interrupted dispatch with no root reuses the existing intake bead.
 
-The [Witness workflow](witness.md#review-workflow) reads the intake bead,
+The [Code Review workflow](witness.md#review-workflow) reads the intake bead,
 runs triage and the selected lanes, and gates publication. When a root
 closes, the sweep records `bf.review_outcome` and
 `bf.workflow_id` on the intake bead and closes it. A `pass` skips that
@@ -400,7 +480,7 @@ the pause until explicitly enabled.
 
 ## Completed review history
 
-The Witness panel lists completed reviews with a link to the pull or merge
+The Code Review panel lists completed reviews with a link to the pull or merge
 request, the verdict, selected lanes, finding count and whether the gate
 posted the review. Measured usage includes input, output and cache tokens.
 Cost is shown in USD when every recorded response has a price. A review
@@ -417,9 +497,11 @@ status. It follows `bf.workflow_id` to the workflow root's
 
 ## Run one review now
 
-Use **Review now** on a watch in the Witness panel, the MCP tool
-`dispatch_review`, or the CLI. A URL selects the watch by forge, host and
-repository. A change number needs the order name.
+Use **Runs → New run → Code Review** to choose an existing order and a PR/MR,
+**Review now** on a watch in the Code Review panel, the MCP tool
+`dispatch_review`, or the CLI. The New run flow creates no automation. A URL
+selects the watch by forge, host and repository. A change number needs the
+order name.
 
 ```bash
 bulletfarm review https://github.com/example/widgets/pull/7

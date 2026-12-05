@@ -21,9 +21,12 @@ chmod +x "$GC_BIN"
 trap 't_stop_control_center; t_cleanup' EXIT
 t_start_control_center "$city" demo || exit 1
 t_status 'read healthy service over HTTP' 0 "$bf" health --json
-t_eq 'healthy dependencies' true "$(jq -r '.status == "ok" and .gc.ok and .store.ok' <<< "$T_OUT")"
+t_eq 'healthy dependencies and storage' true "$(jq -r '.status == "ok" and .gc.ok and .store.ok and .storage.status == "ok" and .storage.database.sizeBytes > 0 and .storage.database.growth.samples == 1 and (.storage.artifacts.groups | length) == 4' <<< "$T_OUT")"
 t_status 'health text' 0 "$bf" health
 t_contains 'Gas City version visible' 'Gas City  ok  1.5.1' "$T_OUT"
+t_contains 'database size visible' 'Database  ' "$T_OUT"
+t_contains 'first growth sample explained' 'Database growth  One hourly sample is recorded' "$T_OUT"
+t_contains 'retention state visible' 'Hourly storage samples are retained for 30 days.' "$T_OUT"
 touch "$city/old"
 t_status 'degraded service is a negative result' 1 "$bf" health --json
 t_eq 'degraded dependency retained' true "$(jq -r '.status == "degraded" and (.gc.ok | not) and .store.ok' <<< "$T_OUT")"

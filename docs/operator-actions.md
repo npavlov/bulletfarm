@@ -12,6 +12,7 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `dispatchRun` | `dispatch SPEC` |
 | `listRuns` | `status` |
 | `getRun` | `show RUN` |
+| `getRunChanges` | `changes RUN --path PATH` |
 | `getRunDesign` | `design RUN` |
 | `editRunDesign` | `design RUN --file DESIGN --if-sha256 DIGEST` |
 | `approveRunDesign` | `approve RUN` |
@@ -35,8 +36,14 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `editReviewOrder` | `order edit NAME --file PATH` |
 | `removeReviewOrder` | `order remove NAME` |
 | `setReviewOrderEnabled` | `order enable NAME` or `order disable NAME` |
+| `listQaOrders` | `qa-order list` |
+| `createQaOrder` | `qa-order create NAME --file PATH` |
+| `editQaOrder` | `qa-order edit NAME --file PATH` |
+| `removeQaOrder` | `qa-order remove NAME` |
+| `setQaOrderEnabled` | `qa-order enable NAME` or `qa-order disable NAME` |
 | `listOrders` | `order scheduled` |
 | `getUsage` | `tokens` |
+| `getUsageReport` | `tokens report [RUN]` |
 | `getBudgets` | `budget show` |
 | `setBudget` | `budget set run TOKENS` or `budget inherit RUN` |
 | `listModelPrices` | `prices list` |
@@ -51,6 +58,19 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `createPairing` | `pair` |
 | `listDevices` | `devices list` |
 | `revokeDevice` | `devices revoke ID` |
+
+The Runs list opens one **New run** dialog for Feature, AI Manual QA and Code
+Review. Each flow reviews its settings before dispatch and opens the returned
+run. QA lists only closed features with a recorded published revision and
+shows that exact revision. One-off Code Review uses an existing order and
+never creates an automation. Going Back preserves the entered settings;
+closing the dialog discards them.
+
+In the run panel, abort, rework and gate skips require explicit confirmation;
+a skip also requires a reason. Retrying the currently eligible gate attempt is
+non-destructive and runs directly. Draft PR/MR links open the recorded HTTP(S)
+change, not a repository URL inferred by the panel. The CLI and MCP expose the
+same run, iteration and reason fields without browser confirmations.
 
 Two other HTTP operations support clients. A new device calls
 `exchangePairing` when it opens its invitation. The panel subscribes to

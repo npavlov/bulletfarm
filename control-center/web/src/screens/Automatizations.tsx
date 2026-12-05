@@ -2,27 +2,36 @@ import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import type { ReviewOrderFeed } from "../api/reviewOrders";
 import { reviewOrderRequest } from "../api/reviewOrders";
+import { qaOrderRequest, type QaOrderFeed } from "../api/qaOrders";
 import { ReviewOrderEditor } from "./ReviewOrderEditor";
 import { ReviewOrders } from "./ReviewOrders";
-import { Banner, Button, DataTable, Link, Loader, PageHeader, Panel, Pill, Row, Stack } from "../design-system";
+import { QAOrderEditor } from "./QAOrderEditor";
+import { QAOrders } from "./QAOrders";
+import { Banner, Button, DataTable, Dialog, Link, Loader, PageHeader, Panel, Pill, Row, Stack } from "../design-system";
 
-export function Automatizations({ feed, onNew }: { feed: ReviewOrderFeed; onNew(): void }) {
+export function Automatizations({ feed, qaFeed, onNew }: { feed: ReviewOrderFeed; qaFeed: QaOrderFeed; onNew(): void }) {
   return <Stack>
-    <PageHeader title="Automatizations" actions={<Button tone="primary" onClick={onNew}>New Automations</Button>} />
+    <PageHeader title="Automations" actions={<Button tone="primary" onClick={onNew}>New Automations</Button>} />
     <ReviewOrders feed={feed} />
+    <QAOrders feed={qaFeed} />
     <Row><Link href="#/automatizations/code-review/history">Review history</Link>
       <Link href="#/automatizations/scheduled">Scheduled orders</Link></Row>
   </Stack>;
 }
 
-export function AutomationTypes({ onCodeReview }: { onCodeReview(): void }) {
-  return <Stack><Link href="#/automatizations">All automatizations</Link>
-    <PageHeader title="New Automations" />
-    <Panel title="Automation type"><Stack>
-      <Button onClick={onCodeReview}>Code review</Button>
-      <Button disabled>AI Manual QA (planned)</Button>
-    </Stack></Panel>
-  </Stack>;
+export function AutomationTypes({ onCodeReview, onQA, onCancel }: { onCodeReview(): void; onQA(): void; onCancel(): void }) {
+  return <Dialog open title="New automation" onClose={onCancel}>
+    <Stack>
+      <Panel title="Code Review"><Stack>
+        <p>Review eligible pull and merge requests and record verified findings.</p>
+        <Button onClick={onCodeReview}>Configure Code Review</Button>
+      </Stack></Panel>
+      <Panel title="AI Manual QA"><Stack>
+        <p>When an observed draft becomes ready, test its finished feature at the pinned revision.</p>
+        <Button onClick={onQA}>Configure AI Manual QA</Button>
+      </Stack></Panel>
+    </Stack>
+  </Dialog>;
 }
 
 export function NewCodeReview({ onSaved, onCancel }: { onSaved(): void; onCancel(): void }) {
@@ -33,6 +42,24 @@ export function NewCodeReview({ onSaved, onCancel }: { onSaved(): void; onCancel
       setBusy(true); setError("");
       try {
         await reviewOrderRequest("/" + encodeURIComponent(name), {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings),
+        });
+        onSaved();
+      } catch (e) {
+        setError((e as Error).message);
+        setBusy(false);
+      }
+    }} />;
+}
+
+export function NewQA({ onSaved, onCancel }: { onSaved(): void; onCancel(): void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return <QAOrderEditor busy={busy} error={error} onCancel={onCancel}
+    onSave={async (name, settings) => {
+      setBusy(true); setError("");
+      try {
+        await qaOrderRequest("/" + encodeURIComponent(name), {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings),
         });
         onSaved();

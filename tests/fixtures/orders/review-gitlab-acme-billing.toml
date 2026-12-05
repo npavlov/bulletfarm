@@ -1,8 +1,8 @@
-# Witness review order for acme/billing on GitLab (docs/orders.md).
+# Code Review review order for acme/billing on GitLab (docs/orders.md).
 # Report-only, and created disabled: enable it once the filters look right.
 
 [order]
-description = "Witness: review new merge requests of acme/billing (GitLab)"
+description = "Code Review: review new merge requests of acme/billing (GitLab)"
 trigger = "cooldown"
 interval = "15m"
 exec = "gc bulletfarm review-sweep review-gitlab-acme-billing"

@@ -2,6 +2,7 @@ require 'digest'
 require 'json'
 require 'open3'
 require 'tempfile'
+require_relative '../../lib/review_anchors'
 
 class WitnessInfrastructureError < StandardError; end
 
@@ -25,7 +26,7 @@ class WitnessPublication
      '--host', @meta.fetch('bf.host'), '--repo', @meta.fetch('bf.repository'), *args]
   end
 
-  def ordered_findings(approved, changes)
+  def ordered_findings(approved, changes, patch)
     approved.map do |item|
       unless item.fetch('confidence') == 'high' && LEVELS.take(3).include?(item.fetch('severity'))
         raise 'final finding does not meet the publication confidence and severity thresholds'
@@ -33,13 +34,14 @@ class WitnessPublication
       path_key = item.fetch('side') == 'old' ? 'old_path' : 'path'
       changed = changes.find { |file| file.fetch(path_key) == item.fetch('file') }
       raise "finding outside the reviewed change: #{item.fetch('file')}" unless changed
+      ReviewAnchors.changed_position(patch, item.fetch('file'), item.fetch('side'), item.fetch('line'))
       identity = [changed.fetch('path'), item.fetch('side'), item.fetch('line'), item.fetch('claim')]
       [identity, item.merge('path' => changed.fetch('path'))]
     end.sort_by { |key, item| [LEVELS.index(item.fetch('severity')), key] }
   end
 
   def body(item)
-    "#{item.fetch('severity').capitalize}: #{item.fetch('claim')}\n\nEvidence: #{item.fetch('evidence')}\n\nSuggested fix: #{item.fetch('suggested_fix')}".gsub('<!--', '&lt;!--')
+    "#{item.fetch('severity').capitalize}: #{item.fetch('claim')}\n\nImpact: #{item.fetch('impact')}\n\nEvidence: #{item.fetch('evidence')}\n\nSuggested fix: #{item.fetch('suggested_fix')}".gsub('<!--', '&lt;!--')
   end
 
   def review_payload(findings)
@@ -50,7 +52,7 @@ class WitnessPublication
        body: body(item), key: "finding-#{fingerprint}"}
     end
     noun = findings.size == 1 ? 'finding' : 'findings'
-    summary = ["Witness reviewed #{@head}. #{findings.size} #{noun} verified with high confidence at medium severity or higher."]
+    summary = ["Code Review verified #{@head}. #{findings.size} actionable #{noun} with high confidence at medium severity or higher."]
     findings.drop(limit).each do |_key, item|
       summary << "#{item.fetch('file')}:#{item.fetch('line')}\n#{body(item)}"
     end
@@ -59,7 +61,8 @@ class WitnessPublication
 
   def run(approved, lanes)
     changes = JSON.parse(File.read(File.join(@workspace, 'inputs', 'changes.json')))
-    findings = ordered_findings(approved, changes)
+    patch = File.binread(File.join(@workspace, 'inputs', 'diff.patch'))
+    findings = ordered_findings(approved, changes, patch)
     mode = @meta.fetch('bf.mode')
     raise "unknown review mode: #{mode}" unless %w[report post].include?(mode)
     report = File.join(@workspace, 'report.json')

@@ -5,6 +5,15 @@ import { ReviewHistory } from "./ReviewHistory";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("shows Unknown for a missing or invalid review timestamp", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ hasMore: false, reviews: [
+    { id: "one", orderName: "review-demo", repository: "example/widget", changeNumber: 7, forge: "github", verdict: "pass", lanes: [], findingsCount: 0, posted: false, reviewedAt: "not-a-date" },
+  ] }) })));
+  render(<ReviewHistory />);
+  expect(await screen.findByText("Unknown")).toBeVisible();
+  expect(screen.queryByText("Invalid Date")).toBeNull();
+});
+
 it("shows a completed review, measured usage and the next page", async () => {
   const fetch = vi.fn(async (url: string) => ({ ok: true, json: async () => url.endsWith("offset=0") ? {
     hasMore: true, reviews: [{ id: "one", orderName: "review-demo", repository: "example/widget", changeNumber: 7, forge: "gitlab",

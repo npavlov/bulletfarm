@@ -115,7 +115,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Abort one feature, Witness intake or Manual QA run and clean eligible checkouts. */
+        /** Abort one feature, Code Review intake or Manual QA run and clean eligible checkouts. */
         post: operations["abortRun"];
         delete?: never;
         options?: never;
@@ -150,6 +150,23 @@ export interface paths {
         };
         /** Group measured tokens and read-time costs. Runs are ranked by cost. */
         get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconcile formula executions, agent attempts, elapsed time and observable handoff waiting. */
+        get: operations["getUsageReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -366,6 +383,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read committed and uncommitted changes in a run's verified owned worktree. */
+        get: operations["getRunChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reviews/dispatch": {
         parameters: {
             query?: never;
@@ -375,7 +409,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start one Witness review or preview an order's eligible changes. */
+        /** Start one Code Review review or preview an order's eligible changes. */
         post: operations["dispatchReview"];
         delete?: never;
         options?: never;
@@ -390,7 +424,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Completed Witness reviews, most recent first. */
+        /** Completed Code Review reviews, most recent first. */
         get: operations["listReviewHistory"];
         put?: never;
         post?: never;
@@ -429,9 +463,9 @@ export interface paths {
         get?: never;
         /** Replace settings and preserve the enabled state. */
         put: operations["editReviewOrder"];
-        /** Create a disabled Witness order. */
+        /** Create a disabled Code Review order. */
         post: operations["createReviewOrder"];
-        /** Remove a Witness order. */
+        /** Remove a Code Review order. */
         delete: operations["removeReviewOrder"];
         options?: never;
         head?: never;
@@ -450,6 +484,63 @@ export interface paths {
         get?: never;
         /** Enable or disable the watch. */
         put: operations["setReviewOrderEnabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qa-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** AI Manual QA watches, including disabled orders. */
+        get: operations["listQaOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qa-orders/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace QA settings and preserve the enabled state. */
+        put: operations["editQaOrder"];
+        /** Create a disabled AI Manual QA order. */
+        post: operations["createQaOrder"];
+        /** Remove an AI Manual QA order. */
+        delete: operations["removeQaOrder"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qa-orders/{name}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Enable or disable draft-to-ready Manual QA. */
+        put: operations["setQaOrderEnabled"];
         post?: never;
         delete?: never;
         options?: never;
@@ -745,6 +836,124 @@ export interface components {
              */
             unpriced: number;
         };
+        UsageSummary: {
+            /**
+             * Format: int64
+             * @description Number of measured model responses; missing telemetry has zero observations.
+             */
+            observations: number;
+            /** Format: int64 */
+            tokens: number;
+            /** Format: int64 */
+            input: number;
+            /** Format: int64 */
+            output: number;
+            /** Format: int64 */
+            cacheRead: number;
+            /** Format: int64 */
+            cacheWrite: number;
+            /** Format: int64 */
+            costMicrousd: number | null;
+            /**
+             * Format: int64
+             * @description Number of observations without a known price.
+             */
+            unpriced: number;
+        };
+        FormulaExecution: {
+            runId: string;
+            title: string;
+            startedAt: string;
+        };
+        FormulaUsage: {
+            /** @description Empty only when the imported execution has no formula name. */
+            formula: string;
+            /** Format: int64 */
+            runs: number;
+            /** Format: int64 */
+            measuredRuns: number;
+            /** Format: int64 */
+            missingTelemetryRuns: number;
+            /**
+             * Format: int64
+             * @description Sum of known run wall-clock durations; concurrent nested units are not added to it.
+             */
+            elapsedSeconds: number;
+            /** Format: int64 */
+            unmeasuredElapsedRuns: number;
+            /**
+             * Format: int64
+             * @description Sum of known claim-to-first-response waits across attempts.
+             */
+            handoffWaitSeconds: number;
+            /** Format: int64 */
+            unmeasuredHandoffs: number;
+            /**
+             * Format: int64
+             * @description Sum of known first-response-to-claim-close intervals across attempts.
+             */
+            executionSeconds: number;
+            /** Format: int64 */
+            unmeasuredExecutions: number;
+            executions: components["schemas"]["FormulaExecution"][];
+            usage: components["schemas"]["UsageSummary"];
+        };
+        AgentUsage: {
+            /** @description Claimed iteration bead. Empty for legacy or ambiguously attributed observations. */
+            attemptId: string;
+            sessionId: string;
+            unitId: string;
+            role: string;
+            harness: string;
+            provider: string;
+            model: string;
+            tier: string;
+            /** @enum {string} */
+            telemetryStatus: "measured" | "missing";
+            claimedAt: string;
+            closedAt: string;
+            firstUsageAt: string;
+            lastUsageAt: string;
+            /**
+             * Format: int64
+             * @description Observable claim-to-first-response wait; null when either endpoint is unavailable.
+             */
+            handoffWaitSeconds: number | null;
+            /**
+             * Format: int64
+             * @description Observable first-response-to-claim-close interval; null when either endpoint is unavailable.
+             */
+            executionSeconds: number | null;
+            usage: components["schemas"]["UsageSummary"];
+        };
+        ExecutionUsage: {
+            runId: string;
+            formula: string;
+            title: string;
+            startedAt: string;
+            finishedAt: string;
+            /** Format: int64 */
+            elapsedSeconds: number | null;
+            /** Format: int64 */
+            handoffWaitSeconds: number;
+            /** Format: int64 */
+            unmeasuredHandoffs: number;
+            /** Format: int64 */
+            executionSeconds: number;
+            /** Format: int64 */
+            unmeasuredExecutions: number;
+            usage: components["schemas"]["UsageSummary"];
+            /** @description One row per participating attempt and model. Token totals sum exactly to execution usage */
+            agents: components["schemas"]["AgentUsage"][];
+        };
+        UsageReport: {
+            formulas: components["schemas"]["FormulaUsage"][];
+            execution?: components["schemas"]["ExecutionUsage"] | null;
+            /** @description Usage with no imported formula execution */
+            unattributed: components["schemas"]["UsageSummary"];
+            /** @description Explains the first-response wait proxy and why input tokens are not a context-reread measurement. */
+            handoffMethod: string;
+        };
         /** @description USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places. */
         ModelPrice: {
             model: string;
@@ -788,7 +997,21 @@ export interface components {
             state: "preparing" | "running" | "done" | "blocked" | "aborted";
             summary?: string;
             blockedReason?: string;
+            /** @description QA order that started this run */
+            automationName?: string;
+            changeNumber?: number;
+            changeUrl?: string;
+            /** @description Validated criterion-linked scenarios for this pinned revision. */
+            plan?: {
+                id: string;
+                criterion: string;
+                /** @enum {string} */
+                driver: "browser" | "http";
+                action: string;
+                expected: string;
+            }[];
             criteria?: {
+                scenario_id: string;
                 criterion: string;
                 /** @enum {string} */
                 result: "pass" | "fail" | "untested";
@@ -847,6 +1070,94 @@ export interface components {
             version: string;
             gc: components["schemas"]["DependencyStatus"];
             store: components["schemas"]["DependencyStatus"];
+            storage: components["schemas"]["StorageHealth"];
+        };
+        /** @description Point-in-time storage reads and bounded hourly growth samples. An unavailable area never turns a missing measurement into a healthy zero. */
+        StorageHealth: {
+            status: components["schemas"]["StorageReadStatus"];
+            /** Format: date-time */
+            checkedAt: string;
+            database: components["schemas"]["DatabaseStorage"];
+            artifacts: components["schemas"]["ArtifactStorage"];
+            maintenance: components["schemas"]["MaintenanceState"];
+        };
+        /** @enum {string} */
+        StorageReadStatus: "ok" | "degraded" | "unavailable";
+        DatabaseStorage: {
+            status: components["schemas"]["StorageReadStatus"];
+            detail?: string;
+            /**
+             * Format: int64
+             * @description Main database file plus its live WAL
+             */
+            sizeBytes: number;
+            /** Format: int64 */
+            mainBytes: number;
+            /** Format: int64 */
+            walBytes: number;
+            journalMode: string;
+            schemaVersion: number;
+            /**
+             * @description SQLite dbstat supplies table and index sizes only when the driver provides it.
+             * @enum {string}
+             */
+            objectsStatus: "ok" | "unavailable";
+            objectsDetail?: string;
+            objects: components["schemas"]["DatabaseObject"][];
+            growth: components["schemas"]["StorageGrowth"];
+        };
+        DatabaseObject: {
+            name: string;
+            /** @enum {string} */
+            kind: "table" | "index" | "other";
+            /**
+             * Format: int64
+             * @description Pages allocated to this object
+             */
+            sizeBytes: number;
+        };
+        StorageGrowth: {
+            available: boolean;
+            samples: number;
+            /** Format: date-time */
+            from?: string;
+            /** Format: date-time */
+            to?: string;
+            /** Format: int64 */
+            deltaBytes?: number;
+            /** @description Why growth is unavailable */
+            detail: string;
+        };
+        ArtifactStorage: {
+            status: components["schemas"]["StorageReadStatus"];
+            detail?: string;
+            groups: components["schemas"]["ArtifactGroup"][];
+        };
+        ArtifactGroup: {
+            /** @enum {string} */
+            id: "runtime" | "sessions" | "service-log" | "backups";
+            label: string;
+            /** @description Stable relative location or service log filename */
+            location: string;
+            /** @enum {string} */
+            status: "ok" | "unavailable";
+            detail?: string;
+            /** Format: int64 */
+            files: number;
+            /** Format: int64 */
+            sizeBytes: number;
+            growth: components["schemas"]["StorageGrowth"];
+        };
+        MaintenanceState: {
+            historyRetention: string;
+            sampleRetention: string;
+            logRotation: string;
+            /** Format: int64 */
+            backupCount: number;
+            /** Format: int64 */
+            backupsBytes: number;
+            /** Format: date-time */
+            lastBackupAt?: string;
         };
         DependencyStatus: {
             ok: boolean;
@@ -884,12 +1195,24 @@ export interface components {
             convoy_id?: string | null;
             workflow_id?: string | null;
             plan_workflow?: string | null;
+            review_workflow?: string | null;
+            /** @description Design digest submitted to the independent reviewer. */
+            review_design_sha256?: string | null;
+            /** @description Exact design digest covered by the latest passing review. */
+            design_reviewed_sha256?: string | null;
+            /** @description Independent design review verdict for the current planning generation. */
+            design_review_verdict?: string | null;
+            /** @description Material findings or operator feedback returned to the Architect. */
+            design_review_reason?: string | null;
+            /** @description Independent reviewer and plan-checker result summary. */
+            design_review_summary?: string | null;
         };
         DesignEdit: {
             content: string;
             sha256: string;
         };
         DesignRevision: {
+            /** @description Optional feedback; blank requests a general design revision. */
             note: string;
         };
         /** @description A run is a Gas City convoy; `id` is the convoy bead id. */
@@ -902,6 +1225,24 @@ export interface components {
             owner?: string;
             /** @description The target branch, when the convoy has one. */
             target?: string;
+            /**
+             * @description The run track, or legacy when its metadata is unavailable.
+             * @enum {string}
+             */
+            kind?: "feature" | "qa" | "review" | "legacy";
+            /** @description Specification, source feature, or reviewed change that started this run. */
+            source?: string;
+            /** @description Finished feature run that a Manual QA run exercises. */
+            sourceRunId?: string;
+            /** @description Source specification or pull/merge request URL when recorded. */
+            sourceUrl?: string;
+            /** @description Review order used for a one-off or automation-triggered Code Review. */
+            orderName?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            nextAction?: components["schemas"]["RunNextAction"];
+            /** @description Exact published feature revision available to Manual QA. */
+            publishedHead?: string;
             unitIds?: string[];
         };
         RunList: {
@@ -938,6 +1279,74 @@ export interface components {
              */
             tokens?: number;
             gates?: components["schemas"]["RunGate"][];
+            /** @description Immutable dispatch commit used as the original change baseline. */
+            baseCommit?: string;
+            /** @description Published feature revision available to Manual QA. */
+            publishedHead?: string;
+            nextAction?: components["schemas"]["RunNextAction"];
+            qa?: components["schemas"]["ManualQAReport"];
+            review?: components["schemas"]["ReviewRun"];
+        };
+        RunChanges: {
+            runId: string;
+            /**
+             * @description Unavailable provenance and worktrees are distinct from a real empty diff.
+             * @enum {string}
+             */
+            state: "ready" | "empty" | "worktree_unavailable" | "baseline_unavailable";
+            /** @description Immutable implementation baseline */
+            baseCommit: string;
+            /** @description Expected owned run worktree; never created by this read. */
+            worktree: string;
+            files: components["schemas"]["RunChange"][];
+            selected?: components["schemas"]["RunChange"];
+        };
+        RunChange: {
+            path: string;
+            /** @description Original path for a rename */
+            oldPath: string;
+            /** @enum {string} */
+            status: "added" | "modified" | "deleted" | "renamed";
+            binary: boolean;
+            /** @description Present only on the selected file. */
+            patch?: string;
+        };
+        /** @description Confirmed gc/beads state; never inferred from inactivity. */
+        RunNextAction: {
+            /** @enum {string} */
+            state: "active" | "waiting" | "blocked" | "completed" | "unavailable";
+            currentStep: string;
+            waitingFor: string;
+            /** @description Who or what can advance the run. */
+            advanceBy: string;
+            lastTransition?: string;
+            /** Format: date-time */
+            lastTransitionAt?: string;
+        };
+        ReviewRun: {
+            orderName: string;
+            /** @enum {string} */
+            forge: "github" | "gitlab";
+            host?: string;
+            repository: string;
+            changeNumber: number;
+            changeUrl?: string;
+            headSha: string;
+            verdict?: string;
+            posted?: boolean;
+            lanes: string[];
+            findings: components["schemas"]["ReviewFinding"][];
+        };
+        ReviewFinding: {
+            path?: string;
+            line?: number;
+            /** @enum {string} */
+            side?: "old" | "new";
+            claim: string;
+            severity: string;
+            confidence: string;
+            evidence: string;
+            suggestedFix: string;
         };
         GateActionResult: {
             runId: string;
@@ -1029,6 +1438,20 @@ export interface components {
              * @description Recorded cost in millionths of a US dollar when priced.
              */
             costMicrousd?: number;
+        };
+        QaOrderSettings: {
+            /** @enum {string} */
+            forge: "github" | "gitlab";
+            repository: string;
+            host?: string;
+            rig?: string;
+            interval?: string;
+            timeout?: string;
+            description?: string;
+        };
+        QaOrder: components["schemas"]["QaOrderSettings"] & {
+            name: string;
+            enabled: boolean;
         };
         ReviewOrderSettings: {
             /** @enum {string} */
@@ -1393,7 +1816,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Run, UTC day and daily Witness budget meters. */
+            /** @description Run, UTC day and daily Code Review budget meters. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1454,6 +1877,38 @@ export interface operations {
             };
             /** @description Invalid grouping. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getUsageReport: {
+        parameters: {
+            query?: {
+                /** @description Include the agent-attempt drilldown for this imported formula execution. */
+                run?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Formula overview and, when selected, one execution. Null costs and durations are unavailable, never zero estimates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            /** @description No imported formula execution has this ID. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1799,6 +2254,8 @@ export interface operations {
         parameters: {
             query?: {
                 featuresOnly?: boolean;
+                /** @description With featuresOnly, include closed feature runs so a finished published revision can be selected for QA. */
+                includeCompleted?: boolean;
             };
             header?: never;
             path?: never;
@@ -1874,6 +2331,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    getRunChanges: {
+        parameters: {
+            query?: {
+                /** @description Return the patch for this changed file in addition to the metadata list. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Changed files, or an explicit unavailable/empty state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunChanges"];
+                };
+            };
+            /** @description The requested path is not part of this run's changes. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description No such run. */
@@ -2082,6 +2583,163 @@ export interface operations {
         };
     };
     setReviewOrderEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Order updated. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The watch or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    listQaOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Watch status from the city's validated QA order files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        orders: components["schemas"]["QaOrder"][];
+                    };
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    editQaOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QaOrderSettings"];
+            };
+        };
+        responses: {
+            /** @description Order edited. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The watch or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    createQaOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QaOrderSettings"];
+            };
+        };
+        responses: {
+            /** @description Order created. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The watch or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    removeQaOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Order removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The watch or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    setQaOrderEnabled: {
         parameters: {
             query?: never;
             header?: never;

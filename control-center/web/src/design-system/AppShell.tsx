@@ -5,7 +5,7 @@ import { Tabs, type TabItem } from "./Tabs";
 import { ThemeToggle } from "./ThemeToggle";
 
 export interface AppShellProps<T extends string = string> {
-  /** The app's sections: Runs, Witness, Guzzoline, Orders. */
+  /** The app's sections: Runs, Code Review, Guzzoline, Orders. */
   tabs: readonly TabItem<T>[];
   active?: T;
   defaultActive?: T;
@@ -41,7 +41,7 @@ export function AppShell<T extends string = string>({
           <span className={styles.name}>BULLET FARM</span>
         </div>
         <nav className={styles.nav} aria-label="Sections">
-          <Tabs<T> label="Sections" items={tabs} value={active} defaultValue={defaultActive} onChange={onNavigate} />
+          <Tabs<T> label="Sections" items={tabs} value={active} defaultValue={defaultActive} variant="navigation" href={id => "#/" + id} onChange={onNavigate} />
         </nav>
         <ThemeToggle />
       </header>

@@ -33,9 +33,9 @@ func startHistoryImport(ctx context.Context, st *store.Store, source *livestate.
 			if budgets {
 				rig = ""
 			} // Daily budgets cover every rig in the city.
-			usageErr := tokenusage.ImportClaude(ctx, source.Runner, rig, st)
+			usageErr := tokenusage.Import(ctx, source.Runner, rig, st)
 			if usageErr != nil && ctx.Err() == nil {
-				log.Warn("Claude usage import failed", "err", usageErr)
+				log.Warn("Harness usage import failed", "err", usageErr)
 			}
 			if budgets {
 				err := eachHistoryRig(ctx, &livestate.Client{Runner: source.Runner}, func(rig string) error {

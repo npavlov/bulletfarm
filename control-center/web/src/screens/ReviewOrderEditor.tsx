@@ -47,8 +47,8 @@ export function ReviewOrderEditor({ order, busy, error, onCancel, onSave }: Prop
   }
 
   return <Stack>
-    <PageHeader title={order ? "Edit watch" : "New code review"} />
-    {error && <Banner tone="bad">{error}</Banner>}
+    <PageHeader title={order ? "Edit watch" : "New Code Review"} />
+    {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
     {(order || step === 0) && <Panel title="Repository"><Stack>
       <TextField label="Order name" value={name} onChange={setName} readOnly={!!order} required data
         placeholder="review-widgets" error={attempted && !validName ? "Use review- followed by lowercase letters, numbers or hyphens." : undefined} />
@@ -82,7 +82,7 @@ export function ReviewOrderEditor({ order, busy, error, onCancel, onSave }: Prop
         value={String(draft.caps?.[key] ?? "")}
         onChange={(v) => setDraft((old) => ({ ...old, caps: { ...old.caps, [key]: v === "" ? undefined : Number(v) } }))} />)}
     </Stack></Panel></>}
-    {!order && step === 2 && <Panel title="Confirm code review"><Stack>
+    {!order && step === 2 && <Panel title="Confirm Code Review"><Stack>
       <KeyValue items={[
         { label: "Order", value: name, data: true },
         { label: "Repository", value: [draft.host || draft.forge + ".com", draft.repository].join("/") },

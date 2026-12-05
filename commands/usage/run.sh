@@ -6,6 +6,32 @@ dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bf_cli_parse "$@" || exit 2
 set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 if [ "$BF_HELP" = 1 ]; then cat "$dir/help.md"; exit 0; fi
+if [ "${1:-}" = report ]; then
+  shift
+  run=
+  if [ "$#" -gt 0 ]; then run="$1"; shift; fi
+  [ "$#" -eq 0 ] || { cat "$dir/help.md" >&2; exit 2; }
+  target="/api/v1/usage/report"
+  if [ -n "$run" ]; then target="$target?run=$(jq -rn --arg run "$run" '$run|@uri')"; fi
+  result="$(bf_api_request GET "$target")"
+  if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
+  if [ -z "$run" ]; then
+    printf '%s\n' "$result" | jq -r '(["FORMULA","RUNS","MEASURED","TOKENS","ELAPSED S","HANDOFF WAIT S","UNMEASURED HANDOFFS","USD"],
+      (.formulas[] | [.formula,.runs,.measuredRuns,.usage.tokens,.elapsedSeconds,.handoffWaitSeconds,.unmeasuredHandoffs,
+      (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv,
+      (if .unattributed.observations>0 then "Unattributed: \(.unattributed.observations) observations, \(.unattributed.tokens) tokens" else empty end),
+      .handoffMethod'
+  else
+    printf '%s\n' "$result" | jq -r '(["RUN","FORMULA","TOKENS","ELAPSED S","HANDOFF WAIT S","UNMEASURED HANDOFFS","USD"],
+      (.execution | [.runId,.formula,.usage.tokens,(.elapsedSeconds // "Unknown"),.handoffWaitSeconds,.unmeasuredHandoffs,
+      (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
+    printf '%s\n' "$result" | jq -r '(["ATTEMPT","ROLE","MODEL","UNIT","OBSERVATIONS","TOKENS","HANDOFF WAIT S","EXECUTION S","TELEMETRY","USD"],
+      (.execution.agents[] | [.attemptId,.role,.model,.unitId,.usage.observations,.usage.tokens,
+      (.handoffWaitSeconds // "Unknown"),(.executionSeconds // "Unknown"),.telemetryStatus,
+      (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
+  fi
+  exit 0
+fi
 group=day
 run=
 while [ "$#" -gt 0 ]; do

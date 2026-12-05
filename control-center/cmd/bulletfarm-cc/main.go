@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/auth"
@@ -30,6 +31,7 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
 	"github.com/npavlov/bulletfarm/control-center/internal/server"
+	"github.com/npavlov/bulletfarm/control-center/internal/service"
 	"github.com/npavlov/bulletfarm/control-center/internal/store"
 	"github.com/npavlov/bulletfarm/control-center/internal/version"
 	"github.com/npavlov/bulletfarm/control-center/internal/webui"
@@ -143,8 +145,9 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	log.Info("store open", "path", st.Path)
 
 	source := &livestate.Client{
-		Runner: gcexec.Exec{Binary: cfg.GCBinary, CityDir: cfg.CityDir},
-		Rig:    cfg.Rig,
+		Runner:  gcexec.Exec{Binary: cfg.GCBinary, CityDir: cfg.CityDir},
+		CityDir: cfg.CityDir,
+		Rig:     cfg.Rig,
 	}
 	if v, err := source.GCVersion(ctx); err != nil {
 		// Not fatal: the UI shows the failure through /health and the
@@ -181,7 +184,13 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		ui = webui.Static(webui.Dist())
 	}
 
-	h := server.Handler(server.Options{BudgetChanged: budgetChanged, Network: cfg, Source: source, Store: st, Devices: st, Broker: broker, UI: ui, Logger: log,
+	logPath := ""
+	if home, err := os.UserHomeDir(); err == nil {
+		if layout, err := service.NewLayout(runtime.GOOS, os.Getuid(), home, os.Getenv); err == nil {
+			logPath = layout.LogPath
+		}
+	}
+	h := server.Handler(server.Options{BudgetChanged: budgetChanged, Network: cfg, LogPath: logPath, Source: source, Store: st, Devices: st, Broker: broker, UI: ui, Logger: log,
 		Authorizers: []auth.Authorizer{auth.Loopback{}, auth.Device{Store: st}},
 		Pairings:    &auth.Pairings{Devices: st},
 	})

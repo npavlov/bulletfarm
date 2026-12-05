@@ -1,4 +1,5 @@
 import { Budgets } from "./Budgets";
+import { FormulaUsage } from "./FormulaUsage";
 import { Spend } from "./Spend";
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
@@ -14,7 +15,7 @@ const columns = [
 export function Guzzoline({ view }: { view: string }) {
   if (view === "guzzoline/budgets") return <Budgets />;
   if (view === "guzzoline/prices") return <ModelPrices />;
-  return <Spend revision={0} />;
+  return <Stack><FormulaUsage /><Spend revision={0} /></Stack>;
 }
 
 function ModelPrices() {

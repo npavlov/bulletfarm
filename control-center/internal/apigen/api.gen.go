@@ -42,6 +42,66 @@ func (e AbortResultTrack) Valid() bool {
 	}
 }
 
+// Defines values for AgentUsageTelemetryStatus.
+const (
+	TelemetryMeasured AgentUsageTelemetryStatus = "measured"
+	TelemetryMissing  AgentUsageTelemetryStatus = "missing"
+)
+
+// Valid indicates whether the value is a known member of the AgentUsageTelemetryStatus enum.
+func (e AgentUsageTelemetryStatus) Valid() bool {
+	switch e {
+	case TelemetryMeasured:
+		return true
+	case TelemetryMissing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ArtifactGroupId.
+const (
+	ArtifactBackups    ArtifactGroupId = "backups"
+	ArtifactRuntime    ArtifactGroupId = "runtime"
+	ArtifactServiceLog ArtifactGroupId = "service-log"
+	ArtifactSessions   ArtifactGroupId = "sessions"
+)
+
+// Valid indicates whether the value is a known member of the ArtifactGroupId enum.
+func (e ArtifactGroupId) Valid() bool {
+	switch e {
+	case ArtifactBackups:
+		return true
+	case ArtifactRuntime:
+		return true
+	case ArtifactServiceLog:
+		return true
+	case ArtifactSessions:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ArtifactGroupStatus.
+const (
+	ArtifactOK          ArtifactGroupStatus = "ok"
+	ArtifactUnavailable ArtifactGroupStatus = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the ArtifactGroupStatus enum.
+func (e ArtifactGroupStatus) Valid() bool {
+	switch e {
+	case ArtifactOK:
+		return true
+	case ArtifactUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BudgetChangeScope.
 const (
 	BudgetChangeScopeDay     BudgetChangeScope = "day"
@@ -108,6 +168,45 @@ func (e BudgetMeterStatus) Valid() bool {
 	}
 }
 
+// Defines values for DatabaseObjectKind.
+const (
+	DatabaseIndex DatabaseObjectKind = "index"
+	DatabaseOther DatabaseObjectKind = "other"
+	DatabaseTable DatabaseObjectKind = "table"
+)
+
+// Valid indicates whether the value is a known member of the DatabaseObjectKind enum.
+func (e DatabaseObjectKind) Valid() bool {
+	switch e {
+	case DatabaseIndex:
+		return true
+	case DatabaseOther:
+		return true
+	case DatabaseTable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DatabaseStorageObjectsStatus.
+const (
+	ObjectsOK          DatabaseStorageObjectsStatus = "ok"
+	ObjectsUnavailable DatabaseStorageObjectsStatus = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the DatabaseStorageObjectsStatus enum.
+func (e DatabaseStorageObjectsStatus) Valid() bool {
+	switch e {
+	case ObjectsOK:
+		return true
+	case ObjectsUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Degraded HealthStatus = "degraded"
@@ -141,6 +240,24 @@ func (e ManualQAReportCriteriaResult) Valid() bool {
 	case Pass:
 		return true
 	case Untested:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManualQAReportPlanDriver.
+const (
+	Browser ManualQAReportPlanDriver = "browser"
+	Http    ManualQAReportPlanDriver = "http"
+)
+
+// Valid indicates whether the value is a known member of the ManualQAReportPlanDriver enum.
+func (e ManualQAReportPlanDriver) Valid() bool {
+	switch e {
+	case Browser:
+		return true
+	case Http:
 		return true
 	default:
 		return false
@@ -192,6 +309,42 @@ func (e OrderType) Valid() bool {
 	}
 }
 
+// Defines values for QaOrderForge.
+const (
+	QaOrderForgeGithub QaOrderForge = "github"
+	QaOrderForgeGitlab QaOrderForge = "gitlab"
+)
+
+// Valid indicates whether the value is a known member of the QaOrderForge enum.
+func (e QaOrderForge) Valid() bool {
+	switch e {
+	case QaOrderForgeGithub:
+		return true
+	case QaOrderForgeGitlab:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for QaOrderSettingsForge.
+const (
+	QaOrderSettingsForgeGithub QaOrderSettingsForge = "github"
+	QaOrderSettingsForgeGitlab QaOrderSettingsForge = "gitlab"
+)
+
+// Valid indicates whether the value is a known member of the QaOrderSettingsForge enum.
+func (e QaOrderSettingsForge) Valid() bool {
+	switch e {
+	case QaOrderSettingsForgeGithub:
+		return true
+	case QaOrderSettingsForgeGitlab:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewDispatchResultStatus.
 const (
 	Preview ReviewDispatchResultStatus = "preview"
@@ -207,6 +360,24 @@ func (e ReviewDispatchResultStatus) Valid() bool {
 	case Skipped:
 		return true
 	case Started:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewFindingSide.
+const (
+	New ReviewFindingSide = "new"
+	Old ReviewFindingSide = "old"
+)
+
+// Valid indicates whether the value is a known member of the ReviewFindingSide enum.
+func (e ReviewFindingSide) Valid() bool {
+	switch e {
+	case New:
+		return true
+	case Old:
 		return true
 	default:
 		return false
@@ -285,6 +456,96 @@ func (e ReviewOrderSettingsMode) Valid() bool {
 	}
 }
 
+// Defines values for ReviewRunForge.
+const (
+	Github ReviewRunForge = "github"
+	Gitlab ReviewRunForge = "gitlab"
+)
+
+// Valid indicates whether the value is a known member of the ReviewRunForge enum.
+func (e ReviewRunForge) Valid() bool {
+	switch e {
+	case Github:
+		return true
+	case Gitlab:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunKind.
+const (
+	Feature RunKind = "feature"
+	Legacy  RunKind = "legacy"
+	Qa      RunKind = "qa"
+	Review  RunKind = "review"
+)
+
+// Valid indicates whether the value is a known member of the RunKind enum.
+func (e RunKind) Valid() bool {
+	switch e {
+	case Feature:
+		return true
+	case Legacy:
+		return true
+	case Qa:
+		return true
+	case Review:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunChangeStatus.
+const (
+	Added    RunChangeStatus = "added"
+	Deleted  RunChangeStatus = "deleted"
+	Modified RunChangeStatus = "modified"
+	Renamed  RunChangeStatus = "renamed"
+)
+
+// Valid indicates whether the value is a known member of the RunChangeStatus enum.
+func (e RunChangeStatus) Valid() bool {
+	switch e {
+	case Added:
+		return true
+	case Deleted:
+		return true
+	case Modified:
+		return true
+	case Renamed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunChangesState.
+const (
+	BaselineUnavailable RunChangesState = "baseline_unavailable"
+	Empty               RunChangesState = "empty"
+	Ready               RunChangesState = "ready"
+	WorktreeUnavailable RunChangesState = "worktree_unavailable"
+)
+
+// Valid indicates whether the value is a known member of the RunChangesState enum.
+func (e RunChangesState) Valid() bool {
+	switch e {
+	case BaselineUnavailable:
+		return true
+	case Empty:
+		return true
+	case Ready:
+		return true
+	case WorktreeUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunDispatchFlow.
 const (
 	Direct RunDispatchFlow = "direct"
@@ -348,6 +609,33 @@ func (e RunEnvironmentState) Valid() bool {
 	}
 }
 
+// Defines values for RunNextActionState.
+const (
+	RunNextActionStateActive      RunNextActionState = "active"
+	RunNextActionStateBlocked     RunNextActionState = "blocked"
+	RunNextActionStateCompleted   RunNextActionState = "completed"
+	RunNextActionStateUnavailable RunNextActionState = "unavailable"
+	RunNextActionStateWaiting     RunNextActionState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the RunNextActionState enum.
+func (e RunNextActionState) Valid() bool {
+	switch e {
+	case RunNextActionStateActive:
+		return true
+	case RunNextActionStateBlocked:
+		return true
+	case RunNextActionStateCompleted:
+		return true
+	case RunNextActionStateUnavailable:
+		return true
+	case RunNextActionStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StateEventType.
 const (
 	OrderAdded      StateEventType = "order.added"
@@ -396,45 +684,66 @@ func (e StateEventType) Valid() bool {
 	}
 }
 
+// Defines values for StorageReadStatus.
+const (
+	StorageDegraded    StorageReadStatus = "degraded"
+	StorageOK          StorageReadStatus = "ok"
+	StorageUnavailable StorageReadStatus = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the StorageReadStatus enum.
+func (e StorageReadStatus) Valid() bool {
+	switch e {
+	case StorageDegraded:
+		return true
+	case StorageOK:
+		return true
+	case StorageUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListAgentsParamsState.
 const (
-	Active       ListAgentsParamsState = "active"
-	All          ListAgentsParamsState = "all"
-	Archived     ListAgentsParamsState = "archived"
-	Asleep       ListAgentsParamsState = "asleep"
-	Closed       ListAgentsParamsState = "closed"
-	Creating     ListAgentsParamsState = "creating"
-	Draining     ListAgentsParamsState = "draining"
-	FailedCreate ListAgentsParamsState = "failed-create"
-	Quarantined  ListAgentsParamsState = "quarantined"
-	StartPending ListAgentsParamsState = "start-pending"
-	Suspended    ListAgentsParamsState = "suspended"
+	ListAgentsParamsStateActive       ListAgentsParamsState = "active"
+	ListAgentsParamsStateAll          ListAgentsParamsState = "all"
+	ListAgentsParamsStateArchived     ListAgentsParamsState = "archived"
+	ListAgentsParamsStateAsleep       ListAgentsParamsState = "asleep"
+	ListAgentsParamsStateClosed       ListAgentsParamsState = "closed"
+	ListAgentsParamsStateCreating     ListAgentsParamsState = "creating"
+	ListAgentsParamsStateDraining     ListAgentsParamsState = "draining"
+	ListAgentsParamsStateFailedCreate ListAgentsParamsState = "failed-create"
+	ListAgentsParamsStateQuarantined  ListAgentsParamsState = "quarantined"
+	ListAgentsParamsStateStartPending ListAgentsParamsState = "start-pending"
+	ListAgentsParamsStateSuspended    ListAgentsParamsState = "suspended"
 )
 
 // Valid indicates whether the value is a known member of the ListAgentsParamsState enum.
 func (e ListAgentsParamsState) Valid() bool {
 	switch e {
-	case Active:
+	case ListAgentsParamsStateActive:
 		return true
-	case All:
+	case ListAgentsParamsStateAll:
 		return true
-	case Archived:
+	case ListAgentsParamsStateArchived:
 		return true
-	case Asleep:
+	case ListAgentsParamsStateAsleep:
 		return true
-	case Closed:
+	case ListAgentsParamsStateClosed:
 		return true
-	case Creating:
+	case ListAgentsParamsStateCreating:
 		return true
-	case Draining:
+	case ListAgentsParamsStateDraining:
 		return true
-	case FailedCreate:
+	case ListAgentsParamsStateFailedCreate:
 		return true
-	case Quarantined:
+	case ListAgentsParamsStateQuarantined:
 		return true
-	case StartPending:
+	case ListAgentsParamsStateStartPending:
 		return true
-	case Suspended:
+	case ListAgentsParamsStateSuspended:
 		return true
 	default:
 		return false
@@ -537,6 +846,61 @@ type AgentStopResult struct {
 	State string `json:"state"`
 }
 
+// AgentUsage defines model for AgentUsage.
+type AgentUsage struct {
+	// AttemptId Claimed iteration bead. Empty for legacy or ambiguously attributed observations.
+	AttemptId string `json:"attemptId"`
+	ClaimedAt string `json:"claimedAt"`
+	ClosedAt  string `json:"closedAt"`
+
+	// ExecutionSeconds Observable first-response-to-claim-close interval; null when either endpoint is unavailable.
+	ExecutionSeconds *int64 `json:"executionSeconds"`
+	FirstUsageAt     string `json:"firstUsageAt"`
+
+	// HandoffWaitSeconds Observable claim-to-first-response wait; null when either endpoint is unavailable.
+	HandoffWaitSeconds *int64                    `json:"handoffWaitSeconds"`
+	Harness            string                    `json:"harness"`
+	LastUsageAt        string                    `json:"lastUsageAt"`
+	Model              string                    `json:"model"`
+	Provider           string                    `json:"provider"`
+	Role               string                    `json:"role"`
+	SessionId          string                    `json:"sessionId"`
+	TelemetryStatus    AgentUsageTelemetryStatus `json:"telemetryStatus"`
+	Tier               string                    `json:"tier"`
+	UnitId             string                    `json:"unitId"`
+	Usage              UsageSummary              `json:"usage"`
+}
+
+// AgentUsageTelemetryStatus defines model for AgentUsage.TelemetryStatus.
+type AgentUsageTelemetryStatus string
+
+// ArtifactGroup defines model for ArtifactGroup.
+type ArtifactGroup struct {
+	Detail string          `json:"detail,omitempty"`
+	Files  int64           `json:"files"`
+	Growth StorageGrowth   `json:"growth"`
+	Id     ArtifactGroupId `json:"id"`
+	Label  string          `json:"label"`
+
+	// Location Stable relative location or service log filename
+	Location  string              `json:"location"`
+	SizeBytes int64               `json:"sizeBytes"`
+	Status    ArtifactGroupStatus `json:"status"`
+}
+
+// ArtifactGroupId defines model for ArtifactGroup.Id.
+type ArtifactGroupId string
+
+// ArtifactGroupStatus defines model for ArtifactGroup.Status.
+type ArtifactGroupStatus string
+
+// ArtifactStorage defines model for ArtifactStorage.
+type ArtifactStorage struct {
+	Detail string            `json:"detail,omitempty"`
+	Groups []ArtifactGroup   `json:"groups"`
+	Status StorageReadStatus `json:"status"`
+}
+
 // BudgetChange defines model for BudgetChange.
 type BudgetChange struct {
 	// Inherit Remove the named run override to inherit the city run limit.
@@ -569,6 +933,40 @@ type BudgetMeterScope string
 // BudgetMeterStatus defines model for BudgetMeter.Status.
 type BudgetMeterStatus string
 
+// DatabaseObject defines model for DatabaseObject.
+type DatabaseObject struct {
+	Kind DatabaseObjectKind `json:"kind"`
+	Name string             `json:"name"`
+
+	// SizeBytes Pages allocated to this object
+	SizeBytes int64 `json:"sizeBytes"`
+}
+
+// DatabaseObjectKind defines model for DatabaseObject.Kind.
+type DatabaseObjectKind string
+
+// DatabaseStorage defines model for DatabaseStorage.
+type DatabaseStorage struct {
+	Detail        string           `json:"detail,omitempty"`
+	Growth        StorageGrowth    `json:"growth"`
+	JournalMode   string           `json:"journalMode"`
+	MainBytes     int64            `json:"mainBytes"`
+	Objects       []DatabaseObject `json:"objects"`
+	ObjectsDetail string           `json:"objectsDetail,omitempty"`
+
+	// ObjectsStatus SQLite dbstat supplies table and index sizes only when the driver provides it.
+	ObjectsStatus DatabaseStorageObjectsStatus `json:"objectsStatus"`
+	SchemaVersion int                          `json:"schemaVersion"`
+
+	// SizeBytes Main database file plus its live WAL
+	SizeBytes int64             `json:"sizeBytes"`
+	Status    StorageReadStatus `json:"status"`
+	WalBytes  int64             `json:"walBytes"`
+}
+
+// DatabaseStorageObjectsStatus SQLite dbstat supplies table and index sizes only when the driver provides it.
+type DatabaseStorageObjectsStatus string
+
 // DependencyStatus defines model for DependencyStatus.
 type DependencyStatus struct {
 	Detail  string `json:"detail,omitempty"`
@@ -578,17 +976,33 @@ type DependencyStatus struct {
 
 // DesignActionResult defines model for DesignActionResult.
 type DesignActionResult struct {
-	ApprovalId     string  `json:"approval_id,omitempty"`
-	Content        *string `json:"content,omitempty"`
-	ConvoyId       string  `json:"convoy_id,omitempty"`
-	DesignCommit   string  `json:"design_commit,omitempty"`
-	DesignPath     string  `json:"design_path"`
-	Phase          string  `json:"phase"`
-	PlanGeneration int     `json:"plan_generation"`
-	PlanWorkflow   string  `json:"plan_workflow,omitempty"`
-	RunId          string  `json:"run_id"`
-	Sha256         string  `json:"sha256,omitempty"`
-	WorkflowId     string  `json:"workflow_id,omitempty"`
+	ApprovalId   string  `json:"approval_id,omitempty"`
+	Content      *string `json:"content,omitempty"`
+	ConvoyId     string  `json:"convoy_id,omitempty"`
+	DesignCommit string  `json:"design_commit,omitempty"`
+	DesignPath   string  `json:"design_path"`
+
+	// DesignReviewReason Material findings or operator feedback returned to the Architect.
+	DesignReviewReason string `json:"design_review_reason,omitempty"`
+
+	// DesignReviewSummary Independent reviewer and plan-checker result summary.
+	DesignReviewSummary string `json:"design_review_summary,omitempty"`
+
+	// DesignReviewVerdict Independent design review verdict for the current planning generation.
+	DesignReviewVerdict string `json:"design_review_verdict,omitempty"`
+
+	// DesignReviewedSha256 Exact design digest covered by the latest passing review.
+	DesignReviewedSha256 string `json:"design_reviewed_sha256,omitempty"`
+	Phase                string `json:"phase"`
+	PlanGeneration       int    `json:"plan_generation"`
+	PlanWorkflow         string `json:"plan_workflow,omitempty"`
+
+	// ReviewDesignSha256 Design digest submitted to the independent reviewer.
+	ReviewDesignSha256 string `json:"review_design_sha256,omitempty"`
+	ReviewWorkflow     string `json:"review_workflow,omitempty"`
+	RunId              string `json:"run_id"`
+	Sha256             string `json:"sha256,omitempty"`
+	WorkflowId         string `json:"workflow_id,omitempty"`
 }
 
 // DesignEdit defines model for DesignEdit.
@@ -599,6 +1013,7 @@ type DesignEdit struct {
 
 // DesignRevision defines model for DesignRevision.
 type DesignRevision struct {
+	// Note Optional feedback; blank requests a general design revision.
 	Note string `json:"note"`
 }
 
@@ -609,6 +1024,53 @@ type Error struct {
 
 	// Message A sentence for a person.
 	Message string `json:"message"`
+}
+
+// ExecutionUsage defines model for ExecutionUsage.
+type ExecutionUsage struct {
+	// Agents One row per participating attempt and model. Token totals sum exactly to execution usage
+	Agents               []AgentUsage `json:"agents"`
+	ElapsedSeconds       *int64       `json:"elapsedSeconds"`
+	ExecutionSeconds     int64        `json:"executionSeconds"`
+	FinishedAt           string       `json:"finishedAt"`
+	Formula              string       `json:"formula"`
+	HandoffWaitSeconds   int64        `json:"handoffWaitSeconds"`
+	RunId                string       `json:"runId"`
+	StartedAt            string       `json:"startedAt"`
+	Title                string       `json:"title"`
+	UnmeasuredExecutions int64        `json:"unmeasuredExecutions"`
+	UnmeasuredHandoffs   int64        `json:"unmeasuredHandoffs"`
+	Usage                UsageSummary `json:"usage"`
+}
+
+// FormulaExecution defines model for FormulaExecution.
+type FormulaExecution struct {
+	RunId     string `json:"runId"`
+	StartedAt string `json:"startedAt"`
+	Title     string `json:"title"`
+}
+
+// FormulaUsage defines model for FormulaUsage.
+type FormulaUsage struct {
+	// ElapsedSeconds Sum of known run wall-clock durations; concurrent nested units are not added to it.
+	ElapsedSeconds int64 `json:"elapsedSeconds"`
+
+	// ExecutionSeconds Sum of known first-response-to-claim-close intervals across attempts.
+	ExecutionSeconds int64              `json:"executionSeconds"`
+	Executions       []FormulaExecution `json:"executions"`
+
+	// Formula Empty only when the imported execution has no formula name.
+	Formula string `json:"formula"`
+
+	// HandoffWaitSeconds Sum of known claim-to-first-response waits across attempts.
+	HandoffWaitSeconds    int64        `json:"handoffWaitSeconds"`
+	MeasuredRuns          int64        `json:"measuredRuns"`
+	MissingTelemetryRuns  int64        `json:"missingTelemetryRuns"`
+	Runs                  int64        `json:"runs"`
+	UnmeasuredElapsedRuns int64        `json:"unmeasuredElapsedRuns"`
+	UnmeasuredExecutions  int64        `json:"unmeasuredExecutions"`
+	UnmeasuredHandoffs    int64        `json:"unmeasuredHandoffs"`
+	Usage                 UsageSummary `json:"usage"`
 }
 
 // GateActionResult defines model for GateActionResult.
@@ -626,7 +1088,10 @@ type GateActionResult struct {
 type Health struct {
 	Gc     DependencyStatus `json:"gc"`
 	Status HealthStatus     `json:"status"`
-	Store  DependencyStatus `json:"store"`
+
+	// Storage Point-in-time storage reads and bounded hourly growth samples. An unavailable area never turns a missing measurement into a healthy zero.
+	Storage StorageHealth    `json:"storage"`
+	Store   DependencyStatus `json:"store"`
 
 	// Version The control center's own version.
 	Version string `json:"version"`
@@ -634,6 +1099,16 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// MaintenanceState defines model for MaintenanceState.
+type MaintenanceState struct {
+	BackupCount      int64      `json:"backupCount"`
+	BackupsBytes     int64      `json:"backupsBytes"`
+	HistoryRetention string     `json:"historyRetention"`
+	LastBackupAt     *time.Time `json:"lastBackupAt,omitempty"`
+	LogRotation      string     `json:"logRotation"`
+	SampleRetention  string     `json:"sampleRetention"`
+}
 
 // ManualQAHistory defines model for ManualQAHistory.
 type ManualQAHistory struct {
@@ -643,15 +1118,29 @@ type ManualQAHistory struct {
 
 // ManualQAReport defines model for ManualQAReport.
 type ManualQAReport struct {
-	BlockedReason string `json:"blockedReason,omitempty"`
-	Criteria      []struct {
+	// AutomationName QA order that started this run
+	AutomationName string `json:"automationName,omitempty"`
+	BlockedReason  string `json:"blockedReason,omitempty"`
+	ChangeNumber   int    `json:"changeNumber,omitempty"`
+	ChangeUrl      string `json:"changeUrl,omitempty"`
+	Criteria       []struct {
 		Action         string                       `json:"action"`
 		Criterion      string                       `json:"criterion"`
 		Evidence       string                       `json:"evidence"`
 		InteractionIds []string                     `json:"interaction_ids,omitempty"`
 		Result         ManualQAReportCriteriaResult `json:"result"`
+		ScenarioId     string                       `json:"scenario_id"`
 	} `json:"criteria,omitempty"`
-	HeadSha     string              `json:"headSha"`
+	HeadSha string `json:"headSha"`
+
+	// Plan Validated criterion-linked scenarios for this pinned revision.
+	Plan []struct {
+		Action    string                   `json:"action"`
+		Criterion string                   `json:"criterion"`
+		Driver    ManualQAReportPlanDriver `json:"driver"`
+		Expected  string                   `json:"expected"`
+		Id        string                   `json:"id"`
+	} `json:"plan,omitempty"`
 	QaRunId     string              `json:"qaRunId"`
 	SourceRunId string              `json:"sourceRunId"`
 	State       ManualQAReportState `json:"state"`
@@ -660,6 +1149,9 @@ type ManualQAReport struct {
 
 // ManualQAReportCriteriaResult defines model for ManualQAReport.Criteria.Result.
 type ManualQAReportCriteriaResult string
+
+// ManualQAReportPlanDriver defines model for ManualQAReport.Plan.Driver.
+type ManualQAReportPlanDriver string
 
 // ManualQAReportState defines model for ManualQAReport.State.
 type ManualQAReportState string
@@ -737,6 +1229,36 @@ type Progress struct {
 	Total  int `json:"total"`
 }
 
+// QaOrder defines model for QaOrder.
+type QaOrder struct {
+	Description string       `json:"description,omitempty"`
+	Enabled     bool         `json:"enabled"`
+	Forge       QaOrderForge `json:"forge"`
+	Host        string       `json:"host,omitempty"`
+	Interval    string       `json:"interval,omitempty"`
+	Name        string       `json:"name"`
+	Repository  string       `json:"repository"`
+	Rig         string       `json:"rig,omitempty"`
+	Timeout     string       `json:"timeout,omitempty"`
+}
+
+// QaOrderForge defines model for QaOrder.Forge.
+type QaOrderForge string
+
+// QaOrderSettings defines model for QaOrderSettings.
+type QaOrderSettings struct {
+	Description string               `json:"description,omitempty"`
+	Forge       QaOrderSettingsForge `json:"forge"`
+	Host        string               `json:"host,omitempty"`
+	Interval    string               `json:"interval,omitempty"`
+	Repository  string               `json:"repository"`
+	Rig         string               `json:"rig,omitempty"`
+	Timeout     string               `json:"timeout,omitempty"`
+}
+
+// QaOrderSettingsForge defines model for QaOrderSettings.Forge.
+type QaOrderSettingsForge string
+
 // ReviewDispatchRequest defines model for ReviewDispatchRequest.
 type ReviewDispatchRequest struct {
 	// Change Pull/merge request URL or a positive change number.
@@ -788,6 +1310,21 @@ type ReviewFeedbackSelection struct {
 	Comments []string `json:"comments"`
 	Snapshot string   `json:"snapshot"`
 }
+
+// ReviewFinding defines model for ReviewFinding.
+type ReviewFinding struct {
+	Claim        string            `json:"claim"`
+	Confidence   string            `json:"confidence"`
+	Evidence     string            `json:"evidence"`
+	Line         int               `json:"line,omitempty"`
+	Path         string            `json:"path,omitempty"`
+	Severity     string            `json:"severity"`
+	Side         ReviewFindingSide `json:"side,omitempty"`
+	SuggestedFix string            `json:"suggestedFix"`
+}
+
+// ReviewFindingSide defines model for ReviewFinding.Side.
+type ReviewFindingSide string
 
 // ReviewHistoryEntry defines model for ReviewHistoryEntry.
 type ReviewHistoryEntry struct {
@@ -874,6 +1411,24 @@ type ReviewOrderSettingsForge string
 // ReviewOrderSettingsMode defines model for ReviewOrderSettings.Mode.
 type ReviewOrderSettingsMode string
 
+// ReviewRun defines model for ReviewRun.
+type ReviewRun struct {
+	ChangeNumber int             `json:"changeNumber"`
+	ChangeUrl    string          `json:"changeUrl,omitempty"`
+	Findings     []ReviewFinding `json:"findings"`
+	Forge        ReviewRunForge  `json:"forge"`
+	HeadSha      string          `json:"headSha"`
+	Host         string          `json:"host,omitempty"`
+	Lanes        []string        `json:"lanes"`
+	OrderName    string          `json:"orderName"`
+	Posted       *bool           `json:"posted,omitempty"`
+	Repository   string          `json:"repository"`
+	Verdict      string          `json:"verdict,omitempty"`
+}
+
+// ReviewRunForge defines model for ReviewRun.Forge.
+type ReviewRunForge string
+
 // ReworkRequest defines model for ReworkRequest.
 type ReworkRequest struct {
 	Note  string   `json:"note"`
@@ -882,11 +1437,33 @@ type ReworkRequest struct {
 
 // Run A run is a Gas City convoy; `id` is the convoy bead id.
 type Run struct {
-	Id       string   `json:"id"`
-	Owned    bool     `json:"owned"`
-	Owner    string   `json:"owner,omitempty"`
-	Progress Progress `json:"progress"`
-	Status   string   `json:"status"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	Id        string `json:"id"`
+
+	// Kind The run track, or legacy when its metadata is unavailable.
+	Kind RunKind `json:"kind,omitempty"`
+
+	// NextAction Confirmed gc/beads state; never inferred from inactivity.
+	NextAction RunNextAction `json:"nextAction,omitempty"`
+
+	// OrderName Review order used for a one-off or automation-triggered Code Review.
+	OrderName string   `json:"orderName,omitempty"`
+	Owned     bool     `json:"owned"`
+	Owner     string   `json:"owner,omitempty"`
+	Progress  Progress `json:"progress"`
+
+	// PublishedHead Exact published feature revision available to Manual QA.
+	PublishedHead string `json:"publishedHead,omitempty"`
+
+	// Source Specification, source feature, or reviewed change that started this run.
+	Source string `json:"source,omitempty"`
+
+	// SourceRunId Finished feature run that a Manual QA run exercises.
+	SourceRunId string `json:"sourceRunId,omitempty"`
+
+	// SourceUrl Source specification or pull/merge request URL when recorded.
+	SourceUrl string `json:"sourceUrl,omitempty"`
+	Status    string `json:"status"`
 
 	// Target The target branch, when the convoy has one.
 	Target  string   `json:"target,omitempty"`
@@ -894,8 +1471,48 @@ type Run struct {
 	UnitIds []string `json:"unitIds,omitempty"`
 }
 
+// RunKind The run track, or legacy when its metadata is unavailable.
+type RunKind string
+
+// RunChange defines model for RunChange.
+type RunChange struct {
+	Binary bool `json:"binary"`
+
+	// OldPath Original path for a rename
+	OldPath string `json:"oldPath"`
+
+	// Patch Present only on the selected file.
+	Patch  string          `json:"patch,omitempty"`
+	Path   string          `json:"path"`
+	Status RunChangeStatus `json:"status"`
+}
+
+// RunChangeStatus defines model for RunChange.Status.
+type RunChangeStatus string
+
+// RunChanges defines model for RunChanges.
+type RunChanges struct {
+	// BaseCommit Immutable implementation baseline
+	BaseCommit string      `json:"baseCommit"`
+	Files      []RunChange `json:"files"`
+	RunId      string      `json:"runId"`
+	Selected   RunChange   `json:"selected,omitempty"`
+
+	// State Unavailable provenance and worktrees are distinct from a real empty diff.
+	State RunChangesState `json:"state"`
+
+	// Worktree Expected owned run worktree; never created by this read.
+	Worktree string `json:"worktree"`
+}
+
+// RunChangesState Unavailable provenance and worktrees are distinct from a real empty diff.
+type RunChangesState string
+
 // RunDetail defines model for RunDetail.
 type RunDetail struct {
+	// BaseCommit Immutable dispatch commit used as the original change baseline.
+	BaseCommit string `json:"baseCommit,omitempty"`
+
 	// Design Current design.md content when the run has one.
 	Design string `json:"design,omitempty"`
 
@@ -904,11 +1521,19 @@ type RunDetail struct {
 	Gates []RunGate `json:"gates,omitempty"`
 
 	// Mode Manual or automatic design approval mode recorded at dispatch.
-	Mode  string `json:"mode,omitempty"`
-	Phase string `json:"phase,omitempty"`
+	Mode string `json:"mode,omitempty"`
+
+	// NextAction Confirmed gc/beads state; never inferred from inactivity.
+	NextAction RunNextAction `json:"nextAction,omitempty"`
+	Phase      string        `json:"phase,omitempty"`
 
 	// ProposalUrl Recorded draft PR or MR URL.
 	ProposalUrl string `json:"proposalUrl,omitempty"`
+
+	// PublishedHead Published feature revision available to Manual QA.
+	PublishedHead string         `json:"publishedHead,omitempty"`
+	Qa            ManualQAReport `json:"qa,omitempty"`
+	Review        ReviewRun      `json:"review,omitempty"`
 
 	// Run A run is a Gas City convoy; `id` is the convoy bead id.
 	Run Run `json:"run"`
@@ -977,6 +1602,20 @@ type RunList struct {
 	Runs []Run `json:"runs"`
 }
 
+// RunNextAction Confirmed gc/beads state; never inferred from inactivity.
+type RunNextAction struct {
+	// AdvanceBy Who or what can advance the run.
+	AdvanceBy        string             `json:"advanceBy"`
+	CurrentStep      string             `json:"currentStep"`
+	LastTransition   string             `json:"lastTransition,omitempty"`
+	LastTransitionAt string             `json:"lastTransitionAt,omitempty"`
+	State            RunNextActionState `json:"state"`
+	WaitingFor       string             `json:"waitingFor"`
+}
+
+// RunNextActionState defines model for RunNextAction.State.
+type RunNextActionState string
+
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {
 	Branch string `json:"branch"`
@@ -1007,6 +1646,30 @@ type StateEvent struct {
 // StateEventType defines model for StateEvent.Type.
 type StateEventType string
 
+// StorageGrowth defines model for StorageGrowth.
+type StorageGrowth struct {
+	Available  bool   `json:"available"`
+	DeltaBytes *int64 `json:"deltaBytes,omitempty"`
+
+	// Detail Why growth is unavailable
+	Detail  string     `json:"detail"`
+	From    *time.Time `json:"from,omitempty"`
+	Samples int        `json:"samples"`
+	To      *time.Time `json:"to,omitempty"`
+}
+
+// StorageHealth Point-in-time storage reads and bounded hourly growth samples. An unavailable area never turns a missing measurement into a healthy zero.
+type StorageHealth struct {
+	Artifacts   ArtifactStorage   `json:"artifacts"`
+	CheckedAt   time.Time         `json:"checkedAt"`
+	Database    DatabaseStorage   `json:"database"`
+	Maintenance MaintenanceState  `json:"maintenance"`
+	Status      StorageReadStatus `json:"status"`
+}
+
+// StorageReadStatus defines model for StorageReadStatus.
+type StorageReadStatus string
+
 // Unit A unit is one step bead of a run.
 type Unit struct {
 	Assignee string `json:"assignee,omitempty"`
@@ -1036,6 +1699,32 @@ type UsageGroup struct {
 
 	// Track Track for a run or unit group.
 	Track string `json:"track"`
+
+	// Unpriced Number of observations without a known price.
+	Unpriced int64 `json:"unpriced"`
+}
+
+// UsageReport defines model for UsageReport.
+type UsageReport struct {
+	Execution *ExecutionUsage `json:"execution,omitempty"`
+	Formulas  []FormulaUsage  `json:"formulas"`
+
+	// HandoffMethod Explains the first-response wait proxy and why input tokens are not a context-reread measurement.
+	HandoffMethod string       `json:"handoffMethod"`
+	Unattributed  UsageSummary `json:"unattributed"`
+}
+
+// UsageSummary defines model for UsageSummary.
+type UsageSummary struct {
+	CacheRead    int64  `json:"cacheRead"`
+	CacheWrite   int64  `json:"cacheWrite"`
+	CostMicrousd *int64 `json:"costMicrousd"`
+	Input        int64  `json:"input"`
+
+	// Observations Number of measured model responses; missing telemetry has zero observations.
+	Observations int64 `json:"observations"`
+	Output       int64 `json:"output"`
+	Tokens       int64 `json:"tokens"`
 
 	// Unpriced Number of observations without a known price.
 	Unpriced int64 `json:"unpriced"`
@@ -1075,6 +1764,11 @@ type ExchangePairingJSONBody struct {
 	Name string `json:"name,omitempty"`
 }
 
+// SetQaOrderEnabledJSONBody defines parameters for SetQaOrderEnabled.
+type SetQaOrderEnabledJSONBody struct {
+	Enabled *bool `json:"enabled"`
+}
+
 // ListReviewHistoryParams defines parameters for ListReviewHistory.
 type ListReviewHistoryParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1095,6 +1789,9 @@ type SetReviewOrderEnabledJSONBody struct {
 // ListRunsParams defines parameters for ListRuns.
 type ListRunsParams struct {
 	FeaturesOnly bool `form:"featuresOnly,omitempty" json:"featuresOnly,omitempty"`
+
+	// IncludeCompleted With featuresOnly, include closed feature runs so a finished published revision can be selected for QA.
+	IncludeCompleted bool `form:"includeCompleted,omitempty" json:"includeCompleted,omitempty"`
 }
 
 // GetRunParams defines parameters for GetRun.
@@ -1107,6 +1804,12 @@ type GetRunParams struct {
 type ApproveRunDesignParams struct {
 	// XDesignSHA256 Approve only if the current design matches the revision being reviewed.
 	XDesignSHA256 *string `json:"X-Design-SHA256,omitempty"`
+}
+
+// GetRunChangesParams defines parameters for GetRunChanges.
+type GetRunChangesParams struct {
+	// Path Return the patch for this changed file in addition to the metadata list.
+	Path string `form:"path,omitempty" json:"path,omitempty"`
 }
 
 // StopRunEnvironmentParams defines parameters for StopRunEnvironment.
@@ -1143,6 +1846,12 @@ type GetUsageParams struct {
 // GetUsageParamsGroup defines parameters for GetUsage.
 type GetUsageParamsGroup string
 
+// GetUsageReportParams defines parameters for GetUsageReport.
+type GetUsageReportParams struct {
+	// Run Include the agent-attempt drilldown for this imported formula execution.
+	Run string `form:"run,omitempty" json:"run,omitempty"`
+}
+
 // SetBudgetJSONRequestBody defines body for SetBudget for application/json ContentType.
 type SetBudgetJSONRequestBody = BudgetChange
 
@@ -1154,6 +1863,15 @@ type ExchangePairingJSONRequestBody ExchangePairingJSONBody
 
 // SetModelPriceJSONRequestBody defines body for SetModelPrice for application/json ContentType.
 type SetModelPriceJSONRequestBody = ModelPrice
+
+// CreateQaOrderJSONRequestBody defines body for CreateQaOrder for application/json ContentType.
+type CreateQaOrderJSONRequestBody = QaOrderSettings
+
+// EditQaOrderJSONRequestBody defines body for EditQaOrder for application/json ContentType.
+type EditQaOrderJSONRequestBody = QaOrderSettings
+
+// SetQaOrderEnabledJSONRequestBody defines body for SetQaOrderEnabled for application/json ContentType.
+type SetQaOrderEnabledJSONRequestBody SetQaOrderEnabledJSONBody
 
 // CreateReviewOrderJSONRequestBody defines body for CreateReviewOrder for application/json ContentType.
 type CreateReviewOrderJSONRequestBody = ReviewOrderSettings
@@ -1247,16 +1965,31 @@ type ServerInterface interface {
 	// Set rates for one model, including historical observations.
 	// (PUT /api/v1/prices)
 	SetModelPrice(w http.ResponseWriter, r *http.Request)
-	// Completed Witness reviews, most recent first.
+	// AI Manual QA watches, including disabled orders.
+	// (GET /api/v1/qa-orders)
+	ListQaOrders(w http.ResponseWriter, r *http.Request)
+	// Remove an AI Manual QA order.
+	// (DELETE /api/v1/qa-orders/{name})
+	RemoveQaOrder(w http.ResponseWriter, r *http.Request, name string)
+	// Create a disabled AI Manual QA order.
+	// (POST /api/v1/qa-orders/{name})
+	CreateQaOrder(w http.ResponseWriter, r *http.Request, name string)
+	// Replace QA settings and preserve the enabled state.
+	// (PUT /api/v1/qa-orders/{name})
+	EditQaOrder(w http.ResponseWriter, r *http.Request, name string)
+	// Enable or disable draft-to-ready Manual QA.
+	// (PUT /api/v1/qa-orders/{name}/enabled)
+	SetQaOrderEnabled(w http.ResponseWriter, r *http.Request, name string)
+	// Completed Code Review reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams)
 	// Review watches, including disabled and automatically paused orders.
 	// (GET /api/v1/review-orders)
 	ListReviewOrders(w http.ResponseWriter, r *http.Request, params ListReviewOrdersParams)
-	// Remove a Witness order.
+	// Remove a Code Review order.
 	// (DELETE /api/v1/review-orders/{name})
 	RemoveReviewOrder(w http.ResponseWriter, r *http.Request, name string)
-	// Create a disabled Witness order.
+	// Create a disabled Code Review order.
 	// (POST /api/v1/review-orders/{name})
 	CreateReviewOrder(w http.ResponseWriter, r *http.Request, name string)
 	// Replace settings and preserve the enabled state.
@@ -1265,7 +1998,7 @@ type ServerInterface interface {
 	// Enable or disable the watch.
 	// (PUT /api/v1/review-orders/{name}/enabled)
 	SetReviewOrderEnabled(w http.ResponseWriter, r *http.Request, name string)
-	// Start one Witness review or preview an order's eligible changes.
+	// Start one Code Review review or preview an order's eligible changes.
 	// (POST /api/v1/reviews/dispatch)
 	DispatchReview(w http.ResponseWriter, r *http.Request)
 	// Open runs (Gas City convoys) with progress.
@@ -1277,12 +2010,15 @@ type ServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(w http.ResponseWriter, r *http.Request, runId string, params GetRunParams)
-	// Abort one feature, Witness intake or Manual QA run and clean eligible checkouts.
+	// Abort one feature, Code Review intake or Manual QA run and clean eligible checkouts.
 	// (POST /api/v1/runs/{runId}/abort)
 	AbortRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Recheck and approve the current design.
 	// (POST /api/v1/runs/{runId}/approve)
 	ApproveRunDesign(w http.ResponseWriter, r *http.Request, runId string, params ApproveRunDesignParams)
+	// Read committed and uncommitted changes in a run's verified owned worktree.
+	// (GET /api/v1/runs/{runId}/changes)
+	GetRunChanges(w http.ResponseWriter, r *http.Request, runId string, params GetRunChangesParams)
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(w http.ResponseWriter, r *http.Request, runId string)
@@ -1328,6 +2064,9 @@ type ServerInterface interface {
 	// Group measured tokens and read-time costs. Runs are ranked by cost.
 	// (GET /api/v1/usage)
 	GetUsage(w http.ResponseWriter, r *http.Request, params GetUsageParams)
+	// Reconcile formula executions, agent attempts, elapsed time and observable handoff waiting.
+	// (GET /api/v1/usage/report)
+	GetUsageReport(w http.ResponseWriter, r *http.Request, params GetUsageReportParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1841,6 +2580,160 @@ func (siw *ServerInterfaceWrapper) SetModelPrice(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListQaOrders operation middleware
+func (siw *ServerInterfaceWrapper) ListQaOrders(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListQaOrders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveQaOrder operation middleware
+func (siw *ServerInterfaceWrapper) RemoveQaOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveQaOrder(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateQaOrder operation middleware
+func (siw *ServerInterfaceWrapper) CreateQaOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateQaOrder(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EditQaOrder operation middleware
+func (siw *ServerInterfaceWrapper) EditQaOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EditQaOrder(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetQaOrderEnabled operation middleware
+func (siw *ServerInterfaceWrapper) SetQaOrderEnabled(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetQaOrderEnabled(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListReviewHistory operation middleware
 func (siw *ServerInterfaceWrapper) ListReviewHistory(w http.ResponseWriter, r *http.Request) {
 
@@ -2097,6 +2990,14 @@ func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// ------------- Optional query parameter "includeCompleted" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "includeCompleted", r.URL.Query(), &params.IncludeCompleted, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "includeCompleted", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListRuns(w, r, params)
 	}))
@@ -2255,6 +3156,50 @@ func (siw *ServerInterfaceWrapper) ApproveRunDesign(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ApproveRunDesign(w, r, runId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRunChanges operation middleware
+func (siw *ServerInterfaceWrapper) GetRunChanges(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRunChangesParams
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunChanges(w, r, runId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2820,6 +3765,41 @@ func (siw *ServerInterfaceWrapper) GetUsage(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// GetUsageReport operation middleware
+func (siw *ServerInterfaceWrapper) GetUsageReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetUsageReportParams
+
+	// ------------- Optional query parameter "run" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUsageReport(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -2960,6 +3940,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings/exchange", wrapper.ExchangePairing)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/prices", wrapper.ListModelPrices)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/prices", wrapper.SetModelPrice)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/qa-orders", wrapper.ListQaOrders)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/qa-orders/{name}", wrapper.RemoveQaOrder)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/qa-orders/{name}", wrapper.CreateQaOrder)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/qa-orders/{name}", wrapper.EditQaOrder)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/qa-orders/{name}/enabled", wrapper.SetQaOrderEnabled)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-history", wrapper.ListReviewHistory)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-orders", wrapper.ListReviewOrders)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.RemoveReviewOrder)
@@ -2972,6 +3957,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/abort", wrapper.AbortRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/changes", wrapper.GetRunChanges)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.GetRunDesign)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.EditRunDesign)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StopRunEnvironment)
@@ -2987,6 +3973,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/send-back", wrapper.SendBackRunDesign)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/usage", wrapper.GetUsage)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/usage/report", wrapper.GetUsageReport)
 
 	return m
 }
@@ -3544,6 +4531,172 @@ func (response SetModelPrice400JSONResponse) VisitSetModelPriceResponse(w http.R
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListQaOrdersRequestObject struct {
+}
+
+type ListQaOrdersResponseObject interface {
+	VisitListQaOrdersResponse(w http.ResponseWriter) error
+}
+
+type ListQaOrders200JSONResponse struct {
+	Orders []QaOrder `json:"orders"`
+}
+
+func (response ListQaOrders200JSONResponse) VisitListQaOrdersResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListQaOrders502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListQaOrders502JSONResponse) VisitListQaOrdersResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RemoveQaOrderRequestObject struct {
+	Name string `json:"name"`
+}
+
+type RemoveQaOrderResponseObject interface {
+	VisitRemoveQaOrderResponse(w http.ResponseWriter) error
+}
+
+type RemoveQaOrder204Response struct {
+}
+
+func (response RemoveQaOrder204Response) VisitRemoveQaOrderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveQaOrder400JSONResponse Error
+
+func (response RemoveQaOrder400JSONResponse) VisitRemoveQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RemoveQaOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response RemoveQaOrder502JSONResponse) VisitRemoveQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateQaOrderRequestObject struct {
+	Name string `json:"name"`
+	Body *CreateQaOrderJSONRequestBody
+}
+
+type CreateQaOrderResponseObject interface {
+	VisitCreateQaOrderResponse(w http.ResponseWriter) error
+}
+
+type CreateQaOrder204Response struct {
+}
+
+func (response CreateQaOrder204Response) VisitCreateQaOrderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CreateQaOrder400JSONResponse Error
+
+func (response CreateQaOrder400JSONResponse) VisitCreateQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateQaOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response CreateQaOrder502JSONResponse) VisitCreateQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditQaOrderRequestObject struct {
+	Name string `json:"name"`
+	Body *EditQaOrderJSONRequestBody
+}
+
+type EditQaOrderResponseObject interface {
+	VisitEditQaOrderResponse(w http.ResponseWriter) error
+}
+
+type EditQaOrder204Response struct {
+}
+
+func (response EditQaOrder204Response) VisitEditQaOrderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EditQaOrder400JSONResponse Error
+
+func (response EditQaOrder400JSONResponse) VisitEditQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditQaOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response EditQaOrder502JSONResponse) VisitEditQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetQaOrderEnabledRequestObject struct {
+	Name string `json:"name"`
+	Body *SetQaOrderEnabledJSONRequestBody
+}
+
+type SetQaOrderEnabledResponseObject interface {
+	VisitSetQaOrderEnabledResponse(w http.ResponseWriter) error
+}
+
+type SetQaOrderEnabled204Response struct {
+}
+
+func (response SetQaOrderEnabled204Response) VisitSetQaOrderEnabledResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetQaOrderEnabled400JSONResponse Error
+
+func (response SetQaOrderEnabled400JSONResponse) VisitSetQaOrderEnabledResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetQaOrderEnabled502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response SetQaOrderEnabled502JSONResponse) VisitSetQaOrderEnabledResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListReviewHistoryRequestObject struct {
 	Params ListReviewHistoryParams
 }
@@ -3937,6 +5090,51 @@ func (response ApproveRunDesign400JSONResponse) VisitApproveRunDesignResponse(w 
 type ApproveRunDesign502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response ApproveRunDesign502JSONResponse) VisitApproveRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunChangesRequestObject struct {
+	RunId  string `json:"runId"`
+	Params GetRunChangesParams
+}
+
+type GetRunChangesResponseObject interface {
+	VisitGetRunChangesResponse(w http.ResponseWriter) error
+}
+
+type GetRunChanges200JSONResponse RunChanges
+
+func (response GetRunChanges200JSONResponse) VisitGetRunChangesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunChanges400JSONResponse Error
+
+func (response GetRunChanges400JSONResponse) VisitGetRunChangesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunChanges404JSONResponse Error
+
+func (response GetRunChanges404JSONResponse) VisitGetRunChangesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunChanges502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response GetRunChanges502JSONResponse) VisitGetRunChangesResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
 
@@ -4432,6 +5630,32 @@ func (response GetUsage400JSONResponse) VisitGetUsageResponse(w http.ResponseWri
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetUsageReportRequestObject struct {
+	Params GetUsageReportParams
+}
+
+type GetUsageReportResponseObject interface {
+	VisitGetUsageReportResponse(w http.ResponseWriter) error
+}
+
+type GetUsageReport200JSONResponse UsageReport
+
+func (response GetUsageReport200JSONResponse) VisitGetUsageReportResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetUsageReport404JSONResponse Error
+
+func (response GetUsageReport404JSONResponse) VisitGetUsageReportResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// List the Bullet Farm sessions on the selected rig.
@@ -4494,16 +5718,31 @@ type StrictServerInterface interface {
 	// Set rates for one model, including historical observations.
 	// (PUT /api/v1/prices)
 	SetModelPrice(ctx context.Context, request SetModelPriceRequestObject) (SetModelPriceResponseObject, error)
-	// Completed Witness reviews, most recent first.
+	// AI Manual QA watches, including disabled orders.
+	// (GET /api/v1/qa-orders)
+	ListQaOrders(ctx context.Context, request ListQaOrdersRequestObject) (ListQaOrdersResponseObject, error)
+	// Remove an AI Manual QA order.
+	// (DELETE /api/v1/qa-orders/{name})
+	RemoveQaOrder(ctx context.Context, request RemoveQaOrderRequestObject) (RemoveQaOrderResponseObject, error)
+	// Create a disabled AI Manual QA order.
+	// (POST /api/v1/qa-orders/{name})
+	CreateQaOrder(ctx context.Context, request CreateQaOrderRequestObject) (CreateQaOrderResponseObject, error)
+	// Replace QA settings and preserve the enabled state.
+	// (PUT /api/v1/qa-orders/{name})
+	EditQaOrder(ctx context.Context, request EditQaOrderRequestObject) (EditQaOrderResponseObject, error)
+	// Enable or disable draft-to-ready Manual QA.
+	// (PUT /api/v1/qa-orders/{name}/enabled)
+	SetQaOrderEnabled(ctx context.Context, request SetQaOrderEnabledRequestObject) (SetQaOrderEnabledResponseObject, error)
+	// Completed Code Review reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(ctx context.Context, request ListReviewHistoryRequestObject) (ListReviewHistoryResponseObject, error)
 	// Review watches, including disabled and automatically paused orders.
 	// (GET /api/v1/review-orders)
 	ListReviewOrders(ctx context.Context, request ListReviewOrdersRequestObject) (ListReviewOrdersResponseObject, error)
-	// Remove a Witness order.
+	// Remove a Code Review order.
 	// (DELETE /api/v1/review-orders/{name})
 	RemoveReviewOrder(ctx context.Context, request RemoveReviewOrderRequestObject) (RemoveReviewOrderResponseObject, error)
-	// Create a disabled Witness order.
+	// Create a disabled Code Review order.
 	// (POST /api/v1/review-orders/{name})
 	CreateReviewOrder(ctx context.Context, request CreateReviewOrderRequestObject) (CreateReviewOrderResponseObject, error)
 	// Replace settings and preserve the enabled state.
@@ -4512,7 +5751,7 @@ type StrictServerInterface interface {
 	// Enable or disable the watch.
 	// (PUT /api/v1/review-orders/{name}/enabled)
 	SetReviewOrderEnabled(ctx context.Context, request SetReviewOrderEnabledRequestObject) (SetReviewOrderEnabledResponseObject, error)
-	// Start one Witness review or preview an order's eligible changes.
+	// Start one Code Review review or preview an order's eligible changes.
 	// (POST /api/v1/reviews/dispatch)
 	DispatchReview(ctx context.Context, request DispatchReviewRequestObject) (DispatchReviewResponseObject, error)
 	// Open runs (Gas City convoys) with progress.
@@ -4524,12 +5763,15 @@ type StrictServerInterface interface {
 	// One run with its units (step beads).
 	// (GET /api/v1/runs/{runId})
 	GetRun(ctx context.Context, request GetRunRequestObject) (GetRunResponseObject, error)
-	// Abort one feature, Witness intake or Manual QA run and clean eligible checkouts.
+	// Abort one feature, Code Review intake or Manual QA run and clean eligible checkouts.
 	// (POST /api/v1/runs/{runId}/abort)
 	AbortRun(ctx context.Context, request AbortRunRequestObject) (AbortRunResponseObject, error)
 	// Recheck and approve the current design.
 	// (POST /api/v1/runs/{runId}/approve)
 	ApproveRunDesign(ctx context.Context, request ApproveRunDesignRequestObject) (ApproveRunDesignResponseObject, error)
+	// Read committed and uncommitted changes in a run's verified owned worktree.
+	// (GET /api/v1/runs/{runId}/changes)
+	GetRunChanges(ctx context.Context, request GetRunChangesRequestObject) (GetRunChangesResponseObject, error)
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(ctx context.Context, request GetRunDesignRequestObject) (GetRunDesignResponseObject, error)
@@ -4575,6 +5817,9 @@ type StrictServerInterface interface {
 	// Group measured tokens and read-time costs. Runs are ranked by cost.
 	// (GET /api/v1/usage)
 	GetUsage(ctx context.Context, request GetUsageRequestObject) (GetUsageResponseObject, error)
+	// Reconcile formula executions, agent attempts, elapsed time and observable handoff waiting.
+	// (GET /api/v1/usage/report)
+	GetUsageReport(ctx context.Context, request GetUsageReportRequestObject) (GetUsageReportResponseObject, error)
 }
 
 type StrictHandlerFunc = strictnethttp.StrictHTTPHandlerFunc
@@ -5126,6 +6371,155 @@ func (sh *strictHandler) SetModelPrice(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListQaOrders operation middleware
+func (sh *strictHandler) ListQaOrders(w http.ResponseWriter, r *http.Request) {
+	var request ListQaOrdersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListQaOrders(ctx, request.(ListQaOrdersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListQaOrders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListQaOrdersResponseObject); ok {
+		if err := validResponse.VisitListQaOrdersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveQaOrder operation middleware
+func (sh *strictHandler) RemoveQaOrder(w http.ResponseWriter, r *http.Request, name string) {
+	var request RemoveQaOrderRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveQaOrder(ctx, request.(RemoveQaOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveQaOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveQaOrderResponseObject); ok {
+		if err := validResponse.VisitRemoveQaOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateQaOrder operation middleware
+func (sh *strictHandler) CreateQaOrder(w http.ResponseWriter, r *http.Request, name string) {
+	var request CreateQaOrderRequestObject
+
+	request.Name = name
+
+	var body CreateQaOrderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateQaOrder(ctx, request.(CreateQaOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateQaOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateQaOrderResponseObject); ok {
+		if err := validResponse.VisitCreateQaOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EditQaOrder operation middleware
+func (sh *strictHandler) EditQaOrder(w http.ResponseWriter, r *http.Request, name string) {
+	var request EditQaOrderRequestObject
+
+	request.Name = name
+
+	var body EditQaOrderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EditQaOrder(ctx, request.(EditQaOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EditQaOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EditQaOrderResponseObject); ok {
+		if err := validResponse.VisitEditQaOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetQaOrderEnabled operation middleware
+func (sh *strictHandler) SetQaOrderEnabled(w http.ResponseWriter, r *http.Request, name string) {
+	var request SetQaOrderEnabledRequestObject
+
+	request.Name = name
+
+	var body SetQaOrderEnabledJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetQaOrderEnabled(ctx, request.(SetQaOrderEnabledRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetQaOrderEnabled")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetQaOrderEnabledResponseObject); ok {
+		if err := validResponse.VisitSetQaOrderEnabledResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListReviewHistory operation middleware
 func (sh *strictHandler) ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams) {
 	var request ListReviewHistoryRequestObject
@@ -5464,6 +6858,33 @@ func (sh *strictHandler) ApproveRunDesign(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ApproveRunDesignResponseObject); ok {
 		if err := validResponse.VisitApproveRunDesignResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRunChanges operation middleware
+func (sh *strictHandler) GetRunChanges(w http.ResponseWriter, r *http.Request, runId string, params GetRunChangesParams) {
+	var request GetRunChangesRequestObject
+
+	request.RunId = runId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRunChanges(ctx, request.(GetRunChangesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRunChanges")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRunChangesResponseObject); ok {
+		if err := validResponse.VisitGetRunChangesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5894,6 +7315,32 @@ func (sh *strictHandler) GetUsage(w http.ResponseWriter, r *http.Request, params
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetUsageResponseObject); ok {
 		if err := validResponse.VisitGetUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUsageReport operation middleware
+func (sh *strictHandler) GetUsageReport(w http.ResponseWriter, r *http.Request, params GetUsageReportParams) {
+	var request GetUsageReportRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetUsageReport(ctx, request.(GetUsageReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUsageReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUsageReportResponseObject); ok {
+		if err := validResponse.VisitGetUsageReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

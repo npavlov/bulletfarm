@@ -117,15 +117,8 @@ class DesignFlow
 
   def submit(generation)
     raise 'stale planning assignment' unless generation == field('plan_generation').to_s
-    if field('mode') == 'automatic'
-      accept_design if field('phase') == 'planning'
-      return start_units
-    end
-    raise 'expected manual mode' unless field('mode') == 'manual'
-    raise 'run is not waiting for a design' unless %w[planning awaiting_approval].include?(field('phase'))
-    inspect_design
-    update('approval_id' => gate, 'phase' => 'awaiting_approval')
-    state
+    raise 'run is not waiting for design review' unless %w[planning reviewing].include?(field('phase'))
+    queue_design_review
   end
 
   def commit_design(expected_digest)
@@ -157,6 +150,9 @@ class DesignFlow
   def accept_design(expected = nil)
     design = inspect_design
     raise 'design changed since it was read; reload before approving' if expected && design.fetch('sha256') != expected
+    raise 'this exact design revision has not passed independent review' unless
+      @meta['bf.design_reviewed_sha256'] == design.fetch('sha256') &&
+      @meta['bf.review_design_sha256'] == design.fetch('sha256')
     revision = commit_design(design.fetch('sha256'))
     update('design_commit' => revision, 'design_sha256' => design.fetch('sha256'), 'phase' => 'approved')
   end
@@ -210,6 +206,9 @@ class DesignFlow
       raise 'design changed since it was read; reload before saving' unless read_design['sha256'] == digest
       File.rename(tmp.path, @design)
     end
+    current = read_design
+    return current if current['sha256'] == digest
+    queue_design_review
     read_design
   end
 
@@ -217,6 +216,9 @@ class DesignFlow
     {'run_id' => @run, 'phase' => field('phase'), 'design_path' => field('flow') == 'direct' ? '' : @design,
      'convoy_id' => @meta['bf.unit_convoy'], 'workflow_id' => @meta['bf.build_workflow'],
      'plan_generation' => field('plan_generation').to_i, 'plan_workflow' => @meta['bf.plan_workflow'],
+     'review_workflow' => @meta['bf.review_workflow'], 'review_design_sha256' => @meta['bf.review_design_sha256'],
+     'design_reviewed_sha256' => @meta['bf.design_reviewed_sha256'], 'design_review_verdict' => @meta['bf.design_review_verdict'],
+     'design_review_reason' => @meta['bf.design_review_reason'], 'design_review_summary' => @meta['bf.design_review_summary'],
      'design_commit' => @meta['bf.design_commit'], 'approval_id' => @meta['bf.approval_id']}
   end
 end
@@ -233,11 +235,15 @@ if $PROGRAM_NAME == __FILE__
       when 'queue' then flow.queue_architect
       when 'send-back' then flow.send_back(detail)
       when 'verify' then flow.verify_planning(detail, artifact)
+      when 'verify-review' then flow.verify_review(detail, artifact)
       when 'approve' then flow.approve(detail)
       else raise 'unknown design action'
       end
     end
     puts JSON.generate(result)
+  rescue DesignRevisionRequested => e
+    warn "design: revision requested: #{e.message}"
+    exit 4
   rescue StandardError => e
     warn "design: #{e.message}"
     exit 1

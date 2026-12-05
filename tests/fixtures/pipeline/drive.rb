@@ -37,12 +37,20 @@ def work(step, role)
     end
     plan = {'schema'=>2,'token_budget'=>1000,'not_needed'=>[],'units'=>@units}
     @units.first.merge!('role'=>'backend','tester'=>true)
-    @units.last.merge!('role'=>'frontend','tester'=>false)
+    @units.last.merge!('role'=>'security','tester'=>false,'security_acceptance'=>['Reject a malformed second field without exposing stored data.'])
     design = File.join(@spec,'design.md')
     File.write(design, "Implement two record fields and expose them separately.\n\n```bulletfarm-plan\n#{JSON.generate(plan)}\n```\n")
     finish(step,role,{'mode'=>'manual','spec_dir'=>@spec,'design_path'=>design,'design_sha256'=>Digest::SHA256.file(design).hexdigest,
                       'unit_ids'=>%w[first second],'single_agent'=>false,'replanned'=>false,'questions'=>[],'dispatch'=>nil})
-  when 'backend', 'frontend', 'fullstack', 'tester'
+  when 'design-reviewer'
+    raise 'implementation started before independent review' unless @tips.empty?
+    assignment = rows('show', step.fetch('metadata').fetch('bf.review_assignment')).first.fetch('metadata')
+    design = File.join(assignment.fetch('bf.spec_dir'), 'design.md')
+    finish(step, role, {'mode'=>'manual', 'spec_dir'=>@spec, 'design_path'=>design,
+                        'design_sha256'=>Digest::SHA256.file(design).hexdigest,
+                        'plan_generation'=>Integer(assignment.fetch('bf.plan_generation')),
+                        'unit_ids'=>@units.map { |u| u.fetch('id') }, 'verdict'=>'pass', 'findings'=>[]})
+  when 'backend', 'frontend', 'fullstack', 'security', 'tester'
     root = rows('show',step.fetch('metadata').fetch('gc.root_bead_id')).first
     member = rows('show',root.fetch('metadata').fetch('gc.drain_member_id')).first.fetch('metadata')
     id = member.fetch('bf.unit_id')
@@ -52,7 +60,7 @@ def work(step, role)
     raise "premature #{id}" if !@rework && id == 'second' && !@tested.include?('first')
     fields = {'worktree'=>tree, 'branch'=>member.fetch('bf.branch')}
     if role != 'tester'
-      raise 'wrong specialist' unless role == member.fetch('bf.implementation_role') && role == (id == 'first' ? 'backend' : 'frontend')
+      raise 'wrong specialist' unless role == member.fetch('bf.implementation_role') && role == (id == 'first' ? 'backend' : 'security')
       FileUtils.mkdir_p(File.join(tree,'src'))
       if @rework
         raise 'missing operator note' unless member['bf.rework_note'] == 'Improve the second field.'
@@ -64,7 +72,9 @@ def work(step, role)
       @tips[id] = sha
       fields.merge!('unit_id'=>id,'commits'=>[{'sha'=>sha,'subject'=>"Deliver #{id}"}],
         'files'=>[{'path'=>"src/#{id}",'status'=>(@rework ? 'modified' : 'added')}],'outside_surface'=>[],'commands'=>[],
-        'acceptance'=>[{'criterion'=>"Read #{id}",'met'=>true,'evidence'=>'Read the field value.'}])
+        'acceptance'=>JSON.parse(member.fetch('bf.unit_acceptance')).map { |criterion|
+          {'criterion'=>criterion,'met'=>true,'evidence'=>'Observed the assigned behavior in a focused check.'}
+        })
     else
       raise 'unrequested Tester' unless id == 'first'
       raise 'missing implementation' unless File.read(File.join(tree,'src',id)).strip == (@rework ? "Revised #{id}" : id)
@@ -144,7 +154,7 @@ loop do
     m = item.fetch('metadata', {})
     target = m['gc.routed_to'].to_s
     role = target.delete_prefix('fixture/bulletfarm.')
-    if %w[architect backend frontend fullstack tester integrator].include?(role) && m['gc.attempt']
+    if %w[architect design-reviewer backend frontend fullstack security tester integrator].include?(role) && m['gc.attempt']
       work(item,role)
       activity = true
     elsif target.end_with?('core.control-dispatcher') && %w[ralph workflow-finalize drain check].include?(m['gc.kind'])

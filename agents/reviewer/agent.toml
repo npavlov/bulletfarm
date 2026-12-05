@@ -1,4 +1,4 @@
-description = "Witness reviewer: records evidence for one selected lane."
+description = "Code Review specialist: records evidence for one selected non-security lane."
 scope = "rig"
 option_defaults = { model = "standard" }
 min_active_sessions = 0

@@ -5,7 +5,7 @@ import { Chart, type ChartSeries } from "../Chart";
 import { formatCompact, labelStep, niceTicks, truncate } from "../chartScale";
 import { chartSpecimens } from "../showcase/specimens-chart";
 
-const roles = ["Architect", "Hands", "Witness", "QA"];
+const roles = ["Architect", "Hands", "Code Review", "QA"];
 const byRole: ChartSeries[] = [{ name: "Spend", values: [120400, 488200, 96100, 31800] }];
 
 const days = ["Mon", "Tue", "Wed"];
@@ -81,7 +81,7 @@ describe("Chart", () => {
       ["Category", "Spend"],
       ["Architect", "120,400 tok"],
       ["Hands", "488,200 tok"],
-      ["Witness", "96,100 tok"],
+      ["Code Review", "96,100 tok"],
       ["QA", "31,800 tok"],
     ]);
     expect(screen.getByRole("listitem")).toHaveTextContent("Spend");
@@ -124,12 +124,41 @@ describe("Chart", () => {
         unit="tok"
       />,
     );
-    expect(container.querySelectorAll("path")).toHaveLength(1);
+    expect(container.querySelectorAll("g[data-series='1'] > path[data-dash]")).toHaveLength(1);
     const markers = container.querySelectorAll("g[data-series='1'] rect");
     expect(markers).toHaveLength(3);
     expect(markers[0]).toHaveAttribute("width", markers[0]?.getAttribute("height") ?? "");
     expect(markers[1]?.querySelector("title")).toHaveTextContent("All roles · Tue: 2.5k tok");
     expect(tableRows()[2]).toEqual(["Tue", "2.5k tok"]);
+  });
+
+  it("distinguishes bar series by fill patterns in the plot and legend", () => {
+    const { container } = render(<Chart kind="bar" title="Spend by tier" categories={days} series={byTier} />);
+    const fills = [1, 2, 3].map(series => container.querySelector(`rect[data-series='${series}']`)?.getAttribute("fill"));
+    expect(new Set(fills).size).toBe(3);
+    for (const fill of fills) {
+      const id = fill?.match(/^url\(#(.+)\)$/)?.[1];
+      expect(id && document.getElementById(id)).toHaveAttribute("data-pattern", expect.any(String));
+    }
+    screen.getAllByRole("listitem").forEach((item, index) => {
+      expect(item.querySelector("pattern")).toHaveAttribute("data-pattern", String(index + 1));
+      expect(item.querySelector("svg > rect")?.getAttribute("fill")).toContain("legend-");
+    });
+  });
+
+  it("distinguishes four line series by dash and marker shape, including their legends", () => {
+    const four = ["one", "two", "three", "four"].map((name, i) => ({ name, values: [i + 1, i + 2, i + 3] }));
+    const { container } = render(<Chart kind="line" title="Spend" categories={days} series={four} />);
+    const dashes = ["solid", "8 4", "2 3", "10 3 2 3"];
+    const markers = ["square", "circle", "diamond", "triangle"];
+    expect([...container.querySelectorAll("g[data-series] > path[data-dash]")].map(path => path.getAttribute("data-dash"))).toEqual(dashes);
+    for (let i = 0; i < 4; i++) {
+      expect(container.querySelector(`g[data-series='${i + 1}'] [data-marker]`)).toHaveAttribute("data-marker", markers[i]);
+    }
+    screen.getAllByRole("listitem").forEach((item, index) => {
+      expect(item.querySelector("path[data-dash]")).toHaveAttribute("data-dash", dashes[index]);
+      expect(item.querySelector("[data-marker]")).toHaveAttribute("data-marker", markers[index]);
+    });
   });
 
   it("thins x-axis labels when they are crowded", () => {

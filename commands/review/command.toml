@@ -1,4 +1,4 @@
-description = "Review one pull or merge request, or preview a watch"
+description = "Start one Code Review, or preview a repository watch"
 
 [bulletfarm]
 json = true

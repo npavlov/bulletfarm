@@ -18,8 +18,10 @@ export interface TabsProps<T extends string = string> {
   items: readonly TabItem<T>[];
   value?: T;
   defaultValue?: T;
-  /** `primary` is the app's own navigation (AppShell); `secondary` switches inside one view. */
-  variant?: "primary" | "secondary";
+  /** `navigation` renders real route links; `primary` and `secondary` switch views. */
+  variant?: "primary" | "secondary" | "navigation";
+  /** Required for navigation: the route each item opens. */
+  href?: (id: T) => string;
   onChange?: (id: T) => void;
   /**
    * Builds the id of the panel each tab shows, so tabs point at their panel
@@ -38,6 +40,7 @@ export function Tabs<T extends string = string>({
   value,
   defaultValue,
   variant = "primary",
+  href,
   onChange,
   panelId,
   tabId,
@@ -47,6 +50,25 @@ export function Tabs<T extends string = string>({
     if (id !== undefined) onChange?.(id);
   });
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  if (variant === "navigation") {
+    return (
+      <div className={styles.list} data-variant={variant}>
+        {items.map((item) => (
+          <a key={item.id} href={href?.(item.id)} className={styles.tab} aria-current={item.id === selected ? "page" : undefined}
+            onClick={onChange ? (event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              onChange(item.id);
+            } : undefined}>
+            {item.icon && <PixelIcon name={item.icon} size="sm" color="inherit" />}
+            {item.label}
+            {item.count !== undefined ? <Count value={item.count} /> : null}
+          </a>
+        ))}
+      </div>
+    );
+  }
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const next = nextIndex(event.key, index, items.length);

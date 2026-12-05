@@ -19,13 +19,17 @@ export function summarize(segments: readonly StateTone[], label = "Units"): stri
   return `${label}: ${counts.length ? counts.join(", ") : "none"}`;
 }
 
-/** A run's units as one segment each, coloured by state. The words are in its label. */
+/** A run's units as one segment each, with the same summary in visible words. */
 export function SegmentBar({ segments, label = "Units" }: SegmentBarProps) {
+  const summary = summarize(segments, label);
   return (
-    <div className={styles.bar} role="img" aria-label={summarize(segments, label)}>
-      {segments.map((tone, i) => (
-        <span key={i} className={styles.segment} data-tone={tone} />
-      ))}
+    <div className={styles.wrap}>
+      <div className={styles.bar} role="img" aria-label={summary}>
+        {segments.map((tone, i) => (
+          <span key={i} className={styles.segment} data-tone={tone} />
+        ))}
+      </div>
+      <span className={styles.summary} aria-hidden="true">{summary}</span>
     </div>
   );
 }

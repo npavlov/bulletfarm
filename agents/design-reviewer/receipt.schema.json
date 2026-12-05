@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/design-reviewer/v1",
+  "title": "Independent design review receipt",
+  "description": "Binds an independent pass or material revision request to one exact design.md revision. The trusted review gate validates the receipt against the current run and design before releasing work or returning it to the Architect.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["receipt", "role", "run_id", "bead_id", "attempt", "status", "summary", "mode", "spec_dir"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/design-reviewer/v1" },
+    "role": { "const": "design-reviewer" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "bead_id": { "type": "string", "minLength": 1 },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "status": { "enum": ["done", "blocked"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "blocked_reason": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "mode": { "enum": ["manual", "automatic"] },
+    "spec_dir": { "type": "string", "pattern": "^/" },
+    "design_path": { "type": "string", "pattern": "^/.*/design\\.md$" },
+    "design_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "plan_generation": { "type": "integer", "minimum": 1 },
+    "unit_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }
+    },
+    "verdict": { "enum": ["pass", "revise"] },
+    "findings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["area", "defect", "evidence", "required_change"],
+        "properties": {
+          "area": { "enum": ["spec", "acceptance", "boundaries", "dependencies", "security", "verification"] },
+          "unit_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "criterion": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "defect": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "evidence": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "required_change": { "type": "string", "minLength": 1, "maxLength": 4000 }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "blocked" } } },
+      "then": { "required": ["blocked_reason"] }
+    },
+    {
+      "if": { "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["design_path", "design_sha256", "plan_generation", "unit_ids", "verdict", "findings"] }
+    },
+    {
+      "if": { "properties": { "verdict": { "const": "pass" } }, "required": ["verdict"] },
+      "then": { "properties": { "findings": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "properties": { "verdict": { "const": "revise" } }, "required": ["verdict"] },
+      "then": { "properties": { "findings": { "minItems": 1 } } }
+    }
+  ]
+}

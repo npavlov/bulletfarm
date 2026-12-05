@@ -24,11 +24,16 @@ the standard tier. A small authorization or migration change can still
 merit strong reviewers. Choose the strong tier before dispatch when the
 evidence indicates a material risk to access, data integrity or backwards
 compatibility. Retries use the original tier. The city's provider mapping
-selects the actual model.
+selects the actual model. Selecting `security` routes that lane to the dedicated
+Security Reviewer pool at the same selected tier. This role is independent of
+the change author and any Bullet Farm implementation agent, including when the
+PR or MR was created outside Bullet Farm. Its receipt names the exact head,
+changed location, concrete security impact and severity.
 
 Each lane receives the pinned change, applicable rig rules and review
-scope. Findings identify changed code or documentation and explain a
-specific consequence. Reviewers record findings for the gate. The order's
+scope. Findings identify changed code or documentation, a concrete impact and
+its severity. Cosmetic preferences, style nits and unsupported speculation are
+not actionable findings. Reviewers record findings for the gate. The order's
 posting mode controls what the gate sends to the forge.
 
 ## Review workflow
@@ -65,9 +70,14 @@ independent evidence. Only high-confidence groups at medium, high or
 critical severity qualify for publication. Medium- and low-confidence
 groups remain in the audit receipt. Agreement among specialists alone
 does not increase confidence. The final reviewer records its decisions
-locally. The publication check verifies the specialist receipts, the
-digest of the approved final receipt and the cited evidence again. It
-sorts approved groups by severity and location, posts up to the inline
+locally. The final gate writes `handoff.json` using
+`agents/review-final/handoff.schema.json`; it contains only qualifying verified
+findings and is the sole review result for routine downstream agent context.
+The full candidate set, repeated unsupported claims and low-impact decisions
+remain available in `final.json` for audit, not in that handoff or operator
+summary. The publication check verifies the specialist receipts, the
+digest of the approved final receipt, the derived handoff and the cited evidence
+again. It sorts approved groups by severity and location, posts up to the inline
 comment cap and includes overflow in the summary. `report.json` remains
 in the review workspace in both modes.
 
@@ -93,6 +103,7 @@ The run's Rework panel and the MCP tools `list_review_feedback` and
 `apply_review_feedback` provide the same selection. When the change head
 or discussion changes, read the comments again to confirm the selection.
 The operator's selection is retained with the rework request. The Architect
-or Solo receives the selected comment text, author and location. The regular
+or Solo receives only the explicitly selected comment text, author and location;
+unselected review audit material is never added as automatic rework context. The regular
 pipeline checks govern the update to the original draft. The fix request
 does not reply to or resolve forge discussions.

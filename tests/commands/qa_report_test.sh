@@ -18,14 +18,36 @@ FAKE
 fi
 echo '{"criteria":["Shows the saved value."],"testerScenarios":[]}' > "$T_SCRATCH/criteria.json"
 digest="$(shasum -a 256 "$T_SCRATCH/criteria.json" | cut -d' ' -f1)"
-echo '{"id":"1234567890abcdef12345678","method":"GET","path":"/item","status":200}' > "$T_SCRATCH/interactions.jsonl"
-jq -n --arg head "$sha" '{receipt:"bulletfarm/manual-qa/v1",role:"manual-qa",source_run_id:"demo-source",run_id:"demo-qa",bead_id:"demo-step",attempt:1,head_sha:$head,status:"done",summary:"Observed all criteria.",criteria:[{criterion:"Shows the saved value.",result:"fail",action:"GET /item",evidence:"The service returned an empty response.",interaction_ids:["1234567890abcdef12345678"]}]}' > "$T_SCRATCH/report"
-check() {
+echo '{"scenarios":[{"id":"saved-value","criterion":"Shows the saved value.","driver":"http","action":"GET /item","expected":"The saved value is returned."}]}' > "$T_SCRATCH/plan.json"
+plan_digest="$(shasum -a 256 "$T_SCRATCH/plan.json" | cut -d' ' -f1)"
+echo '{"id":"1234567890abcdef12345678","kind":"http","scenario_id":"saved-value","bead_id":"demo-step","attempt":1,"action":"GET /item","method":"GET","path":"/item","status":200}' > "$T_SCRATCH/interactions.jsonl"
+# The HTTP driver cannot bypass the planning gate.
+t_status 'HTTP driver refuses execution before a validated plan exists' 1 \
+  ruby --disable-gems "$T_ROOT/commands/qa/drive.rb" "$T_SCRATCH" demo demo-qa saved-value demo-step 1 GET /item
+t_contains 'pre-plan refusal names the plan' 'validated Manual QA plan' "$T_OUT"
+check_plan() {
   ruby -r "$T_ROOT/commands/qa/qa.rb" -e '
     root, dir, sha, digest = ARGV
     flow = ManualQA.new(dir, "demo", root, dir, "demo-source")
-    flow.check_report(File.join(dir, "input"), {}, {"bf.qa_tree"=>root, "bf.qa_head"=>sha,"bf.qa_expected"=>digest}, dir, "demo-qa", "demo-step")
+    flow.check_plan(File.join(dir, "plan-input"), {"gc.attempt"=>1}, {"bf.qa_head"=>sha,"bf.qa_expected"=>digest}, dir, "demo-qa", "demo-step")
   ' "$T_SCRATCH/rig" "$T_SCRATCH" "$sha" "$digest"
+}
+jq -n --arg head "$sha" '{receipt:"bulletfarm/qa-plan/v1",role:"qa-planner",source_run_id:"demo-source",run_id:"demo-qa",bead_id:"demo-step",attempt:1,head_sha:$head,status:"done",summary:"Planned.",scenarios:[{id:"saved-value",criterion:"Shows the saved value.",driver:"http",action:"GET /item",expected:"The saved value is returned."}]}' > "$T_SCRATCH/plan-input"
+t_status 'criterion-linked plan validates' 0 check_plan
+jq '.scenarios += [.scenarios[0]]' "$T_SCRATCH/plan-input" > "$T_SCRATCH/plan.changed"
+mv -f "$T_SCRATCH/plan.changed" "$T_SCRATCH/plan-input"
+t_status 'duplicate scenario IDs rejected' 1 check_plan
+jq '.scenarios=[.scenarios[0]] | .scenarios[0].criterion="Another criterion"' "$T_SCRATCH/plan-input" > "$T_SCRATCH/plan.changed"
+mv -f "$T_SCRATCH/plan.changed" "$T_SCRATCH/plan-input"
+t_status 'plan must cover the exact assigned criterion' 1 check_plan
+jq -n --arg head "$sha" '{receipt:"bulletfarm/qa-plan/v1",role:"qa-planner",source_run_id:"demo-source",run_id:"demo-qa",bead_id:"demo-step",attempt:1,head_sha:$head,status:"done",summary:"Planned.",scenarios:[{id:"saved-value",criterion:"Shows the saved value.",driver:"http",action:"GET /item",expected:"The saved value is returned."}]}' > "$T_SCRATCH/plan-input"
+jq -n --arg head "$sha" '{receipt:"bulletfarm/manual-qa/v1",role:"manual-qa",source_run_id:"demo-source",run_id:"demo-qa",bead_id:"demo-step",attempt:1,head_sha:$head,status:"done",summary:"Observed all criteria.",criteria:[{scenario_id:"saved-value",criterion:"Shows the saved value.",result:"fail",action:"GET /item",evidence:"The service returned an empty response.",interaction_ids:["1234567890abcdef12345678"]}]}' > "$T_SCRATCH/report"
+check() {
+  ruby -r "$T_ROOT/commands/qa/qa.rb" -e '
+    root, dir, sha, digest, plan_digest = ARGV
+    flow = ManualQA.new(dir, "demo", root, dir, "demo-source")
+    flow.check_report(File.join(dir, "input"), {}, {"bf.qa_tree"=>root, "bf.qa_head"=>sha,"bf.qa_expected"=>digest,"bf.qa_plan"=>File.join(dir,"plan.json"),"bf.qa_plan_sha256"=>plan_digest}, dir, "demo-qa", "demo-step")
+  ' "$T_SCRATCH/rig" "$T_SCRATCH" "$sha" "$digest" "$plan_digest"
 }
 input() { jq "$1" "$T_SCRATCH/report" > "$T_SCRATCH/input"; }
 input '.'
@@ -34,10 +56,28 @@ input '.criteria[0].interaction_ids=[]'
 t_status 'unobserved failure rejected' 1 check
 input '.criteria[0].interaction_ids=["fff"]'
 t_status 'invented interaction rejected' 1 check
+cp -f "$T_SCRATCH/interactions.jsonl" "$T_SCRATCH/interactions.base"
+for binding in 'scenario_id="another-scenario"' 'bead_id="another-attempt"' 'attempt=2' 'action="GET /other"'; do
+  jq ".${binding}" "$T_SCRATCH/interactions.base" > "$T_SCRATCH/interactions.jsonl"
+  input '.'
+  t_status "evidence with changed ${binding%%=*} rejected" 1 check
+done
+cat "$T_SCRATCH/interactions.base" "$T_SCRATCH/interactions.base" > "$T_SCRATCH/interactions.jsonl"
+input '.'
+t_status 'duplicate interaction IDs are ambiguous and rejected' 1 check
+cp -f "$T_SCRATCH/interactions.base" "$T_SCRATCH/interactions.jsonl"
 input '.criteria[0].criterion="Different scenario"'
 t_status 'missing original criterion rejected' 1 check
 input '.criteria[0].result="untested" | del(.criteria[0].interaction_ids)'
 t_status 'unsupported scenario may be untested with an explanation' 0 check
+input '.criteria[0].scenario_id="other-scenario"'
+t_status 'result must match the planned scenario' 1 check
+input '.criteria[0].scenario_id="saved-value"'
+jq '.scenarios[0].driver="browser"' "$T_SCRATCH/plan.json" > "$T_SCRATCH/plan.changed"
+mv -f "$T_SCRATCH/plan.changed" "$T_SCRATCH/plan.json"
+t_status 'changed plan is rejected before accepting evidence' 1 check
+jq '.scenarios[0].driver="http"' "$T_SCRATCH/plan.json" > "$T_SCRATCH/plan.changed"
+mv -f "$T_SCRATCH/plan.changed" "$T_SCRATCH/plan.json"
 input '.head_sha="aa"'
 t_status 'stale report rejected' 1 check
 input '.'

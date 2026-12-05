@@ -1,5 +1,5 @@
 formula = "bulletfarm-review-lanes"
-description = "Review the selected lanes for one pinned Witness change."
+description = "Review the selected lanes for one pinned Code Review change."
 
 [requires]
 formula_compiler = ">=2.0.0"
@@ -7,6 +7,8 @@ formula_compiler = ">=2.0.0"
 [vars.intake_id]
 required = true
 [vars.reviewer]
+required = true
+[vars.security_reviewer]
 required = true
 [vars.review_run]
 required = true
@@ -63,10 +65,10 @@ timeout = "1m"
 
 [[steps]]
 id = "security"
-title = "Review security for {{intake_id}}"
-description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/security.json."
+title = "Security Reviewer examines {{intake_id}}"
+description = "Independently review trust boundaries and access decisions at the pinned head; write {{workspace}}/findings/security.json."
 condition = "{{select_security}}"
-metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "security", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "security", "bf.tier" = "{{tier}}" }
+metadata = { "gc.run_target" = "{{security_reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "security", "bf.review_role" = "security", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "security", "bf.tier" = "{{tier}}" }
 
 [steps.check]
 max_attempts = 1

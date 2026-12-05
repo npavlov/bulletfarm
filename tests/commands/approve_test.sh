@@ -22,6 +22,16 @@ t_eq 'partial dispatch exposes its current phase' preparing "$(jq -r .phase <<< 
 cp -f "$T_SCRATCH/original-db" "$BF_FIXTURE_DB"
 submit() { ruby --disable-gems "$T_ROOT/lib/design-flow.rb" submit "$city" demo "$rig" "$base" "$run" "$1"; }
 approve() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo approve "$run" --json; }
+review_pass() {
+  digest="$(shasum -a 256 "$spec/design.md" | cut -d' ' -f1)"
+  assignment="$(jq -r '."demo-run".metadata["bf.review_assignment"]' "$BF_FIXTURE_DB")"
+  mode="$(jq -r '."demo-run".metadata["bf.mode"]' "$BF_FIXTURE_DB")"
+  generation="$(jq -r '."demo-run".metadata["bf.plan_generation"] | tonumber' "$BF_FIXTURE_DB")"
+  receipt="$T_SCRATCH/review.json"
+  jq -n --arg digest "$digest" --arg mode "$mode" --arg spec "$spec" --argjson generation "$generation" \
+    '{receipt:"bulletfarm/design-reviewer/v1",role:"design-reviewer",run_id:"demo-run",bead_id:"review-iteration",attempt:1,status:"done",summary:"The design is implementable and verifiable.",mode:$mode,spec_dir:$spec,design_path:($spec+"/design.md"),design_sha256:$digest,plan_generation:$generation,unit_ids:["encoder","download"],verdict:"pass",findings:[]}' > "$receipt"
+  ruby --disable-gems "$T_ROOT/lib/design-flow.rb" verify-review "$city" demo "$rig" "$base" "$run" "$assignment" "$receipt"
+}
 sample="$(awk '/^```bulletfarm-plan$/ {take=1; next} take && /^```$/ {exit} take {print}' "$T_ROOT/docs/design.md")"
 {
   printf '# Export records\n\n```bulletfarm-plan\n'
@@ -30,11 +40,17 @@ sample="$(awk '/^```bulletfarm-plan$/ {take=1; next} take && /^```$/ {exit} take
 } > "$spec/design.md"
 t_status 'cannot approve before submission' 1 approve
 t_status 'stale planning generation cannot submit' 1 submit 0
-t_status 'manual stops at human gate' 0 submit 1
+t_status 'manual submission waits for independent review' 0 submit 1
+t_eq 'reviewing phase' reviewing "$(jq -r .phase <<< "$T_OUT")"
+t_status 'unreviewed design cannot be approved' 1 approve
+t_status 'review submission retry reuses the pinned assignment' 0 submit 1
+t_status 'passing review releases the human gate' 0 review_pass
 t_eq 'waiting phase' awaiting_approval "$(jq -r .phase <<< "$T_OUT")"
-t_status 'submission retry reuses same gate' 0 submit 1
+cp -f "$BF_FIXTURE_DB" "$T_SCRATCH/awaiting-db"
+t_status 'send-back accepts an omitted explanation' 0 "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo send-back "$run" --json
+t_eq 'default revision request is recorded' 'Revise the current design.' "$(jq -r '."demo-run-plan-2".metadata["bf.replan_note"]' "$BF_FIXTURE_DB")"
+cp -f "$T_SCRATCH/awaiting-db" "$BF_FIXTURE_DB"
 send_back() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo send-back "$run" --note "$1" --json; }
-t_status 'send-back needs an explanation' 1 send_back ' '
 note='Handle input containing a newline.'
 t_status 'send-back queues the Architect' 0 send_back "$note"
 t_eq 'new generation' 2 "$(jq -r .plan_generation <<< "$T_OUT")"
@@ -43,7 +59,9 @@ t_eq 'same spec folder' "$spec" "$(jq -r '."demo-run-plan-2".metadata["bf.spec_d
 t_status 'duplicate send-back reuses assignment' 0 send_back "$note"
 t_status 'previous assignment cannot approve a replan' 1 submit 1
 t_status 'reviewer waits for the revised design' 1 approve
-t_status 'current assignment submits revision' 0 submit 2
+t_status 'current assignment submits revision for re-review' 0 submit 2
+t_status 'reviewer waits for the revised design verdict' 1 approve
+t_status 'passing revised review restores approval' 0 review_pass
 cp -f "$spec/design.md" "$T_SCRATCH/valid"
 printf 'Broken design.\n' > "$spec/design.md"
 t_status 'reject invalid operator edit' 1 approve
@@ -54,9 +72,14 @@ git -C "$tree" add unrelated
 t_status 'read the current design' 0 design
 digest="$(jq -r .sha256 <<< "$T_OUT")"
 t_status 'conflicting edit preserved' 1 design --file "$T_SCRATCH/valid" --if-sha256 "$(printf '%064d' 0)"
-t_status 'replace the reviewed revision' 0 design --file "$spec/design.md" --if-sha256 "$digest"
+cp -f "$spec/design.md" "$T_SCRATCH/edited"
+printf '\n' >> "$T_SCRATCH/edited"
+t_status 'replace the reviewed revision' 0 design --file "$T_SCRATCH/edited" --if-sha256 "$digest"
+t_eq 'operator edit invalidates the previous verdict' reviewing "$(jq -r .phase <<< "$T_OUT")"
+t_status 'edited revision cannot bypass independent review' 1 approve
+t_status 'independently review the edited revision' 0 review_pass
 t_status 'refuse unseen revision on guarded approval' 1 "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo approve "$run" --if-sha256 "$(printf '%064d' 0)" --json
-t_status 'approve edited plan' 0 approve
+t_status 'approve reviewed edited plan' 0 approve
 rev="$(git -C "$tree" rev-parse HEAD)"
 t_eq 'accept exact revision' "$rev" "$(jq -r .design_commit <<< "$T_OUT")"
 t_eq 'edit in commit' '# Edited design' "$(git -C "$tree" show HEAD:specs/export/design.md | head -1)"
@@ -72,9 +95,11 @@ t_eq 'pass marker stays outside drained convoy' 0 "$(jq -r '[."demo-units".depen
 t_eq 'unit immutable base' "$rev" "$(jq -r '."demo-run-unit-encoder".metadata["bf.base_commit"]' "$BF_FIXTURE_DB")"
 t_eq 'worktree for each unit' "$rev" "$(git -C "$base/$run/units/download" rev-parse HEAD)"
 jq '."demo-run".metadata["bf.mode"]="automatic"' "$T_SCRATCH/original-db" > "$BF_FIXTURE_DB"
-t_status 'automatic submission starts the same implementation' 0 submit 1
-t_eq 'automatic has no approval gate' null "$(jq -r '.["demo-approval"]' "$BF_FIXTURE_DB")"
+t_status 'automatic submission also waits for review' 0 submit 1
+t_eq 'automatic review phase' reviewing "$(jq -r .phase <<< "$T_OUT")"
+t_eq 'automatic has no approval gate or units' '' "$(jq -r '.["demo-approval"], .["demo-units"] | select(. != null)' "$BF_FIXTURE_DB")"
+t_status 'passing automatic review starts the same implementation' 0 review_pass
 t_eq 'actual workflow returned' demo-workflow "$(jq -r .workflow_id <<< "$T_OUT")"
 t_eq 'actual unit convoy returned' demo-units "$(jq -r .convoy_id <<< "$T_OUT")"
-t_status 'repeat automatic handoff is idempotent' 0 submit 1
+t_status 'repeat automatic review gate is idempotent' 0 review_pass
 t_done

@@ -91,3 +91,10 @@
   text-align: center;
   white-space: normal;
 }
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .sort {
+    min-width: var(--bf-control-lg);
+    min-height: var(--bf-control-lg);
+  }
+}

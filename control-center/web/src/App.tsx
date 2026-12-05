@@ -1,25 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppShell, Button, EmptyState, Link, PageHeader, Stack, Tabs } from "./design-system";
 import { ExampleScreen } from "./design-system/showcase/ExampleScreen";
 import { Showcase } from "./design-system/showcase/Showcase";
 import { BudgetWarnings } from "./screens/Budgets";
 import { Guzzoline } from "./screens/Guzzoline";
-import { Maintenance } from "./screens/Maintenance";
+import { Health } from "./screens/Health";
 import { NetworkSettings } from "./screens/NetworkSettings";
+import { RunSettings } from "./screens/RunSettings";
 import { ReviewHistory } from "./screens/ReviewHistory";
 import { ReviewOrders } from "./screens/ReviewOrders";
 import { useReviewOrderFeed } from "./api/reviewOrders";
+import { useQaOrderFeed } from "./api/qaOrders";
 import { ReviewPauseBanners } from "./screens/ReviewPauseBanners";
 import { Agents, AgentSession } from "./screens/Agents";
-import { Automatizations, AutomationTypes, NewCodeReview, ScheduledOrders } from "./screens/Automatizations";
+import { Automatizations, AutomationTypes, NewCodeReview, NewQA, ScheduledOrders } from "./screens/Automatizations";
 import { RunView } from "./screens/RunView";
-import { DispatchRun } from "./screens/DispatchRun";
 
 const sections = [
-  { id: "features", label: "Features", icon: "copy" },
+  { id: "features", label: "Runs", icon: "copy" },
   { id: "agents", label: "Agents", icon: "architect" },
-  { id: "automatizations", label: "Automatizations", icon: "witness" },
+  { id: "automatizations", label: "Automations", icon: "witness" },
   { id: "guzzoline", label: "Guzzoline", icon: "guzzoline" },
+  { id: "health", label: "Health", icon: "alert" },
   { id: "settings", label: "Settings", icon: "more" },
 ] as const;
 
@@ -37,14 +39,31 @@ export function App() {
 
   const bookmark = hash.replace(/^#\/?/, "");
   const path = bookmark === "terminal" || !bookmark ? "features"
-    : bookmark.replace(/^runs(?=\/|$)/, "features").replace(/^witness(?=\/|$)/, "automatizations/code-review");
-  const creating = path === "automatizations/new" || path === "automatizations/new/code-review";
+    : bookmark.replace(/^runs(?=\/|$)/, "features").replace(/^features\/new$/, "features").replace(/^witness(?=\/|$)/, "automatizations/code-review").replace(/^settings\/maintenance$/, "health");
+  const creating = path === "automatizations/new" || path === "automatizations/new/code-review" || path === "automatizations/new/qa";
   const configured = path === "automatizations" || path === "automatizations/code-review";
   const reviewFeed = useReviewOrderFeed(creating || path.startsWith("showcase") ? "off" : configured ? "all" : "paused");
+  const qaFeed = useQaOrderFeed(path === "automatizations" ? "all" : "off");
+  const title = path === "features" ? "Runs"
+    : path.startsWith("features/") ? "Run details"
+      : path === "agents" ? "Agents"
+        : path.startsWith("agents/") ? "Agent session"
+          : path.startsWith("automatizations") ? "Automations"
+            : path.startsWith("guzzoline") ? "Guzzoline"
+              : path === "health" ? "Health"
+                : path.startsWith("settings") ? "Settings"
+                  : path.startsWith("showcase") ? "Showcase" : "Page not found";
+  const previousHash = useRef(hash);
+  useEffect(() => {
+    document.title = `${title} · Bullet Farm`;
+    const changed = previousHash.current !== hash;
+    previousHash.current = hash;
+    if (changed) document.querySelector("main")?.focus();
+  }, [hash, title]);
   if (hash === "#/showcase") return <Showcase />;
   if (hash === "#/showcase/screen") return <ExampleScreen />;
 
-  const run = /^features\/([a-z0-9][a-z0-9-]*)(?:\/(progress|design|environment|terminal))?$/.exec(path);
+  const run = /^features\/([a-z0-9][a-z0-9-]*)(?:\/(progress|design|environment|changes|terminal))?$/.exec(path);
   const session = /^agents\/([^/]+)$/.exec(path);
   let sessionId = "";
   if (session?.[1]) {
@@ -52,38 +71,40 @@ export function App() {
   }
   const active = path.split("/")[0];
   let content;
-  if (path === "features/new") {
-    content = <Stack><Link href="#/features">All features</Link><PageHeader title="New feature" />
-      <DispatchRun onStarted={id => navigate("features/" + encodeURIComponent(id))} /></Stack>;
-  } else if (path === "features" || run) {
+  if (path === "features" || run) {
     content = <RunView id={run?.[1] || ""} view={run?.[2] || "progress"} />;
   } else if (path === "agents") {
     content = <Agents />;
   } else if (sessionId) {
     content = <AgentSession key={sessionId} id={sessionId} />;
   } else if (path === "automatizations") {
-    content = <Automatizations feed={reviewFeed} onNew={() => navigate("automatizations/new")} />;
+    content = <Automatizations feed={reviewFeed} qaFeed={qaFeed} onNew={() => navigate("automatizations/new")} />;
   } else if (path === "automatizations/new") {
-    content = <AutomationTypes onCodeReview={() => navigate("automatizations/new/code-review")} />;
+    content = <AutomationTypes onCodeReview={() => navigate("automatizations/new/code-review")} onQA={() => navigate("automatizations/new/qa")} onCancel={() => navigate("automatizations")} />;
   } else if (path === "automatizations/new/code-review") {
     content = <NewCodeReview onSaved={() => navigate("automatizations")} onCancel={() => navigate("automatizations/new")} />;
+  } else if (path === "automatizations/new/qa") {
+    content = <NewQA onSaved={() => navigate("automatizations")} onCancel={() => navigate("automatizations/new")} />;
   } else if (path === "automatizations/scheduled") {
     content = <ScheduledOrders />;
   } else if (path === "automatizations/code-review" || path === "automatizations/code-review/history") {
-    content = <Stack><Link href="#/automatizations">All automatizations</Link><PageHeader title="Code review" actions={<Button onClick={() => navigate("automatizations/new")}>New Automations</Button>} />
-      <Tabs label="Code review views" variant="secondary" value={path}
+    content = <Stack><Link href="#/automatizations">All automations</Link><PageHeader title="Code Review" actions={<Button onClick={() => navigate("automatizations/new")}>New Automations</Button>} />
+      <Tabs label="Code Review views" variant="secondary" value={path} panelId={id => `${id.replaceAll("/", "-")}-panel`}
         items={[{ id: "automatizations/code-review", label: "Watches" }, { id: "automatizations/code-review/history", label: "Review history" }]} onChange={navigate} />
-      {path.endsWith("/history") ? <ReviewHistory /> : <ReviewOrders feed={reviewFeed} />}</Stack>;
+      <div role="tabpanel" id={`${path.replaceAll("/", "-")}-panel`} aria-labelledby={`${path.replaceAll("/", "-")}-panel-tab`}>
+        {path.endsWith("/history") ? <ReviewHistory /> : <ReviewOrders feed={reviewFeed} />}
+      </div></Stack>;
   } else if (["guzzoline", "guzzoline/budgets", "guzzoline/prices"].includes(path)) {
     content = <Stack><PageHeader title="Guzzoline" />
-      <Tabs label="Guzzoline views" variant="secondary" value={path} onChange={navigate}
+      <Tabs label="Guzzoline views" variant="secondary" value={path} onChange={navigate} panelId={id => `${id.replaceAll("/", "-")}-panel`}
         items={[{ id: "guzzoline", label: "Token spend" }, { id: "guzzoline/budgets", label: "Budgets" }, { id: "guzzoline/prices", label: "Model prices" }]} />
-      <Guzzoline view={path} /></Stack>;
-  } else if (["settings", "settings/network", "settings/maintenance"].includes(path)) {
-    content = <Stack><PageHeader title="Settings" />
-      <Tabs label="Settings views" variant="secondary" value={path === "settings" ? "settings/network" : path} onChange={navigate}
-        items={[{ id: "settings/network", label: "Network & devices" }, { id: "settings/maintenance", label: "Maintenance" }]} />
-      {path.endsWith("/maintenance") ? <Maintenance /> : <NetworkSettings />}</Stack>;
+      <div role="tabpanel" id={`${path.replaceAll("/", "-")}-panel`} aria-labelledby={`${path.replaceAll("/", "-")}-panel-tab`}>
+        <Guzzoline view={path} />
+      </div></Stack>;
+  } else if (path === "health") {
+    content = <Health />;
+  } else if (["settings", "settings/network"].includes(path)) {
+    content = <Stack><PageHeader title="Settings" /><RunSettings /><NetworkSettings /></Stack>;
   } else {
     content = <EmptyState title="Page not found">Return to <Link href="#/features">all features</Link>.</EmptyState>;
   }

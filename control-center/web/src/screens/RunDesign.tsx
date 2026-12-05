@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
-import { Banner, Button, Loader, Markdown, Panel, Pill, Row, Stack, TextField } from "../design-system";
+import { Banner, Button, KeyValue, Loader, Markdown, Panel, Pill, PlanView, Row, Stack, TextField } from "../design-system";
+import { parseDesign } from "./designPlan";
 
 type Design = components["schemas"]["DesignActionResult"];
 
@@ -32,7 +33,7 @@ export function RunDesign({ run }: { run: string }) {
         if (controller.signal.aborted) return;
         setDesign(result);
         setError("");
-        if (result.phase === "planning" || result.phase === "replanning") timer = setTimeout(() => void read(), 5000);
+        if (["planning", "replanning", "reviewing"].includes(result.phase)) timer = setTimeout(() => void read(), 5000);
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not read the design.");
       }
@@ -58,14 +59,24 @@ export function RunDesign({ run }: { run: string }) {
 
   if (design?.phase === "unavailable") return null;
   const waiting = design?.phase === "awaiting_approval";
+  const parsed = design?.content ? parseDesign(design.content) : undefined;
   return <Panel title="Technical design"><Stack>
     {error && <Banner tone="bad" action={<Button size="sm" onClick={() => { setDraft(undefined); setRevision(v => v + 1); }}>{draft === undefined ? "Reload design" : "Discard edits and reload"}</Button>}>{error}</Banner>}
     {!design && !error && <Loader label="Reading the design" />}
     {design && <>
       <Pill tone={waiting ? "wait" : "idle"}>{design.phase.replaceAll("_", " ")}</Pill>
+      {(design.design_review_verdict || design.design_review_summary || design.design_review_reason) && <KeyValue items={[
+        ...(design.design_review_verdict ? [{ label: "Independent review", value: design.design_reviewed_sha256 === design.sha256 ? `${design.design_review_verdict} · this revision` : design.design_review_verdict }] : []),
+        ...(design.design_review_summary ? [{ label: "Plan checker", value: design.design_review_summary }] : []),
+        ...(design.design_review_reason ? [{ label: "Returned findings", value: design.design_review_reason }] : []),
+      ]} />}
+      {parsed?.planError && <Banner tone="bad">{parsed.planError} The raw design remains available below.</Banner>}
       {draft !== undefined
         ? <TextField label="Design Markdown" type="multiline" data rows={14} value={draft} onChange={setDraft} disabled={pending} />
-        : design.content && <Markdown source={design.content} label="Technical design document" />}
+        : design.content && <>
+          <Markdown source={parsed?.document ?? design.content} label="Technical design document" />
+          {parsed?.plan && <PlanView {...parsed.plan} />}
+        </>}
       {waiting && (draft !== undefined ? <Row>
         <Button tone="primary" loading={pending} onClick={() => void change("design")}>Save design</Button>
         <Button disabled={pending} onClick={() => setDraft(undefined)}>Cancel edits</Button>
@@ -74,8 +85,8 @@ export function RunDesign({ run }: { run: string }) {
           <Button tone="primary" disabled={pending || !design.sha256} onClick={() => void change("approve")}>Approve design</Button>
           <Button disabled={pending} onClick={() => setDraft(design.content ?? "")}>Edit design</Button>
         </Row>
-        <TextField label="Revision note" type="multiline" rows={2} value={note} onChange={setNote} disabled={pending} />
-        <Row><Button disabled={pending || !note.trim()} onClick={() => void change("send-back")}>Send back to Architect</Button></Row>
+        <TextField label="Revision note (optional)" type="multiline" rows={2} value={note} onChange={setNote} disabled={pending} />
+        <Row><Button disabled={pending} onClick={() => void change("send-back")}>Send back to Architect</Button></Row>
       </>)}
     </>}
   </Stack></Panel>;

@@ -1,0 +1,202 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import { App } from "../App";
+import { NewRun } from "./NewRun";
+
+const publishedHead = "0123456789abcdef0123456789abcdef01234567";
+
+afterEach(() => {
+  window.history.replaceState(null, "", "/");
+  vi.unstubAllGlobals();
+});
+
+async function chooseType(name: string) {
+  await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+  await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+}
+
+it("dispatches a Feature only after confirmation and preserves its settings on Back", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  const request = vi.fn(async (url: string, init?: RequestInit) => {
+    expect(url).toBe("/api/v1/runs");
+    expect(init?.method).toBe("POST");
+    return Response.json({ run_id: "feature-new", phase: "planning" }, { status: 201 });
+  });
+  vi.stubGlobal("fetch", request);
+  render(<NewRun onClose={() => undefined} onStarted={started} />);
+
+  await chooseType("Feature");
+  await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
+  await user.click(screen.getByRole("radio", { name: "Automatic" }));
+  expect(request).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  expect(screen.getByText("Nothing has been dispatched yet.", { exact: false })).toBeVisible();
+  expect(request).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("textbox", { name: /Specification/ })).toHaveValue("specs/records");
+  expect(screen.getByRole("radio", { name: "Automatic" })).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start feature" }));
+
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0]?.[0]).toBe("/api/v1/runs");
+  expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({ spec: "specs/records", mode: "automatic", flow: "full" });
+  expect(started).toHaveBeenCalledWith("feature-new");
+});
+
+it("cannot be dismissed during dispatch and focuses a submission failure", async () => {
+  const user = userEvent.setup();
+  const closed = vi.fn();
+  const started = vi.fn();
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  vi.stubGlobal("fetch", vi.fn(() => pending));
+  render(<NewRun onClose={closed} onStarted={started} />);
+  await chooseType("Feature");
+  await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start feature" }));
+
+  const dialog = screen.getByRole("dialog");
+  expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+  fireEvent(dialog, new Event("cancel", { cancelable: true }));
+  fireEvent.click(dialog);
+  expect(closed).not.toHaveBeenCalled();
+  expect(started).not.toHaveBeenCalled();
+
+  await act(async () => { finish(Response.json({ message: "Dispatch failed safely." }, { status: 500 })); await pending; });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Dispatch failed safely.");
+  expect(screen.getByRole("alert")).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
+  expect(closed).not.toHaveBeenCalled();
+});
+
+it("uses the saved approval preference while keeping a per-dispatch choice", async () => {
+  const user = userEvent.setup();
+  window.localStorage.setItem("bulletfarm.run-mode", "automatic");
+  render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
+  await chooseType("Feature");
+  expect(screen.getByRole("radio", { name: "Automatic" })).toBeChecked();
+  await user.click(screen.getByRole("radio", { name: "Manual" }));
+  expect(screen.getByRole("radio", { name: "Manual" })).toBeChecked();
+});
+
+it("offers only closed published features, shows the exact revision, and starts QA", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  const request = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return Response.json({ qaRunId: "qa-new", sourceRunId: "feature-ready", headSha: publishedHead, state: "preparing" });
+    return Response.json({ runs: [
+      { id: "feature-open", title: "Open", status: "open", publishedHead: "a".repeat(40) },
+      { id: "feature-unpublished", title: "Unpublished", status: "closed" },
+      { id: "feature-ready", title: "Published export", status: "closed", publishedHead },
+    ] });
+  });
+  vi.stubGlobal("fetch", request);
+  render(<NewRun onClose={() => undefined} onStarted={started} />);
+
+  await chooseType("AI Manual QA");
+  const select = await screen.findByRole("combobox", { name: /Completed feature/ });
+  expect(request.mock.calls[0]?.[0]).toBe("/api/v1/runs?featuresOnly=true&includeCompleted=true");
+  expect(within(select).getAllByRole("option").map(option => option.textContent)).toEqual(["Choose a feature", "Published export (feature-ready)"]);
+  await user.selectOptions(select, "feature-ready");
+  expect(screen.getByText(publishedHead)).toBeVisible();
+  expect(request.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  expect(screen.getAllByText(publishedHead)).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("combobox", { name: /Completed feature/ })).toHaveValue("feature-ready");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start QA" }));
+
+  const post = request.mock.calls.find(([, init]) => init?.method === "POST");
+  expect(post?.[0]).toBe("/api/v1/runs/feature-ready/qa");
+  expect(post?.[1]).toEqual({ method: "POST" });
+  expect(started).toHaveBeenCalledWith("qa-new");
+});
+
+it("dispatches one-off Code Review through an existing order without creating an automation", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  const request = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return Response.json({ order: "review-widgets", status: "started", changes: [{ number: 7, title: "Add export", url: "https://example.invalid/pull/7", headSha: "abc", beadId: "review-new" }] });
+    return Response.json({ orders: [{ name: "review-widgets", repository: "example/widgets", forge: "github", enabled: false }] });
+  });
+  vi.stubGlobal("fetch", request);
+  render(<NewRun onClose={() => undefined} onStarted={started} />);
+
+  await chooseType("Code Review");
+  await user.selectOptions(await screen.findByRole("combobox", { name: /Review order/ }), "review-widgets");
+  await user.type(screen.getByRole("textbox", { name: /Pull or merge request/ }), "https://example.invalid/pull/7");
+  expect(request.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("combobox", { name: /Review order/ })).toHaveValue("review-widgets");
+  expect(screen.getByRole("textbox", { name: /Pull or merge request/ })).toHaveValue("https://example.invalid/pull/7");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start review" }));
+
+  const posts = request.mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.[0]).toBe("/api/v1/reviews/dispatch");
+  expect(JSON.parse(String(posts[0]?.[1]?.body))).toEqual({ order: "review-widgets", change: "https://example.invalid/pull/7", dryRun: false });
+  expect(started).toHaveBeenCalledWith("review-new");
+});
+
+it("leads the operator to the first review order when none exists", async () => {
+  const closed = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ orders: [] })));
+  render(<NewRun onClose={closed} onStarted={() => undefined} />);
+  await chooseType("Code Review");
+  await userEvent.click(await screen.findByRole("button", { name: "Configure Code Review" }));
+  expect(closed).toHaveBeenCalledTimes(1);
+  expect(window.location.hash).toBe("#/automatizations/new/code-review");
+});
+
+it("keeps a skipped review in the dialog and explains why no run started", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
+    ? Response.json({ order: "review-widgets", status: "skipped", reason: "This revision was already reviewed.", changes: [] })
+    : Response.json({ orders: [{ name: "review-widgets", repository: "example/widgets", forge: "github", enabled: true }] })));
+  render(<NewRun onClose={() => undefined} onStarted={started} />);
+
+  await chooseType("Code Review");
+  await user.selectOptions(await screen.findByRole("combobox", { name: /Review order/ }), "review-widgets");
+  await user.type(screen.getByRole("textbox", { name: /Pull or merge request/ }), "7");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start review" }));
+
+  expect(await screen.findByText("This revision was already reviewed.")).toBeVisible();
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: /Pull or merge request/ })).toHaveValue("7");
+  expect(started).not.toHaveBeenCalled();
+});
+
+it("opens from Runs, closes on success, and navigates to the returned run", async () => {
+  const user = userEvent.setup();
+  const request = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return Response.json({ run_id: "feature-returned", phase: "planning" }, { status: 201 });
+    if (url === "/api/v1/runs/feature-returned?progressOnly=true") return Response.json({ run: { id: "feature-returned", kind: "feature", title: "Returned", status: "open", progress: { closed: 0, total: 0 } }, units: [] });
+    if (url.startsWith("/api/v1/budgets")) return Response.json([]);
+    if (url.includes("orders")) return Response.json({ orders: [] });
+    return Response.json({ runs: [] });
+  });
+  vi.stubGlobal("fetch", request);
+  window.location.hash = "/runs";
+  render(<App />);
+
+  await user.click(await screen.findByRole("button", { name: "New run" }));
+  await chooseType("Feature");
+  await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/returned");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start feature" }));
+
+  expect(await screen.findByRole("heading", { name: "Feature progress" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(window.location.hash).toBe("#/runs/feature-returned");
+});

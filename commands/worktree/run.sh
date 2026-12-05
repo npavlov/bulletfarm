@@ -5,6 +5,8 @@ dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$dir/../../lib/city-dir.sh"
 . "$dir/../../lib/rig-dir.sh"
 . "$dir/../../lib/worktree.sh"
+. "$dir/../../lib/rig-origin.sh"
+. "$dir/../../lib/forge.sh"
 bf_cli_parse "$@" || exit 2
 set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 if [ "$BF_HELP" = 1 ]; then cat "$dir/help.md"; exit 0; fi
@@ -14,6 +16,43 @@ case "$action" in list-stale) ;; clean-stale) [ "$BF_JSON" = 0 ] || { bf_err 'cl
   *) cat "$dir/help.md" >&2; exit 2 ;; esac
 city="$(bf_city_dir)" && bf_resolve_rig "$city" || exit 2
 rig="$BF_RIG_DIR"; base="$BF_WORKTREE_BASE"
+bf_rig_origin "$rig"
+
+# A closed feature convoy is not a merged change. Only the recorded PR/MR,
+# still pointing at the recorded source, target and published head, authorizes
+# stale cleanup once the forge reports it merged. Every failure retains.
+bf_worktree_change_merged() {
+  local state="$1" run="$2" flow number url target head forge repo host change
+  flow="$(jq -r '.metadata["bf.flow"] // empty' <<< "$state")" || return 1
+  case "$flow" in full|direct) ;; *) return 0 ;; esac
+  number="$(jq -r '.metadata["bf.pr_number"] // empty | tostring' <<< "$state")"
+  url="$(jq -r '.metadata["bf.pr_url"] // empty' <<< "$state")"
+  target="$(jq -r '.metadata["bf.target"] // empty' <<< "$state")"
+  head="$(jq -r '.metadata["bf.published_head"] // empty' <<< "$state")"
+  if [[ ! "$number" =~ ^[1-9][0-9]*$ ]] || [ -z "$url" ] || [ -z "$target" ] ||
+      [[ ! "$head" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+    [ "$action" != clean-stale ] || bf_err "worktree: run $run retained: its published PR/MR identity is incomplete"
+    return 1
+  fi
+  forge="$(jq -r '.metadata["bf.forge"] // empty' <<< "$state")"
+  repo="$(jq -r '.metadata["bf.forge_repo"] // empty' <<< "$state")"
+  host="$(jq -r '.metadata["bf.forge_host"] // empty' <<< "$state")"
+  forge="${forge:-${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}}"
+  repo="${repo:-${BULLETFARM_FORGE_REPO:-$BF_ORIGIN_REPO}}"
+  host="${host:-${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}}"
+  bf_forge_use "$forge" "$repo" "$host"
+  if ! change="$(bf_forge_get_pr "$number")"; then
+    [ "$action" != clean-stale ] || bf_err "worktree: run $run retained: forge merge state is unavailable"
+    return 1
+  fi
+  if ! jq -e --arg url "$url" --arg source "bulletfarm/run-$run" --arg target "$target" --arg head "$head" \
+      '.state=="merged" and .url==$url and .source_branch==$source and .target_branch==$target and .head_sha==$head' \
+      <<< "$change" >/dev/null; then
+    [ "$action" != clean-stale ] || bf_err "worktree: run $run retained: the recorded PR/MR is not a matching merged change"
+    return 1
+  fi
+}
+
 gc_args=(--city "$city" --rig "$BF_RIG_NAME" bd)
 closed="$("${GC_BIN:-gc}" "${gc_args[@]}" list --type convoy --status closed --limit 0 --json)" || exit 2
 runs="$(printf '%s' "$closed" | jq -er 'if type != "array" then error("expected convoy array") else
@@ -25,10 +64,13 @@ while IFS= read -r run; do
   [ -n "$run" ] || continue
   parent="$(_bf_worktree_path "$rig" "$base" "$run/run")" || exit 1
   [ -d "$(dirname "$parent")" ] || continue
-  if [ "$action" = clean-stale ]; then
-    state="$("${GC_BIN:-gc}" "${gc_args[@]}" show "$run" --json)" || exit 2
-    printf '%s' "$state" | jq -e --arg id "$run" 'if type=="array" then .[0] else . end |
-      .id==$id and .issue_type=="convoy" and .status=="closed"' >/dev/null || continue
+  state="$("${GC_BIN:-gc}" "${gc_args[@]}" show "$run" --json)" || exit 2
+  state="$(jq -c --arg id "$run" 'if type=="array" then .[0] else . end |
+    select(.id==$id and .issue_type=="convoy" and .status=="closed")' <<< "$state")" || exit 2
+  [ -n "$state" ] || continue
+  if ! bf_worktree_change_merged "$state" "$run"; then
+    [ "$action" != clean-stale ] || rc=1
+    continue
   fi
   for path in "$(dirname "$parent")"/units/* "$parent"; do
     [ -d "$path" ] || continue

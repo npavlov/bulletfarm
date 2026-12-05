@@ -36,7 +36,7 @@ begin
       %w[side severity].each do |key|
         abort "#{error} has invalid #{key}" unless props[key]['enum'].include?(finding[key])
       end
-      %w[claim evidence suggested_fix].each do |key|
+      %w[claim impact evidence suggested_fix].each do |key|
         abort "#{error} requires #{key}" unless nonblank?(finding[key])
       end
     end

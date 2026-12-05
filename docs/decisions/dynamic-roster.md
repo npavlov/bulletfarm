@@ -12,8 +12,9 @@
 > architect writes a detailed technical design to `design.md` in it instead of
 > a plan section in the spec file. The mechanism recorded here is unchanged:
 > the work plan in `design.md` becomes unit beads. Each new Full design assigns
-> a fixed Backend, Frontend or Fullstack specialist to each unit and selects
-> independent feature-local testing where needed.
+> a fixed Backend, Frontend, Fullstack or Security specialist to each unit and
+> selects independent feature-local testing where needed. An independent Design
+> Reviewer must pass the exact design digest before this dispatch in either mode.
 
 `gc` was upgraded from 1.4.2 to 1.5.1 during the spike. Every result below was
 produced or re-run on 1.5.1; the option (a) compile matrix gave identical output
@@ -61,8 +62,8 @@ doing the part neither does well alone:
   unit's gate and retries.
 
 Where the dispatch runs is a pipeline detail, not part of this decision: in
-manual mode the approve verb runs it; in automatic mode the step after planning
-does. A single-workflow variant (plan step and drain in one formula) also works
+manual mode the approve verb runs it after a passing review; in automatic mode
+the passing review gate does. A single-workflow variant (plan step and drain in one formula) also works
 — see "Variant" below — but relies on rewriting an engine-owned key.
 
 ## Evidence

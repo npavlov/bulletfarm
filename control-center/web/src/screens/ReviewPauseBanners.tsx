@@ -1,10 +1,10 @@
 import type { ReviewOrder } from "../api/reviewOrders";
-import { Banner } from "../design-system";
+import { Banner, Link } from "../design-system";
 
 export function ReviewPauseBanners({ orders = [] }: { orders?: ReviewOrder[] }) {
   return <>{orders.map(order => (
-    <Banner key={order.name} tone="bad">
-      Witness paused {order.host}/{order.repository} after {order.pauseReason}. Resume with bulletfarm order enable {order.name}.
+    <Banner key={order.name} tone="bad" action={<Link href="#/automatizations/code-review">Open automation</Link>}>
+      Code Review paused {order.host}/{order.repository} after {order.pauseReason}. Resume from the automation panel or with bulletfarm order enable {order.name}.
     </Banner>
   ))}</>;
 }

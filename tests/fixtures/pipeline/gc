@@ -42,7 +42,7 @@ when ['convoy', 'create']
 when ['formula', 'cook']
   formula = args.shift
   convoy = args.fetch(args.index('--attach') + 1)
-  id = formula == 'bulletfarm-plan' || formula.start_with?('bulletfarm-crew') ? "#{convoy}-workflow" : 'demo-workflow'
+  id = %w[bulletfarm-plan bulletfarm-design-review].include?(formula) || formula.start_with?('bulletfarm-crew') ? "#{convoy}-workflow" : 'demo-workflow'
   abort 'duplicate workflow' if items.key?(id)
   items[id] = {'id' => id, 'metadata' => {'gc.input_convoy_id' => convoy, 'gc.formula_name' => formula}}
   if formula == 'bulletfarm-integrate'
@@ -56,6 +56,9 @@ when ['formula', 'cook']
   puts JSON.generate('root_id' => id)
 when ['bd', 'close']
   items.fetch(args.first)['status'] = 'closed'
+  if items.fetch(args.first).fetch('metadata', {})['gc.kind'] == 'workflow'
+    items.fetch(args.first)['metadata']['gc.outcome'] ||= 'pass'
+  end
 when ['bd', 'update']
   row = items.fetch(args.shift)
   args.each_slice(2) do |flag, arg|

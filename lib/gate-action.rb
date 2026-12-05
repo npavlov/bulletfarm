@@ -44,6 +44,10 @@ class GateAction < DesignFlow
       @role = 'architect'
       return ['/bin/bash', File.join(__dir__, 'design-gate.sh'), 'verify', @city, @name, @rig, @base, @run, @meta.fetch('bf.plan_generation').to_s]
     end
+    if @root['id'] == @meta['bf.review_workflow']
+      @role = 'design-reviewer'
+      return ['/bin/bash', File.join(__dir__, 'review-gate.sh'), 'verify', @city, @name, @rig, @base, @run, @meta.fetch('bf.review_assignment')]
+    end
     raise 'not the current build workflow' unless @root['id'] == @meta['bf.build_workflow']
     @role = @m.fetch('bf.role')
     raise 'expected a known pipeline role' unless %w[solo tester integrator].include?(@role)

@@ -1,10 +1,16 @@
 # Run and unit worktrees
 
-Pipeline steps source `lib/worktree.sh`. With the resolved rig directory,
-worktree base, run ID and rig default branch, call
-`bf_worktree_run RIG BASE RUN DEFAULT_BRANCH`. The helper fetches the
-default branch from origin and creates `bulletfarm/run-RUN` in `BASE/RUN/run`.
-It prints the assigned worktree path on stdout.
+Pipeline steps source `lib/worktree.sh`. Dispatch fetches the target branch,
+resolves its commit and records `bf.target` and `bf.start_commit` in the initial
+run convoy before preparing a spec or creating a checkout. With the resolved rig
+directory, worktree base, run ID, target branch and recorded commit, call
+`bf_worktree_run RIG BASE RUN DEFAULT_BRANCH START_COMMIT`. The helper creates
+`bulletfarm/run-RUN` at that immutable commit in `BASE/RUN/run` and prints the
+assigned worktree path. Resuming reuses the recorded start even after origin
+moves. The implementation base and published PR/MR head are separate fields.
+A legacy run without a start commit is refused rather than assigned a guessed
+origin. An intentional target update may merge a newer target commit while
+retaining the original `bf.start_commit`.
 
 After the design has been committed on the run branch, call
 `bf_worktree_unit RIG BASE RUN UNIT` for each unit. Each Hand starts on
@@ -14,12 +20,14 @@ without resetting its edits or commits. Existing paths must belong to the
 expected repository and branch. Run and unit IDs use lowercase letters,
 digits and hyphens and start with a letter or digit.
 
-On abort or after harvest, call `bf_worktree_remove RIG BASE RUN UNIT` for
-each unit, then `bf_worktree_remove RIG BASE RUN`. Cleanup checks ownership,
-all working-tree changes (including untracked and ignored files) and whether
-an origin tracking ref contains the current tip. If anything needs saving,
-it leaves the checkout in place with a diagnostic. A successful cleanup
-removes the assigned worktree and its local branch.
+Explicit abort is the retirement path for an abandoned run. After abort, or
+after the stale sweep confirms a merged change, call
+`bf_worktree_remove RIG BASE RUN UNIT` for each unit, then
+`bf_worktree_remove RIG BASE RUN`. Cleanup checks ownership, all working-tree
+changes (including untracked and ignored files) and whether an origin tracking
+ref contains the current tip. If anything needs saving, it leaves the checkout
+in place with a diagnostic. A successful cleanup removes the assigned worktree
+and its local branch.
 
 To bring in the latest changes from origin, call
 `bf_worktree_update CITY RIG_NAME RIG BASE RUN DEFAULT_BRANCH STEP_BEAD FLOW`
@@ -30,10 +38,18 @@ Integrator in a full run or Solo in a direct run. The caller waits for the
 workflow verdict. The check requires both original commits in the resolved
 history, a clean index and working tree, and passing project checks.
 
-`bulletfarm --city CITY --rig RIG worktree list-stale --json` lists assignments
-whose convoy is closed. Use `worktree clean-stale` to recheck their live state
-and apply the same cleanup safeguards. Active runs and unrelated checkouts are
-left alone. A cleanup that retains local work reports its path and exits 1.
+`bulletfarm --city CITY --rig RIG worktree list-stale --json` lists feature
+assignments only after their recorded PR/MR is confirmed merged. Publishing a
+draft, closing the convoy, or approving an open change is not enough. The sweep
+checks the recorded URL, source branch, target branch and published head on
+GitHub or GitLab. Missing provenance, a mismatched change, an open or
+closed-unmerged state, and an unavailable forge all retain the worktree.
+
+Use `worktree clean-stale` to recheck live convoy and forge state and apply the
+same cleanup safeguards. Active runs, unmerged changes and unrelated checkouts
+are left alone. A cleanup that retains a feature or local work reports why and
+exits 1. Other closed convoy types without feature metadata keep the legacy
+stale-cleanup behavior.
 
 ### Local terminal
 
@@ -49,7 +65,7 @@ terminal, or run `bulletfarm --rig RIG agents attach SESSION` on the host.
 The viewer attaches read-only to the selected agent's existing tmux session.
 It verifies the city's socket, session ID and city path before attachment.
 
-The panel's **Maintenance** page at `/#/settings/maintenance` lists stale
+The panel's **Health** workspace at `/#/health` lists stale
 worktrees for the service's configured rig and asks before cleanup.
 The MCP tools are `list_stale_worktrees` and `clean_stale_worktrees`.
 Both surfaces run the same pack commands and ownership checks as the CLI.

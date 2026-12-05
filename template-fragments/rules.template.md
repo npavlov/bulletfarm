@@ -4,7 +4,7 @@
 After claiming a bead and before working in its assigned worktree, load the
 rig instructions with the pack helper at `{{ .ConfigDir }}/lib/rules.sh`.
 Invoke it with `--prompt WORKTREE AUDIENCE [PATH_OR_GLOB...]`. Use the
-absolute worktree from the assignment, `review` for a Witness review and
+absolute worktree from the assignment, `review` for a Code Review run and
 `implement` for every other role. Pass the unit's assigned surface, quoting
 each worktree-relative path or glob as a single argument. For a review, use
 the changed paths. If you have no paths yet, start with the global rules.

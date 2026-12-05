@@ -22,22 +22,26 @@ The project packages that work as a [Gas City](https://github.com/gastownhall/ga
 
 ## What works today
 
-| Area | Available in the repository | Planned for version 1 |
-|---|---|---|
-| Pipeline | City creation, preflight, provider tiers, agent prompts and receipt schemas, and collection of repository rules. | Dispatch a spec, approve or return a design, run unit gates, test acceptance criteria and open a draft pull or merge request. |
-| Code Review | A shared GitHub/GitLab forge interface and validation for per-repository review orders. | Watch new PRs and MRs according to order filters. Reviewers record findings. A gate posts them when the order permits it. |
-| Control center | A native Go service with a local HTTP API for health, runs, units, orders and change events. The web showcase runs independently with sample data. | Live operator screens, paired-device access and MCP tools for the same operator actions. |
-| Guzzoline | Budget and spend components in the web showcase. | Attribute token usage to each run, unit, role and model. |
+| Area | Implemented workflow |
+|---|---|
+| Pipeline | Full and direct dispatch from a committed spec, independent design review, optional operator approval, specialist worktrees and gates, acceptance testing, integration and draft PR/MR publication. |
+| Code Review | Per-repository GitHub/GitLab watches, eligibility filters, specialist and security review, verified findings, report-only or gated publication, and review history. |
+| Control center | Runs, plans, changes, agents, automations, AI Manual QA, paired-device access and equivalent CLI, HTTP and MCP operator actions. |
+| Guzzoline | Historical token attribution by run, unit, role and model, formula attempts, model prices, estimated cost and budgets. Live state remains in Gas City and Beads. |
+| Health | SQLite and artifact growth, dependency status, confirmed backups, derived-history reset and stale-worktree cleanup. |
 
-## How a feature will move through the pipeline
+The repository's synthetic and offline-fixture suites cover these workflows. Live-model dogfooding and the public-release checklist are still in progress; live GitLab verification remains deferred.
 
-A **rig** is the repository being worked on. In the full flow the Architect reads the spec folder, the rig's rules and its project profile. It writes the design and work plan to `design.md` in the spec folder. Each Hand gets a unit, a branch and its own worktree. Build, test and lint commands come from the rig's profile.
+## How a feature moves through the pipeline
+
+A **rig** is the repository being worked on. In the full flow the Architect reads the spec folder, the rig's rules and its project profile. It writes the design and work plan to `design.md` in the spec folder. An independent Design Reviewer checks that exact revision before implementation. Each Hand, including Security for protection-sensitive units, gets a unit, a branch and its own worktree. Build, test and lint commands come from the rig's profile.
 
 ```mermaid
 flowchart TD
-    spec[Spec folder] --> architect[Architect] --> design[design.md]
-    design -->|Manual| approve[Operator approval]
-    design -->|Automatic| hands[Design-selected specialists]
+    spec[Spec folder] --> architect[Architect] --> design[design.md] --> review[Independent design review]
+    review -->|Manual pass| approve[Operator approval]
+    review -->|Automatic pass| hands[Design-selected specialists]
+    review -->|Material findings| architect
     approve --> hands
     hands --> gates[Unit gates] --> tester[Tester where selected] --> integrate[Integrator merges into run branch]
     integrate --> final[Integrate gate runs full checks] --> draft[Draft PR or MR]
@@ -66,7 +70,21 @@ brew install --HEAD npavlov/bulletfarm/bulletfarm
 
 ## Quickstart
 
-### Preview the control center
+Install the prerequisites below, including authenticated Claude Code and `gh` or `glab`. In the target repository, commit and push a spec folder such as `specs/my-feature/` with requirements and acceptance criteria. Then run these five commands from any directory; replace the rig path and forge repository with your own:
+
+```bash
+git clone --depth 1 https://github.com/npavlov/bulletfarm.git && cd bulletfarm && ./tools/install.sh
+export CITY="$HOME/.local/share/bulletfarm/cities/main" RIG="/absolute/path/to/rig"
+"$HOME/.local/libexec/bulletfarm/current/city/create.sh" --city "$CITY" --rig-name my-rig --rig-path "$RIG" --preflight
+gc start "$CITY" && bulletfarm --city "$CITY" dispatch specs/my-feature --mode automatic
+bulletfarm --city "$CITY" order create review-my-rig --forge github --repository OWNER/PROJECT && bulletfarm --city "$CITY" order enable review-my-rig
+```
+
+The installer prints its bin directory; ensure `$HOME/.local/bin` is on `PATH`. City creation validates the host and discovers the rig's project profile without leaving store servers running. `gc start` starts supervision, and dispatch pins the target branch's current origin commit. Automatic mode runs implementation after independent design review passes; omit `--mode automatic` to approve the reviewed plan manually. The review watch starts in report-only mode by default, so it records findings without posting them.
+
+Open the control center in a separate terminal with `bulletfarm-cc -city "$CITY"`, then visit `http://127.0.0.1:7788`. **Runs** shows the spec, current step and next action. Use **Automatizations** to manage review and QA watches and **Guzzoline** to inspect recorded development cost.
+
+### Preview the control center with sample data
 
 From a checkout of this repository, start the showcase with Node.js 20.19 or later and pnpm 10.30.3. This preview uses sample runs and needs no city or model credentials.
 
@@ -83,6 +101,10 @@ Open the local address printed by Vite and append `/#/showcase/screen` for the r
   <img src="docs/images/control-center-day.png" alt="Example run screen with a harvested run, a plan awaiting approval and a failed gate. The selected plan shows three queued Hands and 21,904 of 400,000 tokens used.">
 </picture>
 
+Watch the [33-second synthetic walkthrough](docs/images/demo-synthetic.gif) of a committed spec, independent design review, a checked offline draft publication and the main control center workflows. It uses fixture agents and an offline forge; it is not presented as a live-model dogfood run.
+
+![Synthetic Bullet Farm walkthrough: spec, design review, checked draft publication and control center](docs/images/demo-synthetic.gif)
+
 ### Try the pack configuration
 
 From the repository root, render a city against a disposable Git rig and validate it with Gas City. This exercises the configuration without starting agents or database servers.
@@ -95,21 +117,22 @@ gc config show --validate --city "$demo_dir/city"
 bin/bulletfarm --help
 ```
 
-For a persistent city, supply a new city directory and the path to the Git repository you want to register, and omit `--render-only`. Start it with `gc start <city-dir>` and check it with `bin/bulletfarm --city <city-dir> preflight`. End-to-end feature dispatch and automatic review are on the roadmap.
+For a persistent city, supply a new city directory and the path to the Git repository you want to register, and omit `--render-only`. Start it with `gc start <city-dir>` and check it with `bin/bulletfarm --city <city-dir> preflight`. The quickstart above uses the installed pack so the city does not depend on a disposable checkout.
 
 ### Requirements
 
 - **Pack host:** macOS or Linux, Git, Bash 3.2 or later, Gas City (`gc`) 1.5.1 or later, and Beads (`bd`) 1.3.4 or later. Running agent sessions uses tmux. Use an authenticated `gh` or `glab` CLI for your forge.
-- **Agent harness:** Claude Code is the first implementation target. Codex has provider configuration and is the next target for end-to-end runs.
+- **Agent harness:** Claude Code is the first supported harness and must be authenticated before a live run. Codex uses the same tier and provider seams and can be selected during city creation; the live end-to-end verification matrix is still being completed.
 - **Control center:** Build the UI with `pnpm build` in `control-center/web/`, then run `make build` in `control-center/` with the [Go version specified in the module](control-center/go.mod). The resulting `bin/bulletfarm-cc` embeds the UI and uses SQLite on the host.
 
 ## Documentation
 
 | Topic | Guide |
 |---|---|
+| Concepts, daily workflow and day-2 operations | [Operator guide](docs/operator-guide.md) |
 | Operator commands and local service installation | [CLI](docs/cli.md) · [Control center service](docs/service.md) |
 | Pipeline roles, model tiers and how the crew is dispatched | [Roles and receipts](docs/roles.md) · [Providers](docs/decisions/providers.md) · [Dynamic roster](docs/decisions/dynamic-roster.md) |
-| Repository instructions and review configuration | [Rules catalogue](docs/rules-catalogue.md) · [Review orders](docs/orders.md) · [Forge interface](docs/forge.md) |
+| Repository instructions and review configuration | [Rules catalogue](docs/rules-catalogue.md) · [Code Review](docs/witness.md) · [Review orders](docs/orders.md) · [Forge interface](docs/forge.md) |
 | Control center interfaces | [HTTP API contract](control-center/api/openapi.yaml) · [Design system](control-center/web/src/design-system/README.md) |
 | Project scope and development checks | [Project decisions](AGENTS.md) · [Continuous integration](docs/ci.md) |
 

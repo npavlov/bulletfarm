@@ -38,7 +38,7 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
         continue
       fi
       case "$role" in
-        backend|frontend|fullstack)
+        backend|frontend|fullstack|security)
           t_contains "$provider $role receives the Hand receipt protocol" 'bulletfarm/implementer/v1' "$T_OUT" ;;
       esac
       t_contains "pack loader in $provider $role prompt" "$T_ROOT/lib/rules.sh" "$T_OUT"

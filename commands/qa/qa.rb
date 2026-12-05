@@ -1,4 +1,5 @@
 require 'tempfile'
+require 'uri'
 require_relative '../../lib/design-flow'
 require_relative '../env/preview'
 
@@ -26,6 +27,13 @@ class ManualQA < DesignFlow
   def view(row)
     m = row.fetch('metadata')
     out = {'sourceRunId'=>@run, 'qaRunId'=>row.fetch('id'), 'headSha'=>m.fetch('bf.qa_head'), 'state'=>m.fetch('bf.qa_state')}
+    out['automationName'] = m['bf.qa_order'] if m['bf.qa_order']
+    out['changeNumber'] = m['bf.qa_change_number'].to_i if m['bf.qa_change_number']
+    out['changeUrl'] = m['bf.qa_change_url'] if m['bf.qa_change_url']
+    if (plan = m['bf.qa_plan']) && plan == File.join(qa_dir(row.fetch('id')), 'plan.json') &&
+       File.file?(plan) && !File.symlink?(plan) && Digest::SHA256.file(plan).hexdigest == m['bf.qa_plan_sha256']
+      out['plan'] = JSON.parse(File.binread(plan)).fetch('scenarios', [])
+    end
     out['summary'] = m['bf.qa_message'] if m['bf.qa_message']
     if (raw = m['bf.qa_report'])
       report = raw.is_a?(String) ? JSON.parse(raw) : raw
@@ -108,7 +116,23 @@ class ManualQA < DesignFlow
     end
   end
 
+  def automation_metadata
+    name = ENV['BF_QA_AUTOMATION']
+    return {} if name.to_s.empty?
+    number = ENV['BF_QA_CHANGE_NUMBER'].to_s
+    url = ENV['BF_QA_CHANGE_URL'].to_s
+    uri = URI.parse(url)
+    unless name.match?(/\Aqa-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?\z/) && number.match?(/\A[1-9][0-9]*\z/) &&
+           %w[http https].include?(uri.scheme) && uri.host && uri.userinfo.nil?
+      raise 'invalid QA automation metadata'
+    end
+    {'bf.qa_order'=>name, 'bf.qa_change_number'=>number, 'bf.qa_change_url'=>url}
+  rescue URI::InvalidURIError
+    raise 'invalid QA automation metadata'
+  end
+
   def dispatch
+    automation = automation_metadata
     with_source_lock do
       source = record(@run)
       m = source.fetch('metadata')
@@ -119,6 +143,14 @@ class ManualQA < DesignFlow
       end
       active = runs.find { |row| row['status'] != 'closed' && row.dig('metadata','bf.qa_head') == sha }
       if active
+        unless automation.empty?
+          existing = active.fetch('metadata')
+          automation.each do |key, value|
+            raise 'active QA run belongs to another automation or change' if existing[key] && existing[key].to_s != value
+          end
+          set(active.fetch('id'), automation)
+          active = record(active.fetch('id'))
+        end
         state = active.dig('metadata', 'bf.qa_state')
         return view(active) if state == 'running'
         if %w[done blocked].include?(state)
@@ -128,7 +160,7 @@ class ManualQA < DesignFlow
       end
       qa = active && active.fetch('id')
       unless qa
-        attrs = {'bf.rig'=>@name, 'bf.qa_source'=>@run, 'bf.qa_head'=>sha, 'bf.qa_state'=>'preparing'}
+        attrs = {'bf.rig'=>@name, 'bf.qa_source'=>@run, 'bf.qa_head'=>sha, 'bf.qa_state'=>'preparing'}.merge(automation)
         qa = command(*@bd, 'create', "Manual QA: #{source.fetch('title')}", '--type', 'convoy', '--labels', 'owned',
                      '--metadata', JSON.generate(attrs), '--silent').strip
       end
@@ -180,7 +212,7 @@ class ManualQA < DesignFlow
     raise 'unexpected extra QA workflow' if roots.size > 1
     set(qa, 'bf.qa_tree'=>tree, 'bf.qa_expected'=>Digest::SHA256.file(expected).hexdigest)
     if roots.empty?
-      vars = {'reviewer'=>"#{@name}/bulletfarm.manual-qa", 'source_run'=>@run,'qa_run'=>qa, 'head'=>sha,'tree'=>tree,
+      vars = {'reviewer'=>"#{@name}/bulletfarm.manual-qa", 'planner'=>"#{@name}/bulletfarm.qa-planner", 'source_run'=>@run,'qa_run'=>qa, 'head'=>sha,'tree'=>tree,
               'spec'=>spec,'criteria'=>expected,'url'=>preview.fetch('url'),'receipts'=>dir,'gate'=>gate}
       root = JSON.parse(command(*@gc, 'formula', 'cook', 'bulletfarm-qa', '--attach', assign,
         *vars.flat_map { |k,v| ['--var', "#{k}=#{v}"] }, '--json')).fetch('root_id')
@@ -202,11 +234,18 @@ class ManualQA < DesignFlow
     id = ENV.fetch('GC_BEAD_ID')
     raise 'invalid QA iteration' unless /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/.match?(id)
     it = record(id).fetch('metadata')
-    raise 'QA gate was invoked for a different iteration' unless it['bf.run_id'] == qa && it['bf.qa_source'] == @run && it['bf.role'] == 'manual-qa'
+    role = it['bf.role']
+    raise 'QA gate was invoked for a different iteration' unless it['bf.run_id'] == qa && it['bf.qa_source'] == @run && %w[qa-planner manual-qa].include?(role)
     dir = qa_dir(qa)
     path = File.join(dir, id + '.json')
     begin
-      receipt = check_report(path, it, m, dir, qa, id)
+      receipt = role == 'qa-planner' ? check_plan(path, it, m, dir, qa, id) : check_report(path, it, m, dir, qa, id)
+      if role == 'qa-planner' && receipt['status'] == 'done'
+        plan = File.join(dir, 'plan.json')
+        write(plan, JSON.generate(receipt))
+        set(qa, 'bf.qa_plan'=>plan, 'bf.qa_plan_sha256'=>Digest::SHA256.file(plan).hexdigest)
+        return
+      end
     rescue QAInfrastructureError
       raise
     rescue StandardError => e
@@ -219,6 +258,32 @@ class ManualQA < DesignFlow
     set(qa, 'bf.qa_report'=>JSON.generate(receipt),'bf.qa_state'=>receipt.fetch('status'))
     command(*@bd, 'close', qa, '--reason', receipt.fetch('summary'))
     raise receipt.fetch('blocked_reason') if receipt['status'] == 'blocked'
+  end
+
+  def check_plan(path, iteration, m, dir, qa, id)
+    raise 'missing regular QA plan receipt' unless File.file?(path) && !File.symlink?(path)
+    raw = File.binread(path)
+    raise 'QA plan receipt exceeds 64 KiB' if raw.bytesize > 65_536
+    r = JSON.parse(raw)
+    attempt = Integer(iteration.fetch('gc.attempt', 1))
+    Tempfile.create('qa-plan-receipt', dir) do |tmp|
+      tmp.write(raw)
+      tmp.flush
+      _out, error, code = Open3.capture3('/bin/bash', '-c',
+        '. "$1/receipt.sh"; bf_receipt_check qa-planner "$2" "$3" "$4" "$5"',
+        'qa-plan-receipt', File.join(@pack, 'lib'), tmp.path, qa, id, attempt.to_s)
+      raise QAInfrastructureError, 'QA receipt checker is unavailable' if code.exitstatus == 75
+      raise "invalid QA plan receipt: #{error.strip}" unless code.exitstatus == (r['status'] == 'blocked' ? 3 : 0)
+    end
+    raise 'QA plan differs from the feature or published revision' unless r['source_run_id'] == @run && r['head_sha'] == m.fetch('bf.qa_head')
+    return r if r['status'] == 'blocked'
+    expected = File.join(dir, 'criteria.json')
+    raise 'QA criteria changed' unless File.file?(expected) && !File.symlink?(expected) && Digest::SHA256.file(expected).hexdigest == m.fetch('bf.qa_expected')
+    wanted = JSON.parse(File.binread(expected)).fetch('criteria')
+    scenarios = r.fetch('scenarios')
+    raise 'QA plan must cover every assigned criterion exactly once' unless scenarios.map { |s| s.fetch('criterion') }.sort == wanted.sort
+    raise 'QA plan scenario IDs must be unique' unless scenarios.map { |s| s.fetch('id') }.uniq.size == scenarios.size
+    r
   end
 
   def check_report(path, iteration, m, dir, qa, id)
@@ -245,12 +310,32 @@ class ManualQA < DesignFlow
     raise 'QA criteria changed' unless File.file?(expected) && !File.symlink?(expected) && Digest::SHA256.file(expected).hexdigest == m.fetch('bf.qa_expected')
     wanted = JSON.parse(File.binread(expected)).fetch('criteria')
     raise 'QA report must cover every assigned criterion exactly once' unless r.fetch('criteria').map { |item| item.fetch('criterion') }.sort == wanted.sort
+    plan_path = m.fetch('bf.qa_plan')
+    raise 'QA plan is missing or changed' unless plan_path == File.join(dir, 'plan.json') && File.file?(plan_path) && !File.symlink?(plan_path) &&
+      Digest::SHA256.file(plan_path).hexdigest == m.fetch('bf.qa_plan_sha256')
+    scenarios = JSON.parse(File.binread(plan_path)).fetch('scenarios').to_h { |scenario| [scenario.fetch('id'), scenario] }
     trace = File.join(dir, 'interactions.jsonl')
-    interactions = File.file?(trace) ? File.foreach(trace).map { |line| JSON.parse(line).fetch('id') } : []
+    entries = File.file?(trace) ? File.foreach(trace).map { |line| JSON.parse(line) } : []
+    raise 'QA interaction trace contains an ambiguous duplicate ID' unless entries.map { |entry| entry['id'] }.uniq.size == entries.size
+    interactions = entries.to_h { |entry| [entry.fetch('id'), entry] }
     r.fetch('criteria').each do |entry|
+      scenario = scenarios[entry['scenario_id']]
+      raise 'QA result does not match its planned scenario' unless scenario && scenario.fetch('criterion') == entry.fetch('criterion')
       refs = entry.fetch('interaction_ids', [])
       raise 'pass and fail require an observed QA interaction' if entry['result'] != 'untested' && refs.empty?
-      raise 'QA report cites an unavailable interaction' unless (refs - interactions).empty?
+      raise 'QA report cites an unavailable interaction' unless (refs - interactions.keys).empty?
+      refs.each do |ref|
+        observed = interactions.fetch(ref)
+        kind = observed.fetch('kind', 'http')
+        raise 'QA evidence driver differs from the plan' unless kind == scenario.fetch('driver')
+        raise 'QA evidence belongs to another scenario, action or execution attempt' unless observed['scenario_id'] == scenario.fetch('id') &&
+          observed['bead_id'] == r.fetch('bead_id') && observed['attempt'] == r.fetch('attempt') && observed['action'] == scenario.fetch('action')
+        next unless kind == 'browser' && observed['screenshot']
+        shot = observed.fetch('screenshot')
+        evidence = File.realpath(File.join(dir, shot.fetch('path')))
+        raise 'QA screenshot is outside its evidence directory' unless evidence.start_with?(File.join(dir, 'evidence') + '/') && File.file?(evidence)
+        raise 'QA screenshot digest differs' unless Digest::SHA256.file(evidence).hexdigest == shot.fetch('sha256')
+      end
     end
     r
   end

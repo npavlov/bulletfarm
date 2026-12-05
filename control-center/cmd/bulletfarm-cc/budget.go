@@ -44,7 +44,7 @@ func finishBudgetStep(args []string, stderr io.Writer) int {
 		bin = "gc"
 	}
 	runner := gcexec.Exec{Binary: bin, CityDir: city}
-	if err := tokenusage.ImportClaude(ctx, runner, "", st); err != nil {
+	if err := tokenusage.Import(ctx, runner, "", st); err != nil {
 		fmt.Fprintln(stderr, "Usage refresh:", err)
 	}
 	reason, err := budget.Finish(ctx, runner, st, cfg, rig, run, bead, track)

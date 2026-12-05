@@ -50,6 +50,9 @@ func checkMCPInventory(t *testing.T, tools []*mcp.Tool) {
 		if strings.Contains(tool.Name, "terminal") {
 			t.Fatalf("local-only terminal exposed as %s", tool.Name)
 		}
+		if strings.Contains(tool.Description, "Witness") {
+			t.Fatalf("former product name in MCP description for %s: %s", tool.Name, tool.Description)
+		}
 		names[tool.Name] = true
 	}
 	contract := reflect.TypeFor[apigen.StrictServerInterface]()
@@ -92,7 +95,13 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	for _, act := range []string{"enable", "disable", "remove"} {
 		f.Set("bulletfarm order "+act+" review-demo", "")
+		f.Set("bulletfarm qa-order "+act+" qa-demo", "")
 	}
+	qaSettings := `{"forge":"github","repository":"example/widgets"}`
+	for _, act := range []string{"create", "edit"} {
+		f.Set("bulletfarm qa-order "+act+" qa-demo --settings "+qaSettings, "")
+	}
+	f.Set("bulletfarm qa-order list --json", `{"orders":[]}`)
 	for _, action := range []string{"start", "stop", "status"} {
 		f.Set("bulletfarm env --host-runtime "+action+" bf-run-1 --json", `{"runId":"bf-run-1","state":"stopped","log":"","url":"","message":""}`)
 	}
@@ -101,6 +110,8 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("bulletfarm rework bf-run-1 --note Fix formatting --unit format --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/design.md","plan_generation":1}`)
 	f.Set("bulletfarm qa bf-run-1 --json", `{"sourceRunId":"bf-run-1","qaRunId":"bf-qa","headSha":"abcd","state":"running"}`)
 	f.Set("bulletfarm qa reports bf-run-1 --json", `{"sourceRunId":"bf-run-1","reports":[]}`)
+	f.Set("bulletfarm changes bf-run-1 --json", `{"runId":"bf-run-1","state":"ready","baseCommit":"abc","worktree":"/tmp/run","files":[{"path":"main.go","oldPath":"","status":"modified","binary":false}]}`)
+	f.Set("bulletfarm changes bf-run-1 --path main.go --json", `{"runId":"bf-run-1","state":"ready","baseCommit":"abc","worktree":"/tmp/run","files":[{"path":"main.go","oldPath":"","status":"modified","binary":false}],"selected":{"path":"main.go","oldPath":"","status":"modified","binary":false,"patch":"@@ -1 +1 @@\n-old\n+new\n"}}`)
 	f.Set("bulletfarm worktree list-stale --json", `{"worktrees":[]}`)
 	f.Set("bulletfarm worktree clean-stale", "")
 	digest := strings.Repeat("a", 64)
@@ -117,6 +128,9 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("bulletfarm approve bf-run-1 --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/example/design.md","plan_generation":1,"workflow_id":"demo-build","convoy_id":"demo-units"}`)
 	f.Set("bulletfarm send-back bf-run-1 --note Add acceptance checks --json", `{"run_id":"bf-run-1","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":2,"plan_workflow":"demo-plan"}`)
 	f.Set("bulletfarm order list --json", `{"orders":[]}`)
+	f.Set("rig list --json", `{"ok":true,"rigs":[{"name":"app"}]}`)
+	f.Set("--rig app bd list --all --type convoy --metadata-field bf.rig=app --has-metadata-key bf.flow --brief --limit 0 --json", `[{"id":"feature-finished","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full"}}]`)
+	f.Set("--rig app bd show --include-dependents --json --id=feature-finished", `[{"id":"feature-finished","title":"Finished feature","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full","bf.published_head":"0123456789abcdef0123456789abcdef01234567"}}]`)
 	h := Handler(Options{
 		Source: &livestate.Client{Runner: designFixtureRunner{f}}, Store: s, Devices: s,
 		Network:  config.Config{Listen: "192.0.2.20:7788", CityDir: t.TempDir()},
@@ -144,6 +158,11 @@ func TestMCPOperatorActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkMCPInventory(t, tools.Tools)
+	for _, tool := range tools.Tools {
+		if tool.Name == "dispatch_review" && !strings.Contains(tool.Description, "Code Review") {
+			t.Fatalf("manual review tool does not use the product name: %s", tool.Description)
+		}
+	}
 	call := func(name string, args map[string]any) *mcp.CallToolResult {
 		t.Helper()
 		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
@@ -156,8 +175,20 @@ func TestMCPOperatorActions(t *testing.T) {
 		}
 		return result
 	}
-	for _, name := range []string{"get_health", "list_runs", "list_orders", "list_review_orders", "get_network", "create_pairing"} {
+	for _, name := range []string{"get_health", "list_runs", "list_orders", "list_review_orders", "list_qa_orders", "get_network", "create_pairing"} {
 		call(name, map[string]any{})
+	}
+	completedResult := call("list_runs", map[string]any{"featuresOnly": true, "includeCompleted": true})
+	completedJSON, _ := json.Marshal(completedResult.StructuredContent)
+	var completedRuns apigen.RunList
+	if err := json.Unmarshal(completedJSON, &completedRuns); err != nil || len(completedRuns.Runs) != 1 || completedRuns.Runs[0].PublishedHead != "0123456789abcdef0123456789abcdef01234567" {
+		t.Fatalf("list_runs omitted the completed published revision: %s, %v", completedJSON, err)
+	}
+	health := call("get_health", map[string]any{})
+	healthJSON, _ := json.Marshal(health.StructuredContent)
+	var healthRead apigen.Health
+	if err := json.Unmarshal(healthJSON, &healthRead); err != nil || healthRead.Storage.Database.SizeBytes == 0 || len(healthRead.Storage.Artifacts.Groups) != 4 {
+		t.Fatalf("Health storage read model missing from MCP: %s, %v", healthJSON, err)
 	}
 	for _, name := range []string{"get_run_environment", "start_run_environment", "stop_run_environment"} {
 		call(name, map[string]any{"id": "bf-run-1"})
@@ -168,12 +199,19 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("set_budget", map[string]any{"scope": "run", "run": "bf-run-1", "limit": 500})
 	call("get_budgets", map[string]any{"run": "bf-run-1"})
 	call("get_usage", map[string]any{"group": "unit", "run": "bf-run-1"})
+	call("get_usage_report", map[string]any{})
 	call("list_model_prices", map[string]any{})
 	call("list_review_feedback", map[string]any{"id": "bf-run-1"})
 	call("apply_review_feedback", map[string]any{"id": "bf-run-1", "snapshot": digest, "comments": []string{"gitlab-note:23"}})
 	call("rework_run", map[string]any{"id": "bf-run-1", "note": "Fix formatting", "units": []string{"format"}})
 	call("start_manual_qa", map[string]any{"id": "bf-run-1"})
 	call("list_manual_qa_reports", map[string]any{"id": "bf-run-1"})
+	changesResult := call("get_run_changes", map[string]any{"id": "bf-run-1", "path": "main.go"})
+	changesJSON, _ := json.Marshal(changesResult.StructuredContent)
+	var changesRead apigen.RunChanges
+	if err := json.Unmarshal(changesJSON, &changesRead); err != nil || changesRead.Selected.Patch == "" || len(changesRead.Files) != 1 {
+		t.Fatalf("get_run_changes omitted the selected patch: %s, %v", changesJSON, err)
+	}
 	call("dispatch_review", map[string]any{"order": "review-demo", "change": "7", "dryRun": true})
 	call("dispatch_run", map[string]any{"spec": "specs/example"})
 	call("dispatch_run", map[string]any{"spec": "specs/example", "mode": "automatic"})
@@ -183,7 +221,12 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("abort_run", map[string]any{"id": "bf-run-1"})
 	call("approve_run_design", map[string]any{"id": "bf-run-1"})
 	call("send_back_run_design", map[string]any{"id": "bf-run-1", "note": "Add acceptance checks"})
-	call("get_run", map[string]any{"id": "bf-run-1"})
+	runResult := call("get_run", map[string]any{"id": "bf-run-1"})
+	runJSON, _ := json.Marshal(runResult.StructuredContent)
+	var runRead apigen.RunDetail
+	if err := json.Unmarshal(runJSON, &runRead); err != nil || runRead.NextAction.CurrentStep == "" || runRead.NextAction.AdvanceBy == "" {
+		t.Fatalf("get_run omitted confirmed next-action fields: %s, %v", runJSON, err)
+	}
 	call("set_network", map[string]any{"access": "lan"})
 	call("list_review_history", map[string]any{"limit": 1, "offset": 0})
 	invalid, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_review_history", Arguments: map[string]int{"limit": 0}})
@@ -196,6 +239,12 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("set_review_order_enabled", map[string]any{"name": "review-demo", "enabled": true})
 	call("set_review_order_enabled", map[string]any{"name": "review-demo", "enabled": false})
 	call("remove_review_order", map[string]any{"name": "review-demo"})
+	qaArgs := map[string]any{"name": "qa-demo", "settings": map[string]any{"forge": "github", "repository": "example/widgets"}}
+	call("create_qa_order", qaArgs)
+	call("edit_qa_order", qaArgs)
+	call("set_qa_order_enabled", map[string]any{"name": "qa-demo", "enabled": true})
+	call("set_qa_order_enabled", map[string]any{"name": "qa-demo", "enabled": false})
+	call("remove_qa_order", map[string]any{"name": "qa-demo"})
 	call("list_stale_worktrees", map[string]any{})
 	call("clean_stale_worktrees", map[string]any{})
 	backup := call("back_up_database", map[string]any{})

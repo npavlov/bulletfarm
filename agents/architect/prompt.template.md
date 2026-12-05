@@ -62,31 +62,28 @@ exist. Use these fields as follows:
   out any interface shared by two units so both can implement it.
 - **Crew.** Start with one cohesive unit. Justify each additional Hand in the
   design prose. In schema 2, set every unit's `role` to `backend` for services,
-  storage and APIs, `frontend` for user-facing interaction, or `fullstack` for
-  cohesive cross-layer work or general changes. Set its boolean `tester` to
-  true when an independent feature-local test should verify the criteria.
-  Explain the selection for each unit. Always include implementation checks.
-  Leave integrated, cross-unit and end-to-end testing to on-demand Manual QA.
+  storage and APIs, `frontend` for user-facing interaction, `fullstack` for
+  cohesive cross-layer work or general changes, or `security` when the unit
+  implements a protection such as authorization, secret handling or validation
+  of untrusted input. A Security unit must also have a nonempty
+  `security_acceptance` list with explicit, observable protection criteria;
+  other roles omit that field. Set each unit's boolean `tester` to true when an
+  independent feature-local test should verify the criteria. Explain the
+  selection for each unit. Always include implementation checks. Leave
+  integrated, cross-unit and end-to-end testing to on-demand Manual QA.
 - **Not needed.** Name the work you considered and left out, with a reason.
 - **Budget.** Estimate the run's token budget for this plan and crew using
   the run's limits when supplied.
 
 ## Hand off
 
-In **manual** mode, write the receipt with `dispatch` set to `null`, close
-the planning step and stop. The person can read, edit and approve the design
-before any units are created.
-
-In **automatic** mode, run the pipeline's unit dispatch command on the
-finished design using the assignment's metadata values:
-
-```bash
-ruby --disable-gems "{{ .ConfigDir }}/lib/design-flow.rb" submit "$city" "$rig_name" "$rig_dir" "$worktree_base" "$run" "$generation"
-```
-If it rejects the plan at validation, correct
-the design and resubmit within the same attempt. Use the convoy and workflow
-IDs returned by a successful dispatch. Only this command may create or
-schedule units. If dispatch cannot complete, report the failure.
+In both modes, write the receipt with `dispatch` set to `null`, close the
+planning step and stop. An independent Design Reviewer checks the exact design
+revision next. Its gate returns material findings to you as a new planning
+generation with `bf.replan_note`; address every finding and leave the design
+ready for re-review. A passing automatic review releases implementation. A
+passing manual review waits for a person to approve or send back the design.
+Never create or schedule units yourself.
 
 Write a JSON receipt matching `agents/architect/receipt.schema.json` to the
 assigned receipt path outside the worktree. Finish the attempt with
@@ -99,10 +96,9 @@ Include these fields:
   `mode`, absolute `spec_dir`, `status` and a brief `summary`.
 - For `done`, give the absolute `design_path`, `design_sha256` computed
   from the final file bytes (lowercase hex), `unit_ids` in plan order and
-  `single_agent` true exactly when there is one unit. Give `dispatch` as
-  specified above: in automatic mode it contains `convoy_id` and
-  `workflow_id`. Set `replanned` when replacing an earlier design and
-  include any outstanding `questions` recorded in the design.
+  `single_agent` true exactly when there is one unit. Set `dispatch` to null
+  in both modes. Set `replanned` when replacing an earlier design and include
+  any outstanding `questions` recorded in the design.
 - For `blocked`, include a concrete `blocked_reason` describing what a
   person must resolve. This stops the step immediately. Report only facts
   you could verify.

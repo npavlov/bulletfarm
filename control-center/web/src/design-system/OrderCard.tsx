@@ -7,8 +7,10 @@ export interface OrderCardProps {
   /** "acme/storefront". */
   repo: string;
   forge: "GitHub" | "GitLab";
+  /** Code Review or draft-to-ready AI Manual QA. */
+  kind?: "review" | "qa";
   /** `post` writes findings to the forge; `report` only records them. */
-  mode: "post" | "report";
+  mode?: "post" | "report";
   /** Short strings: "target: main", "skip drafts", "paths: src/**". */
   filters: readonly string[];
   enabled: boolean;
@@ -18,19 +20,19 @@ export interface OrderCardProps {
   disabled?: boolean;
 }
 
-/** A review order: which repository Witness watches, with which filters, and whether it is on. */
-export function OrderCard({ repo, forge, mode, filters, enabled, onEnabledChange, actions, disabled }: OrderCardProps) {
+/** A configured automation: repository, trigger or filters, and whether it is on. */
+export function OrderCard({ repo, forge, kind = "review", mode = "report", filters, enabled, onEnabledChange, actions, disabled }: OrderCardProps) {
   return (
-    <article className={styles.card} aria-label={`Review order for ${repo}`}>
+    <article className={styles.card} aria-label={kind === "qa" ? `AI Manual QA order for ${repo}` : `Review order for ${repo}`}>
       <div className={styles.head}>
         <div className={styles.who}>
           <h3 className={styles.repo}>{repo}</h3>
           <span className={styles.forge}>
             {forge}
-            {mode === "report" ? <Pill tone="idle">report-only</Pill> : <span>posts comments</span>}
+            {kind === "qa" ? <Pill tone="idle">draft → ready</Pill> : mode === "report" ? <Pill tone="idle">report-only</Pill> : <span>posts comments</span>}
           </span>
         </div>
-        <Switch label="Review" accessibleLabel={`Review ${repo}`} checked={enabled} onChange={onEnabledChange} disabled={disabled} />
+        <Switch label={kind === "qa" ? "QA" : "Review"} accessibleLabel={kind === "qa" ? `AI Manual QA ${repo}` : `Review ${repo}`} checked={enabled} onChange={onEnabledChange} disabled={disabled} />
       </div>
       {filters.length > 0 ? (
         <ul className={styles.chips} aria-label="Filters">
@@ -41,7 +43,7 @@ export function OrderCard({ repo, forge, mode, filters, enabled, onEnabledChange
           ))}
         </ul>
       ) : (
-        <p className={styles.none}>No filters: every new merge request is reviewed.</p>
+        <p className={styles.none}>{kind === "qa" ? "Starts only after an observed draft becomes ready for review." : `No filters: every new ${forge === "GitHub" ? "pull request" : "merge request"} is reviewed.`}</p>
       )}
       {actions ? <div className={styles.actions}>{actions}</div> : null}
     </article>

@@ -59,7 +59,7 @@ unit_exit() {
 trap unit_exit EXIT
 specialist="$(jq -r '.["bf.implementation_role"] // empty' <<< "$assignment")" || exit 75
 if [ -n "$specialist" ]; then
-  case "$specialist" in backend|frontend|fullstack) ;; *) bf_err 'unknown unit specialist'; exit 1 ;; esac
+  case "$specialist" in backend|frontend|fullstack|security) ;; *) bf_err 'unknown unit specialist'; exit 1 ;; esac
   expected="$specialist"
   if [ "$role" = tester ]; then
     [ "$(jq -r '.["bf.tester"] | tostring' <<< "$assignment")" = true ] || { bf_err 'unit has no Tester assignment'; exit 1; }

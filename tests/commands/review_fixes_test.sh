@@ -15,7 +15,7 @@ act() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo review-fixes demo-run
 t_status 'list feedback on the published change' 0 act
 snapshot="$(jq -r .snapshot <<< "$T_OUT")"
 t_eq 'matched published revision' "$sha" "$(jq -r .headSha <<< "$T_OUT")"
-t_status 'human and marked Witness feedback available without marker text' 0 jq -e 'any(.comments[];.id=="github-inline:7007") and any(.comments[];.id|startswith("github-conversation:")) and all(.comments[];.body|contains("<!-- bulletfarm-review")|not)' <<< "$T_OUT"
+t_status 'human and marked Code Review feedback available without marker text' 0 jq -e 'any(.comments[];.id=="github-inline:7007") and any(.comments[];.id|startswith("github-conversation:")) and all(.comments[];.body|contains("<!-- bulletfarm-review")|not)' <<< "$T_OUT"
 t_status 'selection requires the revision and comment snapshot from listing' 1 act --comment github-inline:7007
 t_status 'unknown comment cannot start work' 1 act --snapshot "$snapshot" --comment github-inline:9
 cp -f "$BF_FAKE_DIR/human-thread.http" "$T_SCRATCH/original"
@@ -34,5 +34,5 @@ t_status 'foreign head cannot start a fix' 1 act --snapshot "$snapshot" --commen
 t_status 'feedback never wrote to forge' 1 grep -E ' (POST|PATCH|PUT|DELETE) ' "$BF_FAKE_STATE/calls"
 ln -s "$T_ROOT/tests/fixtures/forge/fake-cli.sh" "$T_SCRATCH/bin/glab"
 BF_FAKE_DIR="$T_ROOT/tests/fixtures/forge/gitlab" /bin/bash "$T_ROOT/lib/forge.sh" --forge gitlab --repo example-group/tools/widgets feedback 7 > "$T_SCRATCH/notes" || exit 1
-t_eq 'GitLab includes Witness notes and skips system events' gitlab-note:23,gitlab-note:24,gitlab-note:25 "$(jq -r 'map(.id)|join(",")' "$T_SCRATCH/notes")"
+t_eq 'GitLab includes Code Review notes and skips system events' gitlab-note:23,gitlab-note:24,gitlab-note:25 "$(jq -r 'map(.id)|join(",")' "$T_SCRATCH/notes")"
 t_done

@@ -42,8 +42,8 @@ cat > "$T_SCRATCH/run.rb" <<'RUBY'
 require ARGV.shift
 city,workspace,source,mode,head=ARGV
 meta=JSON.parse(File.read(source)).fetch(0).fetch('metadata').merge('bf.mode'=>mode,'bf.head_sha'=>head)
-f={'file'=>'src/client/fetch.js','side'=>'new','line'=>15,'severity'=>'medium','claim'=>'Empty result is discarded.',
-   'evidence'=>'The updated return at line 15 drops the observable result.','suggested_fix'=>'Preserve the result.'}
+f={'file'=>'src/client/fetch.js','side'=>'new','line'=>Integer(ENV.fetch('BF_TEST_LINE', '15')),'severity'=>'medium','claim'=>'Empty result is discarded.',
+   'impact'=>'The caller receives no result.','evidence'=>'The updated return at line 15 drops the observable result.','suggested_fix'=>'Preserve the result.'}
 approved = [f.merge('severity'=>'high', 'confidence'=>'high'), f.merge('line'=>16, 'claim'=>'Retry limit is ignored.', 'confidence'=>'high')]
 WitnessPublication.new(city,'demo','review-1',workspace,meta).run(approved, %w[tests correctness])
 RUBY
@@ -62,12 +62,53 @@ before="$(wc -l < "$BF_FAKE_STATE/calls")"
 t_status "report gate records independently verified findings" 0 publish report "$sha"
 t_eq "report gate makes zero forge calls" "$before" "$(wc -l < "$BF_FAKE_STATE/calls")"
 t_status "highest verified severity first, inline cap spills to summary" 0 jq -e \
-  '(.comments|length)==1 and (.comments[0].body|startswith("High:")) and (.summary.body|contains("2 findings") and contains("Retry limit is ignored."))' "$work/report.json"
+  '(.comments|length)==1 and (.comments[0].body|startswith("High:")) and (.summary.body|contains("2 actionable findings") and contains("Retry limit is ignored."))' "$work/report.json"
 t_contains "report history records lanes" 'bf.review_lanes=["tests","correctness"]' "$(cat "$BF_REVIEW_UPDATES")"
 t_status "post gate sends comments then labels the change" 0 publish post "$sha"
 t_contains "records posted status" 'bf.posted=true' "$(cat "$BF_REVIEW_UPDATES")"
 t_contains "reviewed label on the request" 'PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7' "$(cat "$BF_FAKE_STATE/calls")"
 writes="$(grep -Ec ' (POST|PUT) ' "$BF_FAKE_STATE/calls")"
+printf '%s\n' 'sentinel: rejected publication must not replace this' > "$work/report.json"
+cp -f "$work/report.json" "$T_SCRATCH/report.saved"
+publish_unchanged() { BF_TEST_LINE=12 publish "$@"; }
+t_status "unchanged line refuses report output" 1 publish_unchanged report "$sha"
+t_status "rejected report leaves the prior report intact" 0 cmp "$T_SCRATCH/report.saved" "$work/report.json"
+t_status "unchanged line refuses post output" 1 publish_unchanged post "$sha"
+t_eq "rejected post writes nothing" "$writes" "$(grep -Ec ' (POST|PUT) ' "$BF_FAKE_STATE/calls")"
+cat > "$T_SCRATCH/anchor.patch" <<'PATCH'
+diff --git a/lib/old.rb b/lib/new.rb
+--- a/lib/old.rb
++++ b/lib/new.rb
+@@ -2,3 +2,3 @@
+ context
+-removed
++added
+ end
+@@ -8 +8 @@
+-later old
++later new
+PATCH
+echo '[{"path":"lib/new.rb","old_path":"lib/old.rb"}]' > "$T_SCRATCH/anchor.changes"
+cat > "$T_SCRATCH/anchor.rb" <<'RUBY'
+require ARGV.shift
+workspace, patch, changes, file, side, line = ARGV
+item = {'file'=>file, 'side'=>side, 'line'=>Integer(line), 'severity'=>'high', 'confidence'=>'high',
+  'claim'=>'A changed behavior fails.', 'impact'=>'The caller receives the wrong result.',
+  'evidence'=>'The changed line is reachable.', 'suggested_fix'=>'Restore the behavior.'}
+publication = WitnessPublication.new('unused', 'demo', 'review-1', workspace, {'bf.head_sha'=>'0' * 40})
+findings = publication.ordered_findings([item], JSON.parse(File.read(changes)), File.read(patch))
+puts findings.first.fetch(1).fetch('path')
+RUBY
+anchor() { ruby "$T_SCRATCH/anchor.rb" "$T_ROOT/commands/review-sweep/publish.rb" "$work" "$T_SCRATCH/anchor.patch" "$T_SCRATCH/anchor.changes" "$@"; }
+t_eq "valid renamed new-side anchor" 'lib/new.rb' "$(anchor lib/new.rb new 3)"
+t_eq "valid renamed old-side anchor keeps the new publication path" 'lib/new.rb' "$(anchor lib/old.rb old 3)"
+t_eq "a later hunk retains its new-side position" 'lib/new.rb' "$(anchor lib/new.rb new 8)"
+t_eq "a later hunk retains its old-side position" 'lib/new.rb' "$(anchor lib/old.rb old 8)"
+t_status "unchanged new-side line is rejected" 1 anchor lib/new.rb new 2
+t_status "unchanged old-side line is rejected" 1 anchor lib/old.rb old 2
+t_status "old-side anchor cannot use the renamed new path" 1 anchor lib/new.rb old 3
+t_status "new-side anchor cannot use the renamed old path" 1 anchor lib/old.rb new 3
+t_status "line outside the diff is rejected" 1 anchor lib/new.rb new 99
 t_status "stale head refuses publication" 1 publish post 1111111111111111111111111111111111111111
 t_eq "stale head writes nothing" "$writes" "$(grep -Ec ' (POST|PUT) ' "$BF_FAKE_STATE/calls")"
 # Scratch cleanup must be able to remove the intentionally read-only snapshot.

@@ -22,6 +22,14 @@ describe("Banner", () => {
     expect(banner).toHaveTextContent("The supervisor is not running.");
   });
 
+  it("focuses a new or changed submission error", () => {
+    const { rerender } = render(<Banner tone="bad" focusOnChange>First failure.</Banner>);
+    expect(screen.getByRole("alert")).toHaveFocus();
+    (screen.getByRole("alert") as HTMLElement).blur();
+    rerender(<Banner tone="bad" focusOnChange>Second failure.</Banner>);
+    expect(screen.getByRole("alert")).toHaveFocus();
+  });
+
   it("has no accessibility violations", async () => {
     const { container } = render(
       <Banner tone="bad" action={<Button size="sm">Retry</Button>}>
@@ -90,6 +98,17 @@ describe("Dialog", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("can keep every dismissal route disabled during a commit", async () => {
+    const onClose = vi.fn();
+    render(<Dialog open dismissible={false} title="START RUN" onClose={onClose}>Dispatching.</Dialog>);
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+    act(() => { dialog.dispatchEvent(new Event("cancel", { cancelable: true })); });
+    await userEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog).toHaveAttribute("open");
+  });
+
   it("has no accessibility violations when open", async () => {
     const { container } = render(<DialogHarness />);
     await userEvent.click(screen.getByRole("button", { name: "Open" }));
@@ -143,7 +162,7 @@ describe("ConfirmDialog", () => {
   it("has no accessibility violations", async () => {
     const { container } = render(
       <ConfirmDialog open tone="danger" title="REMOVE?" confirmLabel="Remove order" onConfirm={() => undefined} onCancel={() => undefined}>
-        Witness stops watching.
+        Code Review stops watching.
       </ConfirmDialog>,
     );
     await expectNoA11yViolations(container);

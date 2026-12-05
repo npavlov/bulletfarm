@@ -1,0 +1,263 @@
+import { useEffect, useState } from "react";
+import type { components } from "../api/schema";
+import {
+  Banner,
+  Button,
+  Checkbox,
+  Dialog,
+  EmptyState,
+  Field,
+  Grid,
+  KeyValue,
+  Loader,
+  RunTypeCard,
+  SegmentedControl,
+  Select,
+  Stack,
+  TextField,
+  type RunTypeCardKind,
+} from "../design-system";
+import { readDefaultRunMode } from "./runPreferences";
+
+type Run = components["schemas"]["Run"];
+type ReviewOrder = components["schemas"]["ReviewOrder"];
+type ReviewResult = components["schemas"]["ReviewDispatchResult"];
+type Stage = "type" | "details" | "confirm";
+
+const runTypes = [
+  {
+    kind: "feature",
+    description: "Plan and implement one specification with the selected flow.",
+    result: "A checked draft pull or merge request.",
+  },
+  {
+    kind: "qa",
+    description: "Exercise one published feature revision against its acceptance criteria.",
+    result: "A hands-on QA plan, observations, and report.",
+  },
+  {
+    kind: "review",
+    description: "Review one pull or merge request using an existing review order.",
+    result: "Verified findings recorded for the selected change.",
+  },
+] as const;
+
+const typeNames: Record<RunTypeCardKind, string> = {
+  feature: "Feature",
+  qa: "AI Manual QA",
+  review: "Code Review",
+};
+
+export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted: (id: string) => void }) {
+  const [stage, setStage] = useState<Stage>("type");
+  const [kind, setKind] = useState<RunTypeCardKind>();
+  const [spec, setSpec] = useState("");
+  const [flow, setFlow] = useState<"full" | "direct">("full");
+  const [tester, setTester] = useState(true);
+  const [mode, setMode] = useState<"manual" | "automatic">(() => readDefaultRunMode());
+  const [features, setFeatures] = useState<Run[]>();
+  const [sourceFeature, setSourceFeature] = useState("");
+  const [orders, setOrders] = useState<ReviewOrder[]>();
+  const [order, setOrder] = useState("");
+  const [change, setChange] = useState("");
+  const [readError, setReadError] = useState("");
+  const [readRevision, setReadRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (stage !== "details" || (kind !== "qa" && kind !== "review")) return;
+    const controller = new AbortController();
+    setReadError("");
+    async function read() {
+      const isQa = kind === "qa";
+      const url = isQa ? "/api/v1/runs?featuresOnly=true&includeCompleted=true" : "/api/v1/review-orders";
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.message || `Could not read ${isQa ? "completed features" : "review orders"}.`);
+        if (controller.signal.aborted) return;
+        if (isQa) {
+          const list = body as components["schemas"]["RunList"];
+          setFeatures(list.runs);
+        } else {
+          setOrders((body as { orders: ReviewOrder[] }).orders);
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setReadError(err instanceof Error ? err.message : "Could not read the run choices.");
+        }
+      }
+    }
+    void read();
+    return () => controller.abort();
+  }, [kind, readRevision, stage]);
+
+  const eligibleFeatures = (features ?? []).filter(run => run.status === "closed" && Boolean(run.publishedHead));
+  const selectedFeature = eligibleFeatures.find(run => run.id === sourceFeature);
+  const selectedOrder = orders?.find(item => item.name === order);
+  const reading = stage === "details" && ((kind === "qa" && !features) || (kind === "review" && !orders)) && !readError;
+  const canReview = kind === "feature" ? Boolean(spec.trim())
+    : kind === "qa" ? Boolean(selectedFeature)
+      : kind === "review" ? Boolean(selectedOrder && change.trim()) : false;
+
+  function reviewDetails() {
+    if (!canReview || busy) return;
+    setError("");
+    setStage("confirm");
+  }
+
+  async function start() {
+    if (!kind || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      let url = "/api/v1/runs";
+      let payload: Record<string, unknown> = { spec: spec.trim(), mode, flow, ...(flow === "direct" && { tester }) };
+      if (kind === "qa") {
+        if (!selectedFeature) throw new Error("Choose a published feature revision.");
+        url = `/api/v1/runs/${encodeURIComponent(selectedFeature.id)}/qa`;
+        payload = {};
+      } else if (kind === "review") {
+        if (!selectedOrder || !change.trim()) throw new Error("Choose a review order and a pull or merge request.");
+        url = "/api/v1/reviews/dispatch";
+        payload = { order: selectedOrder.name, change: change.trim(), dryRun: false };
+      }
+      const response = await fetch(url, kind === "qa" ? { method: "POST" } : {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.message || `Could not start the run (HTTP ${response.status}).`);
+      let id = "";
+      if (kind === "feature") {
+        id = (body as components["schemas"]["DesignActionResult"]).run_id;
+      } else if (kind === "qa") {
+        id = (body as components["schemas"]["ManualQAReport"]).qaRunId;
+      } else {
+        const result = body as ReviewResult;
+        if (result.status !== "started") {
+          setStage("details");
+          throw new Error(result.reason || "The review was skipped; no run started.");
+        }
+        id = result.changes.find(item => item.beadId)?.beadId ?? "";
+        if (!id) throw new Error("The review started without returning its run id.");
+      }
+      if (!id) throw new Error("The service did not return the new run id.");
+      onStarted(id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start the run.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const startLabel = kind === "feature" ? "Start feature" : kind === "qa" ? "Start QA" : "Start review";
+  const actions = stage === "type" ? (
+    <Button tone="primary" disabled={!kind} onClick={() => { setError(""); setStage("details"); }}>Continue</Button>
+  ) : stage === "details" ? (
+    <>
+      <Button disabled={busy} onClick={() => { setError(""); setStage("type"); }}>Back</Button>
+      <Button tone="primary" disabled={!canReview || busy || reading} onClick={reviewDetails}>Review run</Button>
+    </>
+  ) : (
+    <>
+      <Button disabled={busy} onClick={() => { setError(""); setStage("details"); }}>Back</Button>
+      <Button tone="primary" loading={busy} onClick={() => void start()}>{startLabel}</Button>
+    </>
+  );
+
+  return (
+    <Dialog open onClose={onClose} dismissible={!busy} title="New run" actions={actions}>
+      <Stack gap={4}>
+        {(error || (readError && stage === "details")) && (
+          <Banner tone="bad" focusOnChange action={readError && !error ? <Button size="sm" onClick={() => setReadRevision(value => value + 1)}>Retry</Button> : undefined}>
+            {error || readError}
+          </Banner>
+        )}
+        {stage === "type" && (
+          <>
+            <p>Choose the work to start. You can review every setting before anything is dispatched.</p>
+            <Grid min="sm">
+              {runTypes.map(item => (
+                <RunTypeCard key={item.kind} {...item} selected={kind === item.kind} onSelect={() => setKind(item.kind)} />
+              ))}
+            </Grid>
+          </>
+        )}
+        {stage === "details" && kind === "feature" && (
+          <>
+            <TextField label="Specification" value={spec} onChange={setSpec} disabled={busy} placeholder="specs/export or https://…" required />
+            <Field label="Flow" kind="group" hint={flow === "full"
+              ? "The Architect assigns specialists and selects testing for each part of the design."
+              : "Solo implements the spec directly."}>
+              <SegmentedControl label="Flow" value={flow} disabled={busy} onChange={setFlow}
+                options={[{ value: "full", label: "Full" }, { value: "direct", label: "Direct" }]} />
+            </Field>
+            {flow === "full" && (
+              <Field label="Design approval" kind="group">
+                <SegmentedControl label="Design approval" value={mode} disabled={busy} onChange={setMode}
+                  options={[{ value: "manual", label: "Manual" }, { value: "automatic", label: "Automatic" }]} />
+              </Field>
+            )}
+            {flow === "direct" && <Checkbox label="Run Tester" checked={tester} onChange={setTester} disabled={busy} />}
+          </>
+        )}
+        {stage === "details" && kind === "qa" && (
+          <>
+            {reading && <Loader label="Reading completed features" />}
+            {!reading && !readError && eligibleFeatures.length === 0 && (
+              <EmptyState title="No published features">A closed feature with a recorded published revision is required before QA can start.</EmptyState>
+            )}
+            {eligibleFeatures.length > 0 && (
+              <>
+                <Select label="Completed feature" placeholder="Choose a feature" value={sourceFeature} disabled={busy}
+                  onChange={setSourceFeature} options={eligibleFeatures.map(run => ({ value: run.id, label: `${run.title || run.id} (${run.id})` }))} required />
+                {selectedFeature && <KeyValue items={[{ label: "Published revision", value: selectedFeature.publishedHead, data: true }]} />}
+              </>
+            )}
+          </>
+        )}
+        {stage === "details" && kind === "review" && (
+          <>
+            {reading && <Loader label="Reading review orders" />}
+            {!reading && !readError && orders?.length === 0 && (
+              <EmptyState title="No review orders" action={<Button onClick={() => {
+                onClose();
+                window.location.hash = "/automatizations/new/code-review";
+              }}>Configure Code Review</Button>}>Create a review order first, then use it for this one-off run without creating another automation.</EmptyState>
+            )}
+            {!!orders?.length && (
+              <>
+                <Select label="Review order" placeholder="Choose an order" value={order} disabled={busy} onChange={setOrder}
+                  options={orders.map(item => ({ value: item.name, label: `${item.name} — ${item.repository}` }))} required />
+                <TextField label="Pull or merge request" hint="Enter a positive change number or its full URL." value={change} onChange={setChange} disabled={busy} required />
+              </>
+            )}
+          </>
+        )}
+        {stage === "confirm" && kind && (
+          <>
+            <p>Confirm these settings to start the run. Nothing has been dispatched yet.</p>
+            <KeyValue items={kind === "feature" ? [
+              { label: "Run type", value: typeNames[kind] },
+              { label: "Specification", value: spec.trim(), data: true },
+              { label: "Flow", value: flow === "full" ? "Full" : "Direct" },
+              ...(flow === "full" ? [{ label: "Design approval", value: mode === "manual" ? "Manual" : "Automatic" }]
+                : [{ label: "Tester", value: tester ? "Enabled" : "Disabled" }]),
+            ] : kind === "qa" ? [
+              { label: "Run type", value: typeNames[kind] },
+              { label: "Source feature", value: `${selectedFeature?.title || sourceFeature} (${sourceFeature})` },
+              { label: "Published revision", value: selectedFeature?.publishedHead, data: true },
+            ] : [
+              { label: "Run type", value: typeNames[kind] },
+              { label: "Review order", value: `${selectedOrder?.name} — ${selectedOrder?.repository}` },
+              { label: "Pull or merge request", value: change.trim(), data: true },
+            ]} />
+          </>
+        )}
+      </Stack>
+    </Dialog>
+  );
+}

@@ -11,9 +11,13 @@ t_status "two planned lanes materialized, with separate checks" 0 jq -e \
   '[.steps[]|select(.id|endswith(".iteration.1"))|.metadata["bf.lane"]]|sort==["docs","tests"]' "$T_SCRATCH/compiled"
 t_status "each lane checks its receipt" 0 jq -e \
   '[.steps[]|select(.metadata["gc.kind"]=="ralph")|.metadata["bf.lane"]]|sort==["docs","tests"]' "$T_SCRATCH/compiled"
-show bulletfarm-review-lanes --var select_security=true > "$T_SCRATCH/one" || exit 1
+show bulletfarm-review-lanes --var select_security=true --var reviewer=demo/bulletfarm.reviewer-strong --var security_reviewer=demo/bulletfarm.reviewer-security-strong > "$T_SCRATCH/one" || exit 1
 t_status "one requested lane produces one reviewer" 0 jq -e \
   '[.steps[]|select(.id|endswith(".iteration.1"))|.metadata["bf.lane"]]==["security"]' "$T_SCRATCH/one"
+t_eq "security uses its dedicated independent pool variable" '{{security_reviewer}}' \
+  "$(jq -r '.steps[]|select(.id|endswith(".security.iteration.1"))|.metadata["gc.run_target"]' "$T_SCRATCH/one")"
+t_eq "security retains triage's selected risk tier variable" '{{tier}}' \
+  "$(jq -r '.steps[]|select(.id|endswith(".security.iteration.1"))|.metadata["bf.tier"]' "$T_SCRATCH/one")"
 show bulletfarm-review > "$T_SCRATCH/parent" || exit 1
 t_status "root has triage, independent verification and publication controls" 0 jq -e \
   '[.steps[]|select(.metadata["gc.kind"]=="ralph")|.metadata["bf.review_phase"]]|sort==["final","publish","triage"]' "$T_SCRATCH/parent"

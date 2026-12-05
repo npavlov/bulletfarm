@@ -1,4 +1,4 @@
-Run one scheduled Witness sweep for a city review order.
+Run one scheduled Code Review sweep for a city review order.
 
     bulletfarm review-sweep review-NAME
 

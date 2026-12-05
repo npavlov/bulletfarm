@@ -42,6 +42,8 @@ func (m *beadFields) UnmarshalJSON(data []byte) error {
 
 type runBead struct {
 	Created  string     `json:"created_at"`
+	Updated  string     `json:"updated_at"`
+	Closed   string     `json:"closed_at"`
 	ID       string     `json:"id"`
 	Title    string     `json:"title"`
 	Status   string     `json:"status"`
@@ -63,11 +65,12 @@ func (c *Client) runBeads(ctx context.Context, filters ...string) ([]runBead, er
 	return rows, nil
 }
 
-// ListFeatures returns open pipeline roots. Internal workflow and QA convoys
-// have no feature flow.
-func (c *Client) ListFeatures(ctx context.Context) ([]apigen.Run, error) {
+// ListFeatures returns pipeline roots. Completed features are included only
+// when a caller explicitly needs their recorded published revisions for QA.
+func (c *Client) ListFeatures(ctx context.Context, includeCompleted ...bool) ([]apigen.Run, error) {
+	completed := len(includeCompleted) > 0 && includeCompleted[0]
 	if c.Rig != "" {
-		return c.rigFeatures(ctx)
+		return c.rigFeatures(ctx, completed)
 	}
 	var city struct {
 		Rigs []struct {
@@ -84,7 +87,7 @@ func (c *Client) ListFeatures(ctx context.Context) ([]apigen.Run, error) {
 			continue
 		}
 		client := Client{Runner: c.Runner, Rig: rig.Name}
-		runs, err := client.rigFeatures(ctx)
+		runs, err := client.rigFeatures(ctx, completed)
 		if err != nil {
 			return nil, err
 		}
@@ -103,16 +106,26 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		return err
 	}
 	if len(rows) == 0 || rows[0].ID != id {
+		applyRunType(&detail.Run, featureConvoy{})
+		setRunNextAction(detail, runBead{}, nil)
 		return nil
 	}
-	meta := rows[0].Meta
-	if meta["bf.flow"] == "" {
-		return nil
-	}
+	root := rows[0]
+	meta := root.Meta
+	applyRunType(&detail.Run, featureConvoy{runBead: root})
 	detail.Phase = meta["bf.phase"]
 	detail.Flow = meta["bf.flow"]
 	detail.Mode = meta["bf.mode"]
 	detail.ProposalUrl = meta["bf.pr_url"]
+	detail.BaseCommit = meta["bf.implementation_base"]
+	detail.PublishedHead = meta["bf.published_head"]
+	if detail.Run.Kind == "legacy" {
+		setRunNextAction(detail, root, nil)
+		return nil
+	}
+	if err := c.setTypeSpecificDetail(detail, root); err != nil {
+		return err
+	}
 	if projection == runWithDesign && meta["bf.flow"] == "full" {
 		design, err := c.RunDesign(ctx, "read", id, "", "", nil)
 		if err != nil {
@@ -123,7 +136,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		}
 	}
 	filters := []string{"--metadata-field", "bf.run_id=" + id}
-	if projection == runUnitsOnly {
+	if projection == runUnitsOnly && detail.Run.Kind == "feature" {
 		filters = append(filters, "--has-metadata-key", "bf.unit_paths", "--brief", "--skip-labels")
 	}
 	related, err := c.runBeads(ctx, filters...)
@@ -132,10 +145,11 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 	}
 	setPlannedUnits(detail, related, meta["bf.rework_generation"])
 	if projection == runUnitsOnly {
+		setTrackUnits(detail, related)
 		return nil
 	}
 	roots := map[string]string{}
-	for _, key := range []string{"bf.plan_workflow", "bf.build_workflow"} {
+	for _, key := range []string{"bf.plan_workflow", "bf.review_workflow", "bf.build_workflow", "bf.qa_workflow", "bf.workflow_id", "bf.lane_workflow_id"} {
 		if root := meta[key]; root != "" {
 			roots[root] = ""
 		}
@@ -282,6 +296,8 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		}
 		return a.Id < b.Id
 	})
+	setTrackUnits(detail, related)
+	setRunNextAction(detail, root, related)
 	return nil
 }
 

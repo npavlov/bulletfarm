@@ -10,9 +10,10 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
 
-// Read open feature roots in the selected rig. The list includes raw tracks
-// edges, including edges whose targets can no longer be resolved.
-func (c *Client) rigFeatures(ctx context.Context) ([]apigen.Run, error) {
+// Read feature roots in the selected rig. The list includes raw tracks edges,
+// including edges whose targets can no longer be resolved.
+func (c *Client) rigFeatures(ctx context.Context, includeCompleted ...bool) ([]apigen.Run, error) {
+	completed := len(includeCompleted) > 0 && includeCompleted[0]
 	var roots []struct {
 		runBead
 		Dependencies []struct {
@@ -20,7 +21,12 @@ func (c *Client) rigFeatures(ctx context.Context) ([]apigen.Run, error) {
 			Target string `json:"depends_on_id"`
 		}
 	}
-	out, err := c.run(ctx, "gc bd list", append(c.rigArgs(), "bd", "list", "--type", "convoy", "--metadata-field", "bf.rig="+c.Rig, "--has-metadata-key", "bf.flow", "--brief", "--limit", "0", "--json")...)
+	args := append(c.rigArgs(), "bd", "list")
+	if completed {
+		args = append(args, "--all")
+	}
+	args = append(args, "--type", "convoy", "--metadata-field", "bf.rig="+c.Rig, "--has-metadata-key", "bf.flow", "--brief", "--limit", "0", "--json")
+	out, err := c.run(ctx, "gc bd list", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +36,7 @@ func (c *Client) rigFeatures(ctx context.Context) ([]apigen.Run, error) {
 	tracked := map[string][]string{}
 	var ids []string
 	for _, root := range roots {
-		if root.Meta["bf.rig"] != c.Rig || (root.Meta["bf.flow"] != "full" && root.Meta["bf.flow"] != "direct") || root.Status == "closed" {
+		if root.Meta["bf.rig"] != c.Rig || (root.Meta["bf.flow"] != "full" && root.Meta["bf.flow"] != "direct") || (root.Status == "closed" && !completed) {
 			continue
 		}
 		ids = append(ids, root.ID)
@@ -58,8 +64,10 @@ func (c *Client) rigFeatures(ctx context.Context) ([]apigen.Run, error) {
 			return nil, asUpstream("gc bd show", err)
 		}
 		for _, row := range details {
-			if row.Status != "closed" {
-				runs = append(runs, row.summary(tracked[row.ID]))
+			if row.Status != "closed" || completed {
+				run := row.summary(tracked[row.ID])
+				run.PublishedHead = row.Meta["bf.published_head"]
+				runs = append(runs, run)
 			}
 		}
 	}

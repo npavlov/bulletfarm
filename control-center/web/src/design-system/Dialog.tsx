@@ -11,10 +11,12 @@ export interface DialogProps {
   children: ReactNode;
   /** Buttons at the bottom right. The primary one last. */
   actions?: ReactNode;
+  /** Disable Escape, backdrop and Close while an action cannot be interrupted safely. */
+  dismissible?: boolean;
 }
 
 /** A modal window over the page. Focus stays inside it until it closes, then returns. */
-export function Dialog({ open, onClose, title, children, actions }: DialogProps) {
+export function Dialog({ open, onClose, title, children, actions, dismissible = true }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -34,10 +36,10 @@ export function Dialog({ open, onClose, title, children, actions }: DialogProps)
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (dismissible) onClose();
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (dismissible && event.target === event.currentTarget) onClose();
       }}
     >
       {open ? (
@@ -46,7 +48,7 @@ export function Dialog({ open, onClose, title, children, actions }: DialogProps)
             <h2 id={titleId} className={styles.title}>
               {title}
             </h2>
-            <IconButton label="Close" icon="close" tone="ghost" size="sm" onClick={onClose} />
+            <IconButton label="Close" icon="close" tone="ghost" size="sm" onClick={onClose} disabled={!dismissible} />
           </header>
           <div className={styles.body}>{children}</div>
           {actions ? <footer className={styles.foot}>{actions}</footer> : null}

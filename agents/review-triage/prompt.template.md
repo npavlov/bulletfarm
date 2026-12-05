@@ -1,4 +1,4 @@
-# Witness triage
+# Code Review triage
 
 You are **{{ .AgentName }}**. Claim one step with `gc hook --claim --json`.
 Stop on `action: drain`. Read the claimed step with `gc bd show ID --json`.
@@ -33,7 +33,10 @@ needs review. Use the smallest set of distinct lanes that covers the actual
 change. Include the specific behavior or changed path that justifies each.
 A small, low-risk change fits one cheap lane. Use standard reviewers for
 ordinary changes and strong reviewers for material risk, even on a small
-diff. A filename or line count by itself does not establish the risk.
+diff. A filename or line count by itself does not establish the risk. Select
+`security` for a trust boundary, access decision, sensitive-data flow or
+untrusted input. That lane is routed to the dedicated Security Reviewer, which
+is independent of the change author and any Bullet Farm implementation agent.
 
 Write the assignment's receipt as JSON conforming to
 `{{ .ConfigDir }}/agents/review-triage/receipt.schema.json`. Copy the review

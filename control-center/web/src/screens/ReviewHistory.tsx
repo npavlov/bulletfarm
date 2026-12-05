@@ -6,12 +6,17 @@ type Entry = components["schemas"]["ReviewHistoryEntry"];
 type Page = operations["listReviewHistory"]["responses"][200]["content"]["application/json"];
 const pageSize = 50;
 const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 6 });
+function formatReviewedAt(value?: string): string {
+  if (!value) return "Unknown";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+}
 const columns: readonly DataTableColumn<Entry>[] = [
   { key: "repository", label: "Change", render: (r) => {
     const title = r.repository + (r.forge === "gitlab" ? " !" : " #") + r.changeNumber;
     return r.url ? <Link href={r.url}>{title}</Link> : title;
   } },
-  { key: "reviewedAt", label: "Reviewed", render: (r) => r.reviewedAt ? new Date(r.reviewedAt).toLocaleString() : "Unknown" },
+  { key: "reviewedAt", label: "Reviewed", render: (r) => formatReviewedAt(r.reviewedAt) },
   { key: "verdict", label: "Verdict" },
   { key: "lanes", label: "Lanes", render: (r) => r.lanes.join(", ") || "Unrecorded" },
   { key: "findingsCount", label: "Findings", numeric: true },
@@ -40,7 +45,7 @@ export function ReviewHistory() {
   }, [attempt, offset]);
   return <Panel title="Review history"><Stack>
     {problem ? <Banner tone="bad" action={<Button size="sm" onClick={() => setAttempt((value) => value + 1)}>Retry</Button>}>{problem}</Banner>
-      : page ? <DataTable label="Completed Witness reviews" columns={columns} rows={page.reviews} empty="No completed reviews." />
+      : page ? <DataTable label="Completed Code Review reviews" columns={columns} rows={page.reviews} empty="No completed reviews." />
       : <Loader label="Reading review history" />}
     {(offset > 0 || page?.hasMore) && <Row justify="end">
       <Button size="sm" disabled={offset === 0} onClick={() => setOffset((value) => Math.max(0, value - pageSize))}>Previous reviews</Button>

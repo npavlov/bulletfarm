@@ -1,7 +1,7 @@
 # Pipeline roles
 
 The roles of the pipeline track (full and direct flows), what
-each is given, what it leaves behind, and the receipt its gate checks. Witness
+each is given, what it leaves behind, and the receipt its gate checks. Code Review
 reviewers and the setup scout are other tracks and are not covered here.
 
 Ground rules this follows (see `AGENTS.md`):
@@ -44,26 +44,30 @@ has its own record.
 
 | Role | Product name | gc agent | Tier | Steps it owns |
 |---|---|---|---|---|
-| Architect | Architect | `agents/architect` → `<rig>/bulletfarm.architect` | `strong` | design (and, in automatic mode, dispatch) |
+| Architect | Architect | `agents/architect` → `<rig>/bulletfarm.architect` | `strong` | design and revision |
+| Design Reviewer | Design Reviewer | `agents/design-reviewer` → `<rig>/bulletfarm.design-reviewer` | `strong` | independent verdict on one design digest |
 | Backend | Hand | `<rig>/bulletfarm.backend` | `cheap` | service, storage or API unit |
 | Frontend | Hand | `<rig>/bulletfarm.frontend` | `cheap` | user interface unit |
 | Fullstack | Hand | `<rig>/bulletfarm.fullstack` | `cheap` | cohesive cross-layer change or shared tooling |
+| Security | Hand | `<rig>/bulletfarm.security` | `cheap` | authorization, secret handling or untrusted-input protection unit |
 | Tester | Tester | `agents/tester` → `<rig>/bulletfarm.tester` | `standard` | acceptance tests in either flow |
+| QA planner | AI Manual QA | `agents/qa-planner` → `<rig>/bulletfarm.qa-planner` | `standard` | criterion-linked browser/HTTP plan for one pinned revision |
+| Manual QA executor | AI Manual QA | `agents/manual-qa` → `<rig>/bulletfarm.manual-qa` | `standard` | executes the unchanged plan and records observations |
 | Solo implementer | Solo | `agents/solo` → `<rig>/bulletfarm.solo` | `standard` | whole spec in a direct run |
 | Integrator | Integrator | `agents/integrator` → `<rig>/bulletfarm.integrator` | `cheap` | integrate |
 
-Session usage records the actual specialist role. The three implementation
-roles share the Hand receipt contract. Older designs retain their original
-implementer pool.
+Session usage records the actual specialist role, including Security. The four
+implementation roles share the Hand receipt contract. Older designs retain
+their original implementer pool.
 
 ## How a run uses them
 
 ```
-Full     spec → architect → design.md → dispatch → Hands and unit gates
-         → tester (where selected) → integrator → integrate gate → draft
+Full     spec → architect → design.md → independent design review → dispatch
+         → Hands and unit gates → tester (where selected) → integrator → integrate gate → draft
 Direct   spec → solo → tester (where selected) → publication gate → draft
-Manual   dispatch waits for approval of design.md
-Automatic   the architect invokes dispatch after writing design.md
+Manual   a passing review exposes design.md for approval; edits require re-review
+Automatic   only the passing review gate invokes dispatch
 ```
 
 The build mechanism (unit beads, convoy, `drain`, verdict gate on integrate)
@@ -79,11 +83,11 @@ The claimed bead names everything; a role never guesses a path.
 | Input | What it is | Who reads it |
 |---|---|---|
 | Spec folder | Absolute path of a folder of one or more files (text, notes, images) describing one feature. For a linked spec the folder holds `source.md` with the link, and the harness opens it. | all |
-| `design.md` | The architect's design, in the spec folder. | Hands, tester in full flow, integrator (architect writes it; on a re-plan it reads the old one and the send-back note) |
+| `design.md` | The architect's design, in the spec folder. | Design Reviewer, Hands, tester in full flow, integrator (architect writes it; on a re-plan it reads the old one and the return note) |
 | Rules bundle | The rig's instructions from every harness's files (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules`, …), normalized by the rules loader (bf-0bl.2) and injected into every prompt. Path-scoped rules stay path-scoped. | all |
 | Project profile | The rig's profile (bf-0bl.3): surfaces (paths → area) and the build, test, lint, typecheck and format commands. Roles run these commands and no others. | all |
 | Worktree | The run's worktree and branch, outside the rig (`lib/rig-dir.sh`). The rig's own checkout is never touched. | all (the architect only reads code there) |
-| Run mode | `manual` or `automatic`. | architect |
+| Run mode | `manual` or `automatic`. | architect, Design Reviewer |
 | Receipt path | Where to write the receipt (`bf.receipt_path` on the bead), outside the worktree so it is never committed. | all |
 
 ### Receipts
@@ -131,10 +135,11 @@ A role never reports tokens, cost or its own model in a receipt.
 implement directly. It selects the responsible specialist and testing needs
 from the system design.
 
-**Tier.** `strong`. It is the one place the strong model is spent.
+**Tier.** `strong`. Independent design review uses the same fixed tier.
 
 **Engaged.** Once at the start of every run (but see "Single-agent path"), and
-again on a send-back (re-plan, bf-h5s.3.5) with the person's note on its bead.
+again on a send-back with the person's note or Design Reviewer's material
+findings on its bead.
 
 **Inputs.** Spec folder (and the linked source, if any); the rules bundle; the
 project profile; the worktree, read-only, to study the code; the run mode;
@@ -152,21 +157,15 @@ on a re-plan, the previous `design.md` and the send-back note.
      (`^[a-z0-9][a-z0-9-]*$`, unique), `title`, `surface` (paths or globs the
      unit may change; units' surfaces do not overlap), `acceptance` (criteria
      a gate or a person can check), `needs` (ids of units that must pass
-     first), `role` (backend, frontend or fullstack) and `tester` (boolean);
+     first), `role` (backend, frontend, fullstack or security) and `tester`
+     (boolean); Security units also have explicit `security_acceptance` criteria;
    - why each specialist and independent testing step is needed;
    - **not needed**: work or roles considered and judged unnecessary, and why;
    - a token budget for the run;
    - open questions for a person, if any.
-2. In **automatic** mode only: the dispatch. Once `design.md` is written, the
-   architect engages the Hands itself by running the pipeline's dispatch
-   command (bf-h5s.4.1) on its design — the same command the approve verb runs
-   in manual mode. The dispatch command validates the design (the plan checker,
-   bf-h5s.3.2) before it creates anything; if it refuses, the architect fixes
-   `design.md` and runs it again within the same attempt.
-3. Its receipt.
-
-In **manual** mode the architect stops after `design.md`; the run waits for a
-person to read, edit and approve, and the approve verb dispatches.
+2. Its receipt, with `dispatch: null` in both modes. The planning gate validates
+   the design and queues an independent review. Only a passing review gate can
+   release Automatic dispatch; Manual dispatch additionally requires a person.
 
 **Receipt.** `agents/architect/receipt.schema.json`.
 
@@ -181,13 +180,13 @@ person to read, edit and approve, and the approve verb dispatches.
 | `unit_ids` | done | unit ids in the order written, ≥ 1, unique |
 | `single_agent` | done | true ⇔ exactly one unit |
 | `questions` | no | open points for a person (also in `design.md`) |
-| `dispatch` | done | `null` in manual mode; `{convoy_id, workflow_id}` in automatic mode |
+| `dispatch` | done | always `null`; dispatch belongs to the trusted review and approval gates |
 
 The gate checks: `design.md` exists at `design_path` with that hash; the
 plan checker accepts it and its units are exactly `unit_ids`; the architect
 wrote nothing else (the worktree is clean, the spec folder differs only in
-`design.md`); in automatic mode the convoy exists and its unit beads match
-`unit_ids`; in manual mode no unit bead exists for the run.
+`design.md`); no unit bead exists yet in either mode. The independent review
+workflow and its revision-bound receipt are recorded on the run.
 
 ```json
 {
@@ -206,7 +205,7 @@ wrote nothing else (the worktree is clean, the spec folder differs only in
   "unit_ids": ["storage", "cli", "handlers"],
   "single_agent": false,
   "questions": [],
-  "dispatch": { "convoy_id": "wd-9xa", "workflow_id": "wd-9xb" }
+  "dispatch": null
 }
 ```
 
@@ -216,13 +215,44 @@ wrote nothing else (the worktree is clean, the spec folder differs only in
 - Writes any file except `design.md`: no code, no tests, no edits to the
   spec's own files or `source.md`, nothing in the worktree, nothing in the
   rig's checkout.
-- Dispatches in manual mode, or engages Hands any other way than the dispatch
-  command (no hand-made unit beads, no `gc sling`, no `gc.routed_to`).
+- Dispatches in either mode or engages Hands directly (no hand-made unit beads,
+  no `gc sling`, no `gc.routed_to`).
 - Commits, pushes, or writes to the forge.
 - Adds scope the spec does not ask for, or splits work into more Hands than
   the spec needs: fewer is the default, and each extra Hand must be justified
   in the design.
 - Leaves a unit without acceptance criteria or a surface.
+
+---
+
+## Design Reviewer
+
+**Purpose.** Independently checks the Architect's `design.md` against the spec,
+acceptance criteria, unit boundaries, dependencies, verification and staffing
+before implementation. It never edits or dispatches.
+
+**Tier.** `strong`, through the same provider mapping as every other role.
+
+**Engaged.** Once for each new Architect revision and each edited operator
+revision in Full flow. Direct flow and selected-unit rework do not invent a
+design review. A verdict names the planning generation, ordered unit IDs and
+full SHA-256 of the exact bytes reviewed.
+
+A `pass` verdict has no findings. It releases Automatic implementation through
+the trusted gate, or exposes the same digest for Manual approval. A `revise`
+verdict contains only material findings with area, defect, evidence and required
+change. The gate records the reason on the run, returns it to the Architect as a
+new planning generation and terminates the obsolete review loop. The revised
+design receives a fresh review. A Manual edit invalidates the old pass and also
+queues a fresh review.
+
+**Receipt.** `agents/design-reviewer/receipt.schema.json`, with the common
+envelope, `mode`, `spec_dir`, `design_path`, `design_sha256`,
+`plan_generation`, `unit_ids`, `verdict` and `findings`. The gate checks all of
+these against the current assignment and design. Review progress and return
+output remain visible as ordinary run phases and durable gate records on the
+CLI, panel and MCP. Session usage attributes this role independently of the
+Architect.
 
 ---
 
@@ -241,7 +271,10 @@ unit step's attempt limit. A unit whose blocker failed is not started
 (bf-h5s.9).
 
 **Inputs.** Its unit (id, title, surface, acceptance, needs) from the unit
-bead and `design.md`; the whole `design.md` and spec folder for context; the
+bead and `design.md`; a Security unit also has explicit `security_acceptance`
+criteria. The assignment exposes the combined criteria as `bf.unit_acceptance`
+and retains the protection criteria separately as `bf.security_acceptance`.
+The whole `design.md` and spec folder supply context; the
 rules bundle; the project profile; the worktree and branch; on a retry, the
 previous gate's failure output.
 
@@ -267,12 +300,14 @@ previous gate's failure output.
 | `files` | done, ≥ 1 | `{path, status, old_path?}`, relative to the worktree; `status` as in the forge's File shape |
 | `outside_surface` | done | `{path, why}` for every changed path outside the surface; `[]` when none |
 | `commands` | done | `{name, command, exit_code}`: profile commands run on the last pass; all 0 when done |
-| `acceptance` | done, ≥ 1 | `{criterion, met, evidence}` per criterion of the unit; all `met` when done |
+| `acceptance` | done, ≥ 1 | `{criterion, met, evidence}` per ordinary and Security criterion of the unit; all `met` when done |
 
 The gate checks: the commits exist on the branch, carry the unit trailer and
 change exactly `files`; every path outside the surface is declared; then it
-runs the profile's commands for the unit's surface (bf-h5s.5) itself. On pass
-it closes the unit bead, so the convoy counts the unit as finished.
+runs the profile's commands for the unit's surface (bf-h5s.5) itself. Security
+uses this same targeted check path and fixed cheap-tier worktree mechanism; its
+prompt adds trust-boundary and negative-case evidence. On pass the gate closes
+the unit bead, so the convoy counts the unit as finished.
 
 ```json
 {
@@ -374,7 +409,7 @@ description, then records the PR/MR number and URL on the run as metadata
 
 - a draft appears only for a run whose every gate passed, including the
   verdict that every unit passed;
-- forge writes happen in one deterministic place, as in Witness ("the gate is
+- forge writes happen in one deterministic place, as in Code Review ("the gate is
   the only thing that writes to the forge");
 - `open_draft` returns an existing PR/MR for the same branch, so a retried gate
   cannot open two.
@@ -464,6 +499,37 @@ test changes on the assigned branch and leaves product fixes to implementers.
 
 Documentation work can be assigned as an ordinary unit.
 
+## AI Manual QA planner and executor
+
+AI Manual QA runs as a separate two-step formula after an explicit operator
+request or an enabled draft-to-ready automation. Both roles use the `standard`
+tier and work on the source feature's pinned published revision in the isolated
+QA worktree. Neither changes feature code or writes to the forge.
+
+The **QA planner** reads the spec, exact approved criteria and Tester handoff.
+Before any product interaction it writes one scenario per criterion to
+`agents/qa-planner/receipt.schema.json`: a unique stable ID, exact criterion,
+`browser` or `http` driver, concrete action and expected observation. HTTP
+actions use exactly `METHOD /path`. Its gate validates the source and QA run,
+iteration, attempt, head and exact criterion coverage, then preserves the
+validated plan and digest for the executor.
+
+The **Manual QA executor** reads that unchanged plan. It uses the documented
+HTTP driver for HTTP scenarios and real Playwright MCP browser interactions
+for browser scenarios. Each recorded interaction names its scenario, claimed
+iteration bead, execution attempt and exact action. Browser observations are
+agent attestations; optional Playwright screenshots are separate artifacts with
+paths and digests. One interaction cannot substantiate another scenario. Every
+pass or fail cites its observed interaction IDs. An unavailable browser or
+other unsupported driver produces `untested` with an exact reason, never a
+simulated observation. A failed observed criterion is a completed QA result;
+an input or environment blocker produces a blocked report.
+
+The report schema is `agents/manual-qa/receipt.schema.json`. The final gate
+rechecks the plan, source, head, criteria, evidence bindings and screenshot
+artifacts, then releases the preview and exposes the report on the QA run and
+its source feature. See [Manual QA](manual-qa.md).
+
 ## Single-agent path
 
 When the architect judges the spec small enough, `design.md` has exactly one
@@ -492,9 +558,12 @@ a gate action.
 
 | Role | Directory | Qualified name | Pool | Notes |
 |---|---|---|---|---|
-| Architect | `agents/architect/` | `<rig>/bulletfarm.architect` | 0–2 | existing; prompt and description updated |
-| Hand specialists | `agents/backend/`, `agents/frontend/`, `agents/fullstack/` | `<rig>/bulletfarm.<role>` | 0–4 per pool | selected per design unit |
+| Architect | `agents/architect/` | `<rig>/bulletfarm.architect` | 0–2 | writes and revises the design |
+| Design Reviewer | `agents/design-reviewer/` | `<rig>/bulletfarm.design-reviewer` | 0–2 | independent revision-bound review |
+| Hand specialists | `agents/backend/`, `agents/frontend/`, `agents/fullstack/`, `agents/security/` | `<rig>/bulletfarm.<role>` | 0–4 per pool | selected per design unit |
 | Tester | `agents/tester/` | `<rig>/bulletfarm.tester` | 0–2 | selected per Full unit, optional for Direct |
+| QA planner | `agents/qa-planner/` | `<rig>/bulletfarm.qa-planner` | 0–2 | criterion-linked plan before Manual QA execution |
+| Manual QA executor | `agents/manual-qa/` | `<rig>/bulletfarm.manual-qa` | 0–2 | executes the validated browser/HTTP plan |
 | Solo | `agents/solo/` | `<rig>/bulletfarm.solo` | 0–2 | direct flow |
 | Integrator | `agents/integrator/` | `<rig>/bulletfarm.integrator` | 0–2 | new; needs a `[[pack.requires]]` entry in `pack.toml` |
 
@@ -525,6 +594,13 @@ brought in line when the roles are next worked on (bf-h5s.2).
    code and is part of the PR.
 5. **A `blocked` receipt stops the step at once** and goes to a person.
 6. **The Architect assigns Full-flow roles in the design.** Each unit has a
-   Backend, Frontend or Fullstack specialist. The Architect includes a Tester
-   for independent feature-local verification where needed. Direct flow uses
-   Solo and offers a Tester by default. Manual QA is always on demand.
+   Backend, Frontend, Fullstack or Security specialist. Security owns units
+   implementing protections and carries explicit security acceptance criteria.
+   The Architect includes a Tester for independent feature-local verification
+   where needed. Direct flow uses Solo and offers a Tester by default. Manual QA
+   starts on an explicit operator request or from an explicitly configured,
+   enabled draft-to-ready automation.
+7. **Independent design review precedes implementation in both Full modes.** A
+   separate strong-tier reviewer binds its verdict to the design digest. Material
+   findings return to the Architect for revision and re-review. Automatic starts
+   on pass; Manual then waits for a person. Direct flow has no design review.

@@ -1,0 +1,310 @@
+package livestate
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+)
+
+var artifactRigName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+
+// Review intakes are Witness beads rather than native convoys. Resolve one
+// only after convoy lookup has established that this is not a native run.
+func (c *Client) getReviewRun(ctx context.Context, id string, projection runProjection) (apigen.RunDetail, error) {
+	rows, err := c.runBeads(ctx, "--id", id)
+	if err != nil {
+		return apigen.RunDetail{}, err
+	}
+	if len(rows) != 1 || rows[0].ID != id || rows[0].Meta["bf.review_watch"] == "" {
+		return apigen.RunDetail{}, ErrNotFound
+	}
+	root := rows[0]
+	run := (featureConvoy{runBead: root}).summary(nil)
+	applyRunType(&run, featureConvoy{runBead: root})
+	detail := apigen.RunDetail{Run: run, Units: []apigen.Unit{}}
+	if err := c.enrichRun(ctx, &detail, projection); err != nil {
+		return apigen.RunDetail{}, err
+	}
+	return detail, nil
+}
+
+func (c *Client) setTypeSpecificDetail(detail *apigen.RunDetail, root runBead) error {
+	switch detail.Run.Kind {
+	case "qa":
+		return c.setQADetail(detail, root)
+	case "review":
+		return c.setReviewDetail(detail, root)
+	default:
+		return nil
+	}
+}
+
+func (c *Client) setQADetail(detail *apigen.RunDetail, root runBead) error {
+	m := root.Meta
+	state := apigen.ManualQAReportState(m["bf.qa_state"])
+	if !state.Valid() {
+		return asUpstream("Manual QA state", fmt.Errorf("unknown state %q", state))
+	}
+	qa := apigen.ManualQAReport{
+		SourceRunId:    m["bf.qa_source"],
+		QaRunId:        root.ID,
+		HeadSha:        m["bf.qa_head"],
+		State:          state,
+		Summary:        m["bf.qa_message"],
+		AutomationName: m["bf.qa_order"],
+		ChangeUrl:      m["bf.qa_change_url"],
+	}
+	qa.ChangeNumber, _ = strconv.Atoi(m["bf.qa_change_number"])
+	if raw := m["bf.qa_report"]; raw != "" {
+		var report struct {
+			SourceRunID   string          `json:"source_run_id"`
+			RunID         string          `json:"run_id"`
+			HeadSHA       string          `json:"head_sha"`
+			Summary       string          `json:"summary"`
+			BlockedReason string          `json:"blocked_reason"`
+			Criteria      json.RawMessage `json:"criteria"`
+		}
+		if err := json.Unmarshal([]byte(raw), &report); err != nil {
+			return asUpstream("Manual QA report", err)
+		}
+		if report.SourceRunID != qa.SourceRunId || report.RunID != root.ID || report.HeadSHA != qa.HeadSha {
+			return asUpstream("Manual QA report", errors.New("report identity or revision differs from its run"))
+		}
+		qa.Summary = report.Summary
+		qa.BlockedReason = report.BlockedReason
+		if len(report.Criteria) > 0 && string(report.Criteria) != "null" {
+			if err := json.Unmarshal(report.Criteria, &qa.Criteria); err != nil {
+				return asUpstream("Manual QA criteria", err)
+			}
+		}
+	}
+	if path := m["bf.qa_plan"]; path != "" && m["bf.qa_plan_sha256"] != "" && c.CityDir != "" && runName.MatchString(root.ID) {
+		dir := filepath.Join(c.CityDir, ".gc", "bulletfarm", "receipts", root.ID)
+		raw, found, err := readRunArtifact(path, dir)
+		if err != nil {
+			return asUpstream("Manual QA plan", err)
+		}
+		if found {
+			digest := sha256.Sum256(raw)
+			if !strings.EqualFold(hex.EncodeToString(digest[:]), m["bf.qa_plan_sha256"]) {
+				return asUpstream("Manual QA plan", errors.New("validated plan digest differs from the recorded digest"))
+			}
+			var plan struct {
+				SourceRunID string          `json:"source_run_id"`
+				RunID       string          `json:"run_id"`
+				HeadSHA     string          `json:"head_sha"`
+				Scenarios   json.RawMessage `json:"scenarios"`
+			}
+			if err := json.Unmarshal(raw, &plan); err != nil {
+				return asUpstream("Manual QA plan", err)
+			}
+			if plan.SourceRunID != qa.SourceRunId || plan.RunID != root.ID || plan.HeadSHA != qa.HeadSha {
+				return asUpstream("Manual QA plan", errors.New("plan identity or revision differs from its run"))
+			}
+			if len(plan.Scenarios) > 0 && string(plan.Scenarios) != "null" {
+				if err := json.Unmarshal(plan.Scenarios, &qa.Plan); err != nil {
+					return asUpstream("Manual QA plan scenarios", err)
+				}
+			}
+		}
+	}
+	detail.Qa = qa
+	detail.PublishedHead = qa.HeadSha
+	return nil
+}
+
+func (c *Client) setReviewDetail(detail *apigen.RunDetail, root runBead) error {
+	m := root.Meta
+	forge := apigen.ReviewRunForge(m["bf.forge"])
+	if forge != "github" && forge != "gitlab" {
+		return asUpstream("Code Review", fmt.Errorf("unknown forge %q", forge))
+	}
+	review := apigen.ReviewRun{
+		OrderName:  m["bf.order_name"],
+		Forge:      forge,
+		Host:       m["bf.host"],
+		Repository: m["bf.repository"],
+		ChangeUrl:  reviewChangeURL(m),
+		HeadSha:    m["bf.head_sha"],
+		Verdict:    m["bf.verdict"],
+		Lanes:      []string{},
+		Findings:   []apigen.ReviewFinding{},
+	}
+	review.ChangeNumber, _ = strconv.Atoi(m["bf.change_number"])
+	if raw := m["bf.posted"]; raw == "true" || raw == "false" {
+		posted := raw == "true"
+		review.Posted = &posted
+	}
+	if raw := m["bf.review_lanes"]; raw != "" {
+		if err := json.Unmarshal([]byte(raw), &review.Lanes); err != nil {
+			return asUpstream("Code Review lanes", err)
+		}
+		if review.Lanes == nil {
+			review.Lanes = []string{}
+		}
+	}
+	findings, err := c.verifiedReviewFindings(root)
+	if err != nil {
+		return err
+	}
+	review.Findings = findings
+	detail.Review = review
+	return nil
+}
+
+func (c *Client) verifiedReviewFindings(root runBead) ([]apigen.ReviewFinding, error) {
+	findings := []apigen.ReviewFinding{}
+	if c.CityDir == "" || !artifactRigName.MatchString(c.Rig) || !runName.MatchString(root.ID) {
+		return findings, nil
+	}
+	dir := filepath.Join(c.CityDir, ".gc", "bulletfarm", "reviews", c.Rig, root.ID)
+	raw, found, err := readRunArtifact(filepath.Join(dir, "report.json"), dir)
+	if err != nil {
+		return nil, asUpstream("Code Review report", err)
+	}
+	if !found || len(raw) == 0 {
+		return findings, nil
+	}
+	var report struct {
+		HeadSHA  string `json:"head_sha"`
+		Comments []struct {
+			Path string `json:"path"`
+			Side string `json:"side"`
+			Line int    `json:"line"`
+			Body string `json:"body"`
+		} `json:"comments"`
+	}
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return nil, asUpstream("Code Review report", err)
+	}
+	if report.HeadSHA == "" || report.HeadSHA != root.Meta["bf.head_sha"] {
+		return nil, asUpstream("Code Review report", errors.New("published report revision differs from the intake"))
+	}
+	for _, comment := range report.Comments {
+		finding, err := parsePublishedFinding(comment.Path, comment.Side, comment.Line, comment.Body)
+		if err != nil {
+			return nil, asUpstream("Code Review finding", err)
+		}
+		findings = append(findings, finding)
+	}
+	return findings, nil
+}
+
+func parsePublishedFinding(path, side string, line int, body string) (apigen.ReviewFinding, error) {
+	finding := apigen.ReviewFinding{Path: path, Side: apigen.ReviewFindingSide(side), Line: line, Confidence: "high"}
+	if path == "" || line < 1 || (side != "old" && side != "new") {
+		return finding, errors.New("invalid published finding location")
+	}
+	claimAndImpact, rest, ok := strings.Cut(body, "\n\nEvidence: ")
+	if !ok {
+		return finding, errors.New("published finding has no evidence section")
+	}
+	impactAndClaim, suggested, ok := strings.Cut(rest, "\n\nSuggested fix: ")
+	if !ok || suggested == "" {
+		return finding, errors.New("published finding has no suggested fix")
+	}
+	claimBlock, _, ok := strings.Cut(claimAndImpact, "\n\nImpact: ")
+	if !ok {
+		return finding, errors.New("published finding has no impact section")
+	}
+	severity, claim, ok := strings.Cut(claimBlock, ": ")
+	severity = strings.ToLower(severity)
+	if !ok || claim == "" || (severity != "critical" && severity != "high" && severity != "medium") {
+		return finding, errors.New("published finding does not meet the verified publication format")
+	}
+	finding.Severity = severity
+	finding.Claim = claim
+	finding.Evidence = impactAndClaim
+	finding.SuggestedFix = suggested
+	return finding, nil
+}
+
+// Artifacts are optional views of already validated receipts. Their final path
+// must be the exact regular file in the expected run directory; neither the
+// file nor a parent directory may redirect the read through a symlink.
+func readRunArtifact(path, expectedDir string) ([]byte, bool, error) {
+	if filepath.Clean(path) != filepath.Join(expectedDir, filepath.Base(path)) {
+		return nil, false, errors.New("artifact path differs from its run directory")
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, false, errors.New("artifact is not a regular non-symlink file")
+	}
+	actualDir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return nil, false, err
+	}
+	expectedRealDir, err := filepath.EvalSymlinks(expectedDir)
+	if err != nil || actualDir != expectedRealDir {
+		return nil, false, errors.New("artifact directory differs from its recorded location")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, false, err
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, 1024*1024+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if len(raw) > 1024*1024 {
+		return nil, false, errors.New("artifact exceeds 1 MiB")
+	}
+	return raw, true, nil
+}
+
+func setTrackUnits(detail *apigen.RunDetail, rows []runBead) {
+	if detail.Run.Kind != "qa" && detail.Run.Kind != "review" {
+		return
+	}
+	units := make([]apigen.Unit, 0, len(rows))
+	for _, row := range rows {
+		m := row.Meta
+		id := m["bf.unit_id"]
+		if id == "" || (detail.Run.Kind == "review" && m["bf.review_phase"] == "") ||
+			(detail.Run.Kind == "qa" && m["bf.role"] != "qa-planner" && m["bf.role"] != "manual-qa") {
+			continue
+		}
+		status := firstNonempty(m["bf.phase"], row.Status)
+		units = append(units, apigen.Unit{
+			Id: row.ID, RunId: detail.Run.Id, Title: row.Title, Status: status,
+			Type: firstNonempty(m["bf.review_phase"], m["bf.role"]), Assignee: row.Assignee,
+		})
+	}
+	if len(units) == 0 {
+		return
+	}
+	sort.Slice(units, func(i, j int) bool {
+		if units[i].Title != units[j].Title {
+			return units[i].Title < units[j].Title
+		}
+		return units[i].Id < units[j].Id
+	})
+	detail.Units = units
+	detail.Run.UnitIds = nil
+	detail.Run.Progress = apigen.Progress{Total: len(units)}
+	for _, unit := range units {
+		detail.Run.UnitIds = append(detail.Run.UnitIds, unit.Id)
+		if unit.Status == "closed" || unit.Status == "tombstone" {
+			detail.Run.Progress.Closed++
+		}
+	}
+}

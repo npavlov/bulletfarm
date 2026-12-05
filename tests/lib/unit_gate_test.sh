@@ -33,11 +33,27 @@ case "$6" in
 show) cat "$BF_FIXTURE_DIR/$7.json" ;;
 list)
   if [ -f "$BF_FIXTURE_DIR/gate-record.json" ]; then jq -s . "$BF_FIXTURE_DIR/gate-record.json"; else echo '[]'; fi ;;
-create|update)
+create)
   shift 6
   while [ "$#" -gt 0 ] && [ "$1" != --metadata ]; do shift; done
   [ "$#" = 2 ] || exit 1
   jq -n --argjson metadata "$2" '{id:"iteration-gate",metadata:$metadata,status:"closed"}' > "$BF_FIXTURE_DIR/gate-record.json" ;;
+update)
+  id="$7"; shift 7
+  target="$BF_FIXTURE_DIR/$id.json"
+  [ "$id" != iteration-gate ] || target="$BF_FIXTURE_DIR/gate-record.json"
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = --set-metadata ]; then
+      key="${2%%=*}"; value="${2#*=}"
+      jq --arg key "$key" --arg value "$value" '.metadata[$key]=$value' "$target" > "$target.next" || exit 1
+      mv -f "$target.next" "$target"
+      shift 2
+    elif [ "$1" = --metadata ]; then
+      jq --argjson metadata "$2" '.metadata += $metadata' "$target" > "$target.next" || exit 1
+      mv -f "$target.next" "$target"
+      shift 2
+    else exit 1; fi
+  done ;;
 close) echo "$7" >> "$BF_FIXTURE_DIR/closed" ;;
 *) exit 1 ;;
 esac
@@ -89,6 +105,10 @@ mv -f "$T_SCRATCH/specialist.json" "$T_SCRATCH/unit.json"
 printf '%s\n' '{"id":"iteration","metadata":{"gc.root_bead_id":"root","gc.routed_to":"widget/bulletfarm.backend"}}' > "$T_SCRATCH/iteration.json"
 t_status 'wrong specialist cannot submit a valid Hand receipt' 1 "$gate"
 t_contains 'mismatched pool identified' 'assigned specialist pool' "$T_OUT"
+jq '.metadata["bf.implementation_role"]="security"' "$T_SCRATCH/unit.json" > "$T_SCRATCH/specialist.json"
+mv -f "$T_SCRATCH/specialist.json" "$T_SCRATCH/unit.json"
+printf '%s\n' '{"id":"iteration","metadata":{"gc.root_bead_id":"root","gc.routed_to":"widget/bulletfarm.security"}}' > "$T_SCRATCH/iteration.json"
+t_status 'Security Hand passes through the same targeted unit gate' 0 "$gate"
 t_status 'unrequested Tester cannot release the unit' 1 /bin/bash "$T_ROOT/lib/unit-gate.sh" verify-tester "$city" widget "$rig" "$base"
 t_contains 'per-unit tester decision enforced' 'no Tester assignment' "$T_OUT"
 git -C "$tree" checkout -qb other

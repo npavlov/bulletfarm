@@ -69,6 +69,7 @@ export { Skeleton, type SkeletonProps } from "./Skeleton";
 export { Logo, type LogoProps, type LogoVariant } from "./Logo";
 export { PixelIcon, pixelIconNames, type PixelIconName, type PixelIconProps, type PixelIconSize } from "./PixelIcon";
 export { RunCard, type RunCardProps } from "./RunCard";
+export { RunTypeCard, type RunTypeCardKind, type RunTypeCardProps } from "./RunTypeCard";
 export { OrderCard, type OrderCardProps } from "./OrderCard";
 export { PlanView, type PlanCrew, type PlanSkip, type PlanUnit, type PlanViewProps } from "./PlanView";
 export { PairDevice, type PairDeviceProps } from "./PairDevice";

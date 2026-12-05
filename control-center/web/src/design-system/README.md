@@ -103,10 +103,10 @@ row when it lands or changes.
 | `Count` | — | A small number on a tab or row. | done |
 | `Stat` | — | One big figure with a label and unit. | done |
 | `Meter` | tone follows value | Budget used against its limit: within budget, close to limit from 80 %, over budget at 100 %. | done |
-| `SegmentBar` | — | A run's units as coloured segments. Idle segments have at least 3:1 contrast against the run card and panel backgrounds in both themes. | done |
-| `DataTable` | density: regular, compact · sortable columns | Numeric columns right-aligned in the data face. Scrolls inside itself. | done |
+| `SegmentBar` | — | A run's units as coloured segments plus a visible text summary. Idle segments have at least 3:1 contrast against the run card and panel backgrounds in both themes. | done |
+| `DataTable` | density: regular, compact · sortable columns | Numeric columns right-aligned in the data face. Scrolls inside itself; sort controls have 44 px touch targets. | done |
 | `KeyValue` | — | Label and value pairs: run details. | done |
-| `Chart` | kind: bar, stacked, line · height: sm, md, lg | Token spend over time, by role, by model. At most four series, coloured `--bf-chart-1…4`; drawn at its real width; a legend names the series and a hidden table carries the data. | done |
+| `Chart` | kind: bar, stacked, line · height: sm, md, lg | Token spend over time, by role, by model. At most four series, coloured `--bf-chart-1…4` and distinguished by fill patterns, line dashes and marker shapes repeated in the legend; drawn at its real width; a hidden table carries the data. | done |
 | `Mono` | inline, block | Ids, paths, commands. Block has a copy button and scrolls inside itself. | done |
 | `Diff` | status: added, modified, deleted, renamed · binary · collapsed | One file's changes. Path, status `Pill`, counts read out as "12 added, 3 removed". The sign column carries the meaning, `--bf-diff-add`/`--bf-diff-del` repeat it. Starts collapsed above 400 lines. Scrolls inside itself. | done |
 | `LogView` | line numbers, wrap, streaming, live | Streaming text in a sunken well. Follows new lines while the reader is at the bottom, else offers "Jump to latest". Line numbers are not copied. Error lines carry a hidden "error:" word as well as colour; "0 errors" is not one. Silent to screen readers unless `live`. | done |
@@ -116,8 +116,8 @@ row when it lands or changes.
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `AppShell` | — | Brand, primary tabs and content area. The workspace layout uses a desktop sidebar and a compact top bar on phones. | done |
-| `Tabs` | primary (app), secondary (inside a view) | Optional leading icons identify workspaces. | done |
+| `AppShell` | — | Brand, native-link route navigation and content area. The workspace layout uses a desktop sidebar and a compact top bar on phones. | done |
+| `Tabs` | navigation (real links), primary, secondary | Navigation marks the current page; secondary tabs associate with their tabpanel and use arrow keys. Optional leading icons identify workspaces. | done |
 | `Panel` | plain, titled | The one container. No nested panels. | done |
 | `Stack`, `Row`, `Grid` | gap from space tokens | Layout primitives screens are allowed to use. | done |
 | `PageHeader` | — | Title in the display face, actions on the right. | done |
@@ -128,10 +128,10 @@ row when it lands or changes.
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `Dialog` | — | | done |
-| `ConfirmDialog` | regular, danger | Names the thing and the consequence. | done |
+| `Dialog` | dismissible | Escape, backdrop and Close can be locked while an action cannot be interrupted safely. | done |
+| `ConfirmDialog` | regular, danger | Names the thing and the consequence; loading locks dismissal. | done |
 | `Toast` | tone: ok, bad, idle | Says what happened. Shown through `ToastProvider` and `useToast()`; failures stay until dismissed. | done |
-| `Banner` | tone: wait, bad, idle | Persistent: "connected read-only", "supervisor is not running". | done |
+| `Banner` | tone: wait, bad, idle · focusOnChange | Persistent conditions; submission errors can receive focus and scroll into view when their message appears or changes. | done |
 | `Tooltip` | placement: top, bottom | Never the only place information lives. Describes its trigger through aria-describedby; shows on hover after a delay and on focus at once; Escape, blur and leaving hide it. | done |
 | `Loader` | inline, block | Pixel animation, stepped. | done |
 | `Skeleton` | line, card, table | For lists that load. A busy status named by its label; the shapes are hidden from screen readers and pulse in steps, still under reduced motion. | done |
@@ -141,10 +141,11 @@ row when it lands or changes.
 | Component | Variants | Notes | Status |
 |---|---|---|---|
 | `Logo` | mark, lockup, favicon | From `brand/`, parsed from the generated SVGs. The lockup's first word takes `--bf-text`, which reproduces both brand lockups. Never redrawn in a screen. | done |
-| `PixelIcon` | size: sm, md, lg | Named icons from `brand/` (track icons and interface icons). Colour from tokens. New icons are drawn on the 8 px grid in `brand/generate.py`. | done |
-| `RunCard` | — | One run in a list: title, id, crew, tokens, `Pill`, `SegmentBar`. | done |
-| `PlanView` | hands, single agent, running, empty | The architect's plan: crew ("Architect + 3 hands" or "1 hand, whole spec"), budget, units in order with what each needs, acceptance and state, and what was not needed and why. | done |
-| `OrderCard` | — | A review order: forge, repository, filters, `Switch`. | done |
+| `PixelIcon` | size: sm, md, lg | Named icons from `brand/` (track icons and interface icons). The legacy `witness` asset key has the generated accessible name Code Review. Colour from tokens. New icons are drawn on the 8 px grid in `brand/generate.py`. | done |
+| `RunCard` | — | One run in a list: type, title, id, source, crew, tokens, progress in words, current step, waiting owner, advance guidance, `Pill`, `SegmentBar`. | done |
+| `RunTypeCard` | feature, AI Manual QA, Code Review · selected, disabled | An illustrated run-type choice with its purpose and result. Native button keyboard behavior; selection uses `aria-pressed` and a visible word. | done |
+| `PlanView` | hands, single agent, running, empty | The architect's plan: crew ("Architect + 3 hands" or "1 hand, whole spec"), budget, units in order with specialist, Tester, writable surface, dependencies, acceptance and security criteria and state, and what was not needed and why. | done |
+| `OrderCard` | review, QA | A configured automation: forge, repository, review filters or draft-to-ready QA trigger, `Switch`. | done |
 | `PairDevice` | live, last minute, expired, renewing | The QR code (matrix from the server, drawn `--bf-qr-dark` on `--bf-qr-light` with a quiet zone in both themes), the link with copy, the one-time code grouped for typing, and a countdown. Expired: a message and "New code". | done |
 | `DeviceRow` | this device, other, revoking | A paired device: name, paired and last seen, address. Revoke opens a `ConfirmDialog` naming the device and the consequence; revoking this device warns first. | done |
 

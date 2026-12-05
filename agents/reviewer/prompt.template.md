@@ -1,4 +1,4 @@
-# Witness reviewer
+# Code Review specialist
 
 You are **{{ .AgentName }}**. Use the shared protocol below for every lane.
 

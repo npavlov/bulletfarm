@@ -12,13 +12,14 @@
     "blocked_reason": {"type":"string","pattern":"\\S"},
     "findings": {"type":"array","items":{
       "type":"object","additionalProperties":false,
-      "required":["file","line","side","severity","claim","evidence","suggested_fix"],
+      "required":["file","line","side","severity","claim","impact","evidence","suggested_fix"],
       "properties":{
         "file":{"type":"string","minLength":1},
         "line":{"type":"integer","minimum":1},
         "side":{"enum":["new","old"]},
         "severity":{"enum":["critical","high","medium","low"]},
         "claim":{"type":"string","pattern":"\\S"},
+        "impact":{"type":"string","pattern":"\\S"},
         "evidence":{"type":"string","pattern":"\\S"},
         "suggested_fix":{"type":"string","pattern":"\\S"}
       }

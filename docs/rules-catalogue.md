@@ -492,7 +492,7 @@ The collector turns every included file into one **rule** with these fields:
 | `activation` | enum | `always`, `globs`, `description`. Manual rules never reach the model (R6). |
 | `scope` | `"always"` or list of globs | `"always"` when `activation` is `always` and the file is at the root; otherwise a list of canonical globs (below), the directory scope and the file's own globs combined. A rule in `<dir>` with globs `G` gets each `G` re-based under `<dir>/` (Claude `paths`), or intersected with `<dir>/**` where the harness's base is the root. |
 | `description` | string, optional | From frontmatter `description`; required when `activation` is `description`. |
-| `audience` | enum | `all` (default), `implement`, `review`. From Copilot `excludeAgent` and `REVIEW.md`. Lets Witness reviewers get review-only rules. |
+| `audience` | enum | `all` (default), `implement`, `review`. From Copilot `excludeAgent` and `REVIEW.md`. Lets Code Review specialists get review-only rules. |
 | `text` | string | Body with frontmatter removed (R9), imports expanded (R8), HTML block comments removed for `claude`, trimmed. Empty for `description` rules is allowed: the agent reads `source` itself. |
 | `imports` | list of paths | Files expanded into `text`, in order, for attribution and de-duplication. |
 | `order` | integer | Position in the bundle, 0-based. |

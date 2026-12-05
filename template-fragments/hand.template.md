@@ -9,7 +9,8 @@ unit's worktree.
 
 Read the spec folder, including the linked source if present, and the
 architect's `design.md`. Find your unit by ID. Read its surface, acceptance
-criteria, dependencies and agreed interfaces. Apply the rig's rules bundle
+criteria, any `security_acceptance` criteria, dependencies and agreed interfaces.
+The assignment's `bf.unit_acceptance` contains both kinds of criteria. Apply the rig's rules bundle
 to the paths you touch. Read the project profile for the checks that cover
 this surface. On a retry, inspect the previous gate's output and the changes
 already on the unit branch before doing more work.

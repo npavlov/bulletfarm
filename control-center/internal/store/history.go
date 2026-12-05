@@ -149,7 +149,7 @@ func (s *Store) ImportHistory(ctx context.Context, runner gcexec.Runner, rig str
 		}
 	}
 	for _, c := range convoys {
-		if c.Type != "convoy" || c.field("gc.synthetic") == "true" || c.field("bf.spec_path", "bf.spec_dir", "bf.run_id") == "" {
+		if c.Type != "convoy" || c.field("gc.synthetic") == "true" || c.field("bf.spec_path", "bf.spec_dir", "bf.run_id", "bf.qa_source") == "" {
 			continue
 		}
 		root, finalized := final[c.ID]
@@ -162,10 +162,14 @@ func (s *Store) ImportHistory(ctx context.Context, runner gcexec.Runner, rig str
 			outcome = c.field("gc.outcome", "bf.outcome")
 			finished = c.Closed
 		}
+		formula := root.field("gc.formula_name")
+		if formula == "" && c.field("bf.qa_source") != "" {
+			formula = "bulletfarm-qa"
+		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO runs(id,rig,title,formula,mode,outcome,started_at,finished_at)
 			VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET rig=excluded.rig,title=excluded.title,
 			formula=excluded.formula,mode=excluded.mode,outcome=excluded.outcome,started_at=excluded.started_at,finished_at=excluded.finished_at`,
-			c.ID, rig, c.Title, root.field("gc.formula_name"), c.field("bf.mode"), outcome, c.start(), finished)
+			c.ID, rig, c.Title, formula, c.field("bf.mode"), outcome, c.start(), finished)
 		if err != nil {
 			return fmt.Errorf("run %s: %w", c.ID, err)
 		}

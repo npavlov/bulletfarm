@@ -69,11 +69,12 @@ The model ids were checked by a one-line non-interactive call to each:
 
 ## Fixed role assignments
 
-The default Architect uses `strong`. Hands, Integrator, Scout and Witness
-triage use `cheap`. Solo and Tester use `standard`. Witness triage assigns
-lanes to the fixed `reviewer-cheap`, `reviewer` or `reviewer-strong` pool
-before a review starts. These pools use `cheap`, `standard` and `strong`
-respectively.
+The default Architect uses `strong`. Hands, Integrator, Scout and Code Review
+triage use `cheap`. Solo and Tester use `standard`. Code Review triage assigns
+non-security lanes to the fixed `reviewer-cheap`, `reviewer` or
+`reviewer-strong` pool before a review starts. Security uses the corresponding
+`reviewer-security-cheap`, `reviewer-security` or `reviewer-security-strong`
+pool. These pools use `cheap`, `standard` and `strong` respectively.
 
 For a rig-wide role override, add a patch to the city's `city.toml`. For
 example, this sets the tier for newly started Hand sessions in the
@@ -105,7 +106,7 @@ operators configure the role's tier at the city level.
 | Fresh session id | `--session-id <uuid>`: gc chooses the id up front | no such flag: the id is only known after start | Transcript lookup for Codex has to find the session after the fact. |
 | Resume | `--resume <id>` (flag), `--fork-session` | `codex resume <id>` (subcommand), no fork | Agents use `wake_mode = "fresh"`, so resume is not relied on. |
 | Session files | `~/.claude/projects/<cwd-slug>/<session-id>.jsonl` | `~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`; first line is `session_meta` with `cwd` | Token attribution must read both formats. |
-| Token usage | per-message `usage` in the transcript | `codex exec` printed `tokens used N` on stdout; the `exec` rollout file inspected had **no** token-count event | Open: check a TUI (gc-driven) Codex session's rollout before building token analytics on it. |
+| Token usage | per-message `usage` in the transcript | per-response `token_usage_record`; older rollouts expose per-turn `last_token_usage` in `token_count` | The collector reads both Codex forms and Claude responses. Codex cumulative totals are never added. See `docs/guzzoline.md`. |
 | Readiness | prompt prefix `❯`, gc waits 10 s | prompt prefix `›`, 3 s | gc's built-ins. |
 | Hooks | gc passes `--settings <city>/.gc/settings.json` | Codex hooks file; gc has a `codex-hooks-drift` doctor check | gc's built-ins. |
 | ACP transport | supported | not supported | Default tmux transport for both. |

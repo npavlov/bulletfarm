@@ -181,8 +181,8 @@ class ReviewSweep
       metadata = { 'bf.review_watch' => @watch, 'bf.order_name' => @name, 'bf.change_number' => number,
                    'bf.head_sha' => pr.fetch('head_sha'), 'bf.max_inline_comments' => @order.fetch('caps').fetch('max_inline_comments') }
       %w[forge host repository mode reviewed_label].each { |key| metadata["bf.#{key}"] = @order.fetch(key) }
-      id = beads('create', "Witness #{@order.fetch('repository')} ##{number}", '--silent',
-                 '--status', 'in_progress', '--description', 'Source of a Witness review workflow.',
+      id = beads('create', "Code Review #{@order.fetch('repository')} ##{number}", '--silent',
+                 '--status', 'in_progress', '--description', 'Source of a Code Review workflow.',
                  '--metadata', JSON.generate(metadata)).strip
       raise SweepError, 'no review bead ID from gc bd create' unless id.match?(/\A[\w.-]+\z/)
     end

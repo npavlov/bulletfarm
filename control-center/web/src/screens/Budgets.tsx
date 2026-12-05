@@ -5,7 +5,7 @@ import { Banner, Button, DataTable, Link, Loader, Meter, Panel, Row, Select, Sta
 
 type Budget = components["schemas"]["BudgetMeter"];
 type Change = components["schemas"]["BudgetChange"];
-const labels = { run: "Run", day: "Today (UTC)", witness: "Witness today (UTC)" } as const;
+const labels = { run: "Run", day: "Today (UTC)", witness: "Code Review today (UTC)" } as const;
 
 function useBudgets(run: string, revision: number) {
   const [meters, setMeters] = useState<Budget[]>();

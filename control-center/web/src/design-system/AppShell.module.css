@@ -118,7 +118,7 @@
     display: block;
   }
 
-  .shell[data-layout="workspace"] .nav [role="tablist"] {
+  .shell[data-layout="workspace"] .nav [data-variant="navigation"] {
     flex-direction: column;
     gap: var(--bf-space-2);
   }

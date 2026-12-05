@@ -1,4 +1,4 @@
-Manage Witness review orders in a city.
+Manage Code Review review orders in a city.
 
     bulletfarm order list [--paused-only] [--json]
     bulletfarm order scheduled [--json]
@@ -13,7 +13,7 @@ Manage Witness review orders in a city.
 NAME includes the review- prefix. Create starts disabled. A file supplies the
 full order TOML described in docs/orders.md. Edit preserves the current enabled
 state. Enable and disable change it explicitly. Gas City reloads order files
-on its next scan. List shows all configured Witness watches, including disabled
+on its next scan. List shows all configured Code Review watches, including disabled
 watches. Use --paused-only to inspect automatic pauses. Scheduled shows the city's native order list with its active triggers.
 
 The JSON object takes forge, repository and optional watch settings, filters

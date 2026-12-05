@@ -76,7 +76,7 @@
   shape-rendering: crispEdges;
 }
 
-/* Series colours, in order. Colour is never the only key: the legend names them and the table carries the data. */
+/* Series colours, in order. Patterns, dashes and marker shapes repeat each non-colour key. */
 .chart [data-series="1"] {
   color: var(--bf-chart-1);
 }
@@ -95,7 +95,6 @@
 
 /* Bars and stacked segments: the outline is shared, so segments sit apart by one line of it. */
 .bar {
-  fill: currentColor;
   stroke: var(--bf-border-strong);
   stroke-width: var(--bf-border-width);
   shape-rendering: crispEdges;
@@ -158,10 +157,38 @@
 
 .swatch {
   flex: none;
-  width: var(--bf-space-3);
+  width: var(--bf-space-4);
   height: var(--bf-space-3);
-  background: currentColor;
-  border: var(--bf-border-width) solid var(--bf-border-strong);
+  overflow: visible;
+}
+
+.legendLine {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--bf-border-width);
+}
+
+.legendFill {
+  stroke: var(--bf-border-strong);
+  stroke-width: var(--bf-border-width);
+}
+
+.swatch .marker {
+  animation: none;
+}
+
+.patternBase {
+  fill: currentColor;
+}
+
+.patternCut {
+  fill: none;
+  stroke: var(--bf-bg);
+  stroke-width: var(--bf-border-width);
+}
+
+.patternDot {
+  fill: var(--bf-bg);
 }
 
 .empty {
