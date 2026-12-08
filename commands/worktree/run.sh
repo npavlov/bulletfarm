@@ -72,6 +72,8 @@ while IFS= read -r run; do
     [ "$action" != clean-stale ] || rc=1
     continue
   fi
+  # Units are cleaned before their run, and a kept unit keeps its run.
+  units_kept=""
   for path in "$(dirname "$parent")"/units/* "$parent"; do
     [ -d "$path" ] || continue
     unit=""; branch="bulletfarm/run-$run"
@@ -84,9 +86,22 @@ while IFS= read -r run; do
       args=("$rig" "$base" "$run")
       [ -z "$unit" ] || args+=("$unit")
       if bf_worktree_remove "${args[@]}"; then printf 'Removed %s\n' "$path"; else rc=1; fi
-    elif [ "$BF_JSON" = 1 ]; then
-      jq -nc --arg r "$run" --arg u "$unit" --arg p "$path" --arg b "$branch" \
-        '{run_id:$r,unit_id:$u,path:$p,branch:$b}' >> "$out" || exit 2
+      continue
+    fi
+    # What cleanup would keep, and why, so the list does not offer it as removable.
+    kept=""; status=0
+    kept="$(bf_worktree_kept_reason "$rig" "$path" "$branch")" || status=$?
+    [ "$status" -le 1 ] || exit 2
+    [ "$status" = 1 ] || kept=""
+    if [ -z "$unit" ] && [ -z "$kept" ] && [ -n "$units_kept" ]; then
+      kept="its unit $units_kept is kept, so the run checkout stays too"
+    fi
+    if [ -n "$unit" ] && [ -n "$kept" ] && [ -z "$units_kept" ]; then units_kept="$unit"; fi
+    if [ "$BF_JSON" = 1 ]; then
+      jq -nc --arg r "$run" --arg u "$unit" --arg p "$path" --arg b "$branch" --arg k "$kept" \
+        '{run_id:$r,unit_id:$u,path:$p,branch:$b} + (if $k == "" then {} else {kept_reason:$k} end)' >> "$out" || exit 2
+    elif [ -n "$kept" ]; then
+      printf '%s\t%s\tkept: %s\n' "$branch" "$path" "$kept"
     else
       printf '%s\t%s\n' "$branch" "$path"
     fi

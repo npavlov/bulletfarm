@@ -1433,6 +1433,8 @@ export interface components {
             unit_id: string;
             path: string;
             branch: string;
+            /** @description Why cleanup keeps this worktree (local files, work with no remote copy, a kept unit). Absent when cleanup removes it. */
+            kept_reason?: string;
         };
         PairedDevice: {
             id: string;
@@ -2685,6 +2687,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /**
+             * @description Cleanup kept at least one worktree, for example because its work
+             *     has no remote copy. Removable worktrees were still removed.
+             *     `message` names the first kept worktree's reason; `detail` has the
+             *     pack's output.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             502: components["responses"]["UpstreamError"];
         };

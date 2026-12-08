@@ -371,6 +371,15 @@ paths:
       responses:
         "204":
           description: Cleanup complete.
+        "409":
+          description: |
+            Cleanup kept at least one worktree, for example because its work
+            has no remote copy. Removable worktrees were still removed.
+            `message` names the first kept worktree's reason; `detail` has the
+            pack's output.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
   /api/v1/profile:
@@ -1942,6 +1951,9 @@ components:
         unit_id: { type: string }
         path: { type: string }
         branch: { type: string }
+        kept_reason:
+          type: string
+          description: Why cleanup keeps this worktree (local files, work with no remote copy, a kept unit). Absent when cleanup removes it.
     PairedDevice:
       type: object
       required: [id, name, pairedAt, current]

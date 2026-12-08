@@ -2301,9 +2301,12 @@ type RunTerminalSession struct {
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {
 	Branch string `json:"branch"`
-	Path   string `json:"path"`
-	RunId  string `json:"run_id"`
-	UnitId string `json:"unit_id"`
+
+	// KeptReason Why cleanup keeps this worktree (local files, work with no remote copy, a kept unit). Absent when cleanup removes it.
+	KeptReason string `json:"kept_reason,omitempty"`
+	Path       string `json:"path"`
+	RunId      string `json:"run_id"`
+	UnitId     string `json:"unit_id"`
 }
 
 // StateEvent defines model for StateEvent.
@@ -5504,6 +5507,15 @@ type CleanStaleWorktrees204Response struct {
 func (response CleanStaleWorktrees204Response) VisitCleanStaleWorktreesResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type CleanStaleWorktrees409JSONResponse Error
+
+func (response CleanStaleWorktrees409JSONResponse) VisitCleanStaleWorktreesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
 }
 
 type CleanStaleWorktrees502JSONResponse struct{ UpstreamErrorJSONResponse }

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
 )
 
 type databaseMaintenance interface {
@@ -57,6 +58,9 @@ func (a *api) CleanStaleWorktrees(ctx context.Context, _ apigen.CleanStaleWorktr
 		return nil, errors.New("worktree maintenance unavailable")
 	}
 	err := trees.CleanStaleWorktrees(ctx)
+	if errors.Is(err, livestate.ErrWorktreesKept) {
+		return apigen.CleanStaleWorktrees409JSONResponse(actionProblem("worktrees_kept", err)), nil
+	}
 	if up, ok := upstream(err); ok {
 		return apigen.CleanStaleWorktrees502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(up)}, nil
 	}

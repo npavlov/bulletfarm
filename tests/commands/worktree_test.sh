@@ -77,7 +77,18 @@ bf_worktree_unit "$BULLETFARM_RIG_DIR" "$BULLETFARM_WORKTREE_BASE" example-a not
 printf 'local note\n' > "$BULLETFARM_WORKTREE_BASE/example-a/units/notes/note"
 t_status "merged GitLab direct change preserves local edits" 1 env BF_TEST_FORGE=gitlab BF_TEST_FLOW=direct BF_TEST_PR_STATE=merged "$T_ROOT/bin/bulletfarm" worktree clean-stale
 t_eq "local edit survived merged sweep" 'local note' "$(cat "$BULLETFARM_WORKTREE_BASE/example-a/units/notes/note")"
+t_status "list marks what cleanup keeps" 0 env BF_TEST_FORGE=gitlab BF_TEST_FLOW=direct BF_TEST_PR_STATE=merged "$T_ROOT/bin/bulletfarm" worktree list-stale --json
+t_contains "kept unit names its local files" "local files remain at $BULLETFARM_WORKTREE_BASE/example-a/units/notes" \
+  "$(jq -r '.worktrees[] | select(.unit_id=="notes") | .kept_reason' <<< "$T_OUT")"
+t_eq "kept unit keeps its run" 'its unit notes is kept, so the run checkout stays too' \
+  "$(jq -r '.worktrees[] | select(.unit_id=="") | .kept_reason' <<< "$T_OUT")"
 rm -f "$BULLETFARM_WORKTREE_BASE/example-a/units/notes/note"
+git -C "$BULLETFARM_WORKTREE_BASE/example-a/run" -c user.name=Demo -c user.email=demo@example.test commit --allow-empty -qm unpublished
+t_status "list marks an unpublished run tip" 0 env BF_TEST_FORGE=gitlab BF_TEST_FLOW=direct BF_TEST_PR_STATE=merged "$T_ROOT/bin/bulletfarm" worktree list-stale --json
+t_eq "removable unit has no kept reason" 'null' "$(jq -c '.worktrees[] | select(.unit_id=="notes") | .kept_reason' <<< "$T_OUT")"
+t_eq "unpublished tip is kept" 'the tip of bulletfarm/run-example-a has no recorded remote copy; publish or archive your work before cleanup' \
+  "$(jq -r '.worktrees[] | select(.unit_id=="") | .kept_reason' <<< "$T_OUT")"
+git -C "$BULLETFARM_WORKTREE_BASE/example-a/run" reset -q --hard HEAD~1
 t_status "merged GitLab direct change cleans assignments" 0 env BF_TEST_FORGE=gitlab BF_TEST_FLOW=direct BF_TEST_PR_STATE=merged "$T_ROOT/bin/bulletfarm" worktree clean-stale
 t_status "merged GitLab run removed" 1 test -d "$BULLETFARM_WORKTREE_BASE/example-a/run"
 t_done
