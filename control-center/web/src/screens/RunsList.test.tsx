@@ -237,7 +237,7 @@ it("moves finished Code Review and QA runs from Active to Harvest", async () => 
   const harvest = await screen.findByRole("table", { name: "Finished runs" });
   expect(screen.getByRole("tab", { name: "Harvest 4", selected: true })).toBeVisible();
   const names = within(harvest).getAllByRole("row").slice(1).map(row => within(row).getAllByRole("link")[0]?.textContent);
-  expect(names).toEqual(["Review example/widgets #7", "export", "old-export", "older-search"]);
+  expect(names).toEqual(["Review example/widgets #7", "QA of export", "old-export", "older-search"]);
   await user.selectOptions(screen.getByRole("combobox", { name: "Type" }), "review");
   expect(within(screen.getByRole("table", { name: "Finished runs" })).getAllByRole("row")).toHaveLength(2);
 });
