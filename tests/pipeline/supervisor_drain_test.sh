@@ -95,23 +95,39 @@ registered=1
 # Observe the root throughout execution. A real worker claiming it is a failure
 # even if a later retry happens to make the final outcome pass.
 : > "$s/root-states"
-iteration=""; iteration_closed=""; outcome=""
-while [ "$SECONDS" -lt 300 ]; do
+# The deadline starts with the supervisor: a cold Claude session alone can take
+# minutes. Stall detection is the separate unit-to-root latency below.
+unit_root=""; iteration=""; iteration_closed=""; unit_closed=""; root_done=""; outcome=""
+deadline=$(( $(date +%s) + ${BF_TEST_DRAIN_TIMEOUT:-900} ))
+while [ "$(date +%s)" -lt "$deadline" ]; do
   row="$(engine bd show "$root" --json 2>/dev/null)" || row=''
   [ -z "$row" ] || jq -r '.[0] | [.status,.metadata["gc.outcome"] // "",.assignee // ""] | @tsv' <<< "$row" >> "$s/root-states"
   outcome="$(jq -r '.[0].metadata["gc.outcome"] // empty' <<< "$row" 2>/dev/null)"
-  if [ -z "$iteration" ]; then
-    iteration="$(engine bd list --all --include-ephemeral --limit 0 --metadata-field "gc.root_bead_id=$root" --json 2>/dev/null | jq -r '[.[] | select(.metadata["gc.step_id"]=="implement" and .metadata["gc.kind"]=="ralph")][0].id // empty')"
+  # The drain runs each unit as a separate workflow whose root names the
+  # assignment in gc.drain_member_id. The session claims that workflow's
+  # implement iteration; the gate runs after the iteration closes.
+  if [ -z "$unit_root" ]; then
+    unit_root="$(engine bd list --all --include-ephemeral --limit 0 --metadata-field "gc.drain_member_id=$assignment" --json 2>/dev/null | jq -r '[.[] | select(.metadata["gc.kind"]=="workflow")][0].id // empty' 2>/dev/null)"
+  fi
+  if [ -n "$unit_root" ] && [ -z "$iteration" ]; then
+    iteration="$(engine bd list --all --include-ephemeral --limit 0 --metadata-field "gc.root_bead_id=$unit_root" --json 2>/dev/null | jq -r '[.[] | select(.metadata["gc.step_ref"]=="implement.iteration.1")][0].id // empty' 2>/dev/null)"
   fi
   if [ -n "$iteration" ] && [ -z "$iteration_closed" ]; then
     status="$(engine bd show "$iteration" --json 2>/dev/null | jq -r '.[0].status // empty')"
     if [ "$status" = closed ]; then iteration_closed="$(date +%s)"; fi
   fi
-  [ "$outcome" != pass ] && [ "$outcome" != fail ] || break
+  if [ -n "$unit_root" ] && [ -z "$unit_closed" ]; then
+    status="$(engine bd show "$unit_root" --json 2>/dev/null | jq -r '.[0].status // empty')"
+    if [ "$status" = closed ]; then unit_closed="$(date +%s)"; fi
+  fi
+  if [ "$outcome" = pass ] || [ "$outcome" = fail ]; then root_done="$(date +%s)"; break; fi
   sleep 1
 done
-printf 'root=%s\niteration=%s\noutcome=%s\niteration_closed=%s\n' "$run" "$iteration" "$outcome" "$iteration_closed" > "$s/observations"
-t_eq 'real supervisor completes the drain without stalling' pass "$outcome"
+printf 'run=%s\nroot=%s\nunit_root=%s\niteration=%s\noutcome=%s\niteration_closed=%s\nunit_closed=%s\nroot_done=%s\n' "$run" "$root" "$unit_root" "$iteration" "$outcome" "$iteration_closed" "$unit_closed" "$root_done" > "$s/observations"
+t_eq 'real supervisor completes the drain' pass "$outcome"
+if [ -n "$unit_closed" ] && [ -n "$root_done" ]; then drain_delay=$((root_done-unit_closed)); else drain_delay=9999; fi
+printf 'drain_close_delay_seconds=%s\n' "$drain_delay" >> "$s/observations"
+t_eq 'drain closed within two minutes of its last unit' yes "$([ "$drain_delay" -le 120 ] && echo yes || echo no)"
 t_eq 'parked workflow root was never claimed' 0 "$(awk '$1=="in_progress" || $3!=""{n++} END{print n+0}' "$s/root-states")"
 t_eq 'unit gate ran' 1 "$(wc -l < "$s/gate-times" 2>/dev/null | tr -d ' ')"
 if [ -s "$s/gate-times" ] && [ -n "$iteration_closed" ]; then
@@ -124,9 +140,22 @@ printf 'gate_delay_seconds=%s\n' "$delay" >> "$s/observations"
 t_eq 'supervisor did not reproduce the ten-minute late gate' yes "$([ "$delay" -le 120 ] && echo yes || echo no)"
 t_eq 'unit passed its real gate' closed "$(engine bd show "$assignment" --json | jq -r '.[0].status')"
 sessions="$(engine session list --state all --json)"
-t_eq 'suspended imported parking target never started' 0 "$(jq '[.sessions[] | select(.template|test("bulletfarm.unit-root"))] | length' <<< "$sessions")"
-session="$(engine bd show "$iteration" --json 2>/dev/null | jq -r '.[0].metadata["gc.session_id"] // .[0].assignee // empty')"
-t_eq 'Claude session claimed the unit step' yes "$([ -n "$session" ] && jq -e --arg id "$session" '.sessions[] | select(.id==$id and .provider=="claude")' <<< "$sessions" >/dev/null && echo yes || echo no)"
+# Normalize: a bare array or {sessions:[...]}, keys in any case.
+sessions="$(jq -c '(if type=="array" then . else .sessions end) // [] | map(with_entries(.key|=ascii_downcase))' <<< "$sessions")"
+t_eq 'suspended imported parking target never started' 0 "$(jq '[.[] | select((.template // "")|test("bulletfarm.unit-root"))] | length' <<< "$sessions")"
+session=""
+[ -z "$iteration" ] || session="$(engine bd show "$iteration" --json 2>/dev/null | jq -r '.[0].metadata["gc.session_id"] // empty')"
+printf 'session=%s\n' "$session" >> "$s/observations"
+t_eq 'Claude session claimed the unit step' yes "$([ -n "$session" ] && jq -e --arg id "$session" '.[] | select(.id==$id and .provider=="claude")' <<< "$sessions" >/dev/null && echo yes || echo no)"
 t_eq 'rig checkout stayed untouched' "$rig_before" "$(git -C "$rig" status --porcelain --untracked-files=all)"
 cat "$s/observations"
+if [ "$T_FAILS" -ne 0 ]; then
+  keep=/tmp/bf-supervisor-drain-last
+  rm -rf "$keep" && mkdir -p "$keep"
+  cp -f "$s/observations" "$s/root-states" "$keep/" 2>/dev/null
+  cp -f "$s/gate-times" "$keep/" 2>/dev/null
+  printf '%s\n' "$sessions" > "$keep/sessions.json"
+  engine bd list --all --include-ephemeral --limit 0 --json > "$keep/beads.json" 2>/dev/null
+  printf '  diagnostics kept in %s\n' "$keep"
+fi
 t_done
