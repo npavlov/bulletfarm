@@ -84,6 +84,13 @@ type designEdit struct {
 	Content string `json:"content" jsonschema:"Complete revised design"`
 	SHA256  string `json:"sha256" jsonschema:"Digest returned by get_run_design"`
 }
+type profileEdit struct {
+	Content string `json:"content" jsonschema:"Complete profile.toml"`
+	SHA256  string `json:"sha256" jsonschema:"profile_sha256 returned by get_project_profile"`
+}
+type profileApproval struct {
+	SHA256 string `json:"sha256" jsonschema:"profile_sha256 of the verified profile, from get_project_profile"`
+}
 type questionAnswers struct {
 	ID       string            `json:"id" jsonschema:"Run convoy id"`
 	Answers  map[string]string `json:"answers,omitempty" jsonschema:"Question id (q1..q5) to answer text, from get_run_questions"`
@@ -249,6 +256,18 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "reset_derived_history", "Delete derived run, unit, review and usage history; keep paired devices.", "DELETE", noArgs("/api/v1/maintenance/history"))
 	bind(server, api, "list_stale_worktrees", "List owned worktrees for closed convoys in the configured rig.", "GET", noArgs("/api/v1/maintenance/stale-worktrees"))
 	bind(server, api, "clean_stale_worktrees", "Clean eligible worktrees, retaining local changes and unpushed commits.", "DELETE", noArgs("/api/v1/maintenance/stale-worktrees"))
+
+	bind(server, api, "get_project_profile", "Read the rig's project profile: the displayed draft or proposal, its parsed languages, areas and commands, the confirmed profile gates run, the verification report for the displayed bytes (each command's outcome, duration and changed paths, and the failure reason) and the latest verification's log.", "GET", noArgs("/api/v1/profile"))
+	bind(server, api, "edit_project_profile", "Save a profile.toml draft, using the digest from get_project_profile. Gates keep the confirmed profile until approval.", "PUT",
+		func(in profileEdit) (string, any) {
+			return "/api/v1/profile", apigen.ProfileEdit{Content: in.Content, Sha256: in.SHA256}
+		})
+	bind(server, api, "verify_project_profile", "Start running the displayed profile's commands in a disposable worktree of the rig's current commit. Returns at once; poll get_project_profile until verification_run.running is false.", "POST", noArgs("/api/v1/profile/verify"))
+	bind(server, api, "approve_project_profile", "Confirm the verified profile with its digest. Every gate on the rig runs these commands from then on.", "POST",
+		func(in profileApproval) (string, any) {
+			return "/api/v1/profile/approve", apigen.ProfileApproval{Sha256: in.SHA256}
+		})
+	bind(server, api, "discover_project_profile", "Queue the setup scout to propose a profile from the rig's latest commit. The scout spends tokens; a saved draft stays displayed over its proposal.", "POST", noArgs("/api/v1/profile/discover"))
 
 	bind(server, api, "get_run_design", "Read the run design and its revision digest.", "GET",
 		func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/design", nil })

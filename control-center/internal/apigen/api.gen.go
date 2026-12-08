@@ -384,6 +384,54 @@ func (e OrderSweepResultStatus) Valid() bool {
 	}
 }
 
+// Defines values for ProjectProfileSource.
+const (
+	ProjectProfileSourceDraft     ProjectProfileSource = "draft"
+	ProjectProfileSourceInstalled ProjectProfileSource = "installed"
+	ProjectProfileSourceScout     ProjectProfileSource = "scout"
+	ProjectProfileSourceTemplate  ProjectProfileSource = "template"
+)
+
+// Valid indicates whether the value is a known member of the ProjectProfileSource enum.
+func (e ProjectProfileSource) Valid() bool {
+	switch e {
+	case ProjectProfileSourceDraft:
+		return true
+	case ProjectProfileSourceInstalled:
+		return true
+	case ProjectProfileSourceScout:
+		return true
+	case ProjectProfileSourceTemplate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectProfileState.
+const (
+	ProjectProfileStateAwaitingScout ProjectProfileState = "awaiting scout"
+	ProjectProfileStateConfirmed     ProjectProfileState = "confirmed"
+	ProjectProfileStateDraft         ProjectProfileState = "draft"
+	ProjectProfileStateInitialDraft  ProjectProfileState = "initial draft"
+)
+
+// Valid indicates whether the value is a known member of the ProjectProfileState enum.
+func (e ProjectProfileState) Valid() bool {
+	switch e {
+	case ProjectProfileStateAwaitingScout:
+		return true
+	case ProjectProfileStateConfirmed:
+		return true
+	case ProjectProfileStateDraft:
+		return true
+	case ProjectProfileStateInitialDraft:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for QaOrderForge.
 const (
 	QaOrderForgeGithub QaOrderForge = "github"
@@ -1184,6 +1232,13 @@ type ClarifyingQuestion struct {
 // ClarifyingQuestionAnswerSource defines model for ClarifyingQuestion.AnswerSource.
 type ClarifyingQuestionAnswerSource string
 
+// ConfirmedProfile defines model for ConfirmedProfile.
+type ConfirmedProfile struct {
+	// Profile The profile.toml that gates run.
+	Profile       string `json:"profile"`
+	ProfileSha256 string `json:"profile_sha256"`
+}
+
 // DatabaseObject defines model for DatabaseObject.
 type DatabaseObject struct {
 	Kind DatabaseObjectKind `json:"kind"`
@@ -1497,11 +1552,130 @@ type PairingInvitation struct {
 	Modules [][]bool `json:"modules"`
 }
 
+// ParsedProfile defines model for ParsedProfile.
+type ParsedProfile struct {
+	// Commands build, test, lint, typecheck, format, start and stop.
+	Commands    map[string]string `json:"commands"`
+	Environment *struct {
+		Health string `json:"health,omitempty"`
+		Url    string `json:"url,omitempty"`
+	} `json:"environment,omitempty"`
+	Languages       []string                     `json:"languages"`
+	Schema          int                          `json:"schema"`
+	SurfaceCommands map[string]map[string]string `json:"surface_commands,omitempty"`
+	Surfaces        map[string][]string          `json:"surfaces"`
+}
+
+// ProfileApproval defines model for ProfileApproval.
+type ProfileApproval struct {
+	// Sha256 profile_sha256 of the verified profile being approved.
+	Sha256 string `json:"sha256"`
+}
+
+// ProfileCommandResult defines model for ProfileCommandResult.
+type ProfileCommandResult struct {
+	Command string `json:"command"`
+
+	// Dirty Paths this command created
+	Dirty      []string `json:"dirty"`
+	DurationMs int64    `json:"duration_ms"`
+	ExitCode   *int     `json:"exit_code,omitempty"`
+
+	// Name The operation, e.g. test or surface_commands.service.lint.
+	Name string `json:"name"`
+
+	// Outcome passed, failed, timeout, or running for a start command still serving.
+	Outcome string `json:"outcome"`
+}
+
+// ProfileDiscovery defines model for ProfileDiscovery.
+type ProfileDiscovery struct {
+	BeadId string `json:"bead_id"`
+
+	// Candidate The scout's proposal and its report are available.
+	Candidate bool `json:"candidate"`
+
+	// Routed The scout's assignment is queued.
+	Routed bool `json:"routed"`
+}
+
+// ProfileEdit defines model for ProfileEdit.
+type ProfileEdit struct {
+	// Content The complete profile.toml.
+	Content string `json:"content"`
+
+	// Sha256 profile_sha256 of the profile being replaced.
+	Sha256 string `json:"sha256"`
+}
+
+// ProfileVerification defines model for ProfileVerification.
+type ProfileVerification struct {
+	Commands []ProfileCommandResult `json:"commands"`
+
+	// Dirty Paths changed once every command and process ended.
+	Dirty []string `json:"dirty"`
+
+	// Failure One sentence naming every command that failed or left changes.
+	Failure       string `json:"failure,omitempty"`
+	Passed        bool   `json:"passed"`
+	ProfileSha256 string `json:"profile_sha256"`
+
+	// Revision The rig commit the commands ran on.
+	Revision string `json:"revision"`
+}
+
+// ProfileVerificationRun defines model for ProfileVerificationRun.
+type ProfileVerificationRun struct {
+	// Log The end of the commands' output.
+	Log string `json:"log"`
+
+	// ProfileSha256 Digest of the bytes being checked.
+	ProfileSha256 string    `json:"profile_sha256"`
+	Running       bool      `json:"running"`
+	StartedAt     time.Time `json:"started_at"`
+}
+
 // Progress defines model for Progress.
 type Progress struct {
 	Closed int `json:"closed"`
 	Total  int `json:"total"`
 }
+
+// ProjectProfile defines model for ProjectProfile.
+type ProjectProfile struct {
+	Confirmed *ConfirmedProfile `json:"confirmed,omitempty"`
+	Discovery *ProfileDiscovery `json:"discovery,omitempty"`
+
+	// Invalid Why the displayed profile is invalid.
+	Invalid string `json:"invalid,omitempty"`
+
+	// Message What the action did.
+	Message string         `json:"message,omitempty"`
+	Parsed  *ParsedProfile `json:"parsed,omitempty"`
+
+	// Profile The displayed profile.toml.
+	Profile string `json:"profile"`
+
+	// ProfileSha256 Digest of the displayed bytes; pass it back to edit or approve them.
+	ProfileSha256 string `json:"profile_sha256"`
+
+	// RigRevision The rig's current commit; approval needs a report for it.
+	RigRevision string `json:"rig_revision,omitempty"`
+
+	// Source Where the displayed profile comes from.
+	Source ProjectProfileSource `json:"source"`
+
+	// State confirmed when the displayed bytes are the ones gates run; awaiting scout while discovery has not proposed a profile.
+	State           ProjectProfileState     `json:"state"`
+	Verification    *ProfileVerification    `json:"verification,omitempty"`
+	VerificationRun *ProfileVerificationRun `json:"verification_run,omitempty"`
+}
+
+// ProjectProfileSource Where the displayed profile comes from.
+type ProjectProfileSource string
+
+// ProjectProfileState confirmed when the displayed bytes are the ones gates run; awaiting scout while discovery has not proposed a profile.
+type ProjectProfileState string
 
 // QaOrder defines model for QaOrder.
 type QaOrder struct {
@@ -2328,6 +2502,12 @@ type ExchangePairingJSONRequestBody ExchangePairingJSONBody
 // SetModelPriceJSONRequestBody defines body for SetModelPrice for application/json ContentType.
 type SetModelPriceJSONRequestBody = ModelPrice
 
+// EditProjectProfileJSONRequestBody defines body for EditProjectProfile for application/json ContentType.
+type EditProjectProfileJSONRequestBody = ProfileEdit
+
+// ApproveProjectProfileJSONRequestBody defines body for ApproveProjectProfile for application/json ContentType.
+type ApproveProjectProfileJSONRequestBody = ProfileApproval
+
 // CreateQaOrderJSONRequestBody defines body for CreateQaOrder for application/json ContentType.
 type CreateQaOrderJSONRequestBody = QaOrderSettings
 
@@ -2435,6 +2615,21 @@ type ServerInterface interface {
 	// Set rates for one model, including historical observations.
 	// (PUT /api/v1/prices)
 	SetModelPrice(w http.ResponseWriter, r *http.Request)
+	// Read the rig's project profile with its confirmed version, matching verification report and last verification log.
+	// (GET /api/v1/profile)
+	GetProjectProfile(w http.ResponseWriter, r *http.Request)
+	// Save a draft if the displayed profile is still current. Gates keep the confirmed profile until approval.
+	// (PUT /api/v1/profile)
+	EditProjectProfile(w http.ResponseWriter, r *http.Request)
+	// Confirm the verified profile. Every gate on the rig runs its commands from then on.
+	// (POST /api/v1/profile/approve)
+	ApproveProjectProfile(w http.ResponseWriter, r *http.Request)
+	// Queue the setup scout to propose a profile from the rig's latest commit. The scout spends tokens.
+	// (POST /api/v1/profile/discover)
+	DiscoverProjectProfile(w http.ResponseWriter, r *http.Request)
+	// Start running the displayed profile's commands in a disposable worktree; follow it with getProjectProfile.
+	// (POST /api/v1/profile/verify)
+	VerifyProjectProfile(w http.ResponseWriter, r *http.Request)
 	// AI Manual QA automations (QA orders), including disabled ones.
 	// (GET /api/v1/qa-orders)
 	ListQaOrders(w http.ResponseWriter, r *http.Request)
@@ -3062,6 +3257,116 @@ func (siw *ServerInterfaceWrapper) SetModelPrice(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetModelPrice(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProjectProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectProfile(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectProfile(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EditProjectProfile operation middleware
+func (siw *ServerInterfaceWrapper) EditProjectProfile(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EditProjectProfile(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveProjectProfile operation middleware
+func (siw *ServerInterfaceWrapper) ApproveProjectProfile(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveProjectProfile(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DiscoverProjectProfile operation middleware
+func (siw *ServerInterfaceWrapper) DiscoverProjectProfile(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DiscoverProjectProfile(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyProjectProfile operation middleware
+func (siw *ServerInterfaceWrapper) VerifyProjectProfile(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyProjectProfile(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4705,6 +5010,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings/exchange", wrapper.ExchangePairing)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/prices", wrapper.ListModelPrices)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/prices", wrapper.SetModelPrice)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/profile", wrapper.GetProjectProfile)
+	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/profile", wrapper.EditProjectProfile)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/profile/approve", wrapper.ApproveProjectProfile)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/profile/discover", wrapper.DiscoverProjectProfile)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/profile/verify", wrapper.VerifyProjectProfile)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/qa-orders", wrapper.ListQaOrders)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/qa-orders/{name}", wrapper.RemoveQaOrder)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/qa-orders/{name}", wrapper.CreateQaOrder)
@@ -5299,6 +5609,169 @@ type SetModelPrice400JSONResponse Error
 func (response SetModelPrice400JSONResponse) VisitSetModelPriceResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetProjectProfileRequestObject struct {
+}
+
+type GetProjectProfileResponseObject interface {
+	VisitGetProjectProfileResponse(w http.ResponseWriter) error
+}
+
+type GetProjectProfile200JSONResponse ProjectProfile
+
+func (response GetProjectProfile200JSONResponse) VisitGetProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetProjectProfile502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response GetProjectProfile502JSONResponse) VisitGetProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditProjectProfileRequestObject struct {
+	Body *EditProjectProfileJSONRequestBody
+}
+
+type EditProjectProfileResponseObject interface {
+	VisitEditProjectProfileResponse(w http.ResponseWriter) error
+}
+
+type EditProjectProfile200JSONResponse ProjectProfile
+
+func (response EditProjectProfile200JSONResponse) VisitEditProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditProjectProfile400JSONResponse Error
+
+func (response EditProjectProfile400JSONResponse) VisitEditProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type EditProjectProfile502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response EditProjectProfile502JSONResponse) VisitEditProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveProjectProfileRequestObject struct {
+	Body *ApproveProjectProfileJSONRequestBody
+}
+
+type ApproveProjectProfileResponseObject interface {
+	VisitApproveProjectProfileResponse(w http.ResponseWriter) error
+}
+
+type ApproveProjectProfile200JSONResponse ProjectProfile
+
+func (response ApproveProjectProfile200JSONResponse) VisitApproveProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveProjectProfile400JSONResponse Error
+
+func (response ApproveProjectProfile400JSONResponse) VisitApproveProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveProjectProfile502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ApproveProjectProfile502JSONResponse) VisitApproveProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DiscoverProjectProfileRequestObject struct {
+}
+
+type DiscoverProjectProfileResponseObject interface {
+	VisitDiscoverProjectProfileResponse(w http.ResponseWriter) error
+}
+
+type DiscoverProjectProfile202JSONResponse ProjectProfile
+
+func (response DiscoverProjectProfile202JSONResponse) VisitDiscoverProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DiscoverProjectProfile400JSONResponse Error
+
+func (response DiscoverProjectProfile400JSONResponse) VisitDiscoverProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DiscoverProjectProfile502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response DiscoverProjectProfile502JSONResponse) VisitDiscoverProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyProjectProfileRequestObject struct {
+}
+
+type VerifyProjectProfileResponseObject interface {
+	VisitVerifyProjectProfileResponse(w http.ResponseWriter) error
+}
+
+type VerifyProjectProfile202JSONResponse ProjectProfile
+
+func (response VerifyProjectProfile202JSONResponse) VisitVerifyProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyProjectProfile400JSONResponse Error
+
+func (response VerifyProjectProfile400JSONResponse) VisitVerifyProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyProjectProfile502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response VerifyProjectProfile502JSONResponse) VisitVerifyProjectProfileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -6762,6 +7235,21 @@ type StrictServerInterface interface {
 	// Set rates for one model, including historical observations.
 	// (PUT /api/v1/prices)
 	SetModelPrice(ctx context.Context, request SetModelPriceRequestObject) (SetModelPriceResponseObject, error)
+	// Read the rig's project profile with its confirmed version, matching verification report and last verification log.
+	// (GET /api/v1/profile)
+	GetProjectProfile(ctx context.Context, request GetProjectProfileRequestObject) (GetProjectProfileResponseObject, error)
+	// Save a draft if the displayed profile is still current. Gates keep the confirmed profile until approval.
+	// (PUT /api/v1/profile)
+	EditProjectProfile(ctx context.Context, request EditProjectProfileRequestObject) (EditProjectProfileResponseObject, error)
+	// Confirm the verified profile. Every gate on the rig runs its commands from then on.
+	// (POST /api/v1/profile/approve)
+	ApproveProjectProfile(ctx context.Context, request ApproveProjectProfileRequestObject) (ApproveProjectProfileResponseObject, error)
+	// Queue the setup scout to propose a profile from the rig's latest commit. The scout spends tokens.
+	// (POST /api/v1/profile/discover)
+	DiscoverProjectProfile(ctx context.Context, request DiscoverProjectProfileRequestObject) (DiscoverProjectProfileResponseObject, error)
+	// Start running the displayed profile's commands in a disposable worktree; follow it with getProjectProfile.
+	// (POST /api/v1/profile/verify)
+	VerifyProjectProfile(ctx context.Context, request VerifyProjectProfileRequestObject) (VerifyProjectProfileResponseObject, error)
 	// AI Manual QA automations (QA orders), including disabled ones.
 	// (GET /api/v1/qa-orders)
 	ListQaOrders(ctx context.Context, request ListQaOrdersRequestObject) (ListQaOrdersResponseObject, error)
@@ -7429,6 +7917,140 @@ func (sh *strictHandler) SetModelPrice(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetModelPriceResponseObject); ok {
 		if err := validResponse.VisitSetModelPriceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProjectProfile operation middleware
+func (sh *strictHandler) GetProjectProfile(w http.ResponseWriter, r *http.Request) {
+	var request GetProjectProfileRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetProjectProfile(ctx, request.(GetProjectProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProjectProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProjectProfileResponseObject); ok {
+		if err := validResponse.VisitGetProjectProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EditProjectProfile operation middleware
+func (sh *strictHandler) EditProjectProfile(w http.ResponseWriter, r *http.Request) {
+	var request EditProjectProfileRequestObject
+
+	var body EditProjectProfileJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EditProjectProfile(ctx, request.(EditProjectProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EditProjectProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EditProjectProfileResponseObject); ok {
+		if err := validResponse.VisitEditProjectProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveProjectProfile operation middleware
+func (sh *strictHandler) ApproveProjectProfile(w http.ResponseWriter, r *http.Request) {
+	var request ApproveProjectProfileRequestObject
+
+	var body ApproveProjectProfileJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApproveProjectProfile(ctx, request.(ApproveProjectProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveProjectProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveProjectProfileResponseObject); ok {
+		if err := validResponse.VisitApproveProjectProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DiscoverProjectProfile operation middleware
+func (sh *strictHandler) DiscoverProjectProfile(w http.ResponseWriter, r *http.Request) {
+	var request DiscoverProjectProfileRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DiscoverProjectProfile(ctx, request.(DiscoverProjectProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DiscoverProjectProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DiscoverProjectProfileResponseObject); ok {
+		if err := validResponse.VisitDiscoverProjectProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerifyProjectProfile operation middleware
+func (sh *strictHandler) VerifyProjectProfile(w http.ResponseWriter, r *http.Request) {
+	var request VerifyProjectProfileRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.VerifyProjectProfile(ctx, request.(VerifyProjectProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerifyProjectProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerifyProjectProfileResponseObject); ok {
+		if err := validResponse.VisitVerifyProjectProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -40,7 +40,7 @@ func (r designFixtureRunner) Run(ctx context.Context, args ...string) ([]byte, e
 		args = slices.Clone(args)
 		args[4] = "<edit>"
 	}
-	return r.Fake.Run(ctx, args...)
+	return profileFixtureRunner{r.Fake}.Run(ctx, args...)
 }
 
 func checkMCPInventory(t *testing.T, tools []*mcp.Tool) {
@@ -90,6 +90,7 @@ func TestMCPOperatorActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newFake()
+	addProfileResponses(f)
 	settings := `{"caps":{},"filters":{},"forge":"github","repository":"example/widgets"}`
 	for _, act := range []string{"create", "edit"} {
 		f.Set("bulletfarm order "+act+" review-demo --settings "+settings, "")
@@ -201,6 +202,17 @@ func TestMCPOperatorActions(t *testing.T) {
 		call(name, map[string]any{"id": "bf-run-1"})
 	}
 	call("get_run_design", map[string]any{"id": "bf-run-1"})
+	profile := call("get_project_profile", map[string]any{})
+	profileJSON, _ := json.Marshal(profile.StructuredContent)
+	var profileRead apigen.ProjectProfile
+	if err := json.Unmarshal(profileJSON, &profileRead); err != nil || profileRead.Verification == nil ||
+		profileRead.Verification.Commands[0].Dirty[0] != "out/tool" || profileRead.Confirmed == nil {
+		t.Fatalf("get_project_profile omitted the report or confirmed profile: %s, %v", profileJSON, err)
+	}
+	call("edit_project_profile", map[string]any{"content": profileDraft, "sha256": profileDigest})
+	call("verify_project_profile", map[string]any{})
+	call("approve_project_profile", map[string]any{"sha256": profileDigest})
+	call("discover_project_profile", map[string]any{})
 	call("edit_run_design", map[string]any{"id": "bf-run-1", "content": "# Revised design\n", "sha256": digest})
 	call("set_model_price", map[string]any{"model": "example/model", "input": "1", "output": "2", "cacheRead": "0.1", "cacheWrite": "1.5"})
 	call("set_budget", map[string]any{"scope": "run", "run": "bf-run-1", "limit": 500})

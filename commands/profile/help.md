@@ -1,17 +1,24 @@
 Review the rig's project profile.
 
   bulletfarm profile show [--json]
-  bulletfarm profile edit [--file PATH]
-  bulletfarm profile verify [--json]
-  bulletfarm profile approve
-  bulletfarm profile discover
+  bulletfarm profile edit [--file PATH] [--if-sha256 DIGEST] [--json]
+  bulletfarm profile verify [--background] [--json]
+  bulletfarm profile approve [--if-sha256 DIGEST] [--json]
+  bulletfarm profile discover [--json]
 
 Show displays the current candidate and the verification results from the
 same profile bytes. Edit opens $VISUAL or $EDITOR, or imports --file into
-the draft. Verify runs the candidate commands in a disposable worktree.
-Approve installs those exact verified bytes in the rig's .bulletfarm/profile.toml.
-Commit that file in the project to make it available to future run worktrees.
-Discover queues the setup scout on the city's selected rig.
+the draft. Verify runs the candidate commands in a disposable worktree;
+with --background it returns at once and show follows it. Approve installs
+those exact verified bytes in the rig's .bulletfarm/profile.toml. Commit
+that file in the project to make it available to future run worktrees.
+Discover queues the setup scout on the city's selected rig; the scout
+spends tokens.
+
+--if-sha256 refuses an edit or approval when the displayed profile no
+longer has that digest (profile_sha256 in show --json). With --json, edit,
+approve, discover and verify --background print the same document as
+show --json, with a message.
 
 Use --city and --rig to select a rig. Setup queues discovery when the rig has
 a commit and no existing profile. Start the city to let the scout run.

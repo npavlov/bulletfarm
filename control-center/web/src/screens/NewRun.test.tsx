@@ -74,6 +74,22 @@ it("cannot be dismissed during dispatch and focuses a submission failure", async
   expect(closed).not.toHaveBeenCalled();
 });
 
+it("leads to the project profile when a feature cannot start without a confirmed one", async () => {
+  const user = userEvent.setup();
+  const closed = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "gc_unavailable", message: "Gas City did not complete the request.",
+    detail: "gc bulletfarm dispatch: exit status 1: dispatch: rig profile is unconfirmed" }, { status: 502 })));
+  render(<NewRun onClose={closed} onStarted={() => undefined} />);
+  await chooseType("Feature");
+  await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start feature" }));
+  const review = await screen.findByRole("link", { name: "Review project profile" });
+  expect(review).toHaveAttribute("href", "#/settings/project");
+  await user.click(review);
+  expect(closed).toHaveBeenCalled();
+});
+
 it("uses the saved approval preference while keeping a per-dispatch choice", async () => {
   const user = userEvent.setup();
   window.localStorage.setItem("bulletfarm.run-mode", "automatic");

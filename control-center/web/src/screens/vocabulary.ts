@@ -90,6 +90,33 @@ export function automationOutcomeWord(outcome: string): StateWord {
   }
 }
 
+/** The project profile as a whole: whether gates run the profile on screen. */
+export function profileStateWord(state: string): StateWord {
+  switch (state) {
+    case "confirmed": return { word: "Confirmed", tone: "ok" };
+    case "draft": return { word: "Draft", tone: "wait" };
+    case "awaiting scout": return { word: "Awaiting scout", tone: "wait" };
+    case "initial draft": return { word: "Initial draft", tone: "idle" };
+    default: return { word: humanize(state) || "Unknown", tone: "idle" };
+  }
+}
+
+/**
+ * One command in a profile verification report. A start command still
+ * serving after its grace period "Kept running", which is how it passes; a
+ * command that exited 0 but left files behind fails verification.
+ */
+export function profileOutcomeWord(outcome: string, leftChanges = false): StateWord {
+  if (leftChanges && (outcome === "passed" || outcome === "running")) return { word: "Left changes", tone: "bad" };
+  switch (outcome) {
+    case "passed": return { word: "Passed", tone: "ok" };
+    case "running": return { word: "Kept running", tone: "ok" };
+    case "failed": return { word: "Failed", tone: "bad" };
+    case "timeout": return { word: "Timed out", tone: "bad" };
+    default: return { word: humanize(outcome) || "Unknown", tone: "idle" };
+  }
+}
+
 /** gc order triggers, for the Schedule tab. */
 export function triggerWord(trigger: string): string {
   switch (trigger) {

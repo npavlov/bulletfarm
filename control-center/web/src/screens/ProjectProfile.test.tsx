@@ -1,0 +1,200 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import type { components } from "../api/schema";
+import { expectNoA11yViolations } from "../test/a11y";
+import { renderWithToasts as render } from "../test/render";
+import { ProjectProfile } from "./ProjectProfile";
+
+type Profile = components["schemas"]["ProjectProfile"];
+
+afterEach(() => vi.unstubAllGlobals());
+
+const draftDigest = "a".repeat(64);
+const confirmedDigest = "b".repeat(64);
+const commit = "c".repeat(40);
+
+const parsed = {
+  schema: 1,
+  languages: ["Go"],
+  surfaces: { service: ["service/**"] },
+  commands: { build: "./scripts/build", test: "./scripts/check" },
+};
+
+function profile(overrides: Partial<Profile> = {}): Profile {
+  return {
+    state: "draft",
+    source: "draft",
+    profile: 'schema = 1\nlanguages = ["Go"]\n\n[surfaces]\nservice = ["service/**"]\n\n[commands]\nbuild = "./scripts/build"\ntest = "./scripts/check"\n',
+    profile_sha256: draftDigest,
+    parsed,
+    invalid: null,
+    verification: null,
+    confirmed: { profile: "schema = 1\n# the old one\n", profile_sha256: confirmedDigest },
+    rig_revision: commit,
+    verification_run: null,
+    discovery: null,
+    ...overrides,
+  };
+}
+
+const failedReport = {
+  profile_sha256: draftDigest,
+  revision: commit,
+  passed: false,
+  failure: "build left changes in the worktree: out/tool; test timed out",
+  dirty: ["out/tool"],
+  commands: [
+    { name: "build", command: "./scripts/build", exit_code: 0, outcome: "passed", duration_ms: 1200, dirty: ["out/tool"] },
+    { name: "test", command: "./scripts/check", exit_code: null, outcome: "timeout", duration_ms: 300000, dirty: [] },
+  ],
+};
+
+const passedReport = {
+  ...failedReport,
+  passed: true,
+  failure: null,
+  dirty: [],
+  commands: [
+    { name: "build", command: "./scripts/build", exit_code: 0, outcome: "passed", duration_ms: 1200, dirty: [] },
+    { name: "test", command: "./scripts/check", exit_code: 0, outcome: "passed", duration_ms: 800, dirty: [] },
+  ],
+};
+
+it("shows the draft beside the confirmed profile, with each command's outcome, duration and left-over files", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(profile({
+    verification: failedReport,
+    verification_run: { running: false, profile_sha256: draftDigest, started_at: "2026-12-08T10:00:00Z", log: "profile verification: running build: ./scripts/build\n" },
+  }))));
+  const { container } = render(<ProjectProfile />);
+  expect(await screen.findByText("Draft")).toBeVisible();
+  expect(screen.getByText(`The confirmed profile ${confirmedDigest.slice(0, 12)}, not this draft`)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Confirmed profile" })).toBeVisible();
+  const commands = screen.getByRole("table", { name: "Profile commands" });
+  expect(within(commands).getByText("./scripts/check")).toBeVisible();
+  const results = screen.getByRole("table", { name: "Verification results" });
+  const build = within(results).getByText("build").closest("tr") as HTMLElement;
+  expect(within(build).getByText("Left changes")).toBeVisible();
+  expect(within(build).getByText("out/tool")).toBeVisible();
+  expect(within(build).getByText("1.2 s")).toBeVisible();
+  const test = within(results).getByText("test").closest("tr") as HTMLElement;
+  expect(within(test).getByText("Timed out")).toBeVisible();
+  expect(within(test).getAllByText("None")).toHaveLength(2);
+  expect(screen.getAllByText(/build left changes in the worktree: out\/tool/).length).toBeGreaterThan(0);
+  expect(screen.getByRole("button", { name: "Approve…" })).toBeDisabled();
+  expect(screen.getByText("profile verification: running build: ./scripts/build")).toBeInTheDocument();
+  await expectNoA11yViolations(container);
+});
+
+it("starts verification, follows its log and says how it ended", async () => {
+  const user = userEvent.setup();
+  const running = profile({ verification_run: { running: true, profile_sha256: draftDigest, started_at: "2026-12-08T10:00:00Z", log: "profile verification: running build: ./scripts/build\n" } });
+  const finished = profile({ verification: passedReport,
+    verification_run: { running: false, profile_sha256: draftDigest, started_at: "2026-12-08T10:00:00Z", log: "profile verification: passed\n" } });
+  // Before verification, once while it runs, then finished.
+  const reads = [profile()];
+  const request = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/v1/profile/verify" && init?.method === "POST") {
+      reads.push(running);
+      return Response.json(running, { status: 202 });
+    }
+    return Response.json(reads.shift() ?? finished);
+  });
+  vi.stubGlobal("fetch", request);
+  render(<ProjectProfile />);
+  await user.click(await screen.findByRole("button", { name: "Verify" }));
+  expect(await screen.findByText("Verification started.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Verifying" })).toBeDisabled();
+  expect(screen.getByText("profile verification: running build: ./scripts/build")).toBeInTheDocument();
+  expect(await screen.findByText("Verification passed.", {}, { timeout: 4000 })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Approve…" })).toBeEnabled();
+});
+
+it("approves only after a confirmation that says every gate changes", async () => {
+  const user = userEvent.setup();
+  const request = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async url => {
+    if (url === "/api/v1/profile/approve") {
+      return Response.json(profile({ state: "confirmed", source: "installed", verification: passedReport,
+        confirmed: { profile: "x", profile_sha256: draftDigest } }));
+    }
+    return Response.json(profile({ verification: passedReport }));
+  });
+  vi.stubGlobal("fetch", request);
+  render(<ProjectProfile />);
+  expect(await screen.findByText(/Verification passed on the rig's current commit/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Approve…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Approve project profile?" });
+  expect(dialog).toHaveTextContent("This changes what every gate runs");
+  expect(dialog).toHaveTextContent("2 commands, verified on commit " + commit.slice(0, 12));
+  expect(request.mock.calls.some(([url]) => url === "/api/v1/profile/approve")).toBe(false);
+  await user.click(within(dialog).getByRole("button", { name: "Approve profile" }));
+  expect(await screen.findByText("Profile confirmed. Commit .bulletfarm/profile.toml in the rig.")).toBeVisible();
+  const call = request.mock.calls.find(([url]) => url === "/api/v1/profile/approve");
+  expect(JSON.parse(String(call?.[1]?.body))).toEqual({ sha256: draftDigest });
+  expect(screen.getByText("Confirmed")).toBeVisible();
+  expect(screen.getByText("This profile")).toBeVisible();
+});
+
+it("queues discovery only after saying it spends tokens", async () => {
+  const user = userEvent.setup();
+  const request = vi.fn(async (url: string) => url === "/api/v1/profile/discover"
+    ? Response.json(profile({ discovery: { bead_id: "wd-scout", routed: true, candidate: false }, message: "Queued setup scout wd-scout." }), { status: 202 })
+    : Response.json(profile()));
+  vi.stubGlobal("fetch", request);
+  render(<ProjectProfile />);
+  await user.click(await screen.findByRole("button", { name: "Discover again…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Discover the profile again?" });
+  expect(dialog).toHaveTextContent("It spends tokens");
+  expect(dialog).toHaveTextContent("Your saved draft stays on screen");
+  await user.click(within(dialog).getByRole("button", { name: "Queue setup scout" }));
+  expect(await screen.findByText("Queued setup scout wd-scout.")).toBeVisible();
+  expect(screen.getByText("Queued as wd-scout")).toBeVisible();
+});
+
+it("saves a draft from the form or as TOML with the digest of the profile on screen", async () => {
+  const user = userEvent.setup();
+  const saved: { content: string; sha256: string }[] = [];
+  const request = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "PUT") {
+      saved.push(JSON.parse(String(init.body)));
+      return Response.json(profile({ message: "Saved draft." }));
+    }
+    return Response.json(profile());
+  });
+  vi.stubGlobal("fetch", request);
+  render(<ProjectProfile />);
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  let dialog = await screen.findByRole("dialog", { name: "Edit project profile" });
+  const lint = within(dialog).getByRole("textbox", { name: "Command: lint" });
+  await user.type(lint, "./scripts/inspect");
+  await user.click(within(dialog).getByRole("button", { name: "Save draft" }));
+  expect(await screen.findByText("Draft saved. Verify it before approving.")).toBeVisible();
+  expect(saved[0]?.sha256).toBe(draftDigest);
+  expect(saved[0]?.content).toContain('lint = "./scripts/inspect"');
+  expect(saved[0]?.content).toContain('service = ["service/**"]');
+
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  dialog = await screen.findByRole("dialog", { name: "Edit project profile" });
+  await user.click(within(dialog).getByRole("radio", { name: "TOML" }));
+  const text = within(dialog).getByRole("textbox", { name: "profile.toml" });
+  await user.clear(text);
+  await user.type(text, "schema = 1");
+  await user.click(within(dialog).getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(saved).toHaveLength(2));
+  expect(saved[1]?.content).toBe("schema = 1");
+});
+
+it("keeps the editor open with the pack's reason when a draft is refused", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PUT"
+    ? Response.json({ error: "profile_rejected", message: "Invalid profile: line 2: unknown key foo." }, { status: 400 })
+    : Response.json(profile({ parsed: null, invalid: "line 2: unknown key foo" }))));
+  render(<ProjectProfile />);
+  expect(await screen.findByText("The profile is invalid: line 2: unknown key foo. Edit it to fix it.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Verify" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  const dialog = await screen.findByRole("dialog", { name: "Edit project profile" });
+  expect(within(dialog).getByRole("radio", { name: "Form" })).toBeDisabled();
+  await user.click(within(dialog).getByRole("button", { name: "Save draft" }));
+  expect(await within(dialog).findByText("Invalid profile: line 2: unknown key foo.")).toBeVisible();
+});
