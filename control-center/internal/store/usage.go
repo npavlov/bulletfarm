@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -103,6 +105,46 @@ func (s *Store) RecordAttempts(ctx context.Context, attempts []UsageAttempt) err
 		}
 	}
 	return tx.Commit()
+}
+
+// TranscriptImport is the file state of a session's transcript when it was
+// last imported. Final marks an import made after the session had closed with
+// complete claim data; an unchanged final transcript need not be read again.
+// Path is empty for an ended session that claimed nothing and left no file.
+type TranscriptImport struct {
+	SessionID, Path string
+	Size            int64
+	ModifiedAt      time.Time
+	Final           bool
+}
+
+// TranscriptImported returns the last recorded import of a session's
+// transcript, if any.
+func (s *Store) TranscriptImported(ctx context.Context, sessionID string) (TranscriptImport, bool, error) {
+	t := TranscriptImport{SessionID: sessionID}
+	var modified string
+	err := s.DB.QueryRowContext(ctx, `SELECT path,size,modified_at,final FROM usage_transcripts WHERE session_id=?`, sessionID).
+		Scan(&t.Path, &t.Size, &modified, &t.Final)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TranscriptImport{}, false, nil
+	}
+	if err != nil {
+		return TranscriptImport{}, false, err
+	}
+	t.ModifiedAt, err = time.Parse(time.RFC3339Nano, modified)
+	return t, err == nil, err
+}
+
+// RecordTranscriptImport remembers the transcript file state just imported.
+func (s *Store) RecordTranscriptImport(ctx context.Context, t TranscriptImport) error {
+	if t.SessionID == "" || t.Size < 0 || (t.Path == "" && !t.Final) {
+		return fmt.Errorf("invalid transcript import for session %q", t.SessionID)
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO usage_transcripts(session_id,path,size,modified_at,final,imported_at)
+		VALUES (?,?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET
+		path=excluded.path,size=excluded.size,modified_at=excluded.modified_at,final=excluded.final,imported_at=excluded.imported_at`,
+		t.SessionID, t.Path, t.Size, t.ModifiedAt.UTC().Format(time.RFC3339Nano), t.Final, time.Now().UTC().Format(time.RFC3339Nano))
+	return err
 }
 
 // RunTokens includes cached tokens. A nil result means nothing was observed.

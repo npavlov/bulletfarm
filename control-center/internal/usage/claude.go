@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -21,7 +20,6 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/store"
 )
 
-type session struct{ ID, Template, Provider, Rig string }
 type claim struct {
 	Status   string `json:"status"`
 	ID       string `json:"id"`
@@ -193,56 +191,76 @@ func ImportClaude(ctx context.Context, r gcexec.Runner, rig string, st *store.St
 	return importProviders(ctx, r, rig, st, map[string]bool{"claude": true})
 }
 
-// importProviders resolves transcripts from the gc session store, not the
-// user's global list of personal chats. Each session is independently
+// importProviders resolves transcripts of gc sessions, open and closed, not
+// the user's global list of personal chats. Each session is independently
 // committed so a missing archived transcript cannot starve newer sessions.
 func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store.Store, providers map[string]bool) error {
-	out, err := r.Run(ctx, "session", "list", "--state", "all", "--json")
+	sessions, err := listSessions(ctx, r)
+	if sessions == nil && err != nil {
+		return err
+	}
+	var failures []error
 	if err != nil {
-		return err
-	}
-	var list struct {
-		OK       bool
-		Sessions []session
-	}
-	if err = json.Unmarshal(out, &list); err != nil {
-		return err
-	}
-	if !list.OK {
-		return errors.New("session list did not succeed")
+		failures = append(failures, err)
 	}
 	var owned []session
-	for _, s := range list.Sessions {
+	for _, s := range sessions {
 		if providers[s.Provider] && strings.HasPrefix(path.Base(s.Template), "bulletfarm.") && (rig == "" || s.Rig == rig) {
 			owned = append(owned, s)
 		}
 	}
-	if len(owned) == 0 {
-		return nil
-	}
 	// Claims are rig-scoped; a city can contain several independent stores.
-	claimsByRig := map[string]map[string][]assignment{}
-	var failures []error
+	type rigClaims struct {
+		bySession map[string][]assignment
+		complete  bool
+	}
+	claimsByRig := map[string]rigClaims{}
 	for _, s := range owned {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if s.Closed {
+			done, err := finalImportCurrent(ctx, st, s.ID)
+			if err != nil {
+				failures = append(failures, fmt.Errorf("session %s: %w", s.ID, err))
+				continue
+			}
+			if done {
+				continue
+			}
+		}
 		claims, known := claimsByRig[s.Rig]
 		if !known {
-			claims, err = loadClaims(ctx, r, s.Rig)
+			bySession, err := loadClaims(ctx, r, s.Rig)
 			if err != nil {
 				failures = append(failures, fmt.Errorf("claims for rig %s: %w", s.Rig, err))
 			}
+			claims = rigClaims{bySession, err == nil}
 			claimsByRig[s.Rig] = claims
 		}
-		if err := importSession(ctx, r, s, claims[s.ID], st); err != nil {
+		if err := importSession(ctx, r, s, claims.bySession[s.ID], claims.complete, st); err != nil {
 			failures = append(failures, fmt.Errorf("session %s: %w", s.ID, err))
 		}
 	}
 	return errors.Join(failures...)
 }
 
-func importSession(ctx context.Context, r gcexec.Runner, s session, claims []assignment, st *store.Store) error {
+// finalImportCurrent reports whether a closed session's transcript was
+// already imported after it closed and has not changed since. A transcript
+// removed after its final import keeps the usage already recorded.
+func finalImportCurrent(ctx context.Context, st *store.Store, sessionID string) (bool, error) {
+	prev, ok, err := st.TranscriptImported(ctx, sessionID)
+	if err != nil || !ok || !prev.Final {
+		return false, err
+	}
+	info, err := os.Stat(prev.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	return err == nil && info.Size() == prev.Size && info.ModTime().Equal(prev.ModifiedAt), nil
+}
+
+func importSession(ctx context.Context, r gcexec.Runner, s session, claims []assignment, claimsComplete bool, st *store.Store) error {
 	role := strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")
 	attempts := make([]store.UsageAttempt, 0, len(claims))
 	for _, a := range claims {
@@ -255,21 +273,16 @@ func importSession(ctx context.Context, r gcexec.Runner, s session, claims []ass
 	if err := st.RecordAttempts(ctx, attempts); err != nil {
 		return err
 	}
-	out, err := r.Run(ctx, "session", "logs", s.ID, "--tail", "1", "--json")
+	transcript, err := locateTranscript(ctx, r, s)
+	if err != nil && s.Closed && claimsComplete && len(attempts) == 0 {
+		// An ended session that claimed no work and left no transcript, such
+		// as one that failed to start, has nothing to import now or later.
+		return st.RecordTranscriptImport(ctx, store.TranscriptImport{SessionID: s.ID, Final: true})
+	}
 	if err != nil {
 		return err
 	}
-	var log struct {
-		OK   bool
-		Path string `json:"transcript_path"`
-	}
-	if err = json.Unmarshal(out, &log); err != nil {
-		return err
-	}
-	if !log.OK || !filepath.IsAbs(log.Path) {
-		return errors.New("gc did not identify the transcript")
-	}
-	f, err := os.Open(log.Path)
+	f, err := os.Open(transcript)
 	if err != nil {
 		return err
 	}
@@ -291,7 +304,13 @@ func importSession(ctx context.Context, r gcexec.Runner, s session, claims []ass
 	if err != nil {
 		return err
 	}
-	return st.RecordUsage(ctx, records)
+	if err = st.RecordUsage(ctx, records); err != nil {
+		return err
+	}
+	// The size read is recorded, so a line appended meanwhile changes the
+	// file state and the transcript is read again next time.
+	return st.RecordTranscriptImport(ctx, store.TranscriptImport{SessionID: s.ID, Path: transcript,
+		Size: info.Size(), ModifiedAt: info.ModTime(), Final: s.Closed && claimsComplete})
 }
 
 func readClaude(ctx context.Context, src io.Reader, s session, claims []assignment) ([]store.UsageRecord, error) {

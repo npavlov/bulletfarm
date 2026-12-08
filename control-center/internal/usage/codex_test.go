@@ -36,6 +36,7 @@ func TestImportCodexPrefersResponseUsageAndPreservesGaps(t *testing.T) {
 	}
 	f := gcexec.NewFake()
 	f.Set("session list --state all --json", `{"ok":true,"sessions":[{"id":"codex-session","rig":"demo","provider":"codex","template":"demo/bulletfarm.backend"},{"id":"personal","provider":"codex","template":"unrelated"}]}`)
+	f.Set(sessionBeadsCmd, `[]`)
 	log, _ := json.Marshal(map[string]any{"ok": true, "transcript_path": transcript})
 	f.Set("session logs codex-session --tail 1 --json", string(log))
 	f.Set("--rig demo bd list --all --include-ephemeral --limit 0 --has-metadata-key gc.session_id --json", `[
