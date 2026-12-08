@@ -301,6 +301,45 @@ func TestPollerDiffs(t *testing.T) {
 	}
 }
 
+// batchFake reads every run's units at once and fails a per-run read, so a
+// test sees which one the poller used.
+type batchFake struct{ *fakeSource }
+
+func (f batchFake) GetRunUnits(context.Context, string) ([]apigen.Unit, error) {
+	return nil, errors.New("read per run")
+}
+
+func (f batchFake) RunsAndUnits(ctx context.Context) ([]apigen.Run, []apigen.Unit, error) {
+	runs, err := f.ListRuns(ctx)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var units []apigen.Unit
+	for _, run := range runs {
+		units = append(units, f.units[run.Id]...)
+	}
+	return runs, units, err
+}
+
+func TestPollerReadsUnitsInOneBatchWhenOffered(t *testing.T) {
+	src := batchFake{&fakeSource{
+		runs:  []apigen.Run{{Id: "r1", Status: "open"}, {Id: "r2", Status: "open"}},
+		units: map[string][]apigen.Unit{"r1": {{Id: "u1", RunId: "r1", Status: "open"}}},
+	}}
+	b := NewBroker(0)
+	sub := b.Subscribe("")
+	defer sub.Close()
+	p := &Poller{Source: src, Broker: b}
+	ctx := context.Background()
+	p.Poll(ctx)
+	src.mu.Lock()
+	src.units["r2"] = []apigen.Unit{{Id: "u2", RunId: "r2", Status: "open"}}
+	src.mu.Unlock()
+	p.Poll(ctx)
+	if g := types(drain(sub)); g != "unit.added:u2" {
+		t.Fatalf("events = %q", g)
+	}
+}
+
 func TestPollerSourceErrorKeepsState(t *testing.T) {
 	src := &fakeSource{runs: []apigen.Run{{Id: "r1"}}, units: map[string][]apigen.Unit{}}
 	b := NewBroker(0)

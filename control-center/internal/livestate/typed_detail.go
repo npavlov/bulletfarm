@@ -27,14 +27,21 @@ func (c *Client) getReviewRun(ctx context.Context, id string, projection runProj
 	if err != nil {
 		return apigen.RunDetail{}, err
 	}
-	if len(rows) != 1 || rows[0].ID != id || rows[0].Meta["bf.review_watch"] == "" {
+	if len(rows) != 1 || rows[0].ID != id {
 		return apigen.RunDetail{}, ErrNotFound
 	}
-	root := rows[0]
+	return c.reviewRun(ctx, rows[0], projection)
+}
+
+// reviewRun builds a review intake's detail from its already read bead.
+func (c *Client) reviewRun(ctx context.Context, root runBead, projection runProjection) (apigen.RunDetail, error) {
+	if root.Meta["bf.review_watch"] == "" {
+		return apigen.RunDetail{}, ErrNotFound
+	}
 	run := (featureConvoy{runBead: root}).summary(nil)
 	applyRunType(&run, featureConvoy{runBead: root})
 	detail := apigen.RunDetail{Run: run, Units: []apigen.Unit{}}
-	if err := c.enrichRun(ctx, &detail, projection); err != nil {
+	if err := c.enrichFromRoot(ctx, &detail, projection, &root); err != nil {
 		return apigen.RunDetail{}, err
 	}
 	return detail, nil

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -59,6 +60,9 @@ type Exec struct {
 	CityDir string
 	// Timeout bounds one invocation. Zero means 30 seconds.
 	Timeout time.Duration
+	// Logger, when set, records every invocation at debug level with its
+	// duration, so slow reads can be traced to the gc command behind them.
+	Logger *slog.Logger
 }
 
 type timeoutKey struct{}
@@ -96,7 +100,12 @@ func (e Exec) Run(ctx context.Context, args ...string) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
+	start := time.Now()
 	err := cmd.Run()
+	if e.Logger != nil {
+		e.Logger.LogAttrs(ctx, slog.LevelDebug, "gc", slog.String("args", strings.Join(args, " ")),
+			slog.Duration("duration", time.Since(start)), slog.Int("exit", cmd.ProcessState.ExitCode()))
+	}
 	if err == nil {
 		return stdout.Bytes(), nil
 	}

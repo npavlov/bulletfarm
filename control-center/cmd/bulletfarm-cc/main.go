@@ -145,7 +145,7 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	log.Info("store open", "path", st.Path)
 
 	source := &livestate.Client{
-		Runner:  gcexec.Exec{Binary: cfg.GCBinary, CityDir: cfg.CityDir},
+		Runner:  gcexec.Exec{Binary: cfg.GCBinary, CityDir: cfg.CityDir, Logger: log},
 		CityDir: cfg.CityDir,
 		Rig:     cfg.Rig,
 	}

@@ -11,26 +11,35 @@ import (
 
 // A review dispatched by `bulletfarm review` is a task bead. gc 1.5.1 refuses
 // a convoy read of it with "is not a convoy", in its envelope or on stderr.
+// With a rig selected the run is read with a bead show, which finds the task
+// bead directly.
 func TestReviewTaskBeadOpensWhenGCSaysItIsNotAConvoy(t *testing.T) {
+	const intake = `{"id":"demo-9f5","title":"Review example/widgets #7","status":"in_progress","issue_type":"task","metadata":{
+		"bf.review_watch":"github/github.com/example/widgets","bf.order_name":"review-widgets","bf.forge":"github","bf.host":"github.com",
+		"bf.repository":"example/widgets","bf.change_number":7,"bf.head_sha":"abc","bf.workflow_id":"review-workflow"}}`
 	tests := []struct {
-		name string
-		err  *gcexec.ExitError
+		name, rig string
+		err       *gcexec.ExitError
 	}{
-		{"stderr only", &gcexec.ExitError{ExitCode: 1, Stderr: "gc convoy status: bead demo-9f5 is not a convoy"}},
-		{"failure envelope", &gcexec.ExitError{ExitCode: 1, Stdout: []byte(`{"ok":false,"error":{"code":"command_failed","message":"gc convoy status: bead demo-9f5 is not a convoy"}}`)}},
+		{"stderr only", "", &gcexec.ExitError{ExitCode: 1, Stderr: "gc convoy status: bead demo-9f5 is not a convoy"}},
+		{"failure envelope", "", &gcexec.ExitError{ExitCode: 1, Stdout: []byte(`{"ok":false,"error":{"code":"command_failed","message":"gc convoy status: bead demo-9f5 is not a convoy"}}`)}},
+		{"rig bead show", "demo", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := gcexec.NewFake()
-			f.SetResponse("convoy status demo-9f5 --json --rig demo", gcexec.Response{Err: tt.err})
-			list := "--rig demo bd list --all --include-ephemeral --include-gates --limit 0 --json "
-			f.Set(list+"--id demo-9f5", `[{"id":"demo-9f5","title":"Review example/widgets #7","status":"in_progress","issue_type":"task","metadata":{
-				"bf.review_watch":"github/github.com/example/widgets","bf.order_name":"review-widgets","bf.forge":"github","bf.host":"github.com",
-				"bf.repository":"example/widgets","bf.change_number":7,"bf.head_sha":"abc","bf.workflow_id":"review-workflow"}}]`)
+			list := "bd list --all --include-ephemeral --include-gates --limit 0 --json "
+			if tt.rig != "" {
+				list = "--rig " + tt.rig + " " + list
+				f.Set("--rig "+tt.rig+" bd show --include-dependents --json --id=demo-9f5", "["+intake+"]")
+			} else {
+				f.SetResponse("convoy status demo-9f5 --json", gcexec.Response{Err: tt.err})
+				f.Set(list+"--id demo-9f5", "["+intake+"]")
+			}
 			f.Set(list+"--metadata-field bf.run_id=demo-9f5", "[]")
 			f.Set(list+"--metadata-field gc.root_bead_id=review-workflow", "[]")
 			for _, read := range []func(*Client, context.Context, string) (apigen.RunDetail, error){(*Client).GetRun, (*Client).GetRunProgress} {
-				detail, err := read(&Client{Runner: f, Rig: "demo"}, context.Background(), "demo-9f5")
+				detail, err := read(&Client{Runner: f, Rig: tt.rig}, context.Background(), "demo-9f5")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -42,11 +51,12 @@ func TestReviewTaskBeadOpensWhenGCSaysItIsNotAConvoy(t *testing.T) {
 	}
 }
 
-// listFake answers the runs list for the given convoys (gc convoy list) and
-// their batch show rows; reviews and failed step controls are optional.
+// listFake answers the runs list for the given convoys (the rig's convoy
+// list) and their batch show rows; reviews and failed step controls are
+// optional.
 func listFake(convoys, shown []string, show, reviews, failed string) *gcexec.Fake {
 	f := gcexec.NewFake()
-	f.Set("convoy list --json --rig app", `{"ok":true,"convoys":[`+strings.Join(convoys, ",")+`]}`)
+	f.Set("--rig app bd list --type convoy --include-ephemeral --brief --skip-labels --limit 0 --json", `[`+strings.Join(convoys, ",")+`]`)
 	f.Set("--rig app bd list --has-metadata-key bf.review_watch --brief --limit 0 --json", firstNonempty(reviews, "[]"))
 	ids := make([]string, 0, len(shown))
 	for _, id := range shown {
@@ -178,13 +188,12 @@ func TestListAndDetailAgreeOnAFailedStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set("convoy list --json", `{"ok":true,"convoys":[{"id":"demo-run","status":"open"}]}`)
-	f.Set("bd list --has-metadata-key bf.review_watch --brief --limit 0 --json", "[]")
 	f.Set("bd show --include-dependents --json --id=demo-run", `[{"id":"demo-run","status":"open","issue_type":"convoy","metadata":{
 		"bf.flow":"full","bf.mode":"manual","bf.phase":"implementing","bf.plan_workflow":"plan-2","bf.review_workflow":"review-2","bf.build_workflow":"build"}}]`)
 	f.Set("bd list --all --include-ephemeral --status closed --metadata-field gc.outcome=fail --brief --limit 0 --json",
 		`[{"id":"integrate-step","status":"closed","closed_at":"2026-01-02T14:31:40Z","metadata":{"gc.kind":"ralph","gc.root_bead_id":"build","gc.step_id":"integrate","gc.outcome":"fail","gc.failed_attempt":"3","gc.max_attempts":"3"}}]`)
 	client := &Client{Runner: f}
-	runs, err := client.addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}})
+	runs, _, err := client.addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}}, []byte("[]"))
 	if err != nil {
 		t.Fatal(err)
 	}

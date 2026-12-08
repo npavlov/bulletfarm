@@ -45,13 +45,11 @@ func TestQADetailIncludesPinnedPlanAndVerifiedResults(t *testing.T) {
 
 func TestReviewRunFallbackExposesOnlyVerifiedPublication(t *testing.T) {
 	f := gcexec.NewFake()
-	f.SetResponse("convoy status review-one --json --rig demo", gcexec.Response{
-		Err: &gcexec.ExitError{ExitCode: 1, Stdout: []byte(`{"ok":false,"error":{"code":"not_found","message":"not found"}}`)},
-	})
 	const head = "abcdefabcdefabcdefabcdefabcdefabcdefabcd"
 	root := `{"id":"review-one","title":"Review example/widgets !7","status":"closed","updated_at":"2026-01-03T04:05:06Z","metadata":{"bf.review_watch":"gitlab/gitlab.com/example/widgets","bf.order_name":"review-widgets","bf.forge":"gitlab","bf.host":"gitlab.com","bf.repository":"example/widgets","bf.change_number":7,"bf.head_sha":"` + head + `","bf.review_outcome":"pass","bf.verdict":"changes_requested","bf.posted":false,"bf.review_lanes":"[\"correctness\"]","bf.workflow_id":"review-workflow"}}`
 	list := "--rig demo bd list --all --include-ephemeral --include-gates --limit 0 --json "
-	f.Set(list+"--id review-one", "["+root+"]")
+	// A review intake is a bead, not a convoy: one show reads it.
+	f.Set("--rig demo bd show --include-dependents --json --id=review-one", "["+root+"]")
 	f.Set(list+"--metadata-field bf.run_id=review-one", `[{"id":"triage","title":"Select lanes","status":"closed","metadata":{"bf.run_id":"review-one","bf.unit_id":"triage","bf.review_phase":"triage"}}]`)
 	f.Set(list+"--metadata-field gc.root_bead_id=review-workflow", "[]")
 	city := t.TempDir()

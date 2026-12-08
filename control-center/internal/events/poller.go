@@ -102,29 +102,48 @@ func (p *Poller) Poll(ctx context.Context) {
 	}
 }
 
+// batchSource reads every open run's units together, with a number of gc
+// calls that does not grow with the number of runs.
+type batchSource interface {
+	RunsAndUnits(context.Context) ([]apigen.Run, []apigen.Unit, error)
+}
+
 func (p *Poller) read(ctx context.Context) (map[string]apigen.Run, map[string]apigen.Unit, map[string]apigen.Order, error) {
-	runList, err := p.Source.ListRuns(ctx)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	orderList, err := p.Source.ListOrders(ctx)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	runs := make(map[string]apigen.Run, len(runList))
+	runs := map[string]apigen.Run{}
 	units := map[string]apigen.Unit{}
-	for _, r := range runList {
-		runs[r.Id] = r
-		unitList, err := p.Source.GetRunUnits(ctx, r.Id)
-		switch {
-		case errors.Is(err, livestate.ErrNotFound):
-			continue // closed between the two reads
-		case err != nil:
+	if batch, ok := p.Source.(batchSource); ok {
+		runList, unitList, err := batch.RunsAndUnits(ctx)
+		if err != nil {
 			return nil, nil, nil, err
+		}
+		for _, r := range runList {
+			runs[r.Id] = r
 		}
 		for _, u := range unitList {
 			units[u.Id] = u
 		}
+	} else {
+		runList, err := p.Source.ListRuns(ctx)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		for _, r := range runList {
+			runs[r.Id] = r
+			unitList, err := p.Source.GetRunUnits(ctx, r.Id)
+			switch {
+			case errors.Is(err, livestate.ErrNotFound):
+				continue // closed between the two reads
+			case err != nil:
+				return nil, nil, nil, err
+			}
+			for _, u := range unitList {
+				units[u.Id] = u
+			}
+		}
+	}
+	orderList, err := p.Source.ListOrders(ctx)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	orders := make(map[string]apigen.Order, len(orderList))
 	for _, o := range orderList {
