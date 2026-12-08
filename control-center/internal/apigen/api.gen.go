@@ -923,43 +923,43 @@ func (e StorageReadStatus) Valid() bool {
 
 // Defines values for ListAgentsParamsState.
 const (
-	Active       ListAgentsParamsState = "active"
-	All          ListAgentsParamsState = "all"
-	Archived     ListAgentsParamsState = "archived"
-	Asleep       ListAgentsParamsState = "asleep"
-	Closed       ListAgentsParamsState = "closed"
-	Creating     ListAgentsParamsState = "creating"
-	Draining     ListAgentsParamsState = "draining"
-	FailedCreate ListAgentsParamsState = "failed-create"
-	Quarantined  ListAgentsParamsState = "quarantined"
-	StartPending ListAgentsParamsState = "start-pending"
-	Suspended    ListAgentsParamsState = "suspended"
+	ListAgentsParamsStateActive       ListAgentsParamsState = "active"
+	ListAgentsParamsStateAll          ListAgentsParamsState = "all"
+	ListAgentsParamsStateArchived     ListAgentsParamsState = "archived"
+	ListAgentsParamsStateAsleep       ListAgentsParamsState = "asleep"
+	ListAgentsParamsStateClosed       ListAgentsParamsState = "closed"
+	ListAgentsParamsStateCreating     ListAgentsParamsState = "creating"
+	ListAgentsParamsStateDraining     ListAgentsParamsState = "draining"
+	ListAgentsParamsStateFailedCreate ListAgentsParamsState = "failed-create"
+	ListAgentsParamsStateQuarantined  ListAgentsParamsState = "quarantined"
+	ListAgentsParamsStateStartPending ListAgentsParamsState = "start-pending"
+	ListAgentsParamsStateSuspended    ListAgentsParamsState = "suspended"
 )
 
 // Valid indicates whether the value is a known member of the ListAgentsParamsState enum.
 func (e ListAgentsParamsState) Valid() bool {
 	switch e {
-	case Active:
+	case ListAgentsParamsStateActive:
 		return true
-	case All:
+	case ListAgentsParamsStateAll:
 		return true
-	case Archived:
+	case ListAgentsParamsStateArchived:
 		return true
-	case Asleep:
+	case ListAgentsParamsStateAsleep:
 		return true
-	case Closed:
+	case ListAgentsParamsStateClosed:
 		return true
-	case Creating:
+	case ListAgentsParamsStateCreating:
 		return true
-	case Draining:
+	case ListAgentsParamsStateDraining:
 		return true
-	case FailedCreate:
+	case ListAgentsParamsStateFailedCreate:
 		return true
-	case Quarantined:
+	case ListAgentsParamsStateQuarantined:
 		return true
-	case StartPending:
+	case ListAgentsParamsStateStartPending:
 		return true
-	case Suspended:
+	case ListAgentsParamsStateSuspended:
 		return true
 	default:
 		return false
@@ -978,6 +978,24 @@ func (e SetNetworkJSONBodyAccess) Valid() bool {
 	case Lan:
 		return true
 	case Local:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListRunsParamsScope.
+const (
+	ListRunsParamsScopeActive   ListRunsParamsScope = "active"
+	ListRunsParamsScopeFinished ListRunsParamsScope = "finished"
+)
+
+// Valid indicates whether the value is a known member of the ListRunsParamsScope enum.
+func (e ListRunsParamsScope) Valid() bool {
+	switch e {
+	case ListRunsParamsScopeActive:
+		return true
+	case ListRunsParamsScopeFinished:
 		return true
 	default:
 		return false
@@ -1742,7 +1760,10 @@ type ReworkRequest struct {
 // Run A run is a Gas City convoy; `id` is the convoy bead id.
 type Run struct {
 	CreatedAt string `json:"createdAt,omitempty"`
-	Id        string `json:"id"`
+
+	// Flow Full or direct implementation flow of a Feature run, recorded at dispatch.
+	Flow string `json:"flow,omitempty"`
+	Id   string `json:"id"`
 
 	// Kind The run track, or legacy when its metadata is unavailable.
 	Kind RunKind `json:"kind,omitempty"`
@@ -1960,7 +1981,13 @@ type RunGate struct {
 	OperatorReason string `json:"operatorReason,omitempty"`
 
 	// Outcome gc verdict such as pass, fail, error or timeout.
-	Outcome   string `json:"outcome,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
+
+	// RecordedAt When the attempt was recorded. Gates are listed in this order.
+	RecordedAt string `json:"recordedAt,omitempty"`
+
+	// Round Which run of this step's workflow the attempt belongs to, counted from 1. A step runs again in a new workflow after a design revision or rework; attempts restart there.
+	Round     int    `json:"round,omitempty"`
 	Status    string `json:"status"`
 	Stderr    string `json:"stderr,omitempty"`
 	Stdout    string `json:"stdout,omitempty"`
@@ -2273,7 +2300,13 @@ type ListRunsParams struct {
 
 	// IncludeCompleted With featuresOnly, include closed feature runs so a finished published revision can be selected for QA.
 	IncludeCompleted bool `form:"includeCompleted,omitempty" json:"includeCompleted,omitempty"`
+
+	// Scope active (the default) lists open runs; finished lists closed Feature, AI Manual QA and Code Review runs (the Harvest), newest first. Ignored with featuresOnly. gc's internal convoys (unit and crew convoys, formula input convoys) are never listed.
+	Scope ListRunsParamsScope `form:"scope,omitempty" json:"scope,omitempty"`
 }
+
+// ListRunsParamsScope defines parameters for ListRuns.
+type ListRunsParamsScope string
 
 // GetRunParams defines parameters for GetRun.
 type GetRunParams struct {
@@ -2506,7 +2539,7 @@ type ServerInterface interface {
 	// Start one Code Review review or preview an order's eligible changes.
 	// (POST /api/v1/reviews/dispatch)
 	DispatchReview(w http.ResponseWriter, r *http.Request)
-	// Open runs (Gas City convoys) with progress.
+	// Open or finished runs with progress.
 	// (GET /api/v1/runs)
 	ListRuns(w http.ResponseWriter, r *http.Request, params ListRunsParams)
 	// Start a feature run in an isolated rig worktree.
@@ -3630,6 +3663,14 @@ func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Reque
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "includeCompleted", r.URL.Query(), &params.IncludeCompleted, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "includeCompleted", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
 		return
 	}
 
@@ -6833,7 +6874,7 @@ type StrictServerInterface interface {
 	// Start one Code Review review or preview an order's eligible changes.
 	// (POST /api/v1/reviews/dispatch)
 	DispatchReview(ctx context.Context, request DispatchReviewRequestObject) (DispatchReviewResponseObject, error)
-	// Open runs (Gas City convoys) with progress.
+	// Open or finished runs with progress.
 	// (GET /api/v1/runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
 	// Start a feature run in an isolated rig worktree.

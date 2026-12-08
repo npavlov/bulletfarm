@@ -34,6 +34,7 @@ type Source interface {
 	GCVersion(ctx context.Context) (string, error)
 	ListRuns(ctx context.Context) ([]apigen.Run, error)
 	ListFeatures(ctx context.Context, includeCompleted ...bool) ([]apigen.Run, error)
+	ListFinishedRuns(ctx context.Context) ([]apigen.Run, error)
 	GetRun(ctx context.Context, id string) (apigen.RunDetail, error)
 	GetRunProgress(ctx context.Context, id string) (apigen.RunDetail, error)
 	GetRunChanges(ctx context.Context, id, path, lines string) (apigen.RunChanges, error)
@@ -243,7 +244,9 @@ func (c *Client) getRun(ctx context.Context, id string, projection runProjection
 	}
 	out, err := c.run(ctx, op, c.rigArgs("convoy", "status", id, "--json")...)
 	if err != nil {
-		if notFound := notFoundOr(err); errors.Is(notFound, ErrNotFound) && projection != runUnitsOnly {
+		// A review dispatched by `bulletfarm review` is a task bead, not a
+		// convoy: gc 1.5.1 answers "bead <id> is not a convoy" for it.
+		if notConvoy(err) || (errors.Is(notFoundOr(err), ErrNotFound) && projection != runUnitsOnly) {
 			return c.getReviewRun(ctx, id, projection)
 		}
 		return apigen.RunDetail{}, notFoundOr(err)
@@ -408,6 +411,20 @@ func notFoundOr(err error) error {
 		return ErrNotFound
 	}
 	return err
+}
+
+// notConvoy reports gc refusing a convoy read because the bead exists but is
+// of another type.
+func notConvoy(err error) bool {
+	var up *UpstreamError
+	if !errors.As(err, &up) {
+		return false
+	}
+	text := up.Detail
+	if up.Err != nil {
+		text += " " + up.Err.Error()
+	}
+	return strings.Contains(strings.ToLower(text), "is not a convoy")
 }
 
 func isNotFound(code, text string) bool {

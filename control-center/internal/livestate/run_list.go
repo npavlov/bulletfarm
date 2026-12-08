@@ -53,6 +53,7 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run) ([]apige
 	sort.Strings(ids)
 	ids = slices.Compact(ids)
 	found := map[string]bool{}
+	var rows []featureConvoy
 	for batch := range slices.Chunk(ids, 128) {
 		args := append(c.rigArgs(), "bd", "show", "--include-dependents", "--json")
 		for _, id := range batch {
@@ -66,19 +67,22 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run) ([]apige
 		if err := json.Unmarshal(data, &details); err != nil {
 			return nil, asUpstream("gc bd show", err)
 		}
-		for _, row := range details {
-			// gc creates input convoys for formula cooks it attaches; they are
-			// bookkeeping, never runs an operator started.
-			if row.Status == "closed" || row.Meta["gc.synthetic"] == "true" {
-				delete(byID, row.ID)
-				found[row.ID] = true
-				continue
-			}
-			run := row.summary(tracked[row.ID])
-			applyRunType(&run, row)
-			byID[row.ID] = run
+		rows = append(rows, details...)
+	}
+	internal := internalConvoys(rows)
+	for _, row := range rows {
+		if row.Status == "closed" || internal[row.ID] {
+			delete(byID, row.ID)
 			found[row.ID] = true
+			continue
 		}
+		run := row.summary(tracked[row.ID])
+		applyRunType(&run, row)
+		byID[row.ID] = run
+		found[row.ID] = true
+	}
+	if err := c.addListFailures(ctx, rows, byID); err != nil {
+		return nil, err
 	}
 	outRuns := make([]apigen.Run, 0, len(byID))
 	for id, run := range byID {
@@ -93,19 +97,25 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run) ([]apige
 func applyRunType(run *apigen.Run, row featureConvoy) {
 	meta := row.Meta
 	run.CreatedAt = row.Created
-	switch {
-	case meta["bf.flow"] == "full" || meta["bf.flow"] == "direct":
+	// Dispatch records the target branch as bf.target; gc's own convoy
+	// target field stays the fallback for runs recorded without it.
+	if target := meta["bf.target"]; target != "" {
+		run.Target = target
+	}
+	switch runKind(meta) {
+	case "feature":
 		run.Kind = "feature"
+		run.Flow = meta["bf.flow"]
 		run.PublishedHead = meta["bf.published_head"]
 		run.Source = firstNonempty(meta["bf.spec_ref"], meta["bf.spec_dir"])
 		if strings.HasPrefix(run.Source, "https://") || strings.HasPrefix(run.Source, "http://") {
 			run.SourceUrl = run.Source
 		}
-	case meta["bf.qa_source"] != "":
+	case "qa":
 		run.Kind = "qa"
 		run.SourceRunId = meta["bf.qa_source"]
 		run.Source = "Feature " + run.SourceRunId
-	case meta["bf.review_watch"] != "":
+	case "review":
 		run.Kind = "review"
 		run.OrderName = meta["bf.order_name"]
 		run.Source = strings.TrimSpace(meta["bf.repository"] + " " + changeSymbol(meta["bf.forge"]) + meta["bf.change_number"])
@@ -116,7 +126,7 @@ func applyRunType(run *apigen.Run, row featureConvoy) {
 			run.Source = "Run metadata unavailable"
 		}
 	}
-	run.NextAction = baseNextAction(*run, meta, row.runBead)
+	run.NextAction = recordedNextAction(*run, row.runBead)
 }
 
 func firstNonempty(values ...string) string {

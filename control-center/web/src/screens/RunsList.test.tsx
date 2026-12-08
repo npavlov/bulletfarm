@@ -31,9 +31,8 @@ const openRuns = [
   run("qa-calendar", { kind: "qa", title: "QA of team-calendar", status: "in_progress", source: "Feature team-calendar", nextAction: step("Manual qa running", 4) }),
 ];
 const finished = [
-  run("old-export", { status: "closed", publishedHead: "a".repeat(40) }),
-  run("older-search", { status: "closed" }),
-  run("still-open", { status: "open" }),
+  run("old-export", { status: "closed", publishedHead: "a".repeat(40), nextAction: { ...step("Draft", 30), state: "completed" } }),
+  run("older-search", { status: "closed", nextAction: { ...step("Run aborted", 60), state: "blocked" } }),
 ];
 
 beforeEach(() => {
@@ -49,7 +48,7 @@ afterEach(() => {
 
 function stubRuns(extra?: (url: string, init?: RequestInit) => Response | undefined) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => extra?.(url, init)
-    ?? Response.json(url.startsWith("/api/v1/runs?featuresOnly") ? { runs: finished } : { runs: openRuns }));
+    ?? Response.json(url.startsWith("/api/v1/runs?scope=finished") ? { runs: finished } : { runs: openRuns }));
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
@@ -141,14 +140,19 @@ it("reads Harvest only when opened and offers QA of a harvested feature after co
   const fetch = stubRuns((_url, init) => init?.method === "POST" ? Response.json({ qaRunId: "qa-new", sourceRunId: "old-export", headSha: "a", state: "preparing" }) : undefined);
   renderWithToasts(<Harness />);
   await screen.findByRole("table", { name: "Runs that need you" });
-  expect(fetch.mock.calls.some(([url]) => url.includes("featuresOnly"))).toBe(false);
+  expect(fetch.mock.calls.some(([url]) => url.includes("scope=finished"))).toBe(false);
   await user.click(screen.getByRole("tab", { name: "Harvest" }));
-  expect(fetch).toHaveBeenCalledWith("/api/v1/runs?featuresOnly=true&includeCompleted=true", expect.anything());
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs?scope=finished", expect.anything());
   const table = await screen.findByRole("table", { name: "Finished runs" });
   expect(screen.getByRole("tab", { name: "Harvest 2", selected: true })).toBeVisible();
   expect(within(table).getByText("Harvested")).toHaveAttribute("data-tone", "ok");
-  expect(within(table).getByText("Finished")).toHaveAttribute("data-tone", "ok");
-  expect(within(table).queryByText("still-open")).toBeNull();
+  // An aborted run says so, with its source and when it finished.
+  const aborted = within(table).getAllByRole("row")[2] as HTMLElement;
+  expect(within(aborted).getByText("Aborted")).toHaveAttribute("data-tone", "bad");
+  expect(within(aborted).getByText(/specs\/older-search/)).toBeVisible();
+  expect(within(aborted).getByText("1 h ago")).toBeVisible();
+  expect(within(table).queryByText("Source not recorded")).toBeNull();
+  expect(within(table).getByRole("columnheader", { name: /Finished/ })).toBeVisible();
   expect(within(table).queryByRole("columnheader", { name: "Waiting for" })).toBeNull();
   await user.click(within(table).getByRole("button", { name: "Actions for old-export" }));
   await user.click(screen.getByRole("menuitem", { name: "Start AI Manual QA…" }));
@@ -214,4 +218,45 @@ it("sequences polls and keeps the last runs visible, marked stale, after a faile
   expect(screen.getByRole("link", { name: "new-run" })).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("link", { name: "old-run" })).toBeNull();
+});
+
+it("moves finished Code Review and QA runs from Active to Harvest", async () => {
+  const user = userEvent.setup();
+  const done = [
+    run("review-seven", { kind: "review", title: "Review example/widgets #7", status: "in_progress", source: "example/widgets #7",
+      nextAction: { ...step("Code Review Pass", 5), state: "completed" } }),
+    run("qa-done", { kind: "qa", title: "Manual QA: export", status: "in_progress", source: "Feature export", nextAction: { ...step("Manual QA Done", 8), state: "completed" } }),
+  ];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({ runs: url.includes("scope=finished") ? finished : [...openRuns, ...done] })));
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("tab", { name: "Active 5" }));
+  const active = screen.getByRole("table", { name: "Active runs" });
+  expect(within(active).queryByText("Review example/widgets #7")).toBeNull();
+  expect(within(active).queryByText("Nobody: finished")).toBeNull();
+  await user.click(screen.getByRole("tab", { name: "Harvest" }));
+  const harvest = await screen.findByRole("table", { name: "Finished runs" });
+  expect(screen.getByRole("tab", { name: "Harvest 4", selected: true })).toBeVisible();
+  const names = within(harvest).getAllByRole("row").slice(1).map(row => within(row).getAllByRole("link")[0]?.textContent);
+  expect(names).toEqual(["Review example/widgets #7", "export", "old-export", "older-search"]);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Type" }), "review");
+  expect(within(screen.getByRole("table", { name: "Finished runs" })).getAllByRole("row")).toHaveLength(2);
+});
+
+it("names Solo for a direct run and a failed step for a run whose workflow step failed", async () => {
+  const user = userEvent.setup();
+  const failure = { step: "integrate", attempts: 3, maxAttempts: 3, error: "" };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ runs: [
+    run("direct-one", { flow: "direct", nextAction: step("Implementing", 1) }),
+    run("full-one", { flow: "full", nextAction: step("Implementing", 2), progress: { closed: 1, total: 2 } }),
+    run("failed-one", { flow: "full", nextAction: { ...step("Integrate failed", 3), state: "blocked", failure } }),
+  ] })));
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("tab", { name: "Active 3" }));
+  const rows = within(screen.getByRole("table", { name: "Active runs" })).getAllByRole("row").slice(1) as HTMLElement[];
+  const byName = (name: string) => rows.find(row => within(row).queryByRole("link", { name })) as HTMLElement;
+  expect(within(byName("direct-one")).getByText("Solo")).toBeVisible();
+  expect(within(byName("full-one")).getByText("Hands (1 of 2 done)")).toBeVisible();
+  expect(within(byName("failed-one")).getByText("Step failed")).toHaveAttribute("data-tone", "bad");
+  expect(within(byName("failed-one")).getByText("You: fix the failed step")).toBeVisible();
+  expect(within(byName("failed-one")).queryByText("Implementing")).toBeNull();
 });

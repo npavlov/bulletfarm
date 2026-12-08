@@ -240,8 +240,8 @@ func TestListFeaturesFindsOnlyActiveFeatureRootsAcrossRigs(t *testing.T) {
 		{"id":"a","metadata":{"bf.rig":"app","bf.flow":"full"},"dependencies":[{"type":"tracks","depends_on_id":"missing"}]}
 	]`)
 	f.Set("--rig app bd show --include-dependents --json --id=a --id=b", `[
-		{"id":"b","title":"Direct","status":"blocked"},
-		{"id":"a","title":"Full","status":"open","labels":["owned"],"metadata":{"convoy.owner":"crew","target":"release"},
+		{"id":"b","title":"Direct","status":"blocked","metadata":{"bf.rig":"app","bf.flow":"direct","bf.phase":"implementing","bf.spec_dir":"specs/direct"}},
+		{"id":"a","title":"Full","status":"open","labels":["owned"],"created_at":"2025-01-01T00:00:00Z","metadata":{"convoy.owner":"crew","target":"release","bf.rig":"app","bf.flow":"full","bf.phase":"implementing","bf.spec_dir":"specs/full","bf.published_head":"abc"},
 		 "dependencies":[{"id":"live","dependency_type":"tracks","status":"open","created_at":"2025-01-01T00:00:00Z"},
 		                 {"id":"blocked-by","dependency_type":"blocks","status":"closed"}],
 		 "dependents":[{"id":"live","dependency_type":"parent-child","status":"open","created_at":"2025-01-01T00:00:00Z"},
@@ -252,8 +252,16 @@ func TestListFeaturesFindsOnlyActiveFeatureRootsAcrossRigs(t *testing.T) {
 	client := &Client{Runner: f}
 	got, err := client.ListFeatures(context.Background())
 	want := []apigen.Run{
-		{Id: "a", Title: "Full", Status: "open", Owned: true, Owner: "crew", Target: "release", Progress: apigen.Progress{Closed: 2, Total: 4}, UnitIds: []string{"missing", "done", "old", "live"}},
-		{Id: "b", Title: "Direct", Status: "blocked"},
+		{Id: "a", Title: "Full", Status: "open", Owned: true, Owner: "crew", Target: "release", Progress: apigen.Progress{Closed: 2, Total: 4}, UnitIds: []string{"missing", "done", "old", "live"},
+			Kind: "feature", Flow: "full", Source: "specs/full", CreatedAt: "2025-01-01T00:00:00Z", PublishedHead: "abc"},
+		{Id: "b", Title: "Direct", Status: "blocked", Kind: "feature", Flow: "direct", Source: "specs/direct"},
+	}
+	// Features carry their run type, source and next action like the runs list.
+	for i := range got {
+		if got[i].NextAction.CurrentStep != "Implementing" {
+			t.Fatalf("feature %s next action = %+v", got[i].Id, got[i].NextAction)
+		}
+		got[i].NextAction = apigen.RunNextAction{}
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("features = %+v, error %v", got, err)

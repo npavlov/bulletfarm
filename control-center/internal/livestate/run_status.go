@@ -32,6 +32,10 @@ func baseNextAction(run apigen.Run, meta beadFields, bead runBead) apigen.RunNex
 	}
 	next.LastTransition = "Recorded state: " + humanPhase(phase)
 	next.LastTransitionAt = firstNonempty(bead.Updated, bead.Closed)
+	if run.Status == "closed" {
+		// A finished run's last transition is when it finished.
+		next.LastTransitionAt = firstNonempty(meta["bf.review_finished_at"], bead.Closed, bead.Updated)
+	}
 	return next
 }
 
@@ -46,6 +50,43 @@ func humanPhase(phase string) string {
 // of one of the run's current workflows, nil when none failed.
 func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead, failure *apigen.RunFailure) {
 	run := detail.Run
+	next := recordedNextAction(run, root)
+	addRunFailure(&next, run, failure)
+	if run.Status != "closed" && next.State != "blocked" {
+		for _, gate := range detail.Gates {
+			if gate.ControlId == "" {
+				continue
+			}
+			next.State = "waiting"
+			next.CurrentStep = "Gate " + gate.Step
+			next.WaitingFor = fmt.Sprintf("Verification of %s, attempt %d", gate.Unit, gate.Attempt)
+			next.AdvanceBy = "Operator can retry or skip the pending gate; Gas City owns the next transition"
+		}
+	}
+	if run.Status != "closed" && next.State == "active" {
+		setActiveOrDependencyAction(&next, related)
+	}
+	detail.NextAction = next
+	run.NextAction = next
+	detail.Run = run
+}
+
+// addRunFailure reports a failed step of a current workflow, unless the run
+// already stopped for a recorded reason.
+func addRunFailure(next *apigen.RunNextAction, run apigen.Run, failure *apigen.RunFailure) {
+	if failure == nil || run.Status == "closed" || next.State == "completed" {
+		return
+	}
+	next.Failure = failure
+	if next.State != "blocked" {
+		applyFailure(next, failure)
+	}
+}
+
+// recordedNextAction derives the next action from the run bead's recorded
+// metadata alone. The runs list and the run detail share it, so both name
+// the same step; the detail then adds gates and agent assignments.
+func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 	next := baseNextAction(run, root.Meta, root)
 	phase := root.Meta["bf.phase"]
 	switch {
@@ -81,29 +122,7 @@ func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead,
 	if run.Kind == "review" {
 		setReviewNextAction(&next, root.Meta)
 	}
-	if failure != nil && run.Status != "closed" && next.State != "completed" {
-		next.Failure = failure
-		if next.State != "blocked" {
-			applyFailure(&next, failure)
-		}
-	}
-	if run.Status != "closed" && next.State != "blocked" {
-		for _, gate := range detail.Gates {
-			if gate.ControlId == "" {
-				continue
-			}
-			next.State = "waiting"
-			next.CurrentStep = "Gate " + gate.Step
-			next.WaitingFor = fmt.Sprintf("Verification of %s, attempt %d", gate.Unit, gate.Attempt)
-			next.AdvanceBy = "Operator can retry or skip the pending gate; Gas City owns the next transition"
-		}
-	}
-	if run.Status != "closed" && next.State == "active" {
-		setActiveOrDependencyAction(&next, related)
-	}
-	detail.NextAction = next
-	run.NextAction = next
-	detail.Run = run
+	return next
 }
 
 func setQANextAction(next *apigen.RunNextAction, meta beadFields) {

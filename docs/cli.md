@@ -163,7 +163,9 @@ reset`, `worktree list-stale` and `worktree clean-stale`; their MCP tools are
 
 ### Run status and details
 
-`bulletfarm status --rig RIG` lists active Feature, AI Manual QA and Code Review runs in that rig, including their type, source and progress. Older runs with missing metadata are marked legacy. Add
+`bulletfarm status --rig RIG` lists active Feature, AI Manual QA and Code Review runs in that rig, including their type, state, source and progress. The state is the run's confirmed current step, the same words the panel and `list_runs` use: a run whose workflow step failed shows, for example, `Integrate failed`. Older runs with missing metadata are marked legacy; gc's internal unit and crew convoys are never listed. Add
+`--finished` for the Harvest: closed Feature, AI Manual QA and Code Review
+runs, newest first (`list_runs` with `scope=finished`). Add
 `--features-only` to show only pipeline roots. Add `--include-completed` to
 include finished features and their recorded `publishedHead` revisions for QA.
 `bulletfarm show RUN --rig RIG` reads the selected Feature, AI Manual QA or

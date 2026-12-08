@@ -514,8 +514,15 @@ paths:
           in: query
           description: With featuresOnly, include closed feature runs so a finished published revision can be selected for QA.
           schema: { type: boolean }
+        - name: scope
+          in: query
+          description: >-
+            active (the default) lists open runs; finished lists closed Feature, AI Manual QA and
+            Code Review runs (the Harvest), newest first. Ignored with featuresOnly. gc's internal
+            convoys (unit and crew convoys, formula input convoys) are never listed.
+          schema: { type: string, enum: [active, finished], default: active }
       tags: [runs]
-      summary: Open runs (Gas City convoys) with progress.
+      summary: Open or finished runs with progress.
       responses:
         "200":
           description: The open runs.
@@ -1956,6 +1963,9 @@ components:
           type: string
           format: date-time
           x-go-type: string
+        flow:
+          type: string
+          description: Full or direct implementation flow of a Feature run, recorded at dispatch.
         nextAction:
           $ref: "#/components/schemas/RunNextAction"
         publishedHead:
@@ -2171,6 +2181,12 @@ components:
         truncated: { type: boolean }
         infrastructureRetries: { type: integer }
         controlId: { type: string, description: Iteration bead ID for operator actions while its gate is pending. }
+        round:
+          type: integer
+          description: >-
+            Which run of this step's workflow the attempt belongs to, counted from 1. A step runs
+            again in a new workflow after a design revision or rework; attempts restart there.
+        recordedAt: { type: string, format: date-time, x-go-type: string, description: When the attempt was recorded. Gates are listed in this order. }
         operator: { type: string, description: Operator who last intervened in this attempt. }
         operatorAction: { type: string }
         operatorReason: { type: string }
