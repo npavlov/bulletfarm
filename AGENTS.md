@@ -168,7 +168,8 @@ A file that fits none of these needs a new row here in the same change.
   once. Otherwise a formula gate bead holds the next step until the operator
   answers from the CLI, panel or MCP (another agent may answer through MCP).
   One round; the questions and answers are committed with the design. The
-  operator can skip the step at dispatch. The run waits without a live session.
+  operator can skip the step at dispatch; asking is the default. The run waits
+  without a live session.
 - **Retain the feature worktree through PR/MR approval and merge.** Draft
   publication and convoy closure alone do not authorize cleanup.
 - **Gates run the project profile's commands.**
