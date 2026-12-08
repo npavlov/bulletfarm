@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { matchesEvent, resetEventsForTests, streamState, subscribeEvents } from "./events";
@@ -117,4 +118,29 @@ it("shares one request between readers of the same address", async () => {
   await waitFor(() => expect(one.result.current.data).toBeDefined());
   await waitFor(() => expect(two.result.current.data).toBeDefined());
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("sends one read per resource when the stream opens while the first read is in flight", async () => {
+  const signals: AbortSignal[] = [];
+  const answers: (() => void)[] = [];
+  const fetch = vi.fn((_url: string, init?: RequestInit) => {
+    if (init?.signal) signals.push(init.signal);
+    return new Promise<Response>(resolve => { answers.push(() => resolve(Response.json({ ok: true }))); });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { result, unmount } = renderHook(() => useResource("/api/v1/runs", { events: ["run."] }), { wrapper: StrictMode });
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  // The stream opens a few milliseconds after the page loads; the slower poll that follows must not restart the read.
+  act(() => opened().open());
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(signals.some(signal => signal.aborted)).toBe(false);
+  await act(async () => answers[0]?.());
+  await waitFor(() => expect(result.current.data).toEqual({ ok: true }));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  // Leaving the page still cancels a read in flight.
+  act(() => result.current.refresh());
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  unmount();
+  expect(signals[1]?.aborted).toBe(true);
 });
