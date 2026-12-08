@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AppShell, Button, EmptyState, ErrorBoundary, ToastProvider } from "./design-system";
 import { ExampleScreen } from "./design-system/showcase/ExampleScreen";
 import { Showcase } from "./design-system/showcase/Showcase";
@@ -94,14 +94,9 @@ export function App() {
   const [titleOverride, setTitleOverride] = useState<string>();
   const view = showcase ? { title: "Showcase", content: null } : viewOf(path, query, area);
   const title = titleOverride ?? view.title;
-  // Focus moves to the new view on navigation, not when only the list's filters in the query change.
-  const previousPath = useRef(path);
   useEffect(() => {
     document.title = `${title} · Bullet Farm`;
-    const changed = previousPath.current !== path;
-    previousPath.current = path;
-    if (changed) document.querySelector("main")?.focus();
-  }, [path, title]);
+  }, [title]);
   if (path === "showcase") return <Showcase />;
   if (path === "showcase/screen") return <ExampleScreen />;
 
@@ -112,7 +107,8 @@ export function App() {
     : section.id === "automations" && pausedOrders?.length
       ? { ...section, count: pausedOrders.length, countLabel: pausedOrders.length === 1 ? "automation paused" : "automations paused" }
       : section);
-  return <ToastProvider><AppShell layout="workspace" tabs={tabs} active={area || undefined} onNavigate={navigate}
+  // Focus moves to the new view on navigation, not when only the list's filters in the query change.
+  return <ToastProvider><AppShell layout="workspace" tabs={tabs} focusKey={path} active={area || undefined} onNavigate={navigate}
     banner={<>{path !== "guzzoline/budgets" && <BudgetWarnings />}
       {area !== "automations" && <ReviewPauseBanners orders={pausedOrders} onResumed={paused.refresh} />}</>}>
     <PageTitleSlot.Provider value={setTitleOverride}>

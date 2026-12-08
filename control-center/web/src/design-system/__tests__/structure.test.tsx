@@ -177,6 +177,24 @@ describe("AppShell", () => {
     expect(skip.getAttribute("href")).toBe(`#${screen.getByRole("main").id}`);
   });
 
+  it("moves focus to the content when the view changes, but not off a tab list", async () => {
+    const view = (key: string) => (
+      <AppShell tabs={sections} focusKey={key}>
+        <Tabs label="Views" variant="secondary" items={sections} />
+        <Button>Act</Button>
+      </AppShell>
+    );
+    const { rerender } = render(view("runs"));
+    screen.getByRole("button", { name: "Act" }).focus();
+    rerender(view("runs/one"));
+    expect(screen.getByRole("main")).toHaveFocus();
+    const tab = screen.getByRole("tab", { name: "Runs 3" });
+    tab.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    rerender(view("runs/one/design"));
+    expect(screen.getByRole("tab", { name: "Code Review" })).toHaveFocus();
+  });
+
   it("has no accessibility violations", async () => {
     const { container } = render(
       <AppShell tabs={sections}>
