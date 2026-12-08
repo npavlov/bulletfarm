@@ -577,3 +577,26 @@ export function parseInline(s: string, inLink = false): Inline[] {
 export function plainText(nodes: readonly Inline[]): string {
   return nodes.map((node) => (node.type === "text" || node.type === "code" ? node.text : plainText(node.children))).join("");
 }
+
+/** A heading of the document itself (not one inside a list or quote), with its anchor. */
+export interface OutlineHeading {
+  block: Extract<Block, { type: "heading" }>;
+  level: HeadingLevel;
+  /** The heading as plain text. */
+  text: string;
+  /** A unique element id: the prefix, then the text as a slug. */
+  id: string;
+}
+
+/** The document's own headings in order, each with a unique anchor id under `prefix`. */
+export function outlineOf(blocks: readonly Block[], prefix: string): OutlineHeading[] {
+  const seen = new Map<string, number>();
+  return blocks.flatMap((block) => {
+    if (block.type !== "heading") return [];
+    const text = plainText(block.children).trim();
+    const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "section";
+    const count = (seen.get(slug) ?? 0) + 1;
+    seen.set(slug, count);
+    return [{ block, level: block.level, text, id: `${prefix}-${slug}${count === 1 ? "" : `-${count}`}` }];
+  });
+}

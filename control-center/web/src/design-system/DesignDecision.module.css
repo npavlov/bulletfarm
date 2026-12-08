@@ -1,0 +1,92 @@
+.decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-5);
+  min-width: 0;
+  color: var(--bf-text);
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-2);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-display-sm) / var(--bf-leading) var(--bf-font-display);
+  text-transform: uppercase;
+}
+
+/* ── Open questions: the first thing read, in the waiting tone ─────────── */
+.questions {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* The outline carries the edge in both themes; the brass strip carries the state, with its words. */
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+  background: var(--bf-bg);
+}
+
+.questionsHead {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  margin: 0;
+  padding: var(--bf-space-2) var(--bf-space-4);
+  background: var(--bf-wait);
+  color: var(--bf-on-wait);
+  font: 400 var(--bf-display-sm) / var(--bf-leading) var(--bf-font-display);
+  text-transform: uppercase;
+}
+
+.questionsBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  min-width: 0;
+  padding: var(--bf-space-3) var(--bf-space-4) var(--bf-space-4);
+}
+
+.lead {
+  max-width: var(--bf-measure);
+  margin: 0;
+  font: 600 var(--bf-text-md) / var(--bf-leading) var(--bf-font-text);
+}
+
+.none {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  margin: 0;
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-text);
+}
+
+/* ── Review ────────────────────────────────────────────────────────────── */
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2);
+}
+
+.scope,
+.note {
+  margin: 0;
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-text);
+}
+
+.note {
+  max-width: var(--bf-measure);
+}
+
+@media (max-width: 40rem) {
+  .questionsHead,
+  .questionsBody {
+    padding-inline: var(--bf-space-3);
+  }
+}

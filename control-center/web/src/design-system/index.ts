@@ -84,3 +84,13 @@ export { Stepper, type StepperProps } from "./Stepper";
 export { currentStep, stepStateWords, summarizeSteps, type StepperStep, type StepState } from "./stepperSteps";
 // Hands-on work
 export { TerminalView, type TerminalViewHandle, type TerminalViewProps, type TerminalViewState } from "./TerminalView";
+// The Design & approval tab: a decision summary, disclosures, and long documents
+export { Disclosure, type DisclosureProps } from "./Disclosure";
+export {
+  DesignDecision,
+  type DesignDecisionProps,
+  type DesignDecisionReturned,
+  type DesignDecisionReview,
+  type DesignDecisionRevision,
+} from "./DesignDecision";
+export type { MarkdownCodeBlock } from "./Markdown";

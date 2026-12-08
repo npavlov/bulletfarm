@@ -3,7 +3,9 @@
  * devices. Example data only.
  */
 import { useState } from "react";
+import { Banner } from "../Banner";
 import { Button } from "../Button";
+import { DesignDecision } from "../DesignDecision";
 import { DeviceRow } from "../DeviceRow";
 import { PairDevice } from "../PairDevice";
 import { PlanView, type PlanUnit } from "../PlanView";
@@ -113,6 +115,17 @@ function PlanSpecimen() {
           </>
         }
       />
+      <PlanView
+        crew={{ kind: "hands", count: 3 }}
+        budget={240000}
+        density="summary"
+        units={[
+          { ...apiUnit, role: "security", tester: true, surface: ["api/auth/**", "tests/auth/link"], securityAcceptance: ["A used link is refused"] },
+          { ...screenUnit, role: "frontend", tester: false },
+          { ...testUnit, role: "fullstack", tester: true },
+        ]}
+        notNeeded={[{ what: "Database migration", why: "The tokens table already has an expiry column." }]}
+      />
       <PlanView crew={{ kind: "hands", count: 3 }} budget={240000} units={runningUnits} />
       <PlanView
         crew={{ kind: "single" }}
@@ -182,11 +195,47 @@ function DeviceSpecimen() {
   );
 }
 
+const decisionPlan = {
+  crew: { kind: "hands", count: 2 } as const,
+  budget: 320000,
+  units: [
+    { ...apiUnit, role: "security", tester: true, surface: ["api/auth/**", "tests/auth/link"], securityAcceptance: ["A used link is refused"] },
+    { ...screenUnit, role: "frontend", tester: false, needs: ["u1"] },
+  ],
+  notNeeded: [{ what: "Database migration", why: "The tokens table already has an expiry column." }],
+};
+
+function DecisionSpecimen() {
+  return (
+    <Stack gap={5}>
+      <DesignDecision
+        summary="Replace passwords with a one-time email link. The API issues and checks the link; the screen asks for an email only."
+        openQuestions={"1. **The test mailbox is shared with another project. Confirm it can be used before approving.**\n   Without it the end-to-end check cannot run."}
+        openQuestionCount={1}
+        review={{ verdict: "Passed", tone: "ok", scope: "Covers this revision · 3f9a01c2", summary: "Unit ownership, dependencies and every criterion can be checked in the unit worktrees." }}
+        returned={{ title: "What sent revision 1 back", body: "Acceptance 3 of u1 needs a mail server the unit cannot start. Make it checkable in the unit worktree." }}
+        revision={{ title: "Revision 2", changes: "- u1's third criterion is now checked with the fake mailer.", note: "Earlier revisions are not stored, so a line-by-line comparison is not available." }}
+        plan={decisionPlan}
+      />
+      <DesignDecision
+        openQuestionCount={0}
+        review={{ verdict: "In review", tone: "wait", scope: "An independent reviewer is checking this revision." }}
+        planProblem={<Banner tone="bad">The work plan could not be rendered: Unit 2 has no id or title.</Banner>}
+      />
+    </Stack>
+  );
+}
+
 export const productSpecimens: Specimen[] = [
   {
     name: "PlanView",
-    note: "The plan from the architect's design.md: crew, budget, units in order with what each needs, and what was not needed. Approving, running with statuses, single agent, and not written yet.",
+    note: "The plan from the architect's design.md: crew, budget, units in order with what each needs, and what was not needed. Approving, the summary density for a decision, running with statuses, single agent, and not written yet.",
     render: () => <PlanSpecimen />,
+  },
+  {
+    name: "DesignDecision",
+    note: "Above a design awaiting approval: open questions called out first, what changes, the review with returned findings, the revision and the plan in brief. Below: no open questions, review running, a plan that could not be read.",
+    render: () => <DecisionSpecimen />,
   },
   {
     name: "PairDevice",

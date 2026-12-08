@@ -4,6 +4,8 @@ export interface ParsedDesign {
   document: string;
   plan?: PlanViewProps;
   planError?: string;
+  /** The plan block as written, for a raw view beside the rendered plan. */
+  planSource?: string;
 }
 
 const finalPlan = /\n?```bulletfarm-plan[\t ]*\n([\s\S]*?)\n```[\t\s]*$/;
@@ -38,7 +40,7 @@ export function parseDesign(source: string): ParsedDesign {
       return {
         id: unit.id,
         title: unit.title,
-        surface: surface.length > 0 ? surface.join(", ") : undefined,
+        surface: surface.length > 0 ? surface : undefined,
         acceptance: strings(unit.acceptance),
         securityAcceptance: strings(unit.security_acceptance),
         needs: strings(unit.needs),
@@ -66,7 +68,7 @@ export function parseDesign(source: string): ParsedDesign {
         ? { budget: value.token_budget }
         : {}),
     };
-    return { document: source.slice(0, match.index).trimEnd(), plan };
+    return { document: source.slice(0, match.index).trimEnd(), plan, planSource: match[1] ?? "" };
   } catch (error) {
     return {
       document: source,

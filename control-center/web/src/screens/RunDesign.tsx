@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { components } from "../api/schema";
 import {
-  Banner, Button, ConfirmDialog, Dialog, EmptyState, KeyValue, Loader, Markdown, Panel, Pill, PlanView, Row, Stack, Text, TextField,
-  useToast, type StateTone,
+  Banner, Button, Checkbox, ConfirmDialog, DesignDecision, Dialog, Disclosure, EmptyState, KeyValue, Loader, Markdown, Mono, Panel, Pill,
+  PlanView, Row, Stack, Text, TextField, useToast, type DesignDecisionProps, type MarkdownCodeBlock, type StateTone,
 } from "../design-system";
 import { parseDesign } from "./designPlan";
+import { readDesign } from "./designSections";
 import { formatTokens } from "./runWords";
 
 type Design = components["schemas"]["DesignActionResult"];
@@ -37,6 +38,56 @@ function phaseWord(phase: string): { word: string; tone: StateTone } {
   return designPhases[phase] ?? (phase ? { word: "Approved", tone: "ok" } : { word: "Not recorded", tone: "idle" });
 }
 
+const writingPhases = ["planning", "replanning", "reviewing", "preparing"];
+
+function verdictWord(verdict: string): { word: string; tone: StateTone } {
+  const v = verdict.toLowerCase();
+  if (["pass", "passed", "approved", "ok"].includes(v)) return { word: "Passed", tone: "ok" };
+  if (["fail", "failed", "returned", "reject", "rejected", "changes_requested", "revise"].includes(v)) return { word: "Returned", tone: "bad" };
+  return { word: verdict, tone: "idle" };
+}
+
+const short = (sha: string) => sha.slice(0, 8);
+
+/** The decision summary's review, returned findings and revision parts, from the run's design record. */
+function reviewParts(design: Design, revisionChanges: string | undefined): Pick<DesignDecisionProps, "review" | "returned" | "revision"> {
+  const generation = design.plan_generation;
+  const parts: Pick<DesignDecisionProps, "review" | "returned" | "revision"> = {};
+  if (design.design_review_verdict) {
+    const { word, tone } = verdictWord(design.design_review_verdict);
+    const reviewed = design.design_reviewed_sha256;
+    const current = !!reviewed && reviewed === design.sha256;
+    parts.review = {
+      verdict: word,
+      tone: tone === "ok" && !current ? "wait" : tone,
+      scope: current ? `Covers this revision · ${short(reviewed)}` : reviewed ? `Covers an earlier revision · ${short(reviewed)}` : undefined,
+      ...(design.design_review_summary ? { summary: design.design_review_summary } : {}),
+    };
+  } else if (design.phase === "reviewing") {
+    parts.review = { verdict: "In review", tone: "wait", scope: "An independent reviewer is checking this revision." };
+  } else if (design.design_review_summary) {
+    parts.review = { verdict: "Summary", tone: "idle", summary: design.design_review_summary };
+  }
+  if (design.design_review_reason) {
+    parts.returned = {
+      title: generation > 1 ? `What sent revision ${generation - 1} back` : "What was returned to the Architect",
+      body: design.design_review_reason,
+    };
+  }
+  if (generation > 1) {
+    parts.revision = {
+      title: `Revision ${generation}`,
+      ...(revisionChanges ? { changes: revisionChanges } : {}),
+      note: [
+        revisionChanges ? undefined : "The design does not describe what changed in this revision.",
+        "Earlier revisions are not stored, so a line-by-line comparison is not available.",
+        design.design_review_reason ? "The findings that led to this revision are under Independent review." : undefined,
+      ].filter(Boolean).join(" "),
+    };
+  }
+  return parts;
+}
+
 /** The architect's design, its independent review, and the operator's approval: the Design & approval tab. */
 export function RunDesign({ run, title = run, onChanged }: { run: string; title?: string; onChanged?(): void }) {
   const toast = useToast();
@@ -47,6 +98,8 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
   const [pending, setPending] = useState(false);
   const [confirm, setConfirm] = useState<"approve" | "send-back">();
   const [dialogError, setDialogError] = useState("");
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [acknowledgeError, setAcknowledgeError] = useState("");
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -58,7 +111,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
         if (controller.signal.aborted) return;
         setDesign(result);
         setError("");
-        if (["planning", "replanning", "reviewing", "preparing"].includes(result.phase)) timer = setTimeout(() => void read(), 5000);
+        if (writingPhases.includes(result.phase)) timer = setTimeout(() => void read(), 5000);
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not read the design.");
       }
@@ -66,6 +119,22 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
     void read();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [run, revision]);
+
+  const content = design?.content;
+  const parsed = useMemo(() => content ? parseDesign(content) : undefined, [content]);
+  const outline = useMemo(() => parsed ? readDesign(parsed.document) : undefined, [parsed]);
+  const plan = parsed?.plan;
+  // The plan block becomes the document's last section, so the contents list it; renderCode shows it as a PlanView.
+  const documentSource = useMemo(() => {
+    if (!parsed) return "";
+    if (!plan || parsed.planSource === undefined) return parsed.document;
+    const level = "#".repeat(outline?.sectionLevel ?? 2);
+    return `${parsed.document}\n\n${level} Work plan\n\n\`\`\`bulletfarm-plan\n${parsed.planSource}\n\`\`\`\n`;
+  }, [parsed, plan, outline]);
+  const renderCode = useCallback((block: MarkdownCodeBlock) => block.lang === "bulletfarm-plan" && plan ? <Stack>
+    <PlanView {...plan} />
+    <Disclosure summary="The plan as written (JSON)"><Mono variant="block" label="bulletfarm-plan">{block.text}</Mono></Disclosure>
+  </Stack> : undefined, [plan]);
 
   async function change(verb: "design" | "approve" | "send-back") {
     setPending(true);
@@ -93,48 +162,85 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
     return <EmptyState title="No design yet">The Architect writes design.md in the spec folder once planning starts.</EmptyState>;
   }
   const waiting = design?.phase === "awaiting_approval";
-  const parsed = design?.content ? parseDesign(design.content) : undefined;
-  const plan = parsed?.plan;
-  const writing = design && ["planning", "replanning", "reviewing", "preparing"].includes(design.phase);
+  const writing = design && writingPhases.includes(design.phase);
   const state = design ? phaseWord(design.phase) : undefined;
+  const questions = outline?.openQuestions?.items ?? [];
   const crew = plan ? `${plan.units.length === 1 ? "1 unit" : `${plan.units.length} units`}` : "";
-  return <Panel title="Design" actions={waiting && draft === undefined ? <>
-    <Button size="sm" disabled={pending} onClick={() => { setDialogError(""); setConfirm("send-back"); }}>Send back…</Button>
-    <Button size="sm" disabled={pending} onClick={() => setDraft(design?.content ?? "")}>Edit design</Button>
-    <Button size="sm" tone="primary" disabled={pending || !design?.sha256} onClick={() => { setDialogError(""); setConfirm("approve"); }}>Approve design</Button>
-  </> : undefined}><Stack>
-    {error && <Banner tone="bad" action={<Button size="sm" onClick={() => { setDraft(undefined); setError(""); setRevision(v => v + 1); }}>{draft === undefined ? "Reload design" : "Discard edits and reload"}</Button>}>{error}</Banner>}
-    {!design && !error && <Loader label="Reading the design" />}
-    {design && state && <>
-      <Row><Pill tone={state.tone}>{state.word}</Pill></Row>
-      {writing && !design.content && <Loader label={design.phase === "reviewing" ? "An independent reviewer is checking the design" : "The Architect is writing the design"} />}
-      {(design.design_review_verdict || design.design_review_summary || design.design_review_reason) && <KeyValue items={[
-        ...(design.design_review_verdict ? [{ label: "Independent review", value: design.design_reviewed_sha256 === design.sha256 ? `${design.design_review_verdict} · this revision` : design.design_review_verdict }] : []),
-        ...(design.design_review_summary ? [{ label: "Plan checker", value: design.design_review_summary }] : []),
-        ...(design.design_review_reason ? [{ label: "Returned findings", value: design.design_review_reason }] : []),
-        ...(design.plan_generation > 1 ? [{ label: "Generation", value: String(design.plan_generation), data: true }] : []),
-      ]} />}
-      {parsed?.planError && <Banner tone="bad">{parsed.planError} The raw design remains available below.</Banner>}
+
+  function openApprove() {
+    setDialogError("");
+    setAcknowledged(false);
+    setAcknowledgeError("");
+    setConfirm("approve");
+  }
+
+  function approve() {
+    if (questions.length > 0 && !acknowledged) {
+      setAcknowledgeError(questions.length === 1 ? "Confirm that you have read the open question." : "Confirm that you have read the open questions.");
+      return;
+    }
+    void change("approve");
+  }
+
+  return <Stack gap={4}>
+    <Panel title="Decision" actions={waiting && draft === undefined ? <>
+      <Button size="sm" disabled={pending} onClick={() => { setDialogError(""); setConfirm("send-back"); }}>Send back…</Button>
+      <Button size="sm" disabled={pending} onClick={() => setDraft(design?.content ?? "")}>Edit design</Button>
+      <Button size="sm" tone="primary" disabled={pending || !design?.sha256} onClick={openApprove}>Approve design</Button>
+    </> : undefined}>
+      {error && <Banner tone="bad" action={<Button size="sm" onClick={() => { setDraft(undefined); setError(""); setRevision(v => v + 1); }}>{draft === undefined ? "Reload design" : "Discard edits and reload"}</Button>}>{error}</Banner>}
+      {!design && !error && <Loader label="Reading the design" />}
+      {design && state && <>
+        <Row gap={2}>
+          <Pill tone={state.tone}>{state.word}</Pill>
+          {design.plan_generation > 0 && <Text as="span" variant="small">Revision {design.plan_generation}</Text>}
+        </Row>
+        {writing && !design.content && <Loader label={design.phase === "reviewing" ? "An independent reviewer is checking the design" : "The Architect is writing the design"} />}
+        {design.content && <DesignDecision
+          summary={outline?.summary}
+          openQuestions={outline?.openQuestions?.body}
+          openQuestionCount={questions.length}
+          {...reviewParts(design, outline?.revision?.body)}
+          plan={plan}
+          planProblem={parsed?.planError ? <Banner tone="bad">{parsed.planError} The raw design remains available below.</Banner> : undefined}
+        />}
+      </>}
+    </Panel>
+
+    {design?.content && <Panel title="Design document">
+      <KeyValue items={[{ label: "File", value: <Mono>{design.design_path}</Mono> }]} />
       {draft !== undefined ? <>
-        <TextField label="Design Markdown" type="multiline" data rows={14} value={draft} onChange={setDraft} disabled={pending} />
+        <TextField label="Design Markdown" type="multiline" data rows={20} value={draft} onChange={setDraft} disabled={pending} />
         <Row>
           <Button disabled={pending} onClick={() => setDraft(undefined)}>Cancel edits</Button>
           <Button tone="primary" loading={pending} onClick={() => void change("design")}>Save design</Button>
         </Row>
-      </> : design.content && <>
-        <Markdown source={parsed?.document ?? design.content} label="Technical design document" />
-        {plan && <PlanView {...plan} />}
-      </>}
-    </>}
-  </Stack>
+      </> : <Markdown source={documentSource} headingOffset={2} label="Technical design document" toc collapsible renderCode={renderCode} />}
+    </Panel>}
+
     {confirm === "approve" && <ConfirmDialog open title="Approve the design?" confirmLabel="Approve and start" loading={pending}
-      onCancel={() => { if (!pending) setConfirm(undefined); }} onConfirm={() => void change("approve")}>
+      onCancel={() => { if (!pending) setConfirm(undefined); }} onConfirm={approve}>
       <Stack>
         <Text>Approve the reviewed design for {title}?</Text>
         <Text variant="muted">
           Implementation starts now{crew ? ` on ${crew}` : ""} and spends tokens on the hands
           {plan?.budget ? `, within a budget of ${formatTokens(plan.budget)} tokens` : ""}.
         </Text>
+        {questions.length > 0 && <>
+          <Text>
+            {questions.length === 1 ? "The design leaves one open question:" : `The design leaves ${questions.length} open questions:`}
+          </Text>
+          <Markdown source={questions.map((question, i) => `${i + 1}. ${question}`).join("\n")} headingOffset={3} />
+          <Checkbox
+            label={questions.length === 1
+              ? "I have read the open question and resolved it, or accept the design with it open."
+              : "I have read the open questions and resolved them, or accept the design with them open."}
+            checked={acknowledged}
+            onChange={checked => { setAcknowledged(checked); if (checked) setAcknowledgeError(""); }}
+            error={acknowledgeError || undefined}
+            disabled={pending}
+          />
+        </>}
         {dialogError && <Banner tone="bad" focusOnChange>{dialogError}</Banner>}
       </Stack>
     </ConfirmDialog>}
@@ -149,5 +255,5 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
         {dialogError && <Banner tone="bad" focusOnChange>{dialogError}</Banner>}
       </Stack>
     </Dialog>}
-  </Panel>;
+  </Stack>;
 }
