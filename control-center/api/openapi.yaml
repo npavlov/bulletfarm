@@ -1776,6 +1776,27 @@ components:
           $ref: "#/components/schemas/ManualQAReport"
         review:
           $ref: "#/components/schemas/ReviewRun"
+        stages:
+          type: array
+          description: >-
+            Lifecycle stages in order, derived from the recorded run metadata.
+            The panel, `bulletfarm show` and MCP `get_run` print the same list.
+            Omitted when the run type is unknown.
+          items: { $ref: "#/components/schemas/RunStage" }
+    RunStage:
+      type: object
+      description: One lifecycle stage of a run, derived from recorded gc and beads state; never inferred from inactivity.
+      required: [id, label, state]
+      properties:
+        id: { type: string, description: "Stable stage key, such as questions, design, implement or draft." }
+        label: { type: string, description: Operator-facing stage name. }
+        state:
+          type: string
+          enum: [done, current, waiting, blocked, failed, pending, skipped]
+          description: "waiting means the stage waits for the operator; skipped stages do not apply to this run."
+        detail: { type: string, description: "Short qualifier such as \"revision 2\" or \"3/5 units\"." }
+        startedAt: { type: string, format: date-time, x-go-type: string }
+        finishedAt: { type: string, format: date-time, x-go-type: string }
     RunChanges:
       type: object
       required: [runId, state, baseCommit, worktree, files]

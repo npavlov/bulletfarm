@@ -1,5 +1,5 @@
 import type { components } from "../api/schema";
-import { DataTable, KeyValue, Link, Mono, Panel, Pill, Stack, Timestamp, type KeyValueItem } from "../design-system";
+import { DataTable, KeyValue, Link, Mono, Panel, Pill, Stack, Stepper, Timestamp, type KeyValueItem } from "../design-system";
 import { flowWord, formatTokens, humanize, kindWords, modeWord, shortSha, unitStatusWord, verdictWord, type RunKind } from "./runWords";
 
 type Detail = components["schemas"]["RunDetail"];
@@ -56,6 +56,7 @@ function facts(detail: Detail, tokensHref?: string): KeyValueItem[] {
 export function RunProgress({ detail, tokensHref }: { detail: Detail; tokensHref?: string }) {
   const hasSpecialists = detail.units.some(unit => unit.implementationRole);
   return <Stack>
+    {!!detail.stages?.length && <Panel title="Stages"><Stepper label="Run stages" steps={detail.stages} /></Panel>}
     <Panel title="Units">
       <DataTable label="Run units" rows={detail.units} columns={[
         { key: "title", label: "Unit" },

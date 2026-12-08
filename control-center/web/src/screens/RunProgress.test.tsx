@@ -35,3 +35,20 @@ it("says what is missing instead of leaving rows blank", () => {
   expect(screen.getByRole("region", { name: "Details" })).toHaveTextContent("Not yet published");
   expect(screen.getByRole("region", { name: "Details" })).toHaveTextContent("Not measured");
 });
+
+it("shows the server's lifecycle stages with the current one marked", () => {
+  render(<RunProgress detail={{
+    run, units: [],
+    stages: [
+      { id: "design", label: "Design", state: "done", detail: "revision 2" },
+      { id: "approval", label: "Approval", state: "waiting" },
+      { id: "implement", label: "Implement", state: "pending" },
+    ],
+  }} />);
+  const stages = screen.getByRole("list", { name: "Run stages" });
+  const items = within(stages).getAllByRole("listitem");
+  expect(items).toHaveLength(3);
+  expect(items[0]).toHaveTextContent("revision 2");
+  expect(items[1]).toHaveAttribute("aria-current", "step");
+  expect(items[1]).toHaveTextContent("needs you");
+});

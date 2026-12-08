@@ -238,11 +238,18 @@ func TestMCPOperatorActions(t *testing.T) {
 	if bad, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "answer_run_questions", Arguments: map[string]any{"id": "bf-run-1"}}); err != nil || !bad.IsError {
 		t.Fatalf("an empty answer must be refused: %v, %v", bad, err)
 	}
+	f.Set("bd list --all --include-ephemeral --include-gates --limit 0 --json --id bf-run-1",
+		`[{"id":"bf-run-1","status":"open","metadata":{"bf.flow":"full","bf.mode":"manual","bf.questions":"assume","bf.phase":"awaiting_approval","bf.plan_generation":"2"}}]`)
+	f.Set("bd list --all --include-ephemeral --include-gates --limit 0 --json --metadata-field bf.run_id=bf-run-1", "[]")
 	runResult := call("get_run", map[string]any{"id": "bf-run-1"})
 	runJSON, _ := json.Marshal(runResult.StructuredContent)
 	var runRead apigen.RunDetail
 	if err := json.Unmarshal(runJSON, &runRead); err != nil || runRead.NextAction.CurrentStep == "" || runRead.NextAction.AdvanceBy == "" {
 		t.Fatalf("get_run omitted confirmed next-action fields: %s, %v", runJSON, err)
+	}
+	// MCP returns the same lifecycle stages as the panel and the CLI.
+	if len(runRead.Stages) != 8 || runRead.Stages[1].Detail != "revision 2" || runRead.Stages[3].Id != "approval" || runRead.Stages[3].State != apigen.RunStageStateWaiting {
+		t.Fatalf("get_run omitted lifecycle stages: %s", runJSON)
 	}
 	call("set_network", map[string]any{"access": "lan"})
 	call("list_review_history", map[string]any{"limit": 1, "offset": 0})

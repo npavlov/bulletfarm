@@ -298,6 +298,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 	})
 	setTrackUnits(detail, related)
 	setRunNextAction(detail, root, related)
+	detail.Stages = runStages(detail, root, related)
 	return nil
 }
 
