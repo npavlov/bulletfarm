@@ -73,9 +73,10 @@ A QA run does not silently retest a different head.
 ### Agents and terminal
 
 **Agents** lists live rig sessions with their role, run and unit. Open a session
-to inspect its assignment or suspend it. The local terminal opens the existing
-tmux session in the run worktree on the host. It is never exposed to paired
-devices or MCP.
+to inspect its assignment or suspend it. A feature's **Terminal** tab shows its
+tmux session in the browser, with launchers for a shell, Claude Code, Codex and
+a desktop IDE, and can open the same session in a host terminal window. It is
+served only to the panel on the host, never to paired devices or MCP.
 
 ## Day-2 operations
 

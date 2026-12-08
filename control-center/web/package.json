@@ -24,6 +24,8 @@
     "@fontsource/ibm-plex-mono": "5.2.6",
     "@fontsource/ibm-plex-sans": "5.2.6",
     "@fontsource/press-start-2p": "5.2.6",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },

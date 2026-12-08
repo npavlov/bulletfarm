@@ -1,0 +1,66 @@
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: var(--bf-border-width) solid var(--bf-border-strong);
+  background: var(--bf-terminal-bg);
+}
+
+/* xterm.js draws inside; the well gives it a fixed height to fit into. */
+.well {
+  height: var(--bf-terminal-height);
+  min-width: 0;
+  padding: var(--bf-space-2);
+  overflow: hidden;
+  background: var(--bf-terminal-bg);
+  color: var(--bf-terminal-text);
+  font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-data);
+}
+
+.well:focus-within {
+  box-shadow: var(--bf-focus-ring);
+}
+
+.message {
+  margin: 0;
+  font-family: var(--bf-font-text);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bf-space-2) var(--bf-space-3);
+  min-height: var(--bf-control-md);
+  padding: var(--bf-space-1) var(--bf-space-2) var(--bf-space-1) var(--bf-space-3);
+  background: var(--bf-surface);
+  color: var(--bf-text);
+  border-top: var(--bf-border-width) solid var(--bf-border-strong);
+  font: 400 var(--bf-text-xs) / var(--bf-leading) var(--bf-font-text);
+}
+
+.status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2);
+  min-width: 0;
+}
+
+.detail {
+  color: var(--bf-text-muted);
+  font-family: var(--bf-font-data);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: inline-flex;
+  gap: var(--bf-space-2);
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .bar {
+    min-height: var(--bf-control-lg);
+  }
+}

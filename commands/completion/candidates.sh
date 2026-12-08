@@ -10,7 +10,7 @@ while [ "$#" -gt 1 ]; do
   if [ "$positional" = 0 ]; then case "$word" in
     --) positional=1; continue ;;
     --*=*) continue ;;
-    --city|--rig|--file|--rig-path|--worktree-base|--flow|--mode|--group|--forge|--harness|--operator|--reason|--note|--snapshot|--comment|--unit|--run|--order|--repo|--host|--name|--rig-name|--default-branch|--resume|--if-sha256|--settings|--state)
+    --city|--rig|--file|--rig-path|--worktree-base|--flow|--mode|--group|--forge|--harness|--operator|--reason|--note|--snapshot|--comment|--unit|--run|--order|--repo|--host|--name|--rig-name|--default-branch|--resume|--if-sha256|--settings|--state|--open)
       value="$word"; continue ;;
     -*) continue ;;
   esac; fi
@@ -34,6 +34,7 @@ case "$value" in
   --group) emit day track role model run unit; exit ;;
   --forge) emit github gitlab; exit ;;
   --harness) emit claude codex; exit ;;
+  --open) [ "$verb" != terminal ] || emit shell claude codex ide; exit ;;
   ?*) exit 0 ;;
 esac
 if [ "$positional" = 0 ] && [[ "$cur" == -* ]]; then

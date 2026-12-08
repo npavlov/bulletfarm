@@ -53,6 +53,8 @@ type api struct {
 	sessions      *auth.Sessions
 	store         Pinger
 	logPath       string
+	terminals     *terminalGrants
+	attach        TerminalAttacher
 }
 
 var _ apigen.StrictServerInterface = (*api)(nil)

@@ -693,6 +693,54 @@ func (e RunQuestionsState) Valid() bool {
 	}
 }
 
+// Defines values for RunTerminalLaunchOpen.
+const (
+	RunTerminalLaunchOpenClaude RunTerminalLaunchOpen = "claude"
+	RunTerminalLaunchOpenCodex  RunTerminalLaunchOpen = "codex"
+	RunTerminalLaunchOpenIde    RunTerminalLaunchOpen = "ide"
+	RunTerminalLaunchOpenShell  RunTerminalLaunchOpen = "shell"
+)
+
+// Valid indicates whether the value is a known member of the RunTerminalLaunchOpen enum.
+func (e RunTerminalLaunchOpen) Valid() bool {
+	switch e {
+	case RunTerminalLaunchOpenClaude:
+		return true
+	case RunTerminalLaunchOpenCodex:
+		return true
+	case RunTerminalLaunchOpenIde:
+		return true
+	case RunTerminalLaunchOpenShell:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunTerminalLaunchedOpen.
+const (
+	RunTerminalLaunchedOpenClaude RunTerminalLaunchedOpen = "claude"
+	RunTerminalLaunchedOpenCodex  RunTerminalLaunchedOpen = "codex"
+	RunTerminalLaunchedOpenIde    RunTerminalLaunchedOpen = "ide"
+	RunTerminalLaunchedOpenShell  RunTerminalLaunchedOpen = "shell"
+)
+
+// Valid indicates whether the value is a known member of the RunTerminalLaunchedOpen enum.
+func (e RunTerminalLaunchedOpen) Valid() bool {
+	switch e {
+	case RunTerminalLaunchedOpenClaude:
+		return true
+	case RunTerminalLaunchedOpenCodex:
+		return true
+	case RunTerminalLaunchedOpenIde:
+		return true
+	case RunTerminalLaunchedOpenShell:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StateEventType.
 const (
 	OrderAdded      StateEventType = "order.added"
@@ -1737,6 +1785,49 @@ type RunQuestions struct {
 // RunQuestionsState none: no questions or the step was skipped; waiting: the run holds for answers.
 type RunQuestionsState string
 
+// RunTerminalLaunch defines model for RunTerminalLaunch.
+type RunTerminalLaunch struct {
+	Open RunTerminalLaunchOpen `json:"open"`
+}
+
+// RunTerminalLaunchOpen defines model for RunTerminalLaunch.Open.
+type RunTerminalLaunchOpen string
+
+// RunTerminalLaunched defines model for RunTerminalLaunched.
+type RunTerminalLaunched struct {
+	Open RunTerminalLaunchedOpen `json:"open"`
+
+	// Program The IDE that was opened; empty otherwise.
+	Program string `json:"program,omitempty"`
+
+	// Session The tmux session that gained a window; empty for ide.
+	Session  string `json:"session,omitempty"`
+	Worktree string `json:"worktree"`
+}
+
+// RunTerminalLaunchedOpen defines model for RunTerminalLaunched.Open.
+type RunTerminalLaunchedOpen string
+
+// RunTerminalSession defines model for RunTerminalSession.
+type RunTerminalSession struct {
+	// AttachCommand The command that attaches a host terminal to the same session.
+	AttachCommand string `json:"attachCommand"`
+
+	// AttachedClients tmux clients attached before this connection.
+	AttachedClients int       `json:"attachedClients"`
+	ExpiresAt       time.Time `json:"expiresAt"`
+	RunId           string    `json:"runId"`
+
+	// Session The tmux session name.
+	Session string `json:"session"`
+
+	// Token One-time token for streamRunTerminal.
+	Token string `json:"token"`
+
+	// Worktree The run worktree the session starts in.
+	Worktree string `json:"worktree"`
+}
+
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {
 	Branch string `json:"branch"`
@@ -2027,6 +2118,9 @@ type ReworkRunJSONRequestBody = ReworkRequest
 // SendBackRunDesignJSONRequestBody defines body for SendBackRunDesign for application/json ContentType.
 type SendBackRunDesignJSONRequestBody = DesignRevision
 
+// LaunchRunTerminalJSONRequestBody defines body for LaunchRunTerminal for application/json ContentType.
+type LaunchRunTerminalJSONRequestBody = RunTerminalLaunch
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// List the Bullet Farm sessions on the selected rig.
@@ -2191,6 +2285,12 @@ type ServerInterface interface {
 	// Open a tmux window on the host for this run (loopback only).
 	// (POST /api/v1/runs/{runId}/terminal)
 	OpenRunTerminal(w http.ResponseWriter, r *http.Request, runId string)
+	// Open a shell, harness or desktop IDE in the run worktree (local panel only).
+	// (POST /api/v1/runs/{runId}/terminal/launch)
+	LaunchRunTerminal(w http.ResponseWriter, r *http.Request, runId string)
+	// Prepare the run's tmux session for the panel's terminal tab (local panel only).
+	// (POST /api/v1/runs/{runId}/terminal/session)
+	CreateRunTerminalSession(w http.ResponseWriter, r *http.Request, runId string)
 	// Group measured tokens and read-time costs. Runs are ranked by cost.
 	// (GET /api/v1/usage)
 	GetUsage(w http.ResponseWriter, r *http.Request, params GetUsageParams)
@@ -3918,6 +4018,72 @@ func (siw *ServerInterfaceWrapper) OpenRunTerminal(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// LaunchRunTerminal operation middleware
+func (siw *ServerInterfaceWrapper) LaunchRunTerminal(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LaunchRunTerminal(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRunTerminalSession operation middleware
+func (siw *ServerInterfaceWrapper) CreateRunTerminalSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRunTerminalSession(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -4170,6 +4336,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/rework", wrapper.ReworkRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/send-back", wrapper.SendBackRunDesign)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal/launch", wrapper.LaunchRunTerminal)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal/session", wrapper.CreateRunTerminalSession)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/usage", wrapper.GetUsage)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/usage/report", wrapper.GetUsageReport)
 
@@ -5873,6 +6041,95 @@ func (response OpenRunTerminal409JSONResponse) VisitOpenRunTerminalResponse(w ht
 	return json.NewEncoder(w).Encode(response)
 }
 
+type LaunchRunTerminalRequestObject struct {
+	RunId string `json:"runId"`
+	Body  *LaunchRunTerminalJSONRequestBody
+}
+
+type LaunchRunTerminalResponseObject interface {
+	VisitLaunchRunTerminalResponse(w http.ResponseWriter) error
+}
+
+type LaunchRunTerminal200JSONResponse RunTerminalLaunched
+
+func (response LaunchRunTerminal200JSONResponse) VisitLaunchRunTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type LaunchRunTerminal403JSONResponse Error
+
+func (response LaunchRunTerminal403JSONResponse) VisitLaunchRunTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type LaunchRunTerminal409JSONResponse Error
+
+func (response LaunchRunTerminal409JSONResponse) VisitLaunchRunTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type LaunchRunTerminal502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response LaunchRunTerminal502JSONResponse) VisitLaunchRunTerminalResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRunTerminalSessionRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type CreateRunTerminalSessionResponseObject interface {
+	VisitCreateRunTerminalSessionResponse(w http.ResponseWriter) error
+}
+
+type CreateRunTerminalSession200JSONResponse RunTerminalSession
+
+func (response CreateRunTerminalSession200JSONResponse) VisitCreateRunTerminalSessionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRunTerminalSession403JSONResponse Error
+
+func (response CreateRunTerminalSession403JSONResponse) VisitCreateRunTerminalSessionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRunTerminalSession409JSONResponse Error
+
+func (response CreateRunTerminalSession409JSONResponse) VisitCreateRunTerminalSessionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRunTerminalSession502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response CreateRunTerminalSession502JSONResponse) VisitCreateRunTerminalSessionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetUsageRequestObject struct {
 	Params GetUsageParams
 }
@@ -6089,6 +6346,12 @@ type StrictServerInterface interface {
 	// Open a tmux window on the host for this run (loopback only).
 	// (POST /api/v1/runs/{runId}/terminal)
 	OpenRunTerminal(ctx context.Context, request OpenRunTerminalRequestObject) (OpenRunTerminalResponseObject, error)
+	// Open a shell, harness or desktop IDE in the run worktree (local panel only).
+	// (POST /api/v1/runs/{runId}/terminal/launch)
+	LaunchRunTerminal(ctx context.Context, request LaunchRunTerminalRequestObject) (LaunchRunTerminalResponseObject, error)
+	// Prepare the run's tmux session for the panel's terminal tab (local panel only).
+	// (POST /api/v1/runs/{runId}/terminal/session)
+	CreateRunTerminalSession(ctx context.Context, request CreateRunTerminalSessionRequestObject) (CreateRunTerminalSessionResponseObject, error)
 	// Group measured tokens and read-time costs. Runs are ranked by cost.
 	// (GET /api/v1/usage)
 	GetUsage(ctx context.Context, request GetUsageRequestObject) (GetUsageResponseObject, error)
@@ -7623,6 +7886,65 @@ func (sh *strictHandler) OpenRunTerminal(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(OpenRunTerminalResponseObject); ok {
 		if err := validResponse.VisitOpenRunTerminalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LaunchRunTerminal operation middleware
+func (sh *strictHandler) LaunchRunTerminal(w http.ResponseWriter, r *http.Request, runId string) {
+	var request LaunchRunTerminalRequestObject
+
+	request.RunId = runId
+
+	var body LaunchRunTerminalJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LaunchRunTerminal(ctx, request.(LaunchRunTerminalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LaunchRunTerminal")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LaunchRunTerminalResponseObject); ok {
+		if err := validResponse.VisitLaunchRunTerminalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRunTerminalSession operation middleware
+func (sh *strictHandler) CreateRunTerminalSession(w http.ResponseWriter, r *http.Request, runId string) {
+	var request CreateRunTerminalSessionRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateRunTerminalSession(ctx, request.(CreateRunTerminalSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRunTerminalSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRunTerminalSessionResponseObject); ok {
+		if err := validResponse.VisitCreateRunTerminalSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

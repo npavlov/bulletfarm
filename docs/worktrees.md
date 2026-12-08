@@ -54,11 +54,25 @@ stale-cleanup behavior.
 ### Local terminal
 
 `bulletfarm terminal RUN` attaches the current host terminal to a plain tmux
-session in the run worktree. In the local panel, open the feature, select **Terminal**,
-then choose **Open host terminal**. The service opens Terminal on macOS
-or the local terminal emulator on a graphical Linux desktop. On a headless
-host, use the CLI from your host shell. The terminal route checks the request
-peer and host, and the worktree is validated before tmux starts.
+session in the run worktree; `--open shell|claude|codex|ide` first opens a
+window (or a desktop IDE) there (`bulletfarm terminal --help`).
+
+In the local panel, open the feature and select **Terminal**. The tab shows
+the same tmux session in the browser: Shell, Claude Code and Codex open a new
+window in it, Open IDE opens the desktop IDE on the worktree folder, and Open
+in host terminal opens Terminal on macOS or the local terminal emulator on a
+graphical Linux desktop. The tab names the session and gives the `tmux attach`
+command for a host shell. Closing the tab detaches only; the session and its
+windows keep running.
+
+The browser terminal is served only to the local identity on a loopback
+connection. The service checks the request peer and Host, then the caller's
+identity: a paired device is refused, even through a local proxy. The panel
+first asks for a one-time token with a same-origin POST; the WebSocket must
+present it within 30 seconds, for that run, from a page whose `Origin` is the
+control center itself. The server attaches a tmux client under a
+pseudo-terminal and ends that client when the socket closes. MCP has no
+terminal tool. The worktree is validated by the pack before tmux starts.
 
 To watch an agent, open **Agents**, choose its session and open its local
 terminal, or run `bulletfarm --rig RIG agents attach SESSION` on the host.

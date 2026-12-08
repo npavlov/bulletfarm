@@ -1135,6 +1135,119 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/runs/{runId}/terminal/session:
+    post:
+      operationId: createRunTerminalSession
+      tags: [runs]
+      summary: Prepare the run's tmux session for the panel's terminal tab (local panel only).
+      description: |
+        Starts the run's tmux session when it is not running (the same
+        session `bulletfarm terminal RUN` uses) and returns a one-time token
+        for `streamRunTerminal`. The token is valid for 30 seconds, for this
+        run only, and for one connection. Only the local identity on a
+        loopback connection may call this; a paired device is refused.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$' }
+      responses:
+        "200":
+          description: The session and a token for one terminal connection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunTerminalSession" }
+        "403":
+          description: The request must come from the local panel on the host.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: |
+            The terminal cannot start. `error` is `no_worktree` (the run has
+            no assigned worktree), `tmux_missing` (tmux is not installed) or
+            `terminal_unavailable`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/terminal/stream:
+    get:
+      operationId: streamRunTerminal
+      tags: [runs]
+      summary: Attach to the run's tmux session over a WebSocket (local panel only).
+      description: |
+        A WebSocket upgrade. The server runs `tmux attach-session -t
+        =<session>` under a pseudo-terminal and relays it. Binary messages
+        carry terminal bytes both ways (at most 64 KiB each); a text message
+        from the client is a JSON control message, `{"type":"resize","cols":N,"rows":N}`.
+        Closing the socket ends only the attached client: the tmux session
+        and its windows keep running. The upgrade is refused unless the
+        caller is the local identity on a loopback connection, the `Origin`
+        header names this control center, and `token` is an unused token
+        from `createRunTerminalSession` for the same run. Written by hand in
+        internal/server and only described here.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$' }
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "101":
+          description: Switching to the WebSocket protocol.
+        "403":
+          description: Not the local panel, a foreign origin, or an invalid, used or expired token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/runs/{runId}/terminal/launch:
+    post:
+      operationId: launchRunTerminal
+      tags: [runs]
+      summary: Open a shell, harness or desktop IDE in the run worktree (local panel only).
+      description: |
+        `shell`, `claude` and `codex` open a new, selected window in the
+        run's tmux session; the harness program comes from the city's
+        provider configuration and no model is chosen. `ide` opens a desktop
+        IDE on the worktree folder on the host (`BULLETFARM_IDE`, else
+        antigravity, else code). Only the local identity on a loopback
+        connection may call this.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunTerminalLaunch" }
+      responses:
+        "200":
+          description: What was opened.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunTerminalLaunched" }
+        "403":
+          description: The request must come from the local panel on the host.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: |
+            Nothing was opened. `error` is `no_worktree`, `tmux_missing`,
+            `harness_missing`, `ide_missing`, `ide_failed` or
+            `terminal_unavailable`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/orders:
     get:
       operationId: listOrders
@@ -1458,6 +1571,30 @@ components:
         url: { type: string }
         message: { type: string }
         log: { type: string }
+    RunTerminalSession:
+      type: object
+      required: [runId, session, worktree, attachedClients, attachCommand, token, expiresAt]
+      properties:
+        runId: { type: string }
+        session: { type: string, description: "The tmux session name." }
+        worktree: { type: string, description: "The run worktree the session starts in." }
+        attachedClients: { type: integer, description: "tmux clients attached before this connection." }
+        attachCommand: { type: string, description: "The command that attaches a host terminal to the same session." }
+        token: { type: string, description: "One-time token for streamRunTerminal." }
+        expiresAt: { type: string, format: date-time }
+    RunTerminalLaunch:
+      type: object
+      required: [open]
+      properties:
+        open: { type: string, enum: [shell, claude, codex, ide] }
+    RunTerminalLaunched:
+      type: object
+      required: [open, worktree]
+      properties:
+        open: { type: string, enum: [shell, claude, codex, ide] }
+        worktree: { type: string }
+        session: { type: string, description: "The tmux session that gained a window; empty for ide." }
+        program: { type: string, description: "The IDE that was opened; empty otherwise." }
     StaleWorktree:
       type: object
       required: [run_id, unit_id, path, branch]

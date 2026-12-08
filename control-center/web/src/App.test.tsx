@@ -46,6 +46,9 @@ it("opens the terminal only for the feature in a bookmarked route", async () => 
     { id: "demo-selected", kind: "feature", title: "Selected", progress: { closed: 0, total: 1 } },
   ];
   const request = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/v1/runs/demo-selected/terminal/session") {
+      return Response.json({ error: "terminal_unavailable", message: "The terminal service is unavailable." }, { status: 409 });
+    }
     if (init?.method === "POST") return new Response(null, { status: 204 });
     if (url === "/api/v1/runs/demo-selected?progressOnly=true") return Response.json({ run: runs[1], units: [] });
     return Response.json(url === "/api/v1/runs" ? { runs } : url.includes("orders") ? { orders: [] } : []);
@@ -53,11 +56,12 @@ it("opens the terminal only for the feature in a bookmarked route", async () => 
   vi.stubGlobal("fetch", request);
   window.location.hash = "/runs/demo-selected/terminal";
   render(<App />);
-  const launch = await screen.findByRole("button", { name: "Open host terminal" });
-  expect(request.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  const launch = await screen.findByRole("button", { name: "Open in host terminal" });
+  const posts = () => request.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => url);
+  expect(posts()).toEqual(["/api/v1/runs/demo-selected/terminal/session"]);
   await userEvent.click(launch);
-  expect(request).toHaveBeenCalledWith("/api/v1/runs/demo-selected/terminal", { method: "POST" });
-  expect(await screen.findByText(/opened the terminal in the selected feature worktree/i)).toBeVisible();
+  expect(posts()).toContain("/api/v1/runs/demo-selected/terminal");
+  expect(await screen.findByText(/opened the session in a terminal window on the host/i)).toBeVisible();
 });
 
 it("sends legacy global terminal bookmarks to the feature list", async () => {

@@ -36,6 +36,9 @@ type Options struct {
 	Logger *slog.Logger
 	// Authorizers decide who may connect. Empty means loopback only.
 	Authorizers []auth.Authorizer
+	// Terminal attaches the panel's browser terminal to a run's tmux
+	// session. Nil runs tmux under a pseudo-terminal.
+	Terminal TerminalAttacher
 }
 
 // Handler returns the complete, authorised HTTP handler.
@@ -50,7 +53,11 @@ func Handler(o Options) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	api := &api{budgetChanged: o.BudgetChanged, source: o.Source, store: o.Store, network: o.Network, logPath: o.LogPath, pairings: o.Pairings, devices: o.Devices, sessions: &auth.Sessions{}}
+	api := &api{budgetChanged: o.BudgetChanged, source: o.Source, store: o.Store, network: o.Network, logPath: o.LogPath, pairings: o.Pairings, devices: o.Devices, sessions: &auth.Sessions{},
+		terminals: &terminalGrants{}, attach: o.Terminal}
+	if api.attach == nil {
+		api.attach = attachTmux
+	}
 	strict := apigen.NewStrictHandlerWithOptions(api, nil,
 		apigen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -71,6 +78,7 @@ func Handler(o Options) http.Handler {
 		},
 	})
 	mux.Handle("GET /api/v1/events", &events.Handler{Broker: o.Broker, Logger: log})
+	mux.Handle("GET /api/v1/runs/{runId}/terminal/stream", api.streamRunTerminal(log))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such API endpoint: "+r.Method+" "+r.URL.Path)
 	})

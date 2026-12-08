@@ -27,6 +27,18 @@ suspends that one session. `agents attach ID` opens the existing live tmux
 session read-only on the host. Detach with the tmux prefix and **d**. The
 local panel opens a host terminal window for the same action.
 
+## Run terminal
+
+`bulletfarm terminal RUN` attaches the host terminal to the run's tmux session
+in its worktree (from inside tmux it switches the client). `--open shell`,
+`--open claude` or `--open codex` first opens a new window there: a shell, or
+the harness program named by the `command` of that harness in the city's
+`providers.toml` (else the harness name; no model is chosen). `--open ide`
+opens a desktop IDE on the worktree folder: `BULLETFARM_IDE` names it,
+otherwise `antigravity`, then `code`. The local panel shows the same session
+in its Terminal tab, served only to the panel on the host over loopback; see
+[worktrees.md](worktrees.md#local-terminal).
+
 ## Shell completion
 
 Add `source <(bulletfarm completion bash)` to Bash startup. In Zsh run
