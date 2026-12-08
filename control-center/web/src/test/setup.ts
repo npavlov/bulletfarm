@@ -1,6 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+import { resetEventsForTests } from "../api/events";
+import { resetResourcesForTests } from "../api/resource";
 
 // Node 25 ships its own global localStorage, which shadows jsdom's and has no
 // methods unless Node is given a storage file. Tests get an in-memory one.
@@ -32,6 +34,8 @@ if (typeof window.localStorage?.getItem !== "function") {
 
 afterEach(() => {
   cleanup();
+  resetResourcesForTests();
+  resetEventsForTests();
   document.documentElement.removeAttribute("data-theme");
   try {
     window.localStorage.clear();

@@ -32,7 +32,7 @@ func TestUsageGroupsAndDrillDown(t *testing.T) {
 		{"run", "", "w", "w", 13, 3}, {"unit", "r", "u", "build", 8, 1}, {"day", "", "2026-01-01", "2026-01-01", 8, 2},
 		{"track", "", "Code Review", "Code Review", 13, 3}, {"role", "", "", "Unattributed", 11, 3}, {"model", "", "known", "known", 21, 2},
 	} {
-		rows, err := s.Usage(ctx, tc.group, tc.run, prices)
+		rows, err := s.Usage(ctx, tc.group, UsageFilter{Run: tc.run}, prices)
 		if err != nil || len(rows) != tc.count || rows[0].Key != tc.key || rows[0].Label != tc.label || rows[0].Tokens != tc.tokens {
 			t.Errorf("%s: %+v %v", tc.group, rows, err)
 		}
@@ -40,7 +40,7 @@ func TestUsageGroupsAndDrillDown(t *testing.T) {
 			t.Errorf("ranked runs: %+v", rows)
 		}
 	}
-	if _, err := s.Usage(ctx, "unit", "", nil); !errors.Is(err, ErrUsageGroup) {
+	if _, err := s.Usage(ctx, "unit", UsageFilter{}, nil); !errors.Is(err, ErrUsageGroup) {
 		t.Fatal(err)
 	}
 }
@@ -57,7 +57,7 @@ func TestUsageClassifiesSpecialistAndManualQARoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	groups, err := s.Usage(ctx, "track", "", nil)
+	groups, err := s.Usage(ctx, "track", UsageFilter{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

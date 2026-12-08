@@ -17,7 +17,7 @@
 }
 
 .dialog::backdrop {
-  background: color-mix(in srgb, var(--bf-border-strong) 70%, transparent);
+  background: var(--bf-backdrop);
 }
 
 .dialog[open] {

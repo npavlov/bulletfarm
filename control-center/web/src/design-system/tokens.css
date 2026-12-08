@@ -59,6 +59,7 @@
   --bf-display-lg: 18px;
   --bf-leading-tight: 1.25;
   --bf-leading: 1.5;
+  --bf-tracking-label: 0.06em;  /* short uppercase state words in the data face */
 
   /* ── Space: a 4 px grid, because the art is pixels ───────────────────── */
   --bf-space-1: 4px;
@@ -88,8 +89,10 @@
   --bf-column-lg: 360px;
   --bf-terminal-height: 480px;  /* TerminalView: about 26 rows of the data face */
   /*
-   * The narrow layout (phones) starts below 40rem. Media queries cannot read
-   * custom properties, so components write "(max-width: 40rem)" literally.
+   * Breakpoints: the narrow layout (phones) starts below 40rem,
+   * the wide workspace at 56rem, and a document's contents column at 64rem.
+   * Media queries cannot read custom properties, so components write
+   * "(max-width: 40rem)" literally; rules.test.ts allows no other width.
    */
 
   /* ── Motion: short and stepped, never eased slides ───────────────────── */
@@ -226,6 +229,7 @@
   --bf-shadow-raised: 4px 4px 0 var(--bf-border-strong);   /* dialogs, menus, toasts */
   --bf-shadow-pressable: 0 2px 0 var(--bf-border-strong);  /* buttons at rest */
   --bf-focus-ring: 0 0 0 2px var(--bf-bg), 0 0 0 4px var(--bf-focus);
+  --bf-backdrop: color-mix(in srgb, var(--bf-border-strong) 70%, transparent);  /* behind a modal dialog */
 }
 
 @media (prefers-reduced-motion: reduce) {

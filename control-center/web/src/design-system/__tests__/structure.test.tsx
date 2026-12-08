@@ -50,6 +50,12 @@ describe("Tabs", () => {
     expect(onChange).toHaveBeenCalledWith("orders");
   });
 
+  it("reads out what a count counts", () => {
+    render(<Tabs label="Sections" variant="navigation" href={id => `#/${id}`}
+      items={[{ id: "runs", label: "Runs", count: 2, countLabel: "runs need you" }, { id: "agents", label: "Agents" }]} />);
+    expect(screen.getByRole("link", { name: "Runs 2 runs need you" })).toBeInTheDocument();
+  });
+
   it("has no accessibility violations", async () => {
     const { container } = render(<Tabs label="Sections" items={sections} />);
     await expectNoA11yViolations(container);

@@ -61,6 +61,19 @@ describe("design system rules", () => {
     expect(offenders(screens, /<(button|input|select|textarea|table|dialog)\b/)).toEqual([]);
   });
 
+  it("breaks layouts only at the documented widths: narrow 40rem, wide 56rem and the contents column at 64rem", () => {
+    const widths = offenders(styled, /@media/).flatMap((line) =>
+      [...line.matchAll(/(?:max|min)-width:\s*([^)\s]+)\s*\)/g)].map((match) => match[1]).filter((w) => !["40rem", "56rem", "64rem"].includes(w ?? ""))
+        .map((w) => `${line} (${w})`));
+    expect(widths).toEqual([]);
+  });
+
+  it("writes letter spacing and the modal backdrop with their tokens", () => {
+    expect(offenders(styled, /letter-spacing:(?!\s*(?:var\(|normal|0;))/)).toEqual([]);
+    expect(offenders(styled, /::backdrop/).length).toBeGreaterThan(0);
+    expect(offenders(styled, /color-mix\(/)).toEqual([]);
+  });
+
   it("imports tokens.css exactly once", () => {
     expect(offenders(sources, /^\s*@?import\s.*tokens\.css/)).toHaveLength(1);
   });

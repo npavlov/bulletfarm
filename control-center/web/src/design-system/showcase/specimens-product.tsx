@@ -6,7 +6,6 @@ import { useState } from "react";
 import { Banner } from "../Banner";
 import { Button } from "../Button";
 import { DesignDecision } from "../DesignDecision";
-import { DeviceRow } from "../DeviceRow";
 import { PairDevice } from "../PairDevice";
 import { PlanView, type PlanUnit } from "../PlanView";
 import { Stack } from "../Stack";
@@ -174,27 +173,6 @@ function PairExpired() {
   );
 }
 
-function DeviceSpecimen() {
-  return (
-    <Stack>
-      <DeviceRow name="Pixel phone" pairedAt="2 Dec, 14:10" lastSeen="just now" address="192.0.2.14" current onRevoke={() => undefined} />
-      <DeviceRow
-        name="Work laptop"
-        pairedAt="28 Nov, 09:42"
-        lastSeen="3 Dec, 18:05"
-        address="198.51.100.7"
-        onRevoke={() => new Promise<void>((resolve) => setTimeout(resolve, 800))}
-      />
-      <DeviceRow
-        name="Old tablet in the kitchen that nobody has used since the summer"
-        pairedAt="14 Jul, 20:31"
-        revoking
-        onRevoke={() => undefined}
-      />
-    </Stack>
-  );
-}
-
 const decisionPlan = {
   crew: { kind: "hands", count: 2 } as const,
   budget: 320000,
@@ -247,10 +225,5 @@ export const productSpecimens: Specimen[] = [
         <PairExpired />
       </Stack>
     ),
-  },
-  {
-    name: "DeviceRow",
-    note: "A paired device with Revoke behind a confirmation. This device, another device, and one being revoked.",
-    render: () => <DeviceSpecimen />,
   },
 ];

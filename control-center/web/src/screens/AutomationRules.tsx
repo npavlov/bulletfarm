@@ -1,21 +1,23 @@
 import { useMemo, useState } from "react";
-import { qaOrdersUrl, reviewOrdersUrl, type AutomationKind, type QaOrder, type ReviewOrder } from "../api/automations";
+import {
+  automationEvents, qaOrdersUrl, reviewOrdersUrl, type AutomationKind, type QaOrder, type ReviewOrder,
+} from "../api/automations";
 import { useResource } from "../api/resource";
 import {
-  Banner, Button, DataTable, EmptyState, FilterBar, Menu, Pill, Row, Select, Stack, Switch, Text, useToast,
+  Banner, Button, DataTable, EmptyState, FilterBar, Link, Menu, Pill, Row, Select, Stack, Switch, Text, Timestamp, useToast,
   type DataTableColumn, type MenuItem,
 } from "../design-system";
 import { replaceQuery } from "../routes";
 import { disableAutomation } from "./automationActions";
-import { EnableAutomationDialog, RemoveAutomationDialog } from "./AutomationConfirm";
+import { EnableAutomationDialog, RemoveAutomationDialog, RunNowDialog } from "./AutomationConfirm";
 import {
-  automationKindWords, automationTitle, forgeWord, repositoryName, reviewModeWords, triggerWords, type AutomationTarget,
+  automationKindWords, automationTitle, forgeWord, repositoryName, reviewModeWords, ruleHref, triggerWords, type AutomationTarget,
 } from "./automationWords";
 import { CodeReviewWizard } from "./CodeReviewWizard";
 import { ManualQAWizard } from "./ManualQAWizard";
 import { useReportFreshness } from "./pageFreshness";
 import { ReviewChangeDialog } from "./ReviewChangeDialog";
-import { automationWord } from "./vocabulary";
+import { automationOutcomeWord, automationWord } from "./vocabulary";
 
 type StateFilter = "enabled" | "disabled" | "paused";
 
@@ -50,6 +52,16 @@ function toRow(kind: AutomationKind, order: ReviewOrder | QaOrder): RuleRow {
   };
 }
 
+/** When a rule last ran and how that went; "Never" before its first run, "Unavailable" when the beads could not be read. */
+export function LastActivity({ order, unavailable }: { order: ReviewOrder | QaOrder; unavailable?: boolean }) {
+  if (!order.lastActivityAt) return <Text as="span" variant="small">{unavailable ? "Unavailable" : "Never"}</Text>;
+  const outcome = automationOutcomeWord(order.lastOutcome ?? "");
+  return <Row gap={2} wrap={false}>
+    <Pill tone={outcome.tone}>{outcome.word}</Pill>
+    <Timestamp value={order.lastActivityAt} />
+  </Row>;
+}
+
 /** What the page asks the Rules tab to open: a creation wizard from its address. */
 export type RulesDialog = "new-review" | "new-qa" | undefined;
 
@@ -66,13 +78,16 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
 }) {
   const toast = useToast();
   const view = useMemo(() => parseView(query), [query]);
-  const review = useResource<{ orders: ReviewOrder[] }>(reviewOrdersUrl, { failure: "Could not read the Code Review automations." });
-  const qa = useResource<{ orders: QaOrder[] }>(qaOrdersUrl, { failure: "Could not read the AI Manual QA automations." });
+  const review = useResource<{ orders: ReviewOrder[]; activityUnavailable?: string }>(reviewOrdersUrl,
+    { failure: "Could not read the Code Review automations.", events: automationEvents });
+  const qa = useResource<{ orders: QaOrder[]; activityUnavailable?: string }>(qaOrdersUrl,
+    { failure: "Could not read the AI Manual QA automations.", events: automationEvents });
   useReportFreshness([review, qa], "automations could not be read");
   const [editing, setEditing] = useState<AutomationTarget>();
   const [enabling, setEnabling] = useState<AutomationTarget>();
   const [removing, setRemoving] = useState<AutomationTarget>();
   const [reviewing, setReviewing] = useState<AutomationTarget>();
+  const [running, setRunning] = useState<AutomationTarget>();
   const [pending, setPending] = useState<string>();
 
   const loaded = review.data !== undefined || qa.data !== undefined;
@@ -100,6 +115,7 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
 
   function menu(row: RuleRow): MenuItem[] {
     return [
+      { id: "run", label: row.order.enabled ? "Run now…" : "Run now… (enable it first)", disabled: !row.order.enabled, onSelect: () => setRunning(row) },
       ...(row.kind === "review" ? [{ id: "review", label: "Review a change…", onSelect: () => setReviewing(row) }] : []),
       { id: "edit", label: "Edit…", onSelect: () => setEditing(row) },
       { id: "remove", label: "Remove automation…", tone: "danger" as const, onSelect: () => setRemoving(row) },
@@ -110,7 +126,7 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
     { key: "kind", label: "Type", sortable: true, sortValue: row => automationKindWords[row.kind],
       render: row => automationKindWords[row.kind] },
     { key: "repo", label: "Repository", sortable: true, render: row => <Stack gap={1}>
-      <Text as="span">{row.repo}</Text>
+      <Link href={ruleHref(row.order.name)}>{row.repo}</Link>
       <Text as="span" variant="small">
         {[forgeWord(row.order.forge), row.order.name, ...(row.kind === "review" ? [reviewModeWords((row.order as ReviewOrder).mode)] : [])].join(" · ")}
       </Text>
@@ -124,6 +140,10 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
         {row.state === "paused" && <Pill tone={state.tone}>{state.word}</Pill>}
       </Row>;
     } },
+    { key: "last", label: "Last activity", sortable: true, hideBelow: "narrow",
+      sortValue: row => (row.order.lastActivityAt ? Date.parse(row.order.lastActivityAt) : 0),
+      render: row => <LastActivity order={row.order}
+        unavailable={Boolean((row.kind === "review" ? review : qa).data?.activityUnavailable)} /> },
     { key: "actions", label: "Actions", render: row => <Menu label={`Actions for ${automationTitle(row)}`} items={menu(row)} size="sm" /> },
   ];
 
@@ -174,6 +194,7 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
       onSaved={() => { toast.show("ok", `${automationTitle(editing)} saved.`); setEditing(undefined); refresh(); }} />}
     {enabling && <EnableAutomationDialog target={enabling} onClose={() => setEnabling(undefined)} onEnabled={refresh} />}
     {removing && <RemoveAutomationDialog target={removing} onClose={() => setRemoving(undefined)} onRemoved={refresh} />}
+    {running && <RunNowDialog target={running} onClose={() => setRunning(undefined)} onSwept={refresh} />}
     {reviewing && <ReviewChangeDialog order={reviewing.order.name} repository={repositoryName(reviewing.order)} onClose={() => setReviewing(undefined)} />}
   </Stack>;
 }

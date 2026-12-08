@@ -30,6 +30,9 @@ func reviewHistory(in apigen.ListReviewHistoryParams) (string, any) {
 	if in.Offset != nil {
 		query.Set("offset", strconv.Itoa(*in.Offset))
 	}
+	if in.Order != "" {
+		query.Set("order", in.Order)
+	}
 	target := url.URL{Path: "/api/v1/review-history", RawQuery: query.Encode()}
 	return target.String(), nil
 }
@@ -96,6 +99,13 @@ type deviceID struct {
 type orderName struct {
 	Name string `json:"name" jsonschema:"Review order name"`
 }
+type qaOrderName struct {
+	Name string `json:"name" jsonschema:"AI Manual QA automation (order) name, qa-..."`
+}
+type qaOrderRuns struct {
+	Name  string `json:"name" jsonschema:"AI Manual QA automation (order) name, qa-..."`
+	Limit int    `json:"limit,omitempty" jsonschema:"Most recent runs to return, 1 to 100 (default 50)"`
+}
 type orderSettings struct {
 	Name     string                     `json:"name"`
 	Settings apigen.ReviewOrderSettings `json:"settings"`
@@ -116,13 +126,19 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		return "/api/v1/budgets?run=" + url.QueryEscape(in.Run), nil
 	})
 	bind(server, api, "set_budget", "Set a city or run token limit. Zero disables the limit; inherit restores the default for a named run.", "PUT", func(in apigen.BudgetChange) (string, any) { return "/api/v1/budgets", in })
-	bind(server, api, "get_usage", "Read recorded tokens and cost grouped by day, track, role, model, run or unit. Select a run to drill into units.", "GET", func(in apigen.GetUsageParams) (string, any) {
+	bind(server, api, "get_usage", "Read recorded tokens and cost grouped by day, track, role, model, run or unit. Select a run to drill into units; from and to (UTC days, YYYY-MM-DD, inclusive) limit the dates.", "GET", func(in apigen.GetUsageParams) (string, any) {
 		q := url.Values{}
 		if in.Group != "" {
 			q.Set("group", string(in.Group))
 		}
 		if in.Run != "" {
 			q.Set("run", in.Run)
+		}
+		if in.From != "" {
+			q.Set("from", in.From)
+		}
+		if in.To != "" {
+			q.Set("to", in.To)
 		}
 		return "/api/v1/usage?" + q.Encode(), nil
 	})
@@ -186,15 +202,15 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		return path, nil
 	})
 	bind(server, api, "list_orders", "List orders known to Gas City.", "GET", noArgs("/api/v1/orders"))
-	bind(server, api, "dispatch_review", "Start a manual Code Review run or preview matching changes with dryRun.", "POST",
+	bind(server, api, "dispatch_review", "Start a manual Code Review run or preview matching changes with dryRun. With dryRun, settings previews an automation that is not saved yet.", "POST",
 		func(in apigen.DispatchReviewJSONRequestBody) (string, any) { return "/api/v1/reviews/dispatch", in })
-	bind(server, api, "list_review_orders", "List configured Code Review watches.", "GET", func(in apigen.ListReviewOrdersParams) (string, any) {
+	bind(server, api, "list_review_orders", "List configured Code Review automations with each one's last activity (time, outcome, run).", "GET", func(in apigen.ListReviewOrdersParams) (string, any) {
 		if in.PausedOnly {
 			return "/api/v1/review-orders?pausedOnly=true", nil
 		}
 		return "/api/v1/review-orders", nil
 	})
-	bind(server, api, "list_review_history", "Read review history, newest first. Limit defaults to 50 (1–100); offset defaults to 0.", "GET", reviewHistory)
+	bind(server, api, "list_review_history", "Read review history, newest first. Limit defaults to 50 (1–100); offset defaults to 0; order keeps one Code Review automation's reviews.", "GET", reviewHistory)
 	named := func(name string) string { return "/api/v1/review-orders/" + url.PathEscape(name) }
 	withSettings := func(in orderSettings) (string, any) { return named(in.Name), in.Settings }
 	bind(server, api, "create_review_order", "Create a disabled Code Review order.", "POST", withSettings)
@@ -203,7 +219,9 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		return named(in.Name) + "/enabled", map[string]bool{"enabled": in.Enabled}
 	})
 	bind(server, api, "remove_review_order", "Remove a Code Review review order.", "DELETE", func(in orderName) (string, any) { return named(in.Name), nil })
-	bind(server, api, "list_qa_orders", "List configured AI Manual QA watches.", "GET", noArgs("/api/v1/qa-orders"))
+	bind(server, api, "sweep_review_order", "Run one sweep of an enabled Code Review automation now. It starts reviews of eligible changes and spends tokens; a disabled, paused or busy automation starts nothing.", "POST",
+		func(in orderName) (string, any) { return named(in.Name) + "/sweep", nil })
+	bind(server, api, "list_qa_orders", "List configured AI Manual QA automations with each one's last activity (time, outcome, run).", "GET", noArgs("/api/v1/qa-orders"))
 	qaNamed := func(name string) string { return "/api/v1/qa-orders/" + url.PathEscape(name) }
 	qaWithSettings := func(in qaOrderSettings) (string, any) { return qaNamed(in.Name), in.Settings }
 	bind(server, api, "create_qa_order", "Create a disabled draft-to-ready AI Manual QA order.", "POST", qaWithSettings)
@@ -212,6 +230,15 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		return qaNamed(in.Name) + "/enabled", map[string]bool{"enabled": in.Enabled}
 	})
 	bind(server, api, "remove_qa_order", "Remove an AI Manual QA order.", "DELETE", func(in orderName) (string, any) { return qaNamed(in.Name), nil })
+	bind(server, api, "sweep_qa_order", "Run one sweep of an enabled AI Manual QA automation now. It starts QA for changes that became ready for review and spends tokens; a disabled or busy automation starts nothing.", "POST",
+		func(in qaOrderName) (string, any) { return qaNamed(in.Name) + "/sweep", nil })
+	bind(server, api, "list_qa_order_runs", "List the AI Manual QA runs an automation started, newest first, with outcome, change and times.", "GET",
+		func(in qaOrderRuns) (string, any) {
+			if in.Limit > 0 {
+				return qaNamed(in.Name) + "/runs?limit=" + strconv.Itoa(in.Limit), nil
+			}
+			return qaNamed(in.Name) + "/runs", nil
+		})
 	bind(server, api, "get_network", "Show current and next-start listen addresses.", "GET", noArgs("/api/v1/network"))
 	bind(server, api, "set_network", "Set access for the next service start. Choose local or lan.", "PUT", func(in apigen.SetNetworkJSONRequestBody) (string, any) { return "/api/v1/network", in })
 	bind(server, api, "create_pairing", "Issue a five-minute pairing link and QR matrix; supersedes the previous invitation.", "POST", noArgs("/api/v1/pairings"))

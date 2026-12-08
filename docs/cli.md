@@ -245,6 +245,26 @@ the same head are deduplicated; a new revision is eligible after a new observed
 transition. A failed change is reported without starving later viable changes.
 See [Orders and automations](orders.md#ai-manual-qa-orders).
 
+### Automation activity and Run now
+
+`bulletfarm review-sweep review-NAME --json` and `bulletfarm qa-sweep qa-NAME
+--json` run one sweep now instead of waiting for the interval; this is "Run
+now" in the panel and the `sweep_review_order` and `sweep_qa_order` MCP tools.
+A sweep spends tokens on every run it starts. Its JSON says what happened
+(`started`, `disabled`, `paused`, `busy` or `limited`) and lists the started
+runs.
+
+`bulletfarm order list --activity` and `bulletfarm qa-order list --activity`
+add each automation's last run (time, outcome and run id), which the control
+center reads from the rig's beads. `bulletfarm qa-order runs qa-NAME` lists
+the QA runs one automation started (MCP `list_qa_order_runs`), and
+`bulletfarm review-history --order review-NAME` the reviews one Code Review
+automation completed.
+
+`bulletfarm review --settings JSON --dry-run` previews which changes
+automation settings would match before they are saved, as the panel's wizard
+does in its Verify step (MCP `dispatch_review` with `settings`).
+
 ## Guzzoline model prices
 
 `bulletfarm prices list` shows rates in USD per million tokens. For example,
@@ -256,7 +276,8 @@ an amount. The Guzzoline panel and the `list_model_prices` and
 
 `bulletfarm tokens --group day|track|role|model` (also available as
 `bulletfarm usage`) groups the four token
-categories and the current estimated cost. Days use UTC. Use `--group run`
+categories and the current estimated cost. Days use UTC; `--from DAY` and
+`--to DAY` (YYYY-MM-DD, both included) limit the range. Use `--group run`
 to rank pipeline runs and Code Review reviews, then `--group unit --run ID` to
 inspect the assignments. The Guzzoline spend chart and `get_usage` MCP tool
 read the same observations. An incomplete cost is shown as unpriced.

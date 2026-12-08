@@ -23,7 +23,7 @@ func TestHistoricalReviewRepricesAllTokenCategories(t *testing.T) {
 	}
 	p := apigen.ModelPrice{Model: "m", Input: "1", Output: "2", CacheRead: "0.125", CacheWrite: "0.5"}
 	for _, want := range []int64{15, 0} {
-		rows, err := s.ReviewHistory(ctx, 10, 0, p)
+		rows, err := s.ReviewHistory(ctx, "", 10, 0, p)
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("history: %v, %v", rows, err)
 		}

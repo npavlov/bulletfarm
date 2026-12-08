@@ -73,7 +73,9 @@ t_eq 'still one run for first revision' 1 "$(jq '.runs|length' "$BF_QA_SWEEP_STA
 listing 7 true "$head2"
 sweep >/dev/null || exit 1
 listing 7 false "$head2"
-t_status 'new revision dispatches again after its own transition' 0 sweep
+t_status 'new revision dispatches again after its own transition' 0 bf qa-sweep qa-demo --json
+t_eq 'JSON names the started QA run' 'started/7/qa-run-2' \
+  "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.runs[0].number)/\(.runs[0].runId)"')"
 t_eq 'new revision creates second run' 2 "$(jq '.runs|length' "$BF_QA_SWEEP_STATE")"
 
 listing 8 true "$head3"
@@ -102,6 +104,8 @@ t_status 'disable watch' 0 bf qa-order disable qa-demo
 : > "$BF_FAKE_STATE/calls"
 t_status 'disabled watch succeeds without scheduling work' 0 sweep
 t_contains 'disabled result' 'disabled' "$T_OUT"
+t_status 'a disabled automation answers JSON' 0 bf qa-sweep qa-demo --json
+t_eq 'JSON says it is disabled' 'disabled/The automation is disabled.' "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.message)"')"
 t_eq 'disabled watch never contacts forge' 0 "$(wc -l < "$BF_FAKE_STATE/calls" | tr -d ' ')"
 t_status 'remove watch' 0 bf qa-order remove qa-demo
 t_eq 'removed from shared list' 0 "$(bf qa-order list --json | jq '.orders|length')"

@@ -491,6 +491,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review-orders/{name}/sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run one sweep of an enabled Code Review automation now. Starts reviews of eligible changes and spends tokens. */
+        post: operations["sweepReviewOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qa-orders": {
         parameters: {
             query?: never;
@@ -541,6 +560,44 @@ export interface paths {
         get?: never;
         /** Enable or disable draft-to-ready Manual QA. */
         put: operations["setQaOrderEnabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qa-orders/{name}/sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run one sweep of an enabled AI Manual QA automation now. Starts QA for changes that became ready for review and spends tokens. */
+        post: operations["sweepQaOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qa-orders/{name}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        /** AI Manual QA runs this automation started, newest first, read from the rig's beads. */
+        get: operations["listQaOrderRuns"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1651,6 +1708,8 @@ export interface components {
             force: boolean;
             /** @default false */
             dryRun: boolean;
+            /** @description Unsaved automation settings to preview with dryRun, before the automation is saved. Not with a change or force; order, when given, names the preview. */
+            settings?: components["schemas"]["ReviewOrderSettings"];
         };
         ReviewDispatchResult: {
             order: string;
@@ -1702,6 +1761,46 @@ export interface components {
         QaOrder: components["schemas"]["QaOrderSettings"] & {
             name: string;
             enabled: boolean;
+            /**
+             * Format: date-time
+             * @description When this automation's most recent run finished, or started while it is still running. Absent when it has none.
+             */
+            lastActivityAt?: string;
+            lastOutcome?: components["schemas"]["AutomationOutcome"];
+            /** @description The run (bead id) of that most recent run. */
+            lastRunId?: string;
+        };
+        /**
+         * @description How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
+         * @enum {string}
+         */
+        AutomationOutcome: "running" | "passed" | "failed" | "finished" | "blocked" | "canceled";
+        AutomationRun: {
+            /** @description Run id (bead id); the run opens at /runs/ID. */
+            id: string;
+            outcome: components["schemas"]["AutomationOutcome"];
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            changeNumber?: number;
+            changeUrl?: string;
+            summary?: string;
+        };
+        OrderSweepResult: {
+            order: string;
+            /**
+             * @description started: the sweep ran (runs may be empty); disabled: the automation is off; paused: it paused itself after failures; busy: another sweep holds it; limited: its parallel limit is reached.
+             * @enum {string}
+             */
+            status: "started" | "disabled" | "paused" | "busy" | "limited";
+            /** @description One sentence for a person. */
+            message: string;
+            runs: {
+                /** @description Pull or merge request number. */
+                number: number;
+                runId: string;
+            }[];
         };
         ReviewOrderSettings: {
             /** @enum {string} */
@@ -1722,6 +1821,14 @@ export interface components {
             name: string;
             enabled: boolean;
             pauseReason?: string;
+            /**
+             * Format: date-time
+             * @description When this automation's most recent run finished, or started while it is still running. Absent when it has none.
+             */
+            lastActivityAt?: string;
+            lastOutcome?: components["schemas"]["AutomationOutcome"];
+            /** @description The run (bead id) of that most recent run. */
+            lastRunId?: string;
         };
         Order: {
             name: string;
@@ -2113,6 +2220,10 @@ export interface operations {
                 group?: "day" | "track" | "role" | "model" | "run" | "unit";
                 /** @description Restrict to this convoy. Required for unit groups. */
                 run?: string;
+                /** @description First UTC day to include (YYYY-MM-DD). Left out, the range is open at the start. */
+                from?: string;
+                /** @description Last UTC day to include (YYYY-MM-DD). Left out, the range is open at the end. */
+                to?: string;
             };
             header?: never;
             path?: never;
@@ -2129,7 +2240,7 @@ export interface operations {
                     "application/json": components["schemas"]["UsageGroup"][];
                 };
             };
-            /** @description Invalid grouping. */
+            /** @description Invalid grouping or date range. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2684,6 +2795,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                /** @description Only reviews started by this Code Review automation (order name). */
+                order?: string;
             };
             header?: never;
             path?: never;
@@ -2703,7 +2816,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page bounds. */
+            /** @description Invalid page bounds or automation name. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2726,7 +2839,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Automation status from the city's order files. */
+            /** @description Automation status from the city's order files, with each automation's last run read from the rig's beads. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2734,6 +2847,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         orders: components["schemas"]["ReviewOrder"][];
+                        /** @description Why last activity could not be read; the orders are still listed. Empty when it was read. */
+                        activityUnavailable?: string;
                     };
                 };
             };
@@ -2874,6 +2989,38 @@ export interface operations {
             502: components["responses"]["UpstreamError"];
         };
     };
+    sweepReviewOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the sweep did. A disabled, paused or busy automation starts nothing and says why. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSweepResult"];
+                };
+            };
+            /** @description The automation name is invalid or it does not exist. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
     listQaOrders: {
         parameters: {
             query?: never;
@@ -2883,7 +3030,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Automation status from the city's validated QA order files. */
+            /** @description Automation status from the city's validated QA order files, with each automation's last run read from the rig's beads. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2891,6 +3038,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         orders: components["schemas"]["QaOrder"][];
+                        /** @description Why last activity could not be read; the orders are still listed. Empty when it was read. */
+                        activityUnavailable?: string;
                     };
                 };
             };
@@ -3020,6 +3169,74 @@ export interface operations {
                 content?: never;
             };
             /** @description The automation or requested change is invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    sweepQaOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the sweep did. A disabled or busy automation starts nothing and says why. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSweepResult"];
+                };
+            };
+            /** @description The automation name is invalid or it does not exist. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    listQaOrderRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automation's runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runs: components["schemas"]["AutomationRun"][];
+                    };
+                };
+            };
+            /** @description Invalid automation name or limit. */
             400: {
                 headers: {
                     [name: string]: unknown;

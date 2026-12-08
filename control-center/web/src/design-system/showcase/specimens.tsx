@@ -24,7 +24,6 @@ import {
   Menu,
   Meter,
   Mono,
-  OrderCard,
   PageHeader,
   Panel,
   Pill,
@@ -100,31 +99,6 @@ function SwitchDemo() {
       <Switch label="Post comments" />
       <Switch label="Remote terminal" disabled />
       <Switch label="Automatic mode" defaultChecked disabled />
-    </Stack>
-  );
-}
-
-function OrderDemo() {
-  const [enabled, setEnabled] = useState(true);
-  return (
-    <Stack>
-      <OrderCard
-        repo="acme/storefront"
-        forge="GitHub"
-        mode="post"
-        enabled={enabled}
-        onEnabledChange={setEnabled}
-        filters={["target: main", "skip drafts", "paths: src/**", "label: needs-review"]}
-        actions={
-          <>
-            <Button size="sm">Edit</Button>
-            <Button size="sm" tone="ghost">
-              Remove
-            </Button>
-          </>
-        }
-      />
-      <OrderCard repo="acme/billing-service" forge="GitLab" mode="report" enabled={false} filters={[]} />
     </Stack>
   );
 }
@@ -311,7 +285,7 @@ const core: Specimen[] = [
   },
   {
     name: "TextField",
-    note: "Text, number, search and multiline; data face for ids and paths; hint, error, disabled.",
+    note: "Text, number, search, date and multiline; data face for ids, paths and days; hint, error, disabled.",
     render: () => (
       <Stack>
         <TextField label="Repository" data defaultValue="acme/storefront" hint="owner/name on the forge" />
@@ -319,6 +293,7 @@ const core: Specimen[] = [
         <TextField label="Daily budget" defaultValue="two million" error="Enter a number of tokens, for example 2000000." />
         <TextField label="Hands" type="number" defaultValue="3" required />
         <TextField label="Search runs" type="search" placeholder="Search runs" labelHidden />
+        <TextField label="From (UTC)" type="date" defaultValue="2026-12-01" max="2026-12-08" hint="First day included" />
         <TextField label="Notes for the architect" type="multiline" rows={3} placeholder="Anything the plan should know" />
         <TextField label="Worktree" data defaultValue="~/farm/worktrees/run-0413" disabled />
       </Stack>
@@ -775,11 +750,6 @@ const core: Specimen[] = [
       </Stack>
     ),
   },
-  {
-    name: "OrderCard",
-    note: "A review order: forge, repository, filters and its switch.",
-    render: () => <OrderDemo />,
-  },
 ];
 
 const added: Specimen[] = [
@@ -808,8 +778,7 @@ const placeAfter: Record<string, string> = {
   Tooltip: "Banner",
   Skeleton: "Loader",
   PlanView: "RunCard",
-  PairDevice: "OrderCard",
-  DeviceRow: "PairDevice",
+  PairDevice: "RunTypeCard",
   Text: "PageHeader",
   FilterBar: "Text",
   Timestamp: "Skeleton",

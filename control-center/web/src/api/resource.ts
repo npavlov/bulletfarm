@@ -2,10 +2,16 @@
  * useResource: one read of the API kept current while the page is visible.
  * A refresh never replaces data with a spinner, and a failed refresh keeps the
  * data that was last read (the page's Freshness turns Stale).
+ *
+ * A resource that names the change events it depends on is read again when
+ * one arrives on /api/v1/events; while that stream is live it only polls
+ * slowly as a safety net, and while it is down it polls at its interval.
+ * Reads of the same address at the same moment share one request.
  */
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { FreshnessProps } from "../design-system";
 import { ApiError, isAbort, requestJSON } from "./client";
+import { matchesEvent, subscribeEvents, useStreamState } from "./events";
 
 export interface Resource<T> {
   /** The last successful read. Stays when a later read fails. */
@@ -27,10 +33,61 @@ export interface ResourceOptions {
   interval?: number;
   /** Sentence used when the server sends none. */
   failure?: string;
+  /**
+   * Change events that make this data out of date: prefixes such as "run." or
+   * "order.", or exact types. Left out, the resource only polls.
+   */
+  events?: readonly string[];
+}
+
+/** While the stream is live, the poll that remains is a safety net this slow at least. */
+export const pushedInterval = 60_000;
+/** Events arriving together cause one read. */
+const eventDebounceMs = 250;
+
+interface SharedRead {
+  promise: Promise<unknown>;
+  controller: AbortController;
+  /** Readers still waiting; the request is cancelled when the last one leaves. */
+  readers: number;
+}
+
+const inflight = new Map<string, SharedRead>();
+
+/**
+ * One GET per address at a time; `fresh` starts a new one that later readers
+ * join. `leave` says this reader no longer wants the answer.
+ */
+function sharedRead<T>(url: string, failure: string, fresh: boolean): { promise: Promise<T>; leave: () => void } {
+  let read = inflight.get(url);
+  if (!read || fresh) {
+    const controller = new AbortController();
+    const promise = requestJSON<T>(url, { signal: controller.signal }, failure);
+    const started: SharedRead = { promise, controller, readers: 0 };
+    read = started;
+    inflight.set(url, started);
+    const forget = () => { if (inflight.get(url) === started) inflight.delete(url); };
+    promise.then(forget, forget);
+  }
+  const joined = read;
+  joined.readers += 1;
+  let left = false;
+  return {
+    promise: joined.promise as Promise<T>,
+    leave: () => {
+      if (left) return;
+      left = true;
+      joined.readers -= 1;
+      if (joined.readers === 0) {
+        joined.controller.abort();
+        if (inflight.get(url) === joined) inflight.delete(url);
+      }
+    },
+  };
 }
 
 /** Reads `url` and keeps it current. An empty url reads nothing. */
-export function useResource<T>(url: string, { interval = 15_000, failure = "Could not read the control center." }: ResourceOptions = {}): Resource<T> {
+export function useResource<T>(url: string, { interval = 15_000, failure = "Could not read the control center.", events }: ResourceOptions = {}): Resource<T> {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<ApiError>();
   const [lastRead, setLastRead] = useState<Date>();
@@ -38,6 +95,9 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
   const [revision, setRevision] = useState(0);
   const manual = useRef(false);
   const loadedUrl = useRef(url);
+  const wanted = events?.join(",") ?? "";
+  const pushed = useStreamState(Boolean(url && wanted)) === "live";
+  const every = interval > 0 && pushed ? Math.max(interval, pushedInterval) : interval;
 
   // Another resource: forget the old one's data rather than show it under the new address.
   if (loadedUrl.current !== url) {
@@ -50,13 +110,16 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
   useEffect(() => {
     if (!url) return;
     let active = true;
-    let controller: AbortController | undefined;
+    let reading = false;
+    let leave: (() => void) | undefined;
+    let debounce: number | undefined;
     async function read() {
-      if (!active || controller) return;
-      const current = new AbortController();
-      controller = current;
+      if (!active || reading) return;
+      reading = true;
+      const shared = sharedRead<T>(url, failure, manual.current);
+      leave = shared.leave;
       try {
-        const value = await requestJSON<T>(url, { signal: current.signal }, failure);
+        const value = await shared.promise;
         if (!active) return;
         setData(value);
         setError(undefined);
@@ -65,7 +128,8 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
         if (!active || isAbort(e)) return;
         setError(e instanceof ApiError ? e : new ApiError(e instanceof Error ? e.message : failure, 0));
       } finally {
-        if (controller === current) controller = undefined;
+        reading = false;
+        shared.leave();
         if (active && manual.current) {
           manual.current = false;
           setRefreshing(false);
@@ -75,15 +139,23 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
     const readVisible = () => { if (!document.hidden) void read(); };
     // Deferred, so a StrictMode probe that unmounts at once reads nothing.
     queueMicrotask(() => void read());
-    const timer = interval > 0 ? window.setInterval(readVisible, interval) : undefined;
+    const timer = every > 0 ? window.setInterval(readVisible, every) : undefined;
     document.addEventListener("visibilitychange", readVisible);
+    const prefixes = wanted ? wanted.split(",") : [];
+    const unsubscribe = prefixes.length > 0 ? subscribeEvents(type => {
+      if (!matchesEvent(type, prefixes)) return;
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(readVisible, eventDebounceMs);
+    }) : undefined;
     return () => {
       active = false;
-      controller?.abort();
+      leave?.();
       window.clearInterval(timer);
+      window.clearTimeout(debounce);
+      unsubscribe?.();
       document.removeEventListener("visibilitychange", readVisible);
     };
-  }, [url, interval, failure, revision]);
+  }, [url, every, failure, revision, wanted]);
 
   const refresh = useCallback(() => {
     manual.current = true;
@@ -113,4 +185,10 @@ export function freshnessOf(resources: readonly ResourceState[], reason: string)
   const refresh = () => resources.forEach(resource => resource.refresh());
   if (failed) return { state: missing ? "offline" : "stale", at, reason, onRefresh: refresh };
   return { state: resources.some(resource => resource.refreshing) ? "refreshing" : "live", at, onRefresh: refresh };
+}
+
+/** For tests: forget reads in flight, so one test never receives another's answer. */
+export function resetResourcesForTests() {
+  inflight.forEach(read => read.controller.abort());
+  inflight.clear();
 }

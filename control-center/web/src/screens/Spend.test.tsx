@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { RunSpend, Spend } from "./Spend";
+import { spendRange, utcDay } from "./spendRange";
 
 afterEach(() => {
   window.history.replaceState(null, "", "/");
@@ -44,4 +45,37 @@ it("shows one run's units with a back link to the run breakdown", async () => {
   expect(await screen.findByRole("cell", { name: "Triage assignment" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Back to Guzzoline" })).toHaveAttribute("href", "#/guzzoline/spend?by=run");
   expect(screen.getByRole("link", { name: "Open run" })).toHaveAttribute("href", "#/runs/review-7");
+});
+
+it("limits spend to a date range kept in the address", async () => {
+  const fetch = stub();
+  const user = userEvent.setup();
+  window.location.hash = "/guzzoline/spend";
+  const view = render(<Spend query="" />);
+  expect(await screen.findByText("All recorded")).toBeVisible();
+  await user.click(screen.getByRole("radio", { name: "7 days" }));
+  expect(window.location.hash).toBe("#/guzzoline/spend?range=7d");
+  view.rerender(<Spend query="range=7d" />);
+  expect(await screen.findByText("Last 7 days (UTC)")).toBeVisible();
+  const week = utcDay(new Date(), 6);
+  expect(fetch.mock.calls.map(([url]) => url)).toContain(`/api/v1/usage?group=day&from=${week}`);
+
+  await user.click(screen.getByRole("radio", { name: "Custom" }));
+  expect(window.location.hash).toBe(`#/guzzoline/spend?range=custom&from=${week}&to=${utcDay(new Date())}`);
+  view.rerender(<Spend query="range=custom&from=2026-12-01&to=2026-12-07" />);
+  expect(await screen.findByText("2026-12-01 to 2026-12-07 (UTC)")).toBeVisible();
+  expect(screen.getByLabelText("From (UTC)")).toHaveValue("2026-12-01");
+  expect(screen.getByLabelText("To (UTC)")).toHaveAttribute("min", "2026-12-01");
+  expect(fetch.mock.calls.map(([url]) => url)).toContain("/api/v1/usage?group=day&from=2026-12-01&to=2026-12-07");
+
+  view.rerender(<Spend query="range=custom&from=2026-12-07&to=2026-12-01" />);
+  expect(await screen.findByText("Choose a day on or after From.")).toBeVisible();
+  expect(fetch.mock.calls.map(([url]) => url)).toContain("/api/v1/usage?group=day&from=2026-12-07");
+});
+
+it("reads a range from the address", () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+  expect(spendRange(new URLSearchParams(""), now)).toEqual({ range: "all", words: "All recorded" });
+  expect(spendRange(new URLSearchParams("range=30d"), now)).toMatchObject({ from: "2026-11-09", words: "Last 30 days (UTC)" });
+  expect(spendRange(new URLSearchParams("range=custom&from=bad&to=2026-12-01"), now)).toMatchObject({ from: undefined, to: "2026-12-01" });
 });

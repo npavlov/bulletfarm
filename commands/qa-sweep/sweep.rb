@@ -12,10 +12,15 @@ class QASweepError < StandardError; end
 # order previously recorded the same open change as a draft. State and native
 # QA convoy metadata together make a crash-safe dispatch deduplication key.
 class QASweep
+  # QA runs this sweep started: {number:, runId:}. Quiet suppresses the per-run lines.
+  attr_reader :started
+  attr_accessor :quiet
+
   def initialize(city, directory, name, rigs)
     @city, @directory, @name = city, directory, name
     @rigs = rigs.lines.map { |line| line.chomp.split("\t", 2).first }
     @gc = ENV.fetch('GC_BIN', 'gc')
+    @started = []
     @state_path = File.join(@city, '.gc', 'bulletfarm', 'qa-orders', "#{@name}.json")
   end
 
@@ -111,7 +116,8 @@ class QASweep
     raise QASweepError, 'Manual QA did not return a run' unless result['qaRunId'].to_s.match?(/\A[a-z0-9][a-z0-9-]*\z/)
     @state[key] = current
     write_state
-    puts "#{@name}: ##{number} -> #{result.fetch('qaRunId')}"
+    @started << {number: number, runId: result.fetch('qaRunId')}
+    puts "#{@name}: ##{number} -> #{result.fetch('qaRunId')}" unless quiet
     true
   rescue QASweepError, KeyError, JSON::ParserError, ArgumentError => e
     # Keep the old draft observation so a later sweep can retry a failed
@@ -148,9 +154,26 @@ class QASweep
   end
 end
 
+# The sweep's outcome word as the JSON the control center and --json read.
+def qa_sweep_result(name, outcome, started)
+  status, message = case outcome
+                    when /\Astarted (\d+)\z/
+                      count = Integer(Regexp.last_match(1))
+                      ['started', count.zero? ? 'No draft became ready for review since the last check.' : "Started #{count} AI Manual QA #{count == 1 ? 'run' : 'runs'}."]
+                    when 'disabled' then ['disabled', 'The automation is disabled.']
+                    when 'already sweeping' then ['busy', 'Another sweep of this automation is running.']
+                    else raise QASweepError, "unknown sweep outcome #{outcome}"
+                    end
+  {order: name, status: status, message: message, runs: started}
+end
+
 if $PROGRAM_NAME == __FILE__
   begin
-    puts "#{ARGV.fetch(2)}: #{QASweep.new(*ARGV).run}"
+    json = ARGV[4] == '1'
+    sweeper = QASweep.new(*ARGV.first(4))
+    sweeper.quiet = json
+    outcome = sweeper.run
+    puts json ? JSON.generate(qa_sweep_result(ARGV.fetch(2), outcome, sweeper.started)) : "#{ARGV.fetch(2)}: #{outcome}"
   rescue QASweepError, JSON::ParserError, ArgumentError, KeyError, SystemCallError => e
     warn "qa-sweep: #{e.message}"
     exit 1

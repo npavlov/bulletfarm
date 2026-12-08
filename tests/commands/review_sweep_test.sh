@@ -92,6 +92,17 @@ mkdir -p "$BF_FAKE_STATE"
 t_status 'dry run reports eligible order changes' 0 manual --dry-run --order review-demo
 t_eq 'preview contains filtered PR only' 7 "$(printf '%s' "$T_OUT" | jq -r '.changes | map(.number) | join(",")')"
 t_status 'preview does not create any intake' 0 jq -e '.sources|length==0' "$BF_SWEEP_STATE"
+# The wizard's Verify step previews settings that are not saved yet.
+unsaved='{"forge":"github","repository":"example-org/widgets","filters":{"authors":["ALICE-DEV"],"labels_include":["unrelated","ENHANCEMENT"],"labels_exclude":["skip"],"target_branches":["m?in"],"max_changed_lines":10,"paths":["docs/fetc[h].md"]},"caps":{"max_parallel_reviews":1,"max_reviews_per_sweep":1}}'
+rm -f "$BF_FAKE_STATE"/seq.*
+t_status 'unsaved settings preview the same changes' 0 manual --dry-run --order review-draft --settings "$unsaved"
+t_eq 'unsaved preview names the draft and its changes' 'review-draft/preview/7' \
+  "$(printf '%s' "$T_OUT" | jq -r '"\(.order)/\(.status)/\(.changes | map(.number) | join(","))"')"
+t_eq 'unsaved preview writes no order file' 'review-demo.toml' "$(ls "$city/orders" | tr '\n' ' ' | sed 's/ $//')"
+t_status 'unsaved preview creates no intake' 0 jq -e '.sources|length==0' "$BF_SWEEP_STATE"
+t_status 'invalid unsaved settings are a usage error' 2 manual --dry-run --settings '{"forge":"github","repository":"not-a-repository"}'
+t_contains 'the checker names the field' 'repository' "$T_OUT"
+t_status 'settings preview only' 2 manual --settings "$unsaved" --order review-demo 7
 "$T_ROOT/bin/bulletfarm" --city "$city" order disable review-demo || exit 1
 t_status 'manual URL dispatch uses its watch even off schedule' 0 manual https://github.com/example-org/widgets/pull/7
 t_eq 'started exact change' started "$(printf '%s' "$T_OUT" | jq -r '.status')"
@@ -113,6 +124,17 @@ t_status 'manual review skips the canceled revision' 0 manual --order review-dem
 t_eq 'operator gets a skipped result' skipped "$(printf '%s' "$T_OUT" | jq -r '.status')"
 jq '(.sources[].metadata["bf.head_sha"])="previous"' "$BF_SWEEP_STATE" > "$T_SCRATCH/previous"
 mv -f "$T_SCRATCH/previous" "$BF_SWEEP_STATE"
-t_status 'new revision is eligible for review' 0 sweep
-t_contains 'new head starts again' 'started 1' "$T_OUT"
+# Run now: the same sweep, answered as JSON for the control center.
+sweep_json() {
+  rm -f "$BF_FAKE_STATE"/seq.*
+  "$T_ROOT/bin/bulletfarm" --city "$city" review-sweep review-demo --json
+}
+t_status 'new revision is eligible for review' 0 sweep_json
+t_eq 'JSON names the started review and its run' 'started/7/true/Started 1 review.' \
+  "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.runs[0].number)/\(.runs[0].runId | length > 0)/\(.message)"')"
+t_status 'a second sweep at the parallel limit' 0 sweep_json
+t_eq 'JSON says the limit is reached' 'limited/0' "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.runs | length)"')"
+"$T_ROOT/bin/bulletfarm" --city "$city" order disable review-demo || exit 1
+t_status 'a disabled automation answers JSON' 0 sweep_json
+t_eq 'JSON says it is disabled' 'review-demo/disabled' "$(printf '%s' "$T_OUT" | jq -r '"\(.order)/\(.status)"')"
 t_done

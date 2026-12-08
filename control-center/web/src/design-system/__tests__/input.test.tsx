@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "../../test/a11y";
@@ -74,9 +74,22 @@ describe("TextField", () => {
     expect(screen.getByRole("textbox", { name: "Worktree" })).toBeDisabled();
   });
 
+  it("chooses a day within bounds in the data face", () => {
+    const onChange = vi.fn();
+    render(<TextField label="From (UTC)" type="date" min="2026-01-01" max="2026-12-31" defaultValue="2026-12-01" onChange={onChange} />);
+    const input = screen.getByLabelText("From (UTC)");
+    expect(input).toHaveAttribute("type", "date");
+    expect(input).toHaveAttribute("min", "2026-01-01");
+    expect(input).toHaveAttribute("max", "2026-12-31");
+    expect(input).toHaveAttribute("data-face", "data");
+    fireEvent.change(input, { target: { value: "2026-12-05" } });
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-05", expect.anything());
+  });
+
   it("has no accessibility violations", async () => {
     const { container } = render(
       <>
+        <TextField label="From (UTC)" type="date" defaultValue="2026-12-01" />
         <TextField label="Repository" hint="owner/name" />
         <TextField label="Budget" error="Enter a number." />
         <TextField label="Search" type="search" labelHidden />

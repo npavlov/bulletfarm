@@ -192,6 +192,8 @@ it("sequences polls and keeps the last runs visible, marked stale, after a faile
     .mockResolvedValueOnce(Response.json({ runs: [run("new-run")] }));
   vi.stubGlobal("fetch", request);
   renderWithToasts(<Harness />);
+  // The shared data layer reads after the first render's microtasks.
+  await act(async () => { await Promise.resolve(); });
   expect(request).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("status", { name: "" })).toBeInTheDocument();
 

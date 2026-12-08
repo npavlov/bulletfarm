@@ -30,7 +30,7 @@ function when(order: Order): string {
  */
 export function AutomationSchedule({ query }: { query: string }) {
   const owner = (new URLSearchParams(query).get("owner") as Owner | null) ?? "automation";
-  const orders = useResource<components["schemas"]["OrderList"]>("/api/v1/orders", { failure: "Could not read the city's schedule." });
+  const orders = useResource<components["schemas"]["OrderList"]>("/api/v1/orders", { failure: "Could not read the city's schedule.", events: ["order."] });
   useReportFreshness([orders], "schedule could not be read");
   const rows = useMemo(() => (orders.data?.orders ?? []).map(order => ({ ...order, id: order.scopedName, owner: ownerOf(order) })), [orders.data]);
   const shown = rows.filter(row => owner === "all" || row.owner === owner);
@@ -40,7 +40,7 @@ export function AutomationSchedule({ query }: { query: string }) {
       {row.description && <Text as="span" variant="small">{row.description}</Text>}
     </Stack> },
     { key: "owner", label: "Owner", sortable: true, render: row => row.owner === "automation"
-      ? <Link href={`#/automations/rules?q=${encodeURIComponent(row.name)}`}>Automation</Link>
+      ? <Link href={`#/automations/rules/${encodeURIComponent(row.name)}`}>Automation</Link>
       : "City" },
     { key: "trigger", label: "Runs", render: row => when(row) },
     { key: "enabled", label: "State", sortable: true, sortValue: row => (row.enabled ? 0 : 1),

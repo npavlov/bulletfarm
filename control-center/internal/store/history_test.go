@@ -72,7 +72,7 @@ func TestReviewHistorySurvivesWatchRemovalAndFailedDispatch(t *testing.T) {
 	if err := s.ImportHistory(ctx, f, ""); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.ReviewHistory(ctx, 10, 0)
+	rows, err := s.ReviewHistory(ctx, "", 10, 0)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("%+v %v", rows, err)
 	}

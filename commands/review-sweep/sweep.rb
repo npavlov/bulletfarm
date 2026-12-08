@@ -14,10 +14,15 @@ class PauseReviewOrder < StandardError; end
 class ReviewSweep
   LIB = File.expand_path('../../lib', __dir__)
 
+  # Reviews this sweep started: {number:, runId:}. Quiet suppresses the per-review lines.
+  attr_reader :started
+  attr_accessor :quiet
+
   def initialize(city, directory, name, rigs)
     @city, @directory, @name = city, directory, name
     @rigs = rigs.lines.map { |line| line.chomp.split("\t", 2).first }
     @gc = ENV.fetch('GC_BIN', 'gc')
+    @started = []
   end
 
   def command(*args)
@@ -259,7 +264,8 @@ class ReviewSweep
       number = pr.fetch('number')
       next if completed.include?(number) || active.include?(number) || @canceled_heads.include?([number, pr['head_sha']]) || !matches?(pr)
       review = dispatch(pr, pending)
-      puts "#{@name}: ##{number} -> #{review.fetch(:workflowId)}"
+      @started << {number: number, runId: review.fetch(:beadId)}
+      puts "#{@name}: ##{number} -> #{review.fetch(:workflowId)}" unless quiet
       active.add(number)
       started += 1
       break if started >= slots
@@ -268,9 +274,29 @@ class ReviewSweep
   end
 end
 
+# The sweep's outcome word as the JSON the control center and --json read.
+def review_sweep_result(name, outcome, started)
+  status, message = case outcome
+                    when /\Astarted (\d+)\z/
+                      count = Integer(Regexp.last_match(1))
+                      ['started', count.zero? ? 'No eligible changes to review.' : "Started #{count} #{count == 1 ? 'review' : 'reviews'}."]
+                    when 'disabled' then ['disabled', 'The automation is disabled.']
+                    when 'already sweeping' then ['busy', 'Another sweep of this automation is running.']
+                    when 'order changed during pause' then ['busy', 'The automation changed during the sweep.']
+                    when 'parallel limit reached' then ['limited', 'The automation is at its parallel review limit.']
+                    when /\Apaused: (.+)\z/ then ['paused', "The automation paused itself after #{Regexp.last_match(1)}."]
+                    else raise SweepError, "unknown sweep outcome #{outcome}"
+                    end
+  {order: name, status: status, message: message, runs: started}
+end
+
 if $PROGRAM_NAME == __FILE__
   begin
-    puts "#{ARGV.fetch(2)}: #{ReviewSweep.new(*ARGV).run}"
+    json = ARGV[4] == '1'
+    sweeper = ReviewSweep.new(*ARGV.first(4))
+    sweeper.quiet = json
+    outcome = sweeper.run
+    puts json ? JSON.generate(review_sweep_result(ARGV.fetch(2), outcome, sweeper.started)) : "#{ARGV.fetch(2)}: #{outcome}"
   rescue SweepError, JSON::ParserError, ArgumentError, KeyError, SystemCallError => e
     warn "review-sweep: #{e.message}"
     exit 1

@@ -15,7 +15,19 @@ type Order = Record<string, unknown> & { name: string };
 function city(review: Order[] = [], qa: Order[] = []) {
   const state = { review, qa };
   const request = vi.fn(async (url: string, init: RequestInit = {}) => {
-    const match = /^\/api\/v1\/(review|qa)-orders(?:\/([^/?]+))?(\/enabled)?/.exec(url);
+    const sweep = /^\/api\/v1\/(review|qa)-orders\/([^/?]+)\/sweep$/.exec(url);
+    if (sweep) {
+      return Response.json(sweep[1] === "review"
+        ? { order: sweep[2], status: "started", message: "Started 1 review.", runs: [{ number: 7, runId: "rv-7" }] }
+        : { order: sweep[2], status: "started", message: "No draft became ready for review since the last check.", runs: [] });
+    }
+    if (/^\/api\/v1\/qa-orders\/[^/?]+\/runs/.test(url)) {
+      return Response.json({ runs: [
+        { id: "qa-run-2", outcome: "running", startedAt: "2026-12-08T09:00:00Z", changeNumber: 12, changeUrl: "https://example.test/acme/storefront/-/merge_requests/12" },
+        { id: "qa-run-1", outcome: "blocked", startedAt: "2026-12-07T09:00:00Z", finishedAt: "2026-12-07T09:30:00Z", summary: "The build did not start." },
+      ] });
+    }
+    const match =/^\/api\/v1\/(review|qa)-orders(?:\/([^/?]+))?(\/enabled)?/.exec(url);
     if (match) {
       const kind = match[1] as "review" | "qa";
       const name = match[2] ? decodeURIComponent(match[2]) : "";
@@ -119,7 +131,7 @@ it("creates a Code Review automation through the type picker and wizard dialogs,
   await user.click(within(picker).getByRole("button", { name: "Continue" }));
   expect(window.location.hash).toBe("#/automations/new/code-review");
   const wizard = await screen.findByRole("dialog");
-  expect(within(wizard).getByText("Step 1 of 4 · Repository")).toBeVisible();
+  expect(within(wizard).getByText("Step 1 of 5 · Repository")).toBeVisible();
   await user.click(within(wizard).getByRole("button", { name: "Continue" }));
   expect(within(wizard).getByText("Enter the repository path.")).toBeVisible();
   await user.type(within(wizard).getByRole("textbox", { name: /^Name/ }), "example");
@@ -129,7 +141,16 @@ it("creates a Code Review automation through the type picker and wizard dialogs,
   await user.click(within(wizard).getByRole("button", { name: "Continue" }));
   await user.type(within(wizard).getByLabelText("Changed path globs"), "ui/**{Enter}");
   await user.click(within(wizard).getByRole("button", { name: "Continue" }));
-  expect(within(wizard).getByText("Step 3 of 4 · How to review")).toBeVisible();
+  expect(within(wizard).getByText("Step 3 of 5 · How to review")).toBeVisible();
+  await user.click(within(wizard).getByRole("button", { name: "Continue" }));
+  // Verify: a free dry run of the unsaved settings, before anything is saved.
+  expect(within(wizard).getByText("Step 4 of 5 · Verify")).toBeVisible();
+  expect(await within(wizard).findByText("The next check would review 1 merge request:")).toBeVisible();
+  expect(within(wizard).getByRole("link", { name: /#7 Add export/ })).toBeVisible();
+  const preview = request.mock.calls.find(([url]) => url === "/api/v1/reviews/dispatch");
+  expect(JSON.parse(String(preview?.[1]?.body))).toMatchObject({ order: "review-example", dryRun: true,
+    settings: { forge: "gitlab", repository: "example/widgets", filters: { paths: ["ui/**"] } } });
+  expect(state.review).toEqual([]);
   await user.click(within(wizard).getByRole("button", { name: "Continue" }));
   expect(within(wizard).getByText("gitlab.com/example/widgets")).toBeVisible();
   expect(within(wizard).getByText("ui/**")).toBeVisible();
@@ -196,6 +217,7 @@ it("names the switch to posting findings when an edit turns it on", async () => 
   await user.click(within(edit).getByRole("button", { name: "Continue" }));
   await user.click(within(edit).getByRole("radio", { name: "Post findings" }));
   await user.click(within(edit).getByRole("button", { name: "Continue" }));
+  await user.click(within(edit).getByRole("button", { name: "Continue" }));
   expect(within(edit).getByText("Saving starts posting findings to GitHub for github.com/acme/widgets.")).toBeVisible();
   await user.click(within(edit).getByRole("button", { name: "Save and post findings" }));
   expect(await screen.findByText("Code Review for github.com/acme/widgets saved.")).toBeVisible();
@@ -230,8 +252,10 @@ it("shows a paused rule as one banner on the Rules tab and resumes it after conf
   const banner = await screen.findByRole("alert");
   expect(banner).toHaveTextContent("Code Review for github.com/acme/widgets is paused after 3 consecutive review failures.");
   expect(within(screen.getByRole("table", { name: "Automation rules" })).getByText("Paused")).toHaveAttribute("data-tone", "bad");
-  // The global pause banner stays away from Automations: no pausedOnly read here.
-  expect(request.mock.calls.some(([url]) => String(url).includes("pausedOnly"))).toBe(false);
+  // The global pause banner stays away from Automations: one banner, and the nav counts the paused rule.
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(await screen.findByRole("link", { name: "Automations 1 automation paused" })).toBeVisible();
+  expect(request.mock.calls.some(([url]) => String(url).includes("pausedOnly"))).toBe(true);
   await user.click(within(banner).getByRole("button", { name: "Resume…" }));
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Enable automation" }));
   expect(await screen.findByText("Code Review for github.com/acme/widgets enabled.")).toBeVisible();
@@ -252,7 +276,7 @@ it("opens History and Schedule as tabs with their own addresses", async () => {
   expect(window.location.hash).toBe("#/automations/schedule");
   const table = await screen.findByRole("table", { name: "Scheduled gc orders" });
   expect(await within(table).findByText("review-widgets")).toBeVisible();
-  expect(within(table).getByRole("link", { name: "Automation" })).toHaveAttribute("href", "#/automations/rules?q=review-widgets");
+  expect(within(table).getByRole("link", { name: "Automation" })).toHaveAttribute("href", "#/automations/rules/review-widgets");
   expect(within(table).queryByText("maintenance.gc-cleanup")).toBeNull();
   await user.click(screen.getByRole("radio", { name: "All" }));
   expect(await within(table).findByText("maintenance.gc-cleanup")).toBeVisible();
@@ -271,4 +295,112 @@ it("shows a short error with technical details when the rules cannot be read", a
   await userEvent.click(within(alert).getByText("Technical details"));
   expect(within(alert).getByText(/store unavailable/)).toBeVisible();
   expect(screen.getByText(/^Offline/)).toBeVisible();
+});
+
+it("shows each rule's last activity and runs a sweep now after a confirmation that says it spends tokens", async () => {
+  const user = userEvent.setup();
+  const { request } = city(
+    [{ ...widgets, lastActivityAt: "2026-12-08T10:00:00Z", lastOutcome: "failed", lastRunId: "rv-1" }],
+    [{ ...storefront, enabled: true }],
+  );
+  window.location.hash = "/automations/rules";
+  render(<App />);
+  const table = await screen.findByRole("table", { name: "Automation rules" });
+  expect(within(table).getByRole("columnheader", { name: /Last activity/ })).toBeVisible();
+  expect(await within(table).findByText("Failed")).toHaveAttribute("data-tone", "bad");
+  expect(within(table).getByText("Never")).toBeVisible();
+  expect(within(table).getByRole("link", { name: "github.com/acme/widgets" })).toHaveAttribute("href", "#/automations/rules/review-widgets");
+  await user.click(screen.getByRole("button", { name: "Actions for Code Review for github.com/acme/widgets" }));
+  await user.click(screen.getByRole("menuitem", { name: "Run now…" }));
+  const confirm = await screen.findByRole("dialog", { name: "Run now?" });
+  expect(confirm).toHaveTextContent("It starts up to 5 reviews of eligible changes; each spends tokens and records findings without posting them.");
+  expect(request.mock.calls.some(([url]) => String(url).endsWith("/sweep"))).toBe(false);
+  await user.click(within(confirm).getByRole("button", { name: "Run now and spend tokens" }));
+  expect(await screen.findByText("Code Review for github.com/acme/widgets: Started 1 review.")).toBeVisible();
+  expect(request).toHaveBeenCalledWith("/api/v1/review-orders/review-widgets/sweep", expect.objectContaining({ method: "POST" }));
+});
+
+it("does not offer Run now for a disabled rule", async () => {
+  const user = userEvent.setup();
+  city([], [storefront]);
+  window.location.hash = "/automations/rules";
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Actions for AI Manual QA for acme/storefront" }));
+  expect(screen.getByRole("menuitem", { name: "Run now… (enable it first)" })).toBeDisabled();
+});
+
+it("opens a Code Review rule's page with its reviews, settings and header actions", async () => {
+  const user = userEvent.setup();
+  const { state, request } = city([{ ...widgets, lastActivityAt: "2026-12-08T10:00:00Z", lastOutcome: "passed", lastRunId: "rv-1" }]);
+  window.location.hash = "/automations/rules/review-widgets";
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "review-widgets" })).toBeVisible();
+  expect(document.title).toBe("Automation · Automations · Bullet Farm");
+  expect(screen.getByRole("link", { name: "Back to Automations" })).toHaveAttribute("href", "#/automations/rules");
+  expect(screen.getByText("Enabled")).toHaveAttribute("data-tone", "ok");
+  expect(screen.getByRole("tab", { name: "Activity", selected: true })).toBeVisible();
+  expect(await screen.findByText("This automation has not completed a review yet.")).toBeVisible();
+  expect(screen.getByRole("link", { name: "rv-1" })).toHaveAttribute("href", "#/runs/rv-1");
+  expect(request.mock.calls.some(([url]) => url === "/api/v1/review-history?limit=50&offset=0&order=review-widgets")).toBe(true);
+
+  await user.click(screen.getByRole("tab", { name: "Settings" }));
+  expect(window.location.hash).toBe("#/automations/rules/review-widgets/settings");
+  expect(await screen.findByText("Report only")).toBeVisible();
+  expect(screen.getByText("target main · skip drafts")).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: "Run now…" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Run now?" })).getByRole("button", { name: "Run now and spend tokens" }));
+  expect(await screen.findByText("Code Review for github.com/acme/widgets: Started 1 review.")).toBeVisible();
+
+  await user.click(screen.getByRole("link", { name: "Edit" }));
+  expect(window.location.hash).toBe("#/automations/rules/review-widgets/edit");
+  const edit = await screen.findByRole("dialog", { name: "Edit automation" });
+  await user.click(within(edit).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(window.location.hash).toBe("#/automations/rules/review-widgets"));
+
+  await user.click(screen.getByRole("button", { name: "Disable" }));
+  expect(await screen.findByText("Code Review for github.com/acme/widgets disabled.")).toBeVisible();
+  expect(state.review[0]?.enabled).toBe(false);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Run now…" })).toBeDisabled());
+  await user.click(screen.getByRole("button", { name: "Enable…" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Enable Code Review?" })).getByRole("button", { name: "Enable automation" }));
+  expect(await screen.findByText("Code Review for github.com/acme/widgets enabled.")).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: "More actions for Code Review for github.com/acme/widgets" }));
+  await user.click(screen.getByRole("menuitem", { name: "Remove automation…" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Remove automation?" })).getByRole("button", { name: "Remove automation" }));
+  await waitFor(() => expect(window.location.hash).toBe("#/automations/rules"));
+  expect(state.review).toEqual([]);
+});
+
+it("opens an AI Manual QA rule's page with the runs it started", async () => {
+  city([], [{ ...storefront, enabled: true }]);
+  window.location.hash = "/automations/rules/qa-storefront";
+  render(<App />);
+  const table = await screen.findByRole("table", { name: "Runs started by qa-storefront" });
+  expect(await within(table).findByRole("link", { name: "qa-run-2" })).toHaveAttribute("href", "#/runs/qa-run-2");
+  expect(within(table).getByText("Running")).toHaveAttribute("data-tone", "wait");
+  expect(within(table).getByText("Blocked")).toHaveAttribute("data-tone", "bad");
+  expect(within(table).getByText("The build did not start.")).toBeVisible();
+  expect(screen.queryByRole("menuitem", { name: "Review a change…" })).toBeNull();
+});
+
+it("says when a rule does not exist", async () => {
+  city([widgets]);
+  window.location.hash = "/automations/rules/review-gone";
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Automation not found" })).toBeVisible();
+});
+
+it("filters History by rule on the server, through the address", async () => {
+  const user = userEvent.setup();
+  const { request } = city([widgets, { ...widgets, name: "review-other", repository: "acme/other" }]);
+  window.location.hash = "/automations/history";
+  render(<App />);
+  const rule = await screen.findByRole("combobox", { name: "Rule" });
+  await waitFor(() => expect(within(rule).getAllByRole("option")).toHaveLength(3));
+  await user.selectOptions(rule, "review-other");
+  expect(window.location.hash).toBe("#/automations/history?rule=review-other");
+  await waitFor(() => expect(request.mock.calls.some(([url]) => url === "/api/v1/review-history?limit=50&offset=0&order=review-other")).toBe(true));
+  expect(await screen.findByText("No reviews by this rule.")).toBeVisible();
 });

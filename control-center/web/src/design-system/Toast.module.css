@@ -48,7 +48,7 @@
   padding-top: var(--bf-space-1);
   font: 600 var(--bf-text-xs) / 1 var(--bf-font-data);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--bf-tracking-label);
 }
 
 .toast[data-tone="bad"] .word {
