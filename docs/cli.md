@@ -167,11 +167,20 @@ retain only its verdict. Open the run in the panel or use the `get_run` MCP
 tool for the same details.
 
 `bulletfarm changes RUN` lists committed changes after the recorded immutable
-implementation baseline plus staged, unstaged and untracked files. Add
-`--path PATH` for one file's patch. It distinguishes an empty comparison from
-an unavailable worktree or missing legacy baseline, and never creates or
-modifies a checkout. The run's Changes tab and MCP `get_run_changes` expose the
-same read; patches are fetched only for the selected file.
+implementation baseline plus staged, unstaged and untracked files. Each file
+shows its added and removed line counts and its scope: `committed`,
+`uncommitted` (tracked, differs from the run branch's head) or `untracked`. The
+draft PR/MR is built from commits only, so the scope tells what would be left
+out. The header names the head commit, the branch and the totals. Add
+`--path PATH` for one file's patch and `--context N` (3 to 500, or `all`) for
+more unchanged lines around each change; a patch above 1 MiB is cut at a whole
+line and marked truncated with its full line count. It distinguishes an empty
+comparison from an unavailable worktree or missing legacy baseline, and never
+creates or modifies a checkout. Hands work in their own unit worktrees, so
+their changes appear only after the integrator merges them into the run
+branch. The run's Changed files tab and MCP `get_run_changes` (with `path` and
+`context`) expose the same read; patches are fetched only for the selected
+file.
 
 ### Clarifying questions
 

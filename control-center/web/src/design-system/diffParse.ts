@@ -105,3 +105,69 @@ export function countChanges(hunks: readonly DiffHunk[]): { added: number; remov
   }
   return { added, removed };
 }
+
+/** Unchanged lines that a diff leaves out: before the first hunk, between hunks, and after the last. */
+export interface DiffGap {
+  /** 0 is before the first hunk; i is before hunk i; hunks.length is after the last hunk. */
+  index: number;
+  /** The first old line number in the gap. */
+  oldFrom: number;
+  /** The last old line number in the gap; undefined after the last hunk while the file's length is unknown. */
+  oldTo?: number;
+  /** Add to an old line number in the gap to get its new line number. */
+  offset: number;
+}
+
+function oldBegin(hunk: DiffHunk): number {
+  return hunk.oldLines > 0 ? hunk.oldStart : hunk.oldStart + 1;
+}
+
+function oldEnd(hunk: DiffHunk): number {
+  return hunk.oldLines > 0 ? hunk.oldStart + hunk.oldLines : hunk.oldStart + 1;
+}
+
+function newBegin(hunk: DiffHunk): number {
+  return hunk.newLines > 0 ? hunk.newStart : hunk.newStart + 1;
+}
+
+function newEnd(hunk: DiffHunk): number {
+  return hunk.newLines > 0 ? hunk.newStart + hunk.newLines : hunk.newStart + 1;
+}
+
+/**
+ * The gaps of unchanged lines around the hunks. `oldTotal` is the old file's
+ * length when known (from a full-context patch); without it the gap after the
+ * last hunk has no end. Empty gaps are left out, and an added or deleted file
+ * has none.
+ */
+export function findGaps(hunks: readonly DiffHunk[], oldTotal?: number): DiffGap[] {
+  const gaps: DiffGap[] = [];
+  const last = hunks[hunks.length - 1];
+  // A start of 0 means an empty side: an added or deleted file has nothing unchanged.
+  if (!last || last.oldStart === 0 || last.newStart === 0) return gaps;
+  hunks.forEach((hunk, i) => {
+    const previous = hunks[i - 1];
+    const oldFrom = previous ? oldEnd(previous) : 1;
+    const oldTo = oldBegin(hunk) - 1;
+    if (oldTo >= oldFrom) gaps.push({ index: i, oldFrom, oldTo, offset: newBegin(hunk) - oldBegin(hunk) });
+  });
+  const oldFrom = oldEnd(last);
+  const offset = newEnd(last) - oldEnd(last);
+  if (oldTotal === undefined) gaps.push({ index: hunks.length, oldFrom, offset });
+  else if (oldTotal >= oldFrom) gaps.push({ index: hunks.length, oldFrom, oldTo: oldTotal, offset });
+  return gaps;
+}
+
+/** The old file's unchanged lines by number, and its length, read from a patch with full context. */
+export function unchangedLines(fullPatch: string): { lines: Map<number, string>; oldTotal: number } {
+  const lines = new Map<number, string>();
+  let oldTotal = 0;
+  for (const hunk of parsePatch(fullPatch)) {
+    for (const line of hunk.lines) {
+      if (line.oldNumber === undefined) continue;
+      oldTotal = Math.max(oldTotal, line.oldNumber);
+      if (line.kind === "context") lines.set(line.oldNumber, line.text);
+    }
+  }
+  return { lines, oldTotal };
+}

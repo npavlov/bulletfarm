@@ -365,6 +365,8 @@ const core: Specimen[] = [
         <Pill tone="bad">over budget</Pill>
         <Pill tone="idle">queued</Pill>
         <Pill tone="idle">report-only</Pill>
+        <Pill tone="ok" form="letter">added</Pill>
+        <Pill tone="bad" form="letter">deleted</Pill>
       </Row>
     ),
   },
@@ -683,6 +685,7 @@ const placeAfter: Record<string, string> = {
   Markdown: "Mono",
   Diff: "Markdown",
   LogView: "Diff",
+  ChangeTree: "Diff",
   Tooltip: "Banner",
   Skeleton: "Loader",
   PlanView: "RunCard",

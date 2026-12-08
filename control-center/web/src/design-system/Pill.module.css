@@ -14,6 +14,14 @@
   vertical-align: middle;
 }
 
+/* The letter form: a square mark; the words are its accessible name. */
+.pill[data-form="letter"] {
+  justify-content: center;
+  min-width: var(--bf-icon-md);
+  padding: 0;
+  font-weight: 700;
+}
+
 .dot {
   flex: none;
   width: calc(var(--bf-border-width) * 3);

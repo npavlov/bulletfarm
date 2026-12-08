@@ -37,7 +37,9 @@ export function App() {
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
 
-  const bookmark = hash.replace(/^#\/?/, "");
+  // A view's own query (#/runs/<id>/changes?file=…) is not part of the route.
+  const route = hash.replace(/\?.*$/, "");
+  const bookmark = route.replace(/^#\/?/, "");
   const path = bookmark === "terminal" || !bookmark ? "features"
     : bookmark.replace(/^runs(?=\/|$)/, "features").replace(/^features\/new$/, "features").replace(/^witness(?=\/|$)/, "automatizations/code-review").replace(/^settings\/maintenance$/, "health");
   const creating = path === "automatizations/new" || path === "automatizations/new/code-review" || path === "automatizations/new/qa";
@@ -53,13 +55,13 @@ export function App() {
               : path === "health" ? "Health"
                 : path.startsWith("settings") ? "Settings"
                   : path.startsWith("showcase") ? "Showcase" : "Page not found";
-  const previousHash = useRef(hash);
+  const previousHash = useRef(route);
   useEffect(() => {
     document.title = `${title} · Bullet Farm`;
-    const changed = previousHash.current !== hash;
-    previousHash.current = hash;
+    const changed = previousHash.current !== route;
+    previousHash.current = route;
     if (changed) document.querySelector("main")?.focus();
-  }, [hash, title]);
+  }, [route, title]);
   if (hash === "#/showcase") return <Showcase />;
   if (hash === "#/showcase/screen") return <ExampleScreen />;
 

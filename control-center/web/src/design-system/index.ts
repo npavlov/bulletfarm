@@ -74,3 +74,8 @@ export { OrderCard, type OrderCardProps } from "./OrderCard";
 export { PlanView, type PlanCrew, type PlanSkip, type PlanUnit, type PlanViewProps } from "./PlanView";
 export { PairDevice, type PairDeviceProps } from "./PairDevice";
 export { DeviceRow, type DeviceRowProps } from "./DeviceRow";
+
+// The changed files viewer: its navigator, and the Diff types it shares.
+export { ChangeTree, type ChangeTreeProps } from "./ChangeTree";
+export { orderChangeFiles, type ChangeTreeFile, type ChangeTreeGrouping, type ChangeTreePin } from "./changeTreeModel";
+export type { DiffHandle, DiffLineRef, DiffScope, DiffTarget } from "./Diff";

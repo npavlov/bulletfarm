@@ -1388,8 +1388,21 @@ export interface components {
             baseCommit: string;
             /** @description Expected owned run worktree; never created by this read. */
             worktree: string;
+            /** @description The run branch's head commit in the worktree; present when the worktree was read. */
+            headCommit?: string;
+            /** @description The branch checked out in the worktree; empty for a detached head. */
+            branch?: string;
+            /** @description Present when the worktree was read. */
+            totals?: components["schemas"]["RunChangeTotals"];
             files: components["schemas"]["RunChange"][];
+            /** @description The requested file with its patch; absent when no path was requested. */
             selected?: components["schemas"]["RunChange"];
+        };
+        /** @description Every changed file and its summed line counts; binary files count as a file only. */
+        RunChangeTotals: {
+            files: number;
+            added: number;
+            removed: number;
         };
         RunChange: {
             path: string;
@@ -1398,8 +1411,21 @@ export interface components {
             /** @enum {string} */
             status: "added" | "modified" | "deleted" | "renamed";
             binary: boolean;
+            /** @description Lines added since the baseline; absent for a binary file. */
+            added?: number;
+            /** @description Lines removed since the baseline; absent for a binary file. */
+            removed?: number;
+            /**
+             * @description committed is on the run branch; uncommitted is tracked but differs from its head (it may also have commits); untracked is new and not added. The draft PR/MR is built from commits only.
+             * @enum {string}
+             */
+            scope: "committed" | "uncommitted" | "untracked";
             /** @description Present only on the selected file. */
             patch?: string;
+            /** @description The patch was cut at a whole line under 1 MiB. */
+            truncated?: boolean;
+            /** @description Lines in the full patch; present when it was truncated. */
+            lines?: number;
         };
         /** @description Confirmed gc/beads state; never inferred from inactivity. */
         RunNextAction: {
@@ -2440,6 +2466,8 @@ export interface operations {
             query?: {
                 /** @description Return the patch for this changed file in addition to the metadata list. */
                 path?: string;
+                /** @description Unchanged lines around each change in the selected patch, passed to `git diff -U`. 3 to 500, or `all` for the whole file. Default 3. */
+                context?: string;
             };
             header?: never;
             path: {
@@ -2458,7 +2486,7 @@ export interface operations {
                     "application/json": components["schemas"]["RunChanges"];
                 };
             };
-            /** @description The requested path is not part of this run's changes. */
+            /** @description The requested path is not part of this run's changes, or the context is out of range. */
             400: {
                 headers: {
                     [name: string]: unknown;

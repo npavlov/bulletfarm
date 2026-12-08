@@ -36,7 +36,7 @@ type Source interface {
 	ListFeatures(ctx context.Context, includeCompleted ...bool) ([]apigen.Run, error)
 	GetRun(ctx context.Context, id string) (apigen.RunDetail, error)
 	GetRunProgress(ctx context.Context, id string) (apigen.RunDetail, error)
-	GetRunChanges(ctx context.Context, id, path string) (apigen.RunChanges, error)
+	GetRunChanges(ctx context.Context, id, path, lines string) (apigen.RunChanges, error)
 	ListOrders(ctx context.Context) ([]apigen.Order, error)
 	ListReviewOrders(ctx context.Context, pausedOnly bool) ([]apigen.ReviewOrder, error)
 	ChangeReviewOrder(ctx context.Context, action, name string, settings *apigen.ReviewOrderSettings) error

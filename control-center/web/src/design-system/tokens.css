@@ -40,6 +40,9 @@
   --bf-raw-copper: #b8782c;      /* chart series only */
   --bf-raw-sprout-deep: #1f3a22; /* added lines in a diff */
   --bf-raw-rust-deep: #40221a;   /* removed lines in a diff */
+  --bf-raw-sprout-word: #2c5530; /* changed words on an added line */
+  --bf-raw-rust-word: #5c2e20;   /* changed words on a removed line */
+  --bf-raw-brass-deep: #3d3114;  /* a deep-linked diff line */
 
   /* ── Type ────────────────────────────────────────────────────────────── */
   --bf-font-display: "Press Start 2P", "Courier New", monospace;
@@ -144,6 +147,9 @@
   /* ── Content: diffs, charts, the pairing code ────────────────────────── */
   --bf-diff-add: var(--bf-raw-sprout-deep);   /* behind an added line, under --bf-text */
   --bf-diff-del: var(--bf-raw-rust-deep);     /* behind a removed line */
+  --bf-diff-add-word: var(--bf-raw-sprout-word); /* changed words inside an added line, under --bf-text */
+  --bf-diff-del-word: var(--bf-raw-rust-word);   /* changed words inside a removed line */
+  --bf-diff-target: var(--bf-raw-brass-deep);    /* a deep-linked line, with an accent edge as well */
   --bf-chart-1: var(--bf-raw-brass);          /* series colours, in order; 3:1 on surface */
   --bf-chart-2: var(--bf-raw-steel-hi);
   --bf-chart-3: var(--bf-raw-sand);
@@ -189,6 +195,9 @@
 
   --bf-diff-add: #d5e6bd;
   --bf-diff-del: #f3d2c3;
+  --bf-diff-add-word: #b9d69a;
+  --bf-diff-del-word: #ebb8a3;
+  --bf-diff-target: #f4cf62;
   --bf-chart-1: #8a5a12;
   --bf-chart-2: #4a5b67;
   --bf-chart-3: var(--bf-raw-ink);

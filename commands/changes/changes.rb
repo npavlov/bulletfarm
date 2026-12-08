@@ -3,6 +3,10 @@ require 'open3'
 
 ID = /\A[a-z0-9][a-z0-9-]*\z/
 SHA = /\A[0-9a-f]{40}([0-9a-f]{24})?\z/
+# A patch larger than this is cut at its last whole line and marked truncated.
+PATCH_CAP = 1024 * 1024
+# git diff -U for context=all: more lines than a patch under the cap can hold.
+ALL_CONTEXT = 1_000_000
 
 def capture(*args, chdir: nil, allow_diff: false)
   options = {}
@@ -39,10 +43,11 @@ def tracked_changes(tree, base)
   changes
 end
 
-def binary_paths(tree, base)
+# Added and removed line counts per path from numstat; nil marks a binary file.
+def line_counts(tree, base)
   output = capture('git', '-C', tree, 'diff', '--no-ext-diff', '--no-textconv', '--numstat', '-z', '-M', base, '--')
   fields = nul_fields(output)
-  paths = {}
+  counts = {}
   until fields.empty?
     record = fields.shift.to_s
     break if record.empty?
@@ -53,33 +58,92 @@ def binary_paths(tree, base)
       path = fields.shift
       raise 'invalid rename numstat from git' unless old_path && path
     end
-    paths[path] = added == '-' && deleted == '-'
+    counts[path] = added == '-' && deleted == '-' ? nil : [added.to_i, deleted.to_i]
   end
-  paths
+  counts
+end
+
+# Tracked paths whose index or worktree content differs from HEAD. Renames are
+# not paired here, so both sides of an uncommitted rename are listed.
+def uncommitted_paths(tree)
+  capture('git', '-C', tree, 'diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', 'HEAD', '--')
+    .split("\0").reject(&:empty?)
 end
 
 def untracked_paths(tree)
   capture('git', '-C', tree, 'ls-files', '--others', '--exclude-standard', '-z').split("\0").reject(&:empty?)
 end
 
-def untracked_patch(tree, path)
-  capture('git', 'diff', '--no-index', '--no-ext-diff', '--no-textconv', '--no-color', '--', '/dev/null', path,
+def head_commit(tree)
+  capture('git', '-C', tree, 'rev-parse', '--verify', 'HEAD^{commit}').strip
+end
+
+# The checked-out branch, or empty for a detached HEAD.
+def branch_name(tree)
+  out, _, status = Open3.capture3('git', '-C', tree, 'symbolic-ref', '--short', '-q', 'HEAD')
+  status.success? ? out.strip : ''
+end
+
+def untracked_patch(tree, path, context = 3)
+  capture('git', 'diff', '--no-index', '--no-ext-diff', '--no-textconv', '--no-color', "-U#{context}", '--', '/dev/null', path,
           chdir: tree, allow_diff: true)
 end
 
-def patch_for(tree, base, change)
+def patch_for(tree, base, change, context)
   if change['tracked']
     paths = [change['oldPath'], change['path']].reject(&:empty?).uniq
-    capture('git', '-C', tree, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', base, '--', *paths)
+    capture('git', '-C', tree, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', "-U#{context}", base, '--', *paths)
   else
-    untracked_patch(tree, change['path'])
+    untracked_patch(tree, change['path'], context)
   end
 end
 
+def binary_patch?(patch)
+  patch.match?(/(^|\n)Binary files /) || patch.include?("\nGIT binary patch\n")
+end
+
+def patch_counts(patch)
+  added = 0
+  removed = 0
+  patch.each_line do |line|
+    next if line.start_with?('+++ ', '--- ')
+    added += 1 if line.start_with?('+')
+    removed += 1 if line.start_with?('-')
+  end
+  [added, removed]
+end
+
+# Lines of context around each change: 3 by default, 3 to 500, or all.
+def context_lines(value)
+  return 3 if value.empty?
+  return ALL_CONTEXT if value == 'all'
+  raise 'invalid context: use 3 to 500 lines, or all' unless value.match?(/\A\d{1,3}\z/) && value.to_i.between?(3, 500)
+  value.to_i
+end
+
+# Text for JSON: bytes that are not UTF-8 become replacement characters.
+def text(value)
+  value.dup.force_encoding(Encoding::UTF_8).scrub
+end
+
+# A patch above PATCH_CAP is cut at its last whole line; also returns its full line count.
+def capped(patch)
+  return [patch, nil] if patch.bytesize <= PATCH_CAP
+  lines = patch.count("\n") + (patch.end_with?("\n") ? 0 : 1)
+  cut = patch.byteslice(0, PATCH_CAP)
+  last = cut.rindex("\n")
+  [last ? cut[0..last] : '', lines]
+end
+
+def public_fields(change)
+  change.reject { |key, value| key == 'tracked' || value.nil? }
+end
+
 begin
-  run, name, rig, base_dir, selected_path = ARGV
+  run, name, rig, base_dir, selected_path, context_arg = ARGV
   raise 'invalid run id' unless ID.match?(run.to_s)
   raise 'invalid rig or worktree base' if name.to_s.empty? || rig.to_s.empty? || base_dir.to_s.empty?
+  context = context_lines(context_arg.to_s)
   rows = JSON.parse(STDIN.read)
   row = rows.is_a?(Array) ? rows.find { |item| item['id'] == run } : rows
   raise "run #{run} not found" unless row.is_a?(Hash) && row['id'] == run && row['issue_type'] == 'convoy'
@@ -110,22 +174,41 @@ begin
   actual_base = capture('git', '-C', tree, 'rev-parse', '--verify', "#{baseline}^{commit}").strip
   raise 'recorded baseline does not match its commit' unless actual_base == baseline
 
+  response['headCommit'] = head_commit(tree)
+  response['branch'] = branch_name(tree)
   changes = tracked_changes(tree, baseline)
-  binaries = binary_paths(tree, baseline)
-  changes.each { |change| change['binary'] = binaries.fetch(change['path'], false) }
+  counts = line_counts(tree, baseline)
+  pending = uncommitted_paths(tree)
+  changes.each do |change|
+    numbers = counts.fetch(change['path'], [0, 0])
+    change['binary'] = numbers.nil?
+    change['added'], change['removed'] = numbers
+    uncommitted = pending.include?(change['path']) || (!change['oldPath'].empty? && pending.include?(change['oldPath']))
+    change['scope'] = uncommitted ? 'uncommitted' : 'committed'
+  end
   untracked_paths(tree).each do |path|
     patch = untracked_patch(tree, path)
-    changes << { 'path' => path, 'oldPath' => '', 'status' => 'added', 'binary' => patch.match?(/(^|\n)Binary files /), 'tracked' => false }
+    binary = binary_patch?(patch)
+    added, removed = binary ? [nil, nil] : patch_counts(patch)
+    changes << { 'path' => path, 'oldPath' => '', 'status' => 'added', 'binary' => binary, 'tracked' => false,
+                 'added' => added, 'removed' => removed, 'scope' => 'untracked' }
   end
   changes.sort_by! { |change| change['path'] }
   response['state'] = changes.empty? ? 'empty' : 'ready'
-  response['files'] = changes.map { |change| change.reject { |key, _| key == 'tracked' } }
+  response['files'] = changes.map { |change| public_fields(change) }
+  response['totals'] = { 'files' => changes.length,
+                         'added' => changes.sum { |change| change['added'].to_i },
+                         'removed' => changes.sum { |change| change['removed'].to_i } }
   unless selected_path.to_s.empty?
     selected = changes.find { |change| change['path'] == selected_path }
     raise "path is not changed in run #{run}: #{selected_path}" unless selected
-    patch = patch_for(tree, baseline, selected)
-    selected['binary'] = true if patch.match?(/(^|\n)Binary files /) || patch.include?("\nGIT binary patch\n")
-    response['selected'] = selected.reject { |key, _| key == 'tracked' }.merge('patch' => patch)
+    patch, lines = capped(text(patch_for(tree, baseline, selected, context)))
+    if binary_patch?(patch)
+      selected['binary'] = true
+      selected['added'] = selected['removed'] = nil
+    end
+    response['selected'] = public_fields(selected).merge('patch' => patch)
+    response['selected'].merge!('truncated' => true, 'lines' => lines) if lines
   end
   puts JSON.generate(response)
 rescue JSON::ParserError, ArgumentError => e

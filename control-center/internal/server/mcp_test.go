@@ -112,6 +112,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("bulletfarm qa reports bf-run-1 --json", `{"sourceRunId":"bf-run-1","reports":[]}`)
 	f.Set("bulletfarm changes bf-run-1 --json", `{"runId":"bf-run-1","state":"ready","baseCommit":"abc","worktree":"/tmp/run","files":[{"path":"main.go","oldPath":"","status":"modified","binary":false}]}`)
 	f.Set("bulletfarm changes bf-run-1 --path main.go --json", `{"runId":"bf-run-1","state":"ready","baseCommit":"abc","worktree":"/tmp/run","files":[{"path":"main.go","oldPath":"","status":"modified","binary":false}],"selected":{"path":"main.go","oldPath":"","status":"modified","binary":false,"patch":"@@ -1 +1 @@\n-old\n+new\n"}}`)
+	f.Set("bulletfarm changes bf-run-1 --path main.go --context 20 --json", `{"runId":"bf-run-1","state":"ready","baseCommit":"abc","worktree":"/tmp/run","headCommit":"def","branch":"bulletfarm/run-bf-run-1","totals":{"files":1,"added":1,"removed":1},"files":[{"path":"main.go","oldPath":"","status":"modified","binary":false,"added":1,"removed":1,"scope":"uncommitted"}],"selected":{"path":"main.go","oldPath":"","status":"modified","binary":false,"added":1,"removed":1,"scope":"uncommitted","patch":"@@ -1,20 +1,20 @@\n-old\n+new\n"}}`)
 	f.Set("bulletfarm worktree list-stale --json", `{"worktrees":[]}`)
 	f.Set("bulletfarm worktree clean-stale", "")
 	digest := strings.Repeat("a", 64)
@@ -214,8 +215,15 @@ func TestMCPOperatorActions(t *testing.T) {
 	changesResult := call("get_run_changes", map[string]any{"id": "bf-run-1", "path": "main.go"})
 	changesJSON, _ := json.Marshal(changesResult.StructuredContent)
 	var changesRead apigen.RunChanges
-	if err := json.Unmarshal(changesJSON, &changesRead); err != nil || changesRead.Selected.Patch == "" || len(changesRead.Files) != 1 {
+	if err := json.Unmarshal(changesJSON, &changesRead); err != nil || changesRead.Selected == nil || changesRead.Selected.Patch == "" || len(changesRead.Files) != 1 {
 		t.Fatalf("get_run_changes omitted the selected patch: %s, %v", changesJSON, err)
+	}
+	changesResult = call("get_run_changes", map[string]any{"id": "bf-run-1", "path": "main.go", "context": "20"})
+	changesJSON, _ = json.Marshal(changesResult.StructuredContent)
+	changesRead = apigen.RunChanges{}
+	if err := json.Unmarshal(changesJSON, &changesRead); err != nil || changesRead.Selected == nil || changesRead.Selected.Scope != "uncommitted" ||
+		changesRead.Selected.Added == nil || *changesRead.Selected.Added != 1 || changesRead.HeadCommit != "def" || changesRead.Totals == nil || changesRead.Totals.Files != 1 {
+		t.Fatalf("get_run_changes omitted context, counts, scope, head or totals: %s, %v", changesJSON, err)
 	}
 	call("dispatch_review", map[string]any{"order": "review-demo", "change": "7", "dryRun": true})
 	call("dispatch_run", map[string]any{"spec": "specs/example"})

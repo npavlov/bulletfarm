@@ -46,8 +46,9 @@ type runView struct {
 	ProgressOnly bool   `json:"progressOnly,omitempty" jsonschema:"Skip the design document"`
 }
 type runChangesRequest struct {
-	ID   string `json:"id" jsonschema:"Run convoy id"`
-	Path string `json:"path,omitempty" jsonschema:"Changed file whose patch should be returned"`
+	ID      string `json:"id" jsonschema:"Run convoy id"`
+	Path    string `json:"path,omitempty" jsonschema:"Changed file whose patch should be returned"`
+	Context string `json:"context,omitempty" jsonschema:"Unchanged lines around each change in the patch: 3 to 500, or all (default 3)"`
 }
 
 type gateRequest struct {
@@ -170,10 +171,17 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		}
 		return path, nil
 	})
-	bind(server, api, "get_run_changes", "List committed, staged, unstaged and untracked changes in a run's verified worktree; optionally read one file's patch.", "GET", func(in runChangesRequest) (string, any) {
+	bind(server, api, "get_run_changes", "List a run's changed files with added/removed counts, scope (committed, uncommitted, untracked), head commit, branch and totals; optionally read one file's patch with more context. Hands' work appears after integration.", "GET", func(in runChangesRequest) (string, any) {
 		path := "/api/v1/runs/" + url.PathEscape(in.ID) + "/changes"
+		query := url.Values{}
 		if in.Path != "" {
-			path += "?path=" + url.QueryEscape(in.Path)
+			query.Set("path", in.Path)
+		}
+		if in.Context != "" {
+			query.Set("context", in.Context)
+		}
+		if len(query) > 0 {
+			path += "?" + query.Encode()
 		}
 		return path, nil
 	})
