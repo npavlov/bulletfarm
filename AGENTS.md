@@ -21,7 +21,9 @@ build in an isolated environment from the panel.
 
 Not in version 1, do not build: interactive development or chat with an agent;
 Jira, Slack, Confluence; bug triage; epic readiness; mutation testing;
-automatic (unrequested) QA; multi-user management.
+automatic (unrequested) QA; multi-user management. Clarifying questions
+before planning (see Pipeline) are not chat: they are a run artifact answered
+asynchronously.
 
 ## Repository layout
 
@@ -158,6 +160,15 @@ A file that fits none of these needs a new row here in the same change.
   agent reviews the architect’s `design.md` and can return it for revision.
   Automatic mode proceeds when the review passes. Manual mode then waits for
   a person to approve the reviewed plan or send it back. Direct flow skips design review.
+- **Clarifying questions come before the design or the code, the same way in
+  both flows.** A `clarify` step, run by the architect (full) or solo (direct),
+  may return up to five questions, only those whose answer changes the design,
+  each with the default it would otherwise take. Its gate writes
+  `questions.md` in the spec folder; with no questions the run continues at
+  once. Otherwise a formula gate bead holds the next step until the operator
+  answers from the CLI, panel or MCP (another agent may answer through MCP).
+  One round; the questions and answers are committed with the design. The
+  operator can skip the step at dispatch. The run waits without a live session.
 - **Retain the feature worktree through PR/MR approval and merge.** Draft
   publication and convoy closure alone do not authorize cleanup.
 - **Gates run the project profile's commands.**
