@@ -268,7 +268,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 			return "/api/v1/profile", apigen.ProfileEdit{Content: in.Content, Sha256: in.SHA256}
 		})
 	bind(server, api, "verify_project_profile", "Start running the displayed profile's commands in a disposable worktree of the rig's current commit. Returns at once; poll get_project_profile until verification_run.running is false.", "POST", noArgs("/api/v1/profile/verify"))
-	bind(server, api, "approve_project_profile", "Confirm the verified profile with its digest. Every gate on the rig runs these commands from then on.", "POST",
+	bind(server, api, "approve_project_profile", "Confirm the verified profile with its digest. Runs dispatched from then on build and check with these commands; runs in progress keep the profile they started with.", "POST",
 		func(in profileApproval) (string, any) {
 			return "/api/v1/profile/approve", apigen.ProfileApproval{Sha256: in.SHA256}
 		})
@@ -276,11 +276,11 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 
 	bind(server, api, "get_run_design", "Read the run design and its revision digest.", "GET",
 		func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/design", nil })
-	bind(server, api, "edit_run_design", "Replace the design using the digest returned by get_run_design.", "PUT",
+	bind(server, api, "edit_run_design", "Replace the design using the digest returned by get_run_design. An edit the plan checks refuse leaves the design unchanged; a saved edit starts its independent review, and only a reviewed revision can be approved.", "PUT",
 		func(in designEdit) (string, any) {
 			return "/api/v1/runs/" + url.PathEscape(in.ID) + "/design", map[string]string{"content": in.Content, "sha256": in.SHA256}
 		})
-	bind(server, api, "approve_run_design", "Approve the current design and advance the run.", "POST",
+	bind(server, api, "approve_run_design", "Approve the current design and advance the run. Only a revision that passed independent review can be approved.", "POST",
 		func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/approve", nil })
 	bind(server, api, "send_back_run_design", "Return the design to the architect with operator feedback.", "POST",
 		func(in designFeedback) (string, any) {
@@ -305,7 +305,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		return "/api/v1/runs/" + url.PathEscape(in.ID) + "/rework", apigen.ReworkRequest{Note: in.Note, Units: in.Units}
 	})
 	qa := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/qa", nil }
-	bind(server, api, "start_manual_qa", "Request hands-on QA of the finished feature at its published commit.", "POST", qa)
+	bind(server, api, "start_manual_qa", "Request hands-on QA of the finished feature at its published commit. A refused start records nothing; if it fails after recording its QA run, the error names the run: call start_manual_qa again to retry it, or abort_run to discard it.", "POST", qa)
 	bind(server, api, "list_manual_qa_reports", "Read reported criteria, observations and outcomes for a finished feature.", "GET", qa)
 
 	env := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/environment", nil }

@@ -322,7 +322,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm the verified profile. Every gate on the rig runs its commands from then on. */
+        /** Confirm the verified profile. Runs dispatched from then on build and check with its commands; runs in progress keep the profile they started with. */
         post: operations["approveProjectProfile"];
         delete?: never;
         options?: never;
@@ -718,7 +718,7 @@ export interface paths {
         };
         /** Read the design currently available for review. */
         get: operations["getRunDesign"];
-        /** Save edits if the displayed design is still current. */
+        /** Save edits if the displayed design is still current and passes the plan checks, then start their independent review. A refused edit leaves the design unchanged. */
         put: operations["editRunDesign"];
         post?: never;
         delete?: never;
@@ -738,7 +738,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Recheck and approve the current design. */
+        /** Recheck and approve the current design. Only a revision that passed independent review can be approved. */
         post: operations["approveRunDesign"];
         delete?: never;
         options?: never;
@@ -854,7 +854,7 @@ export interface paths {
         /** Read hands-on QA reports for one finished feature. */
         get: operations["listManualQaReports"];
         put?: never;
-        /** Request hands-on QA against the finished feature's published head. */
+        /** Request hands-on QA against the finished feature's published head. A refused start records nothing; one that fails after recording its QA run names it in runId. */
         post: operations["startManualQa"];
         delete?: never;
         options?: never;
@@ -1485,8 +1485,10 @@ export interface components {
              */
             detail?: string;
             /**
-             * @description A run the failed action left behind: dispatch recorded it but could
-             *     not start it. Resume it with resumeRun or abort it with abortRun.
+             * @description A run the failed action left behind: dispatch or Manual QA recorded
+             *     it but could not start it. Resume a feature with resumeRun, retry
+             *     Manual QA with startManualQa (it reuses the run), or abort either
+             *     with abortRun.
              */
             runId?: string;
         };

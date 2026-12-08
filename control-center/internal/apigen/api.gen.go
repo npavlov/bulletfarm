@@ -1402,8 +1402,10 @@ type Error struct {
 	// Message One short sentence for a person, such as "Gas City could not be read."
 	Message string `json:"message"`
 
-	// RunId A run the failed action left behind: dispatch recorded it but could
-	// not start it. Resume it with resumeRun or abort it with abortRun.
+	// RunId A run the failed action left behind: dispatch or Manual QA recorded
+	// it but could not start it. Resume a feature with resumeRun, retry
+	// Manual QA with startManualQa (it reuses the run), or abort either
+	// with abortRun.
 	RunId string `json:"runId,omitempty"`
 }
 
@@ -2767,7 +2769,7 @@ type ServerInterface interface {
 	// Save a draft if the displayed profile is still current. Gates keep the confirmed profile until approval.
 	// (PUT /api/v1/profile)
 	EditProjectProfile(w http.ResponseWriter, r *http.Request)
-	// Confirm the verified profile. Every gate on the rig runs its commands from then on.
+	// Confirm the verified profile. Runs dispatched from then on build and check with its commands; runs in progress keep the profile they started with.
 	// (POST /api/v1/profile/approve)
 	ApproveProjectProfile(w http.ResponseWriter, r *http.Request)
 	// Queue the setup scout to propose a profile from the rig's latest commit. The scout spends tokens.
@@ -2836,7 +2838,7 @@ type ServerInterface interface {
 	// Answer the clarifying questions and release the run.
 	// (POST /api/v1/runs/{runId}/answers)
 	AnswerRunQuestions(w http.ResponseWriter, r *http.Request, runId string)
-	// Recheck and approve the current design.
+	// Recheck and approve the current design. Only a revision that passed independent review can be approved.
 	// (POST /api/v1/runs/{runId}/approve)
 	ApproveRunDesign(w http.ResponseWriter, r *http.Request, runId string, params ApproveRunDesignParams)
 	// Read committed and uncommitted changes in a run's verified owned worktree.
@@ -2845,7 +2847,7 @@ type ServerInterface interface {
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(w http.ResponseWriter, r *http.Request, runId string)
-	// Save edits if the displayed design is still current.
+	// Save edits if the displayed design is still current and passes the plan checks, then start their independent review. A refused edit leaves the design unchanged.
 	// (PUT /api/v1/runs/{runId}/design)
 	EditRunDesign(w http.ResponseWriter, r *http.Request, runId string)
 	// Stop the local build and remove preview data.
@@ -2866,7 +2868,7 @@ type ServerInterface interface {
 	// Read hands-on QA reports for one finished feature.
 	// (GET /api/v1/runs/{runId}/qa)
 	ListManualQaReports(w http.ResponseWriter, r *http.Request, runId string)
-	// Request hands-on QA against the finished feature's published head.
+	// Request hands-on QA against the finished feature's published head. A refused start records nothing; one that fails after recording its QA run names it in runId.
 	// (POST /api/v1/runs/{runId}/qa)
 	StartManualQa(w http.ResponseWriter, r *http.Request, runId string)
 	// Read the clarifying questions asked before the design or the code, with any answers.
@@ -7485,7 +7487,7 @@ type StrictServerInterface interface {
 	// Save a draft if the displayed profile is still current. Gates keep the confirmed profile until approval.
 	// (PUT /api/v1/profile)
 	EditProjectProfile(ctx context.Context, request EditProjectProfileRequestObject) (EditProjectProfileResponseObject, error)
-	// Confirm the verified profile. Every gate on the rig runs its commands from then on.
+	// Confirm the verified profile. Runs dispatched from then on build and check with its commands; runs in progress keep the profile they started with.
 	// (POST /api/v1/profile/approve)
 	ApproveProjectProfile(ctx context.Context, request ApproveProjectProfileRequestObject) (ApproveProjectProfileResponseObject, error)
 	// Queue the setup scout to propose a profile from the rig's latest commit. The scout spends tokens.
@@ -7554,7 +7556,7 @@ type StrictServerInterface interface {
 	// Answer the clarifying questions and release the run.
 	// (POST /api/v1/runs/{runId}/answers)
 	AnswerRunQuestions(ctx context.Context, request AnswerRunQuestionsRequestObject) (AnswerRunQuestionsResponseObject, error)
-	// Recheck and approve the current design.
+	// Recheck and approve the current design. Only a revision that passed independent review can be approved.
 	// (POST /api/v1/runs/{runId}/approve)
 	ApproveRunDesign(ctx context.Context, request ApproveRunDesignRequestObject) (ApproveRunDesignResponseObject, error)
 	// Read committed and uncommitted changes in a run's verified owned worktree.
@@ -7563,7 +7565,7 @@ type StrictServerInterface interface {
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(ctx context.Context, request GetRunDesignRequestObject) (GetRunDesignResponseObject, error)
-	// Save edits if the displayed design is still current.
+	// Save edits if the displayed design is still current and passes the plan checks, then start their independent review. A refused edit leaves the design unchanged.
 	// (PUT /api/v1/runs/{runId}/design)
 	EditRunDesign(ctx context.Context, request EditRunDesignRequestObject) (EditRunDesignResponseObject, error)
 	// Stop the local build and remove preview data.
@@ -7584,7 +7586,7 @@ type StrictServerInterface interface {
 	// Read hands-on QA reports for one finished feature.
 	// (GET /api/v1/runs/{runId}/qa)
 	ListManualQaReports(ctx context.Context, request ListManualQaReportsRequestObject) (ListManualQaReportsResponseObject, error)
-	// Request hands-on QA against the finished feature's published head.
+	// Request hands-on QA against the finished feature's published head. A refused start records nothing; one that fails after recording its QA run names it in runId.
 	// (POST /api/v1/runs/{runId}/qa)
 	StartManualQa(ctx context.Context, request StartManualQaRequestObject) (StartManualQaResponseObject, error)
 	// Read the clarifying questions asked before the design or the code, with any answers.

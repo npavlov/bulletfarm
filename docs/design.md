@@ -136,7 +136,13 @@ bulletfarm approve RUN --if-sha256 DIGEST
 bulletfarm send-back RUN --note 'Explain how existing entries keep their order.'
 ```
 
-Saving compares the digest against the revision originally read. Approval
+Saving compares the digest against the revision originally read, then checks
+the edit with the same plan rules review and approval apply before it writes
+anything: a refused edit leaves `design.md` as it was and queues nothing. A
+saved edit always starts its independent review; if the review cannot be
+queued, the previous revision is put back. Approval is offered (panel) and
+accepted (CLI, MCP) only for the exact revision that passed review. Saving
+an unchanged revision that never passed review starts its review. Approval
 rechecks the entire design, its passing review digest and the confirmed profile,
 commits the reviewed file on the run branch, and queues one isolated Hand per
 unit. A send-back keeps the same spec and run worktree and passes the note to a

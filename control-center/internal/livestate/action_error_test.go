@@ -64,6 +64,26 @@ func TestDispatchNamesTheRunItLeftBehind(t *testing.T) {
 	}
 }
 
+func TestManualQANamesTheRunItLeftBehind(t *testing.T) {
+	f := gcexec.NewFake()
+	f.SetResponse("bulletfarm qa demo-src --json", fail(1,
+		"qa: QA preview could not start: The build did not pass its health check within 30 seconds.\nqa: run demo-qa1 did not start. Retry with bulletfarm qa demo-src, or abort it with bulletfarm abort demo-qa1\n"))
+	_, err := (&Client{Runner: f}).StartManualQA(context.Background(), "demo-src")
+	var action *ActionError
+	if !errors.Is(err, ErrQAUnavailable) || !errors.As(err, &action) {
+		t.Fatalf("err = %v", err)
+	}
+	if action.RunID != "demo-qa1" || !strings.HasPrefix(action.Message, "Run demo-qa1 was recorded but did not start: QA preview could not start") {
+		t.Fatalf("action %+v", action)
+	}
+
+	f.SetResponse("bulletfarm qa demo-src --json", fail(1, "qa: published design differs from accepted design\n"))
+	_, err = (&Client{Runner: f}).StartManualQA(context.Background(), "demo-src")
+	if !errors.As(err, &action) || action.RunID != "" || action.Message != "Could not start Manual QA: published design differs from accepted design." {
+		t.Fatalf("refused before a run: %+v", action)
+	}
+}
+
 func TestResumeRun(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set("bulletfarm resume demo-hwe --json", `{"run_id":"demo-hwe","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1}`)

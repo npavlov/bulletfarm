@@ -173,7 +173,9 @@ A file that fits none of these needs a new row here in the same change.
   without a live session.
 - **Retain the feature worktree through PR/MR approval and merge.** Draft
   publication and convoy closure alone do not authorize cleanup.
-- **Gates run the project profile's commands.**
+- **Gates run the project profile's commands.** A run keeps the confirmed
+  profile it started with: dispatch records its digest (`bf.profile_sha256`),
+  and approving a changed profile applies to runs dispatched afterwards.
 
 ## Code Review
 

@@ -29,6 +29,9 @@ export function StartManualQADialog({ run, title = run, onClose, onStarted }: { 
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem>();
+  // A start that recorded its QA run but could not start it names the run:
+  // retrying reuses it, aborting discards it.
+  const leftBehind = error?.runId;
   async function start() {
     setBusy(true);
     setError(undefined);
@@ -43,12 +46,28 @@ export function StartManualQADialog({ run, title = run, onClose, onStarted }: { 
       setBusy(false);
     }
   }
-  return <ConfirmDialog open title="Start AI Manual QA?" confirmLabel="Start QA" loading={busy}
+  async function abort() {
+    if (!leftBehind) return;
+    setBusy(true);
+    try {
+      await runRequest(runPath(leftBehind, "abort"), { method: "POST" });
+      toast.show("ok", `Manual QA run ${leftBehind} was aborted. Nothing else was started.`);
+      onClose();
+    } catch (e) {
+      setError({ ...problem(e, `Could not abort run ${leftBehind}.`), runId: leftBehind });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <ConfirmDialog open title="Start AI Manual QA?" confirmLabel={leftBehind ? "Retry QA" : "Start QA"} loading={busy}
     onCancel={() => { if (!busy) onClose(); }} onConfirm={() => void start()}>
     <Stack>
       <Text>Start AI Manual QA of {title}? A QA agent builds the published revision in an isolated environment and exercises it against the spec's acceptance criteria.</Text>
       <Text variant="muted">This spends tokens. The result is a QA report on this run.</Text>
-      {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
+      {error && <Banner tone="bad" focusOnChange detail={error.detail}
+        action={leftBehind ? <Button size="sm" tone="danger" disabled={busy} onClick={() => void abort()}>Abort run</Button> : undefined}>
+        {error.message}{leftBehind ? " Retry reuses it; abort discards it." : ""}
+      </Banner>}
     </Stack>
   </ConfirmDialog>;
 }

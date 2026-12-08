@@ -27,6 +27,28 @@ it("starts QA only after confirming its cost, then lists the running report", as
   expect(screen.getByRole("button", { name: "Start AI Manual QA…" })).toBeDisabled();
 });
 
+it("names a QA run that was recorded but did not start and can abort it", async () => {
+  const fetch = vi.fn(async (url: string, opts?: RequestInit) => {
+    if (url.endsWith("/qa") && opts?.method === "POST") {
+      return Response.json({ error: "qa_unavailable", runId: "demo-qa",
+        message: "Run demo-qa was recorded but did not start: QA preview could not start." }, { status: 409 });
+    }
+    if (url.endsWith("/abort")) return Response.json({ runId: "demo-qa", track: "qa", retainedWorktrees: [], stoppedSessions: [] });
+    return Response.json({ sourceRunId: "demo-1", reports: [] });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const user = userEvent.setup();
+  renderWithToasts(<ManualQA run="demo-1" title="Export records" />);
+  await user.click(await screen.findByRole("button", { name: "Start AI Manual QA…" }));
+  await user.click(screen.getByRole("button", { name: "Start QA" }));
+  const dialog = screen.getByRole("dialog", { name: "Start AI Manual QA?" });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Run demo-qa was recorded but did not start: QA preview could not start. Retry reuses it; abort discards it.");
+  expect(within(dialog).getByRole("button", { name: "Retry QA" })).toBeVisible();
+  await user.click(within(dialog).getByRole("button", { name: "Abort run" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/demo-qa/abort", expect.objectContaining({ method: "POST" }));
+  expect(await screen.findByText("Manual QA run demo-qa was aborted. Nothing else was started.")).toBeVisible();
+});
+
 it("sends the failed criteria, revision and observations to the source run's rework after showing the note", async () => {
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
     if (url.endsWith("/rework") && options?.method === "POST") return Response.json({ state: "rework" });

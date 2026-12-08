@@ -112,9 +112,11 @@ class DesignFlow
     cap.to_s
   end
 
-  def inspect_design
+  # The plan in design.md, or in CANDIDATE: a proposed replacement checked
+  # against the same rules before it is written.
+  def inspect_design(candidate = nil)
     JSON.parse(command('/bin/bash', File.join(__dir__, 'plan.sh'), 'inspect',
-      @city, @name, @tree, @spec, crew_policy))
+      @city, @name, @tree, @spec, crew_policy, @run, *[candidate].compact))
   end
 
   def gate
@@ -166,9 +168,7 @@ class DesignFlow
   def accept_design(expected = nil)
     design = inspect_design
     raise 'design changed since it was read; reload before approving' if expected && design.fetch('sha256') != expected
-    raise 'this exact design revision has not passed independent review' unless
-      @meta['bf.design_reviewed_sha256'] == design.fetch('sha256') &&
-      @meta['bf.review_design_sha256'] == design.fetch('sha256')
+    raise 'this exact design revision has not passed independent review' unless reviewed?(design.fetch('sha256'))
     revision = commit_design(design.fetch('sha256'))
     update('design_commit' => revision, 'design_sha256' => design.fetch('sha256'), 'phase' => 'approved')
   end
@@ -206,6 +206,15 @@ class DesignFlow
     state.merge('content' => content, 'sha256' => Digest::SHA256.hexdigest(content))
   end
 
+  def reviewed?(digest)
+    @meta['bf.design_reviewed_sha256'] == digest && @meta['bf.review_design_sha256'] == digest
+  end
+
+  # Replace design.md with an operator's edit and queue its independent
+  # review. The edit is checked first, with every rule the review and approval
+  # apply, so a refused save leaves design.md untouched. If the review cannot
+  # be queued, the previous revision is put back: a saved revision is always
+  # one under review.
   def edit_design(file, digest)
     raise 'run is not awaiting approval' unless field('mode') == 'manual' && field('phase') == 'awaiting_approval'
     raise 'supply the current design SHA-256' unless digest && digest.match?(/\A[0-9a-f]{64}\z/)
@@ -213,19 +222,42 @@ class DesignFlow
     raise 'design changed since it was read; reload before saving' unless current['sha256'] == digest
     replacement = File.read(file, encoding: 'UTF-8')
     raise 'design.md must contain UTF-8 text' unless replacement.valid_encoding?
+    if Digest::SHA256.hexdigest(replacement) == digest
+      # Unchanged. A revision that never passed review (left by an earlier
+      # failure) gets the review it needs before approval.
+      return current if reviewed?(digest)
+      queue_design_review
+      return read_design
+    end
+    original = File.binread(@design)
+    mode = File.stat(@design).mode & 0777
     require 'tempfile'
     Tempfile.create('.design', @spec) do |tmp|
       tmp.binmode
       tmp.write(replacement)
-      tmp.chmod(File.stat(@design).mode & 0777)
+      tmp.chmod(mode)
       tmp.close
+      inspect_design(tmp.path)
       raise 'design changed since it was read; reload before saving' unless read_design['sha256'] == digest
       File.rename(tmp.path, @design)
     end
-    current = read_design
-    return current if current['sha256'] == digest
-    queue_design_review
+    begin
+      queue_design_review
+    rescue StandardError
+      restore_design(original, mode)
+      raise
+    end
     read_design
+  end
+
+  def restore_design(bytes, mode)
+    Tempfile.create('.design', @spec) do |tmp|
+      tmp.binmode
+      tmp.write(bytes)
+      tmp.chmod(mode)
+      tmp.close
+      File.rename(tmp.path, @design)
+    end
   end
 
   def state

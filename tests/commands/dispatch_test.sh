@@ -88,4 +88,18 @@ t_eq "one run recorded" 1 "$(created)"
 t_contains "names the run" "dispatch: run widget-r1 did not start." "$T_OUT"
 t_contains "how to resume" "Resume with bulletfarm resume widget-r1" "$T_OUT"
 t_contains "how to abort" "abort it with bulletfarm abort widget-r1" "$T_OUT"
+first="$(cat "$city/.gc/bulletfarm/profiles/widget/confirmed.sha256")"
+t_contains "the run pins the confirmed profile" "\"bf.profile_sha256\":\"$first\"" "$(grep ' bd create ' "$S/gc.log")"
+
+# Approving a changed profile applies to runs dispatched afterwards: the next
+# run pins the new digest (the earlier one keeps its own, see
+# tests/lib/profile_pin_test.sh).
+printf 'schema=1\nlanguages=[]\n[surfaces]\nsource=["**"]\n[commands]\ntest="true"\n' > "$rig/.bulletfarm/profile.toml"
+git -C "$rig" add .bulletfarm && git -C "$rig" commit -qm "changed profile" && git -C "$rig" push -q origin main
+ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$rig/.bulletfarm/profile.toml" > "$city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
+second="$(cat "$city/.gc/bulletfarm/profiles/widget/confirmed.sha256")"
+: > "$S/gc.log"
+t_status "a run dispatched after the approval" 1 dispatch --json
+t_contains "pins the newly approved profile" "\"bf.profile_sha256\":\"$second\"" "$(grep ' bd create ' "$S/gc.log")"
+t_not_contains "not the earlier one" "$first" "$(grep ' bd create ' "$S/gc.log")"
 t_done

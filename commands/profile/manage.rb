@@ -348,7 +348,8 @@ begin
       job = JSON.parse(File.read(scout_job))
       atomic_write(scout_job, JSON.generate(job.merge('hidden' => true)))
     end
-    respond(json, profile, 'Profile confirmed. Commit .bulletfarm/profile.toml in the rig.')
+    respond(json, profile, 'Profile confirmed for new runs; runs in progress keep the profile they started with. ' \
+            'Commit .bulletfarm/profile.toml in the rig.')
   end
 rescue SystemCallError, JSON::ParserError, RuntimeError, ArgumentError, KeyError => e
   warn "profile: #{e.message}"
