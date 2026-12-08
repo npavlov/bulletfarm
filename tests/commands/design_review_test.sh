@@ -45,6 +45,13 @@ t_eq 'planning generation advances' 2 "$(jq -r '."demo-run".metadata["bf.plan_ge
 t_eq 'return reason is retained on the run' true "$(jq -r '."demo-run".metadata["bf.design_review_reason"] | contains("Required change:") | tostring' "$BF_FIXTURE_DB")"
 t_eq 'Architect receives the material findings' true "$(jq -r '."demo-run-plan-2".metadata["bf.replan_note"] | contains("validation entry point") | tostring' "$BF_FIXTURE_DB")"
 t_eq 'returned review stops its own retry loop' hard "$(jq -r '."review-logical".metadata["gc.failure_class"]' "$BF_FIXTURE_DB")"
+t_eq 'returned attempt is halted so gc honours the hard failure' true/fail/hard \
+  "$(jq -r '."review-iteration".metadata | "\(.["bf.gate_halted"])/\(.["gc.outcome"])/\(.["gc.failure_class"])"' "$BF_FIXTURE_DB")"
+# Through the gate wrapper, the halted attempt asks gc for one re-read (75),
+# after which gc fails the step without another attempt or gate run.
+jq '."review-iteration".metadata["gc.root_bead_id"]="review-workflow"' "$BF_FIXTURE_DB" > "$BF_FIXTURE_DB.next" && mv -f "$BF_FIXTURE_DB.next" "$BF_FIXTURE_DB"
+t_status 'gate wrapper turns a halted revision into a re-read' 75 ruby --disable-gems "$T_ROOT/lib/gate-output.rb" "$city" demo design-reviewer "$run" \
+  /bin/bash -c 'echo "design: revision requested" >&2; exit 1'
 t_eq 'no implementation units were created' null "$(jq -r '.["demo-units"]' "$BF_FIXTURE_DB")"
 unset GC_BEAD_ID
 sed -i.bak 's/Validate at the trust boundary./Validate in the command entry point before opening a download./' "$spec/design.md" && rm -f "$spec/design.md.bak"
