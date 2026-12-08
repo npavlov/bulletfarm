@@ -207,8 +207,13 @@ A file that fits none of these needs a new row here in the same change.
   MCP. A feature is not done until all three have it. The one exception is the
   terminal.
 - **The terminal is local only.** The only hands-on surface is a plain tmux
-  window in a run's worktree. It is never served to another device and has no
-  MCP tool.
+  session in a run's worktree. The panel shows it in a browser tab (and can
+  still open it in the host's terminal app), but only to the local identity on
+  loopback: it is never served to another device, paired or not, and has no
+  MCP tool. Its launcher opens a shell by default, or the operator's own
+  harness (Claude Code, Codex) in a new tmux window, or a desktop IDE on the
+  worktree. That is the operator working by hand in an isolated copy, not chat
+  with a pipeline agent.
 - **Network access.** From the same machine: no authentication. From any other
   device: a device token, obtained by pairing — the panel or CLI shows a QR
   code and a link carrying a short-lived one-time code. Paired devices can be
