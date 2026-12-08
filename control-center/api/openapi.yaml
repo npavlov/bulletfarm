@@ -349,6 +349,106 @@ paths:
           description: Cleanup complete.
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/profile:
+    get:
+      operationId: getProjectProfile
+      tags: [system]
+      summary: Read the rig's project profile with its confirmed version, matching verification report and last verification log.
+      description: |
+        The displayed profile is the operator's draft, else the setup scout's
+        proposal, else the profile installed in the rig. Gates run only the
+        confirmed profile. `verification` is the report for exactly the
+        displayed bytes; `verification_run` is the latest verification, which
+        may still be running.
+      responses:
+        "200":
+          description: The project profile and its review state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectProfile" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    put:
+      operationId: editProjectProfile
+      tags: [system]
+      summary: Save a draft if the displayed profile is still current. Gates keep the confirmed profile until approval.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileEdit" }
+      responses:
+        "200":
+          description: The saved draft and its review state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectProfile" }
+        "400":
+          description: The profile is invalid or changed since it was displayed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/profile/verify:
+    post:
+      operationId: verifyProjectProfile
+      tags: [system]
+      summary: Start running the displayed profile's commands in a disposable worktree; follow it with getProjectProfile.
+      responses:
+        "202":
+          description: Verification started; `verification_run.running` is true.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectProfile" }
+        "400":
+          description: A verification is already running or the profile cannot be verified.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/profile/approve:
+    post:
+      operationId: approveProjectProfile
+      tags: [system]
+      summary: Confirm the verified profile. Every gate on the rig runs its commands from then on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileApproval" }
+      responses:
+        "200":
+          description: The confirmed profile.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectProfile" }
+        "400":
+          description: The profile changed, is not verified, failed verification or the rig moved since.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/profile/discover:
+    post:
+      operationId: discoverProjectProfile
+      tags: [system]
+      summary: Queue the setup scout to propose a profile from the rig's latest commit. The scout spends tokens.
+      responses:
+        "202":
+          description: The scout is queued; `message` names its assignment.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectProfile" }
+        "400":
+          description: The rig has no commit or the scout cannot be assigned.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/devices:
     get:
       operationId: listDevices
@@ -1696,6 +1796,112 @@ components:
         worktree: { type: string }
         session: { type: string, description: "The tmux session that gained a window; empty for ide." }
         program: { type: string, description: "The IDE that was opened; empty otherwise." }
+    ProjectProfile:
+      type: object
+      required: [state, source, profile, profile_sha256]
+      properties:
+        state:
+          type: string
+          enum: [confirmed, draft, awaiting scout, initial draft]
+          description: confirmed when the displayed bytes are the ones gates run; awaiting scout while discovery has not proposed a profile.
+        source:
+          type: string
+          enum: [draft, scout, installed, template]
+          description: Where the displayed profile comes from.
+        profile: { type: string, description: The displayed profile.toml. }
+        profile_sha256: { type: string, description: Digest of the displayed bytes; pass it back to edit or approve them. }
+        parsed:
+          allOf: [{ $ref: "#/components/schemas/ParsedProfile" }]
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+        invalid: { type: string, nullable: true, description: Why the displayed profile is invalid. }
+        verification:
+          allOf: [{ $ref: "#/components/schemas/ProfileVerification" }]
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+        confirmed:
+          allOf: [{ $ref: "#/components/schemas/ConfirmedProfile" }]
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+        rig_revision: { type: string, nullable: true, description: The rig's current commit; approval needs a report for it. }
+        verification_run:
+          allOf: [{ $ref: "#/components/schemas/ProfileVerificationRun" }]
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+        discovery:
+          allOf: [{ $ref: "#/components/schemas/ProfileDiscovery" }]
+          nullable: true
+          x-go-type-skip-optional-pointer: false
+        message: { type: string, description: What the action did. }
+    ParsedProfile:
+      type: object
+      required: [schema, languages, surfaces, commands]
+      properties:
+        schema: { type: integer }
+        languages: { type: array, items: { type: string } }
+        surfaces: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        commands: { type: object, additionalProperties: { type: string }, description: "build, test, lint, typecheck, format, start and stop." }
+        surface_commands:
+          type: object
+          additionalProperties: { type: object, additionalProperties: { type: string } }
+        environment:
+          type: object
+          x-go-type-skip-optional-pointer: false
+          properties:
+            health: { type: string }
+            url: { type: string }
+    ConfirmedProfile:
+      type: object
+      required: [profile, profile_sha256]
+      properties:
+        profile: { type: string, description: The profile.toml that gates run. }
+        profile_sha256: { type: string }
+    ProfileVerification:
+      type: object
+      required: [profile_sha256, revision, passed, dirty, commands]
+      properties:
+        profile_sha256: { type: string }
+        revision: { type: string, description: The rig commit the commands ran on. }
+        passed: { type: boolean }
+        failure: { type: string, nullable: true, description: One sentence naming every command that failed or left changes. }
+        dirty: { type: array, items: { type: string }, description: Paths changed once every command and process ended. }
+        commands: { type: array, items: { $ref: "#/components/schemas/ProfileCommandResult" } }
+    ProfileCommandResult:
+      type: object
+      required: [name, command, outcome, duration_ms, dirty]
+      properties:
+        name: { type: string, description: "The operation, e.g. test or surface_commands.service.lint." }
+        command: { type: string }
+        exit_code: { type: integer, nullable: true, x-go-type-skip-optional-pointer: false }
+        outcome: { type: string, description: "passed, failed, timeout, or running for a start command still serving." }
+        duration_ms: { type: integer, format: int64 }
+        dirty: { type: array, items: { type: string }, description: Paths this command created, modified or deleted. }
+    ProfileVerificationRun:
+      type: object
+      required: [running, profile_sha256, started_at, log]
+      properties:
+        running: { type: boolean }
+        profile_sha256: { type: string, description: Digest of the bytes being checked. }
+        started_at: { type: string, format: date-time }
+        log: { type: string, description: The end of the commands' output. }
+    ProfileDiscovery:
+      type: object
+      required: [bead_id, routed, candidate]
+      properties:
+        bead_id: { type: string }
+        routed: { type: boolean, description: The scout's assignment is queued. }
+        candidate: { type: boolean, description: The scout's proposal and its report are available. }
+    ProfileEdit:
+      type: object
+      required: [content, sha256]
+      properties:
+        content: { type: string, description: The complete profile.toml. }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$", description: profile_sha256 of the profile being replaced. }
+    ProfileApproval:
+      type: object
+      required: [sha256]
+      properties:
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$", description: profile_sha256 of the verified profile being approved. }
     StaleWorktree:
       type: object
       required: [run_id, unit_id, path, branch]

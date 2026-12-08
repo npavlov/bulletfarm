@@ -6,10 +6,11 @@ import { Devices } from "./Devices";
 import { NetworkSettings } from "./NetworkSettings";
 import { usePageFreshness } from "./pageFreshness";
 import { useCloseOnViewChange } from "./pageTitle";
+import { ProjectProfile } from "./ProjectProfile";
 import { RunSettings } from "./RunSettings";
 
 
-/** Settings: Access (where the panel listens), Devices (pairing) and Preferences (this device's defaults). */
+/** Settings: Access (where the panel listens), Devices (pairing), Preferences (this device's defaults) and Project (the rig's project profile). */
 export function Settings({ tab }: { tab: SettingsTab }) {
   const { freshness, Provider, report } = usePageFreshness();
   const [pairing, setPairing] = useState(false);
@@ -26,6 +27,7 @@ export function Settings({ tab }: { tab: SettingsTab }) {
           {tab === "access" && <NetworkSettings />}
           {tab === "devices" && <Devices pairing={pairing} onPairClose={() => setPairing(false)} />}
           {tab === "preferences" && <RunSettings />}
+          {tab === "project" && <ProjectProfile />}
         </ErrorBoundary>
       </Provider>
     </TabPanel>

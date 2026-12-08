@@ -24,7 +24,7 @@ test = "test -f seed"
 PROFILE
 t_status "import edited draft" 0 cli edit --file "$p"
 t_status "reject untested draft" 1 cli approve
-t_status "verify draft" 0 cli verify --json
+t_status "verify draft" 0 cli_json verify --json
 t_eq "verification JSON" true "$(jq '.passed' <<< "$T_OUT")"
 t_status "approve draft" 0 cli approve
 t_status "confirmed profile" 0 bf_profile_confirmed_json "$c" widget "$r"
@@ -45,6 +45,40 @@ t_eq "changed paths reported" '["artifact"] ["artifact"]' "$(jq -c '.commands[0]
 t_status "show names the changes" 0 cli show
 t_contains "show explains the failure" 'test left changes in the worktree: artifact' "$T_OUT"
 t_status "dirtying draft cannot be confirmed" 1 cli approve
+
+# The panel and MCP read one JSON document: the draft, the confirmed
+# profile, the matching report and the last verification's log.
+t_status "show state for the panel" 0 cli_json show --json
+t_eq "draft beside the confirmed profile" 'draft draft true ["Text"]' \
+  "$(jq -r '[.state, .source, (.confirmed.profile_sha256 != .profile_sha256), (.parsed.languages|tojson)]|join(" ")' <<< "$T_OUT")"
+t_eq "rig commit for approval" "$(git -C "$r" rev-parse HEAD)" "$(jq -r .rig_revision <<< "$T_OUT")"
+t_contains "log names each command" 'profile verification: running test: touch artifact' "$(jq -r .verification_run.log <<< "$T_OUT")"
+shown="$(jq -r .profile_sha256 <<< "$T_OUT")"
+printf 'schema = 1\nunknown = 2\n' > "$T_SCRATCH/invalid"
+t_status "invalid edit refused" 1 cli edit --file "$T_SCRATCH/invalid"
+t_contains "reason without the scratch path" 'profile: invalid profile: line 2: unknown key unknown' "$T_OUT"
+t_status "edit of the displayed profile" 0 cli_json edit --file "$p" --if-sha256 "$shown" --json
+t_eq "edit returns the new state" "Saved draft. Run bulletfarm profile verify to check it. $(shasum -a 256 "$p" | cut -d' ' -f1)" \
+  "$(jq -r '.message + " " + .profile_sha256' <<< "$T_OUT")"
+t_status "stale edit refused" 1 cli edit --file "$T_SCRATCH/dirty" --if-sha256 "$shown"
+t_contains "stale edit explained" 'changed since it was displayed' "$T_OUT"
+sed 's/test -f seed/sleep 1 \&\& test -f seed/' "$p" > "$T_SCRATCH/slow"
+t_status "slow draft saved" 0 cli edit --file "$T_SCRATCH/slow"
+t_status "background verification starts" 0 cli_json verify --background --json
+t_eq "returns at once while running" true "$(jq '.verification_run.running' <<< "$T_OUT")"
+t_status "one verification at a time" 1 cli verify --background
+t_contains "second verification refused" 'a verification is already running' "$T_OUT"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  [ "$(cli_json show --json | jq '.verification_run.running')" = false ] && break
+  sleep 0.5
+done
+t_status "finished verification" 0 cli_json show --json
+t_eq "report and log of the background run" 'true false' "$(jq -r '[.verification.passed, .verification_run.running]|join(" ")' <<< "$T_OUT")"
+t_contains "log ends with the result" 'profile verification: passed' "$(jq -r .verification_run.log <<< "$T_OUT")"
+slow="$(jq -r .profile_sha256 <<< "$T_OUT")"
+t_status "approval of other bytes refused" 1 cli approve --if-sha256 "$shown"
+t_status "approval of the displayed bytes" 0 cli_json approve --if-sha256 "$slow" --json
+t_eq "approved state" "confirmed $slow" "$(jq -r '.state + " " + .confirmed.profile_sha256' <<< "$T_OUT")"
 cat > "$T_SCRATCH/gc" <<'FAKE'
 #!/bin/bash
 case " $* " in

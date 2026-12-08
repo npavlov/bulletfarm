@@ -62,6 +62,8 @@ def check_commands(checkout, commands, timeout, environment)
   state = tree_state(checkout)
   begin
     commands.each do |key, command|
+      # Progress for a person following the log.
+      warn "profile verification: running #{key}: #{command}"
       began = monotonic
       pid = Process.spawn(environment, '/bin/bash', '-c', command, chdir: checkout, pgroup: true,
                           in: File::NULL, out: STDERR, err: STDERR)
@@ -160,7 +162,7 @@ begin
     tmp.close
     File.rename(tmp.path, report_path)
   end
-  warn "profile verification: #{report[:failure]}" unless report[:passed]
+  warn "profile verification: #{report[:passed] ? 'passed' : report[:failure]}"
   exit(report[:passed] ? 0 : 1)
 rescue SystemCallError, ArgumentError, JSON::ParserError => e
   warn "profile verification: #{e.message}"

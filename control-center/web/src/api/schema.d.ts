@@ -245,6 +245,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the rig's project profile with its confirmed version, matching verification report and last verification log.
+         * @description The displayed profile is the operator's draft, else the setup scout's
+         *     proposal, else the profile installed in the rig. Gates run only the
+         *     confirmed profile. `verification` is the report for exactly the
+         *     displayed bytes; `verification_run` is the latest verification, which
+         *     may still be running.
+         */
+        get: operations["getProjectProfile"];
+        /** Save a draft if the displayed profile is still current. Gates keep the confirmed profile until approval. */
+        put: operations["editProjectProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start running the displayed profile's commands in a disposable worktree; follow it with getProjectProfile. */
+        post: operations["verifyProjectProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the verified profile. Every gate on the rig runs its commands from then on. */
+        post: operations["approveProjectProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue the setup scout to propose a profile from the rig's latest commit. The scout spends tokens. */
+        post: operations["discoverProjectProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices": {
         parameters: {
             query?: never;
@@ -1228,6 +1304,107 @@ export interface components {
             session?: string;
             /** @description The IDE that was opened; empty otherwise. */
             program?: string;
+        };
+        ProjectProfile: {
+            /**
+             * @description confirmed when the displayed bytes are the ones gates run; awaiting scout while discovery has not proposed a profile.
+             * @enum {string}
+             */
+            state: "confirmed" | "draft" | "awaiting scout" | "initial draft";
+            /**
+             * @description Where the displayed profile comes from.
+             * @enum {string}
+             */
+            source: "draft" | "scout" | "installed" | "template";
+            /** @description The displayed profile.toml. */
+            profile: string;
+            /** @description Digest of the displayed bytes; pass it back to edit or approve them. */
+            profile_sha256: string;
+            parsed?: components["schemas"]["ParsedProfile"] | null;
+            /** @description Why the displayed profile is invalid. */
+            invalid?: string | null;
+            verification?: components["schemas"]["ProfileVerification"] | null;
+            confirmed?: components["schemas"]["ConfirmedProfile"] | null;
+            /** @description The rig's current commit; approval needs a report for it. */
+            rig_revision?: string | null;
+            verification_run?: components["schemas"]["ProfileVerificationRun"] | null;
+            discovery?: components["schemas"]["ProfileDiscovery"] | null;
+            /** @description What the action did. */
+            message?: string;
+        };
+        ParsedProfile: {
+            schema: number;
+            languages: string[];
+            surfaces: {
+                [key: string]: string[];
+            };
+            /** @description build, test, lint, typecheck, format, start and stop. */
+            commands: {
+                [key: string]: string;
+            };
+            surface_commands?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            environment?: {
+                health?: string;
+                url?: string;
+            };
+        };
+        ConfirmedProfile: {
+            /** @description The profile.toml that gates run. */
+            profile: string;
+            profile_sha256: string;
+        };
+        ProfileVerification: {
+            profile_sha256: string;
+            /** @description The rig commit the commands ran on. */
+            revision: string;
+            passed: boolean;
+            /** @description One sentence naming every command that failed or left changes. */
+            failure?: string | null;
+            /** @description Paths changed once every command and process ended. */
+            dirty: string[];
+            commands: components["schemas"]["ProfileCommandResult"][];
+        };
+        ProfileCommandResult: {
+            /** @description The operation, e.g. test or surface_commands.service.lint. */
+            name: string;
+            command: string;
+            exit_code?: number | null;
+            /** @description passed, failed, timeout, or running for a start command still serving. */
+            outcome: string;
+            /** Format: int64 */
+            duration_ms: number;
+            /** @description Paths this command created */
+            dirty: string[];
+        };
+        ProfileVerificationRun: {
+            running: boolean;
+            /** @description Digest of the bytes being checked. */
+            profile_sha256: string;
+            /** Format: date-time */
+            started_at: string;
+            /** @description The end of the commands' output. */
+            log: string;
+        };
+        ProfileDiscovery: {
+            bead_id: string;
+            /** @description The scout's assignment is queued. */
+            routed: boolean;
+            /** @description The scout's proposal and its report are available. */
+            candidate: boolean;
+        };
+        ProfileEdit: {
+            /** @description The complete profile.toml. */
+            content: string;
+            /** @description profile_sha256 of the profile being replaced. */
+            sha256: string;
+        };
+        ProfileApproval: {
+            /** @description profile_sha256 of the verified profile being approved. */
+            sha256: string;
         };
         StaleWorktree: {
             run_id: string;
@@ -2443,6 +2620,155 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    getProjectProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project profile and its review state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProfile"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    editProjectProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileEdit"];
+            };
+        };
+        responses: {
+            /** @description The saved draft and its review state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProfile"];
+                };
+            };
+            /** @description The profile is invalid or changed since it was displayed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    verifyProjectProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verification started; `verification_run.running` is true. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProfile"];
+                };
+            };
+            /** @description A verification is already running or the profile cannot be verified. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    approveProjectProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileApproval"];
+            };
+        };
+        responses: {
+            /** @description The confirmed profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProfile"];
+                };
+            };
+            /** @description The profile changed, is not verified, failed verification or the rig moved since. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    discoverProjectProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scout is queued; `message` names its assignment. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProfile"];
+                };
+            };
+            /** @description The rig has no commit or the scout cannot be assigned. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             502: components["responses"]["UpstreamError"];
         };

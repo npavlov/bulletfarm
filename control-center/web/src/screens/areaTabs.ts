@@ -5,12 +5,12 @@
 export type AutomationsTab = "rules" | "history" | "schedule";
 export type GuzzolineTab = "spend" | "formulas" | "budgets" | "prices";
 export type HealthTab = "storage" | "maintenance" | "readiness";
-export type SettingsTab = "access" | "devices" | "preferences";
+export type SettingsTab = "access" | "devices" | "preferences" | "project";
 
 export const automationsTabLabels: Record<AutomationsTab, string> = { rules: "Rules", history: "History", schedule: "Schedule" };
 export const guzzolineTabLabels: Record<GuzzolineTab, string> = { spend: "Spend", formulas: "Formulas", budgets: "Budgets", prices: "Prices" };
 export const healthTabLabels: Record<HealthTab, string> = { storage: "Storage", maintenance: "Maintenance", readiness: "Readiness" };
-export const settingsTabLabels: Record<SettingsTab, string> = { access: "Access", devices: "Devices", preferences: "Preferences" };
+export const settingsTabLabels: Record<SettingsTab, string> = { access: "Access", devices: "Devices", preferences: "Preferences", project: "Project" };
 
 /** The tab named by the second part of an area's path, when it is one of that area's tabs. */
 export function tabOf<T extends string>(path: string, labels: Record<T, string>): T | undefined {

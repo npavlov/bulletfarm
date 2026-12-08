@@ -48,7 +48,7 @@ A **tab** is a different view with different data or columns. A **filter** narro
 | Guzzoline | GUZZOLINE · — · tab-dependent (Budgets: **Edit limits**; Prices: **Add price**) | **Spend** · **Formulas** · **Budgets** · **Prices** |
 | Guzzoline run | back "Guzzoline" · run title · — | none. Units table and agent attempts table |
 | Health | HEALTH · overall `Pill` · **Back up database** | **Storage** · **Maintenance** · **Readiness** |
-| Settings | SETTINGS · — · tab-dependent (Devices: **Pair a device**) | **Access** · **Devices** · **Preferences** |
+| Settings | SETTINGS · — · tab-dependent (Devices: **Pair a device**) | **Access** · **Devices** · **Preferences** · **Project** |
 
 Notes on the choices:
 - **Guzzoline keeps Formulas as its own tab.** Spend-by-formula, per-agent attempts and handoff wait are a separate view required by AGENTS.md. Today they are stacked on top of Spend (`Guzzoline.tsx:18`).
@@ -72,7 +72,7 @@ Hash routes stay; the misspelled `automatizations` prefix goes.
 #/guzzoline/spend[?by=day|track|role|model|run]  #/guzzoline/formulas
 #/guzzoline/budgets  #/guzzoline/prices  #/guzzoline/runs/<runId>
 #/health/storage | /maintenance | /readiness
-#/settings/access | /devices | /preferences
+#/settings/access | /devices | /preferences | /project| /devices | /preferences
 ```
 
 Rules:
@@ -324,7 +324,15 @@ Devices:     DataTable Name · Paired · Last seen · Address · This device · 
              Pair a device → Dialog with PairDevice; if LAN is off the Dialog explains and offers
              a button "Open Access settings"
 Preferences: Panel NEW FEATURES: default design approval (SegmentedControl) · line "Theme: top-bar toggle"
+Project:     Panel PROJECT PROFILE: KeyValue state Pill · shown source · digest · what gates run · rig commit
+             [Discover again…] (confirm: spends tokens) [Edit] [Verify] [Approve…] (confirm: changes every gate)
+             Panels LANGUAGES AND AREAS, COMMANDS (DataTables), VERIFICATION (DataTable outcome · exit ·
+             duration · left changes, failure Banner, LogView while running), CONFIRMED PROFILE when it differs
 ```
+
+The project profile lives in Settings because it is the rig's configuration
+rather than storage (Health) or a run. A failed feature dispatch caused by an
+unconfirmed profile links to this tab.
 
 ---
 

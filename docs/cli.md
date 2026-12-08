@@ -161,6 +161,17 @@ reset`, `worktree list-stale` and `worktree clean-stale`; their MCP tools are
 `back_up_database`, `reset_derived_history`, `list_stale_worktrees` and
 `clean_stale_worktrees`.
 
+### Project profile
+
+`bulletfarm profile show|edit|verify|approve|discover` reviews the commands
+every gate runs on the rig (see [profile.md](profile.md#review-and-confirmation)).
+The panel's Settings › Project tab and the MCP tools `get_project_profile`,
+`edit_project_profile`, `verify_project_profile`, `approve_project_profile`
+and `discover_project_profile` do the same through `show --json`,
+`edit --if-sha256`, `verify --background`, `approve --if-sha256` and
+`discover`. Approval and discovery confirm first in the panel: approval
+changes what every gate runs, and the setup scout spends tokens.
+
 ### Run status and details
 
 `bulletfarm status --rig RIG` lists active Feature, AI Manual QA and Code Review runs in that rig, including their type, state, source and progress. The state is the run's confirmed current step, the same words the panel and `list_runs` use: a run whose workflow step failed shows, for example, `Integrate failed`. Older runs with missing metadata are marked legacy; gc's internal unit and crew convoys are never listed. Add

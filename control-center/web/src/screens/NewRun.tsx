@@ -65,6 +65,8 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   const [readRevision, setReadRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // A feature cannot start until the rig's project profile is confirmed.
+  const [profileBlocked, setProfileBlocked] = useState(false);
 
   useEffect(() => {
     if (stage !== "details" || (kind !== "qa" && kind !== "review")) return;
@@ -112,6 +114,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
     if (!kind || busy) return;
     setBusy(true);
     setError("");
+    setProfileBlocked(false);
     try {
       let url = "/api/v1/runs";
       let payload: Record<string, unknown> = { spec: spec.trim(), mode, flow, questions, ...(flow === "direct" && { tester }) };
@@ -130,7 +133,10 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
         body: JSON.stringify(payload),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || `Could not start the run (HTTP ${response.status}).`);
+      if (!response.ok) {
+        if (kind === "feature" && /rig profile/i.test(`${body.message ?? ""} ${body.detail ?? ""}`)) setProfileBlocked(true);
+        throw new Error(body.message || `Could not start the run (HTTP ${response.status}).`);
+      }
       let id = "";
       if (kind === "feature") {
         id = (body as components["schemas"]["DesignActionResult"]).run_id;
@@ -173,7 +179,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
     <Dialog open onClose={onClose} dismissible={!busy} title="New run" actions={actions}>
       <Stack gap={4}>
         {(error || (readError && stage === "details")) && (
-          <Banner tone="bad" focusOnChange action={readError && !error ? <Button size="sm" onClick={() => setReadRevision(value => value + 1)}>Retry</Button> : undefined}>
+          <Banner tone="bad" focusOnChange action={error && profileBlocked ? <Button size="sm" href="#/settings/project" onClick={onClose}>Review project profile</Button> : readError && !error ? <Button size="sm" onClick={() => setReadRevision(value => value + 1)}>Retry</Button> : undefined}>
             {error || readError}
           </Banner>
         )}

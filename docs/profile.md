@@ -78,7 +78,9 @@ The verifier cleans up process groups and removes the disposable worktree.
 Other commands time out after 300 seconds each. Set
 `BULLETFARM_VERIFY_TIMEOUT` to a positive number of seconds to change this.
 The checker returns 1 when a command fails or times out and records the
-remaining commands too. The scout saves the report beside its draft as
+remaining commands too. Before each command it writes
+`profile verification: running NAME: COMMAND` to stderr, and at the end
+`profile verification: passed` or the failure reason. The scout saves the report beside its draft as
 `<draft>.verify.json` for a person to inspect.
 
 The gates require a clean worktree after the project's commands, so
@@ -110,12 +112,42 @@ bulletfarm profile verify
 bulletfarm profile approve
 ```
 
-Use `edit --file PATH` to import an edited TOML draft. `show --json` includes
-the displayed profile, its state and verification results matching its
-contents. `show` lists each command's outcome and the paths it left changed,
-followed by the failure reason. Approval requires a passing report for the displayed bytes and the
+Use `edit --file PATH` to import an edited TOML draft. `show` lists each
+command's outcome and the paths it left changed, followed by the failure
+reason. Approval requires a passing report for the displayed bytes and the
 rig's current commit. Approval installs the profile in the local rig.
 Commit `.bulletfarm/profile.toml` so runs check out those instructions.
+
+`show --json` is the document the panel and MCP read:
+
+| Field | Value |
+|---|---|
+| `state` | `confirmed` when gates run the displayed bytes, otherwise `draft`, `awaiting scout` or `initial draft`. |
+| `source` | Where the displayed profile comes from: `draft`, `scout`, `installed` or `template`. |
+| `profile`, `profile_sha256` | The displayed bytes and their digest. |
+| `parsed`, `invalid` | The validated profile, or why it is invalid. |
+| `verification` | The report for exactly the displayed bytes, or null. |
+| `confirmed` | The profile and digest gates run, or null. |
+| `rig_revision` | The rig's current commit. |
+| `verification_run` | The latest verification: `running`, the digest it checks, `started_at` and the end of its `log`. |
+| `discovery` | The scout's assignment, and whether its proposal is ready. |
+
+`edit` and `approve` accept `--if-sha256 DIGEST` and refuse when the
+displayed profile no longer has that digest, so a person approves the bytes
+they read. `verify --background` starts the verification in its own process
+group and returns at once; its output goes to the log that `show` reports.
+A foreground `verify` writes the same log while it prints the output. One
+verification runs at a time, and `show` and `edit` stay available while it
+does. With `--json`, `edit`, `approve`, `discover` and `verify --background`
+print the `show --json` document with a `message`.
+
+The control center's Settings › Project tab shows the profile as tables of
+languages, areas and commands, the verification results with each command's
+outcome, duration and left-over paths, and the log while it runs. It edits
+the draft as a form or as TOML and confirms before approval and discovery.
+The MCP tools are `get_project_profile`, `edit_project_profile`,
+`verify_project_profile`, `approve_project_profile` and
+`discover_project_profile`.
 
 For normal runs, source `lib/profile.sh` and call
 `bf_profile_confirmed_json CITY RIG_NAME WORKTREE`. It compares the profile
