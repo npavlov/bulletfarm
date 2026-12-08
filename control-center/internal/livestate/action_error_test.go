@@ -1,0 +1,115 @@
+package livestate
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
+)
+
+const rollout = `gc: warning: command "bulletfarm approve" does not declare JSON support; allowing --json pass-through during schema rollout (set GC_JSON_CONTRACT_STRICT=1 to enforce)` + "\n"
+
+func fail(code int, stderr string) gcexec.Response {
+	return gcexec.Response{Err: &gcexec.ExitError{ExitCode: code, Stderr: stderr}}
+}
+
+func TestActionErrorIsOneSentenceWithTheOutputInDetail(t *testing.T) {
+	f := gcexec.NewFake()
+	f.SetResponse("bulletfarm approve bf-run-1 --json", fail(1, rollout+"design: bulletfarm: rig profile is unconfirmed\n"))
+	_, err := (&Client{Runner: f}).RunDesign(context.Background(), "approve", "bf-run-1", "", "", nil)
+	var action *ActionError
+	if !errors.Is(err, ErrDesignAction) || !errors.As(err, &action) {
+		t.Fatalf("err = %v", err)
+	}
+	if action.Message != "Could not approve the design: rig profile is unconfirmed." {
+		t.Fatalf("message %q", action.Message)
+	}
+	if strings.Contains(action.Detail, "does not declare JSON support") || strings.Contains(err.Error(), "design action rejected") {
+		t.Fatalf("gc noise or sentinel text leaked: %q / %q", action.Detail, err.Error())
+	}
+	if action.Detail != "gc bulletfarm approve: exit status 1\ndesign: bulletfarm: rig profile is unconfirmed" {
+		t.Fatalf("detail %q", action.Detail)
+	}
+}
+
+func TestActionErrorRejectedLocallyHasNoSentinelPrefix(t *testing.T) {
+	_, err := (&Client{Runner: gcexec.NewFake()}).RunDesign(context.Background(), "approve", "../x", "", "", nil)
+	if !errors.Is(err, ErrDesignAction) || err.Error() != "Invalid run ID." {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDispatchNamesTheRunItLeftBehind(t *testing.T) {
+	f := gcexec.NewFake()
+	f.SetResponse("bulletfarm dispatch specs/report --mode manual --json", fail(1,
+		"dispatch: store unavailable\ndispatch: run demo-hwe did not start. Resume with bulletfarm dispatch --resume demo-hwe, or abort it with bulletfarm abort demo-hwe\n"))
+	_, err := (&Client{Runner: f}).DispatchRun(context.Background(), apigen.RunDispatch{Spec: "specs/report"})
+	var action *ActionError
+	if !errors.As(err, &action) {
+		t.Fatalf("err = %v", err)
+	}
+	if action.RunID != "demo-hwe" || action.Message != "Run demo-hwe was recorded but did not start: store unavailable." {
+		t.Fatalf("action %+v", action)
+	}
+
+	f.SetResponse("bulletfarm dispatch specs/report --mode manual --json", fail(1,
+		"dispatch: preflight failed: profile: rig profile is unconfirmed; review it with bulletfarm profile show, verify and approve\n"))
+	_, err = (&Client{Runner: f}).DispatchRun(context.Background(), apigen.RunDispatch{Spec: "specs/report"})
+	if !errors.As(err, &action) || action.RunID != "" ||
+		action.Message != "Could not start the feature: preflight failed: profile: rig profile is unconfirmed; review it with bulletfarm profile show, verify and approve." {
+		t.Fatalf("refused before a run: %+v", action)
+	}
+}
+
+func TestResumeRun(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("bulletfarm dispatch --resume demo-hwe --json", `{"run_id":"demo-hwe","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1}`)
+	state, err := (&Client{Runner: f}).ResumeRun(context.Background(), "demo-hwe")
+	if err != nil || state.RunId != "demo-hwe" || state.Phase != "planning" {
+		t.Fatalf("state %+v err %v", state, err)
+	}
+	if _, err := (&Client{Runner: f}).ResumeRun(context.Background(), "--all"); !errors.Is(err, ErrDesignAction) {
+		t.Fatalf("invalid id: %v", err)
+	}
+}
+
+func TestLocalBuildRefusalNamesItsCause(t *testing.T) {
+	f := gcexec.NewFake()
+	f.SetResponse("bulletfarm env --host-runtime start demo-fkw --json",
+		fail(1, rollout+"bulletfarm: env: the confirmed profile has no preview configuration\n"))
+	_, err := (&Client{Runner: f}).RunEnvironment(context.Background(), "start", "demo-fkw", "")
+	var action *ActionError
+	if !errors.Is(err, ErrPreviewUnavailable) || !errors.As(err, &action) {
+		t.Fatalf("err = %v", err)
+	}
+	if action.Message != "Could not start the local build: the confirmed profile has no preview configuration." {
+		t.Fatalf("message %q", action.Message)
+	}
+
+	// gc failing underneath the verb stays an upstream failure.
+	f.SetResponse("bulletfarm env --host-runtime start demo-fkw --json", fail(1, "gc: controller unreachable\n"))
+	_, err = (&Client{Runner: f}).RunEnvironment(context.Background(), "start", "demo-fkw", "")
+	var up *UpstreamError
+	if errors.Is(err, ErrPreviewUnavailable) || !errors.As(err, &up) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestUpstreamDetailDropsGCNoise(t *testing.T) {
+	f := gcexec.NewFake()
+	f.SetResponse("bulletfarm qa reports bf-run-1 --json", gcexec.Response{
+		Stdout: []byte(`{"schema_version":"1","ok":false,"error":{"code":"command_failed","message":"command failed; see stderr for diagnostics","exit_code":1}}`),
+		Err:    &gcexec.ExitError{Args: []string{"bulletfarm", "qa", "reports"}, ExitCode: 1, Stderr: rollout + "qa: no published revision\n"},
+	})
+	_, err := (&Client{Runner: f}).ManualQAHistory(context.Background(), "bf-run-1")
+	var up *UpstreamError
+	if !errors.As(err, &up) {
+		t.Fatalf("err = %v", err)
+	}
+	if up.Detail != "qa: no published revision" || strings.Contains(up.Error(), "does not declare JSON support") {
+		t.Fatalf("detail %q error %q", up.Detail, up.Error())
+	}
+}

@@ -143,7 +143,7 @@ func (c *Client) SweepOrder(ctx context.Context, kind, name string) (apigen.Orde
 		verb, pattern, invalid = "qa-sweep", qaName, ErrInvalidQaOrder
 	}
 	if !pattern.MatchString(name) {
-		return result, fmt.Errorf("%w: expected a %s- name with lowercase letters, digits or hyphens", invalid, strings.TrimSuffix(verb, "-sweep"))
+		return result, rejectedf(invalid, "expected a %s- name with lowercase letters, digits or hyphens", strings.TrimSuffix(verb, "-sweep"))
 	}
 	// A sweep reads the forge and cooks one workflow per change it starts.
 	ctx = gcexec.WithTimeout(ctx, 5*time.Minute)
@@ -151,7 +151,7 @@ func (c *Client) SweepOrder(ctx context.Context, kind, name string) (apigen.Orde
 	err := c.runJSON(ctx, op, &result, "bulletfarm", verb, name, "--json")
 	var exit *gcexec.ExitError
 	if errors.As(err, &exit) && strings.Contains(exit.Stderr, "No such file") {
-		return result, fmt.Errorf("%w: %s", ErrUnknownOrder, name)
+		return result, rejectedf(ErrUnknownOrder, "no automation named %s", name)
 	}
 	if err == nil && (!result.Status.Valid() || result.Order != name || result.Runs == nil) {
 		return result, asUpstream(op, errors.New("incomplete sweep result"))

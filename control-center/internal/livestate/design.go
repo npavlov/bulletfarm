@@ -3,7 +3,6 @@ package livestate
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 
@@ -13,10 +12,18 @@ import (
 
 var ErrDesignAction = errors.New("design action rejected")
 
+// designLeads names each design action in its refusal message.
+var designLeads = map[string]string{
+	"read":      "Could not read the design",
+	"approve":   "Could not approve the design",
+	"send-back": "Could not send the design back",
+	"edit":      "Could not save the design",
+}
+
 func (c *Client) RunDesign(ctx context.Context, action, id, note, expected string, edit *apigen.DesignEdit) (apigen.DesignActionResult, error) {
 	var state apigen.DesignActionResult
 	if !runName.MatchString(id) {
-		return state, fmt.Errorf("%w: invalid run ID", ErrDesignAction)
+		return state, rejected(ErrDesignAction, "invalid run ID")
 	}
 	args := append(c.rigArgs(), "bulletfarm")
 	switch action {
@@ -34,7 +41,7 @@ func (c *Client) RunDesign(ctx context.Context, action, id, note, expected strin
 		}
 	case "edit":
 		if edit == nil {
-			return state, fmt.Errorf("%w: a design and digest are required", ErrDesignAction)
+			return state, rejected(ErrDesignAction, "a design and digest are required")
 		}
 		file, err := os.CreateTemp("", "bulletfarm-design-*")
 		if err != nil {
@@ -51,12 +58,12 @@ func (c *Client) RunDesign(ctx context.Context, action, id, note, expected strin
 		}
 		args = append(args, "design", id, "--file", file.Name(), "--if-sha256", edit.Sha256)
 	default:
-		return state, fmt.Errorf("%w: unknown action", ErrDesignAction)
+		return state, rejected(ErrDesignAction, "unknown design action")
 	}
 	err := c.runJSON(ctx, "gc bulletfarm "+action, &state, append(args, "--json")...)
 	var exit *gcexec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode == 1 && strings.Contains(exit.Stderr, "design:") {
-		return state, fmt.Errorf("%w: %s", ErrDesignAction, strings.TrimSpace(exit.Stderr))
+		return state, refused(ErrDesignAction, designLeads[action], "gc bulletfarm "+action, exit)
 	}
 	if err == nil && (state.RunId != id || state.Phase == "") {
 		return state, asUpstream("design", errors.New("unexpected design state"))

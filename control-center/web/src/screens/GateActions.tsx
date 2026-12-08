@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { problem, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import { Banner, Button, ConfirmDialog, Row, Stack, Text, TextField, useToast } from "../design-system";
 import { postJson, runPath, runRequest } from "./runApi";
@@ -17,12 +18,12 @@ export function GateActions({ run, gate, onChange }: { run: string; gate: Gate; 
   const [confirming, setConfirming] = useState<"retry" | "skip">();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   const name = gateName(gate);
   async function apply(action: "retry" | "skip") {
     if (!gate.controlId || busy) return;
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       const url = runPath(run, `gates/${encodeURIComponent(gate.controlId)}/${action}`);
       const out = await runRequest<Result>(url, action === "skip" ? postJson({ reason }) : { method: "POST" });
@@ -31,11 +32,11 @@ export function GateActions({ run, gate, onChange }: { run: string; gate: Gate; 
       setReason("");
       onChange();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update the gate.");
+      setError(problem(err, "Could not update the gate."));
     } finally { setBusy(false); }
   }
   if (!gate.controlId) return null;
-  const close = () => { if (!busy) { setConfirming(undefined); setError(""); } };
+  const close = () => { if (!busy) { setConfirming(undefined); setError(undefined); } };
   return <Stack>
     <Row>
       <Button size="sm" disabled={busy} onClick={() => setConfirming("retry")}>Retry gate…</Button>
@@ -45,17 +46,17 @@ export function GateActions({ run, gate, onChange }: { run: string; gate: Gate; 
       onCancel={close} onConfirm={() => void apply("retry")}>
       <Stack>
         <Text>Retry {name}? The project profile's check runs again and may re-engage the agent, which spends tokens.</Text>
-        {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
+        {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
       </Stack>
     </ConfirmDialog>}
     {confirming === "skip" && <ConfirmDialog open tone="danger" title="Skip this gate?" confirmLabel="Record skip" loading={busy}
       onCancel={close} onConfirm={() => {
-        if (reason.trim()) void apply("skip"); else setError("Enter a reason for skipping this verification.");
+        if (reason.trim()) void apply("skip"); else setError({ message: "Enter a reason for skipping this verification." });
       }}>
       <Stack>
         <Text>Skip {name}? A skipped verification prevents this run from publishing a draft.</Text>
-        <TextField label="Reason for skipping" value={reason} onChange={text => { setReason(text); setError(""); }} />
-        {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
+        <TextField label="Reason for skipping" value={reason} onChange={text => { setReason(text); setError(undefined); }} />
+        {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
       </Stack>
     </ConfirmDialog>}
   </Stack>;

@@ -74,6 +74,68 @@ it("cannot be dismissed during dispatch and focuses a submission failure", async
   expect(closed).not.toHaveBeenCalled();
 });
 
+it("shows a refused dispatch as one sentence with the verb's output behind Technical details", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "dispatch_rejected",
+    message: "Could not start the feature: preflight failed: profile: rig profile is unconfirmed.",
+    detail: "gc bulletfarm dispatch: exit status 1\ndispatch: preflight failed: profile: rig profile is unconfirmed" }, { status: 400 })));
+  render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
+  await chooseType("Feature");
+  await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start feature" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Could not start the feature: preflight failed: profile: rig profile is unconfirmed.");
+  expect(within(alert).getByText(/exit status 1/)).not.toBeVisible();
+  await user.click(within(alert).getByText("Technical details"));
+  expect(within(alert).getByText(/exit status 1/)).toBeVisible();
+  expect(screen.getByText("Nothing has been dispatched yet.", { exact: false })).toBeVisible();
+});
+
+it("names a run that dispatch recorded but could not start, and resumes it", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  const request = vi.fn(async (url: string) => {
+    if (url === "/api/v1/runs") {
+      return Response.json({ error: "dispatch_rejected", runId: "demo-hwe",
+        message: "Run demo-hwe was recorded but did not start: store unavailable.",
+        detail: "gc bulletfarm dispatch: exit status 1\ndispatch: store unavailable" }, { status: 400 });
+    }
+    return Response.json({ run_id: "demo-hwe", phase: "planning" });
+  });
+  vi.stubGlobal("fetch", request);
+  render(<NewRun onClose={() => undefined} onStarted={started} />);
+  await chooseType("Feature");
+  await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start feature" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Run demo-hwe was recorded but did not start: store unavailable.");
+  expect(screen.queryByText("Nothing has been dispatched yet.", { exact: false })).toBeNull();
+  expect(screen.getByText(/Run demo-hwe was recorded with these settings but did not start/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Start feature" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Abort run" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Resume run" }));
+  expect(request).toHaveBeenLastCalledWith("/api/v1/runs/demo-hwe/resume", expect.objectContaining({ method: "POST" }));
+  expect(started).toHaveBeenCalledWith("demo-hwe");
+});
+
+it("aborts a run that dispatch left behind and says nothing else was dispatched", async () => {
+  const user = userEvent.setup();
+  const request = vi.fn(async (url: string) => url === "/api/v1/runs"
+    ? Response.json({ error: "dispatch_rejected", runId: "demo-hwe", message: "Run demo-hwe was recorded but did not start: store unavailable." }, { status: 400 })
+    : Response.json({ runId: "demo-hwe", track: "pipeline", retainedWorktrees: [], stoppedSessions: [] }));
+  vi.stubGlobal("fetch", request);
+  render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
+  await chooseType("Feature");
+  await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start feature" }));
+  await user.click(await screen.findByRole("button", { name: "Abort run" }));
+  expect(request).toHaveBeenLastCalledWith("/api/v1/runs/demo-hwe/abort", expect.objectContaining({ method: "POST" }));
+  expect(await screen.findByText("Run demo-hwe was aborted. Nothing else was dispatched.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Start feature" })).toBeVisible();
+});
+
 it("uses the saved approval preference while keeping a per-dispatch choice", async () => {
   const user = userEvent.setup();
   window.localStorage.setItem("bulletfarm.run-mode", "automatic");

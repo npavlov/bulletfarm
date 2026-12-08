@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { problem, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import {
   Banner, Button, Checkbox, Dialog, KeyValue, Loader, Panel, Pill, Row, Stack, Text, TextField, Timestamp, useToast,
@@ -39,11 +40,11 @@ export function AnswerQuestionsDialog({ run, questions, onClose, onAnswered }: A
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fillDefaults, setFillDefaults] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
 
   async function submit(defaults: boolean) {
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       const result = await runRequest<Questions>(runPath(run, "answers"), postJson({
         answers: defaults && !fillDefaults ? {} : answers, defaults: defaults || fillDefaults,
@@ -52,7 +53,7 @@ export function AnswerQuestionsDialog({ run, questions, onClose, onAnswered }: A
       onAnswered?.(result);
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(problem(e, "Could not record the answers."));
     } finally {
       setBusy(false);
     }
@@ -68,7 +69,7 @@ export function AnswerQuestionsDialog({ run, questions, onClose, onAnswered }: A
       onClick={() => void submit(false)}>Submit answers</Button>
   </>}>
     <Stack>
-      {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
+      {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
       {own.error && !data && <Banner tone="bad">{own.error}</Banner>}
       {!data && !own.error && <Loader label="Reading clarifying questions" />}
       {data && !waiting && <Banner tone="idle">These questions are no longer waiting for answers.</Banner>}

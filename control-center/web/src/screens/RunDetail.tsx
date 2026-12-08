@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { problem } from "../api/client";
 import type { components } from "../api/schema";
 import { isLocalOrigin } from "../api/localOrigin";
 import {
@@ -50,6 +51,7 @@ const tabLabels: Record<RunTab, string> = {
 function useRunDetail(id: string) {
   const [detail, setDetail] = useState<Detail>();
   const [error, setError] = useState("");
+  const [errorDetail, setErrorDetail] = useState<string>();
   const [lastRead, setLastRead] = useState<Date>();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -67,9 +69,14 @@ function useRunDetail(id: string) {
           setDetail(data);
           setLastRead(new Date());
           setError("");
+          setErrorDetail(undefined);
         }
       } catch (e) {
-        if (active && !current.signal.aborted) setError((e as Error).message || "Could not read this run.");
+        if (active && !current.signal.aborted) {
+          const failure = problem(e, "Could not read this run.");
+          setError(failure.message);
+          setErrorDetail(failure.detail);
+        }
       } finally {
         if (controller === current) {
           busy = false;
@@ -89,7 +96,7 @@ function useRunDetail(id: string) {
     };
   }, [id, revision]);
   const refresh = useCallback(() => setRevision(v => v + 1), []);
-  return { detail, error, lastRead, refresh };
+  return { detail, error, errorDetail, lastRead, refresh };
 }
 
 function tabsFor(detail: Detail, questionsAsked: boolean, waitingQuestions: number): TabItem<RunTab>[] {
@@ -131,7 +138,7 @@ type Dialogs = "answer" | "rework" | "abort" | "start-qa" | "qa-rework" | undefi
 /** One run: header with state and actions, the Next strip, and its tabs. */
 export function RunDetail({ id, view }: { id: string; view: string }) {
   const toast = useToast();
-  const { detail, error, lastRead, refresh } = useRunDetail(id);
+  const { detail, error, errorDetail, lastRead, refresh } = useRunDetail(id);
   const kind = (detail?.run.kind ?? undefined) as RunKind | undefined;
   const feature = kind === "feature";
   const questions = useRunQuestions(feature ? id : "", detail?.phase);
@@ -240,7 +247,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
       freshness={detail || error ? <Freshness state={error ? (detail ? "stale" : "offline") : "live"} at={lastRead}
         reason={error ? "the run could not be read" : undefined} onRefresh={refresh} /> : undefined}
       actions={detail ? <>{primary}{secondary}<Menu label={`More actions for ${title}`} items={menu} tone="secondary" /></> : undefined} />
-    {error && <Banner tone="bad" action={<Button size="sm" onClick={refresh}>Retry</Button>}>
+    {error && <Banner tone="bad" detail={errorDetail} action={<Button size="sm" onClick={refresh}>Retry</Button>}>
       {detail ? "Showing the run as last read. " : ""}{error}
     </Banner>}
     {strip}

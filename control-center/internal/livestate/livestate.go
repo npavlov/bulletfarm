@@ -358,11 +358,15 @@ func (c *Client) run(ctx context.Context, op string, args ...string) ([]byte, er
 	}
 	var exitErr *gcexec.ExitError
 	if errors.As(err, &exitErr) {
-		up := &UpstreamError{Op: op, Detail: exitErr.Stderr, Err: err}
+		stderr := gcexec.CleanStderr(exitErr.Stderr)
+		up := &UpstreamError{Op: op, Detail: stderr, Err: err}
 		var env envelope
 		if json.Unmarshal(bytes.TrimSpace(exitErr.Stdout), &env) == nil && env.Error != nil {
 			up.Code = env.Error.Code
-			up.Detail = env.Error.Message + "\n" + exitErr.Stderr
+			// gc's envelope for a pack verb only points at standard error.
+			if !strings.Contains(env.Error.Message, "see stderr") {
+				up.Detail = strings.TrimSpace(env.Error.Message + "\n" + stderr)
+			}
 		}
 		return nil, up
 	}

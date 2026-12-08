@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiError, problem, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import { Banner, Button, Checkbox, Field, Panel, Row, SegmentedControl, Stack, TextField } from "../design-system";
 
@@ -8,19 +9,19 @@ export function DispatchRun({ onStarted }: { onStarted: (id: string) => void }) 
   const [tester, setTester] = useState(true);
   const [mode, setMode] = useState<"manual" | "automatic">("manual");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   async function start() {
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       const response = await fetch("/api/v1/runs", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ spec: spec.trim(), mode, flow, ...(flow === "direct" && { tester }) }) });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.message || `Dispatch failed (HTTP ${response.status}).`);
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw apiError(response.status, body, "Dispatch failed.");
       const run: components["schemas"]["DesignActionResult"] = body;
       onStarted(run.run_id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start the feature.");
+      setError(problem(err, "Could not start the feature."));
     } finally { setBusy(false); }
   }
 
@@ -33,7 +34,7 @@ export function DispatchRun({ onStarted }: { onStarted: (id: string) => void }) 
     {flow === "full" && <Field label="Design approval" kind="group"><SegmentedControl label="Design approval" value={mode} disabled={busy} onChange={setMode}
       options={[{ value: "manual", label: "Manual" }, { value: "automatic", label: "Automatic" }]} /></Field>}
     {flow === "direct" && <Checkbox label="Run Tester" checked={tester} onChange={setTester} disabled={busy} />}
-    {error && <Banner tone="bad">{error}</Banner>}
+    {error && <Banner tone="bad" detail={error.detail}>{error.message}</Banner>}
     <Row><Button tone="primary" loading={busy} disabled={!spec.trim()}
       onClick={() => void start()}>Start feature</Button></Row>
   </Stack></Panel>;

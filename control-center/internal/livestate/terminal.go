@@ -3,7 +3,6 @@ package livestate
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -127,7 +126,7 @@ func (c *Client) openHostTerminal(ctx context.Context, args ...string) error {
 	_, err := c.Runner.Run(ctx, append(cmd, args...)...)
 	var exitErr *gcexec.ExitError
 	if errors.As(err, &exitErr) {
-		return fmt.Errorf("%w: %s", ErrTerminalUnavailable, exitErr.Stderr)
+		return refused(ErrTerminalUnavailable, "Could not open the terminal", "gc bulletfarm "+args[0], exitErr)
 	}
 	return err
 }

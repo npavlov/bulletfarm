@@ -10,6 +10,7 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `stopAgent` | `agents stop SESSION` |
 | `openAgentTerminal` | `agents attach SESSION` |
 | `dispatchRun` | `dispatch SPEC` |
+| `resumeRun` | `dispatch --resume RUN` |
 | `listRuns` | `status` |
 | `getRun` | `show RUN` |
 | `getRunChanges` | `changes RUN --path PATH --context N` |

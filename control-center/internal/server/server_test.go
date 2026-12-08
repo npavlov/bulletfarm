@@ -48,6 +48,7 @@ func (p pinger) StorageHealth(context.Context, string, string) apigen.StorageHea
 func newFake() *gcexec.Fake {
 	f := gcexec.NewFake()
 	f.Set("version --json", `{"ok":true,"schema_version":"1","version":"1.5.1"}`)
+	f.Set("bd list --limit 1 --json", `[]`)
 	f.Set("convoy list --json", convoyList)
 	f.Set("convoy status bf-run-1 --json", convoyStatus)
 	f.Set("bd list --all --include-ephemeral --include-gates --limit 0 --json --id bf-run-1", "[]")
@@ -102,8 +103,32 @@ func TestHealth(t *testing.T) {
 	if code := getJSON(t, srv.URL+"/api/v1/health", &h); code != 200 {
 		t.Fatalf("code %d", code)
 	}
-	if h.Status != apigen.Ok || !h.Gc.Ok || h.Gc.Version != "1.5.1" || !h.Store.Ok || h.Version == "" {
+	if h.Status != apigen.Ok || !h.Gc.Ok || h.Gc.Version != "1.5.1" || !h.City.Ok || !h.Store.Ok || h.Version == "" {
 		t.Fatalf("health %+v", h)
+	}
+}
+
+// gc can answer its version while every read of the city fails (its
+// controller is down): Health must say so, not report OK.
+func TestHealthCityUnreadable(t *testing.T) {
+	f := newFake()
+	f.SetResponse("bd list --limit 1 --json", gcexec.Response{Err: &gcexec.ExitError{
+		Args: []string{"bd", "list", "--limit", "1", "--json"}, ExitCode: 1,
+		Stderr: "gc: controller unreachable: connection refused"}})
+	srv, _ := newServer(t, f, pinger{})
+	var h apigen.Health
+	getJSON(t, srv.URL+"/api/v1/health", &h)
+	if h.Status != apigen.Degraded || h.City.Ok || !h.Gc.Ok {
+		t.Fatalf("health %+v", h)
+	}
+	if !strings.HasPrefix(h.City.Detail, "Gas City could not be read: ") || !strings.Contains(h.City.Detail, "controller unreachable") {
+		t.Fatalf("city detail %q", h.City.Detail)
+	}
+
+	f.SetResponse("version --json", gcexec.Response{Err: errors.New("gc: not found")})
+	getJSON(t, srv.URL+"/api/v1/health", &h)
+	if h.City.Ok || !strings.Contains(h.City.Detail, "Not checked") {
+		t.Fatalf("city without gc %+v", h.City)
 	}
 }
 

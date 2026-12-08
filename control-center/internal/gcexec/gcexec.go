@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -32,7 +33,7 @@ type ExitError struct {
 }
 
 func (e *ExitError) Error() string {
-	msg := strings.TrimSpace(e.Stderr)
+	msg := CleanStderr(e.Stderr)
 	if len(msg) > 500 {
 		msg = msg[len(msg)-500:]
 	}
@@ -40,6 +41,16 @@ func (e *ExitError) Error() string {
 }
 
 // Exec runs the real gc binary.
+// rolloutWarning is gc's notice for a pack command that declares no JSON
+// schema. The pack's verbs declare one, but an older pack can still emit it.
+var rolloutWarning = regexp.MustCompile(`(?m)^gc: warning: command .* does not declare JSON support.*\n?`)
+
+// CleanStderr drops gc's own rollout noise from a command's standard error,
+// leaving what the command itself printed.
+func CleanStderr(stderr string) string {
+	return strings.TrimSpace(rolloutWarning.ReplaceAllString(stderr, ""))
+}
+
 type Exec struct {
 	// Binary is the gc executable; "gc" resolves through PATH.
 	Binary string

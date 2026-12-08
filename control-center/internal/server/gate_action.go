@@ -23,7 +23,7 @@ func (a *api) gateAction(ctx context.Context, run, gate, action, reason string) 
 func (a *api) RetryGate(ctx context.Context, req apigen.RetryGateRequestObject) (apigen.RetryGateResponseObject, error) {
 	out, err := a.gateAction(ctx, req.RunId, req.GateId, "retry", "")
 	if errors.Is(err, livestate.ErrGateAction) {
-		return apigen.RetryGate409JSONResponse{Error: "invalid_gate_action", Message: err.Error()}, nil
+		return apigen.RetryGate409JSONResponse(actionProblem("invalid_gate_action", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.RetryGate502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -37,7 +37,7 @@ func (a *api) SkipGate(ctx context.Context, req apigen.SkipGateRequestObject) (a
 	}
 	out, err := a.gateAction(ctx, req.RunId, req.GateId, "skip", req.Body.Reason)
 	if errors.Is(err, livestate.ErrGateAction) {
-		return apigen.SkipGate409JSONResponse{Error: "invalid_gate_action", Message: err.Error()}, nil
+		return apigen.SkipGate409JSONResponse(actionProblem("invalid_gate_action", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.SkipGate502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil

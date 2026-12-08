@@ -12,14 +12,28 @@ export class ApiError extends Error {
   readonly code: string;
   /** Technical detail for diagnosis: gc's command and output. Empty when there is none. */
   readonly detail: string;
+  /** A run the failed action left behind (a dispatch that did not start). Empty when there is none. */
+  readonly runId: string;
 
-  constructor(message: string, status: number, code = "", detail = "") {
+  constructor(message: string, status: number, code = "", detail = "", runId = "") {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.detail = detail;
+    this.runId = runId;
   }
+}
+
+/**
+ * The ApiError for a failed response whose JSON body has been read:
+ * `fallback` is the sentence used when the server sent none.
+ */
+export function apiError(status: number, body: unknown, fallback = "The request failed."): ApiError {
+  const b = body && typeof body === "object" ? body as { error?: unknown; message?: unknown; detail?: unknown; runId?: unknown } : {};
+  const text = (value: unknown) => typeof value === "string" ? value : "";
+  const message = text(b.message) || `${fallback.replace(/\.$/, "")} (HTTP ${status}).`;
+  return new ApiError(message, status, text(b.error), text(b.detail), text(b.runId));
 }
 
 function isAbort(error: unknown): boolean {
@@ -47,16 +61,13 @@ export async function request(url: string, init?: RequestInit, fallback = "The r
     throw new ApiError("The control center could not be reached.", 0, "network", error instanceof Error ? error.message : String(error));
   }
   if (response.ok) return response;
-  let body: { error?: unknown; message?: unknown; detail?: unknown } | null = null;
+  let body: unknown = null;
   try {
     body = await response.json();
   } catch {
     // No JSON body: the fallback sentence stands.
   }
-  const status = response.status ?? 0;
-  const message = typeof body?.message === "string" && body.message ? body.message : `${fallback.replace(/\.$/, "")} (HTTP ${status}).`;
-  throw new ApiError(message, status, typeof body?.error === "string" ? body.error : "",
-    typeof body?.detail === "string" ? body.detail : "");
+  throw apiError(response.status ?? 0, body, fallback);
 }
 
 /** Calls the API and parses its JSON answer; undefined for 204 No Content. */
@@ -66,9 +77,19 @@ export async function requestJSON<T>(url: string, init?: RequestInit, fallback?:
   return (await response.json()) as T;
 }
 
+/** A failure as a screen shows it: one sentence, and technical detail behind a disclosure. */
+export interface Problem {
+  message: string;
+  detail?: string;
+  /** A run the failed action left behind, which the operator can resume or abort. */
+  runId?: string;
+}
+
 /** The sentence and detail of any thrown value, for a Banner or a Toast. */
-export function problem(error: unknown, fallback: string): { message: string; detail?: string } {
-  if (error instanceof ApiError) return { message: error.message || fallback, ...(error.detail ? { detail: error.detail } : {}) };
+export function problem(error: unknown, fallback: string): Problem {
+  if (error instanceof ApiError) {
+    return { message: error.message || fallback, ...(error.detail ? { detail: error.detail } : {}), ...(error.runId ? { runId: error.runId } : {}) };
+  }
   if (error instanceof Error && error.message) return { message: error.message };
   return { message: fallback };
 }

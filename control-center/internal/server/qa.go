@@ -17,7 +17,7 @@ func (a *api) StartManualQa(ctx context.Context, req apigen.StartManualQaRequest
 	}
 	out, err := source.StartManualQA(ctx, req.RunId)
 	if errors.Is(err, livestate.ErrQAUnavailable) {
-		return apigen.StartManualQa409JSONResponse{Error: "qa_unavailable", Message: err.Error()}, nil
+		return apigen.StartManualQa409JSONResponse(actionProblem("qa_unavailable", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.StartManualQa502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil

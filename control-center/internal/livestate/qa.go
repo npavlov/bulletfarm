@@ -3,7 +3,6 @@ package livestate
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -16,14 +15,14 @@ var ErrQAUnavailable = errors.New("Manual QA unavailable")
 func (c *Client) StartManualQA(ctx context.Context, id string) (apigen.ManualQAReport, error) {
 	var result apigen.ManualQAReport
 	if !runName.MatchString(id) {
-		return result, fmt.Errorf("%w: invalid source run", ErrQAUnavailable)
+		return result, rejected(ErrQAUnavailable, "invalid source run")
 	}
 	ctx = gcexec.WithTimeout(ctx, 90*time.Second)
 	args := append(c.rigArgs(), "bulletfarm", "qa", id, "--json")
 	err := c.runJSON(ctx, "gc bulletfarm qa", &result, args...)
 	var failure *gcexec.ExitError
 	if errors.As(err, &failure) && failure.ExitCode == 1 && strings.Contains(failure.Stderr, "qa:") {
-		return result, fmt.Errorf("%w: %s", ErrQAUnavailable, strings.TrimSpace(failure.Stderr))
+		return result, refused(ErrQAUnavailable, "Could not start Manual QA", "gc bulletfarm qa", failure)
 	}
 	if err == nil && (result.SourceRunId != id || result.QaRunId == "" || !result.State.Valid()) {
 		err = asUpstream("Manual QA", errors.New("unexpected QA run"))

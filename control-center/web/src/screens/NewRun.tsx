@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiError, problem, requestJSON, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import {
   Banner,
@@ -64,7 +65,8 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   const [readError, setReadError] = useState("");
   const [readRevision, setReadRevision] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     if (stage !== "details" || (kind !== "qa" && kind !== "review")) return;
@@ -104,14 +106,40 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
 
   function reviewDetails() {
     if (!canReview || busy) return;
-    setError("");
+    setError(undefined);
+    setNotice("");
     setStage("confirm");
+  }
+
+  // A dispatch that recorded its run but could not start it names the run:
+  // resume it from its recorded settings, or abort it to discard it.
+  const leftBehind = kind === "feature" ? error?.runId : undefined;
+  async function settle(action: "resume" | "abort") {
+    if (!leftBehind || busy) return;
+    setBusy(true);
+    try {
+      if (action === "resume") {
+        const result = await requestJSON<components["schemas"]["DesignActionResult"]>(
+          `/api/v1/runs/${encodeURIComponent(leftBehind)}/resume`, { method: "POST" }, `Could not resume run ${leftBehind}.`);
+        onStarted(result.run_id);
+        return;
+      }
+      await requestJSON(`/api/v1/runs/${encodeURIComponent(leftBehind)}/abort`, { method: "POST" }, `Could not abort run ${leftBehind}.`);
+      setError(undefined);
+      setNotice(`Run ${leftBehind} was aborted. Nothing else was dispatched.`);
+    } catch (err) {
+      const failure = problem(err, `Could not ${action} run ${leftBehind}.`);
+      setError({ ...failure, runId: leftBehind });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function start() {
     if (!kind || busy) return;
     setBusy(true);
-    setError("");
+    setError(undefined);
+    setNotice("");
     try {
       let url = "/api/v1/runs";
       let payload: Record<string, unknown> = { spec: spec.trim(), mode, flow, questions, ...(flow === "direct" && { tester }) };
@@ -130,7 +158,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
         body: JSON.stringify(payload),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || `Could not start the run (HTTP ${response.status}).`);
+      if (!response.ok) throw apiError(response.status, body, "Could not start the run.");
       let id = "";
       if (kind === "feature") {
         id = (body as components["schemas"]["DesignActionResult"]).run_id;
@@ -148,7 +176,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
       if (!id) throw new Error("The service did not return the new run id.");
       onStarted(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start the run.");
+      setError(problem(err, "Could not start the run."));
     } finally {
       setBusy(false);
     }
@@ -156,15 +184,20 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
 
   const startLabel = kind === "feature" ? "Start feature" : kind === "qa" ? "Start QA" : "Start review";
   const actions = stage === "type" ? (
-    <Button tone="primary" disabled={!kind} onClick={() => { setError(""); setStage("details"); }}>Continue</Button>
+    <Button tone="primary" disabled={!kind} onClick={() => { setError(undefined); setStage("details"); }}>Continue</Button>
   ) : stage === "details" ? (
     <>
-      <Button disabled={busy} onClick={() => { setError(""); setStage("type"); }}>Back</Button>
+      <Button disabled={busy} onClick={() => { setError(undefined); setStage("type"); }}>Back</Button>
       <Button tone="primary" disabled={!canReview || busy || reading} onClick={reviewDetails}>Review run</Button>
+    </>
+  ) : leftBehind ? (
+    <>
+      <Button tone="danger" disabled={busy} onClick={() => void settle("abort")}>Abort run</Button>
+      <Button tone="primary" loading={busy} onClick={() => void settle("resume")}>Resume run</Button>
     </>
   ) : (
     <>
-      <Button disabled={busy} onClick={() => { setError(""); setStage("details"); }}>Back</Button>
+      <Button disabled={busy} onClick={() => { setError(undefined); setNotice(""); setStage("details"); }}>Back</Button>
       <Button tone="primary" loading={busy} onClick={() => void start()}>{startLabel}</Button>
     </>
   );
@@ -173,10 +206,11 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
     <Dialog open onClose={onClose} dismissible={!busy} title="New run" actions={actions}>
       <Stack gap={4}>
         {(error || (readError && stage === "details")) && (
-          <Banner tone="bad" focusOnChange action={readError && !error ? <Button size="sm" onClick={() => setReadRevision(value => value + 1)}>Retry</Button> : undefined}>
-            {error || readError}
+          <Banner tone="bad" focusOnChange detail={error?.detail} action={readError && !error ? <Button size="sm" onClick={() => setReadRevision(value => value + 1)}>Retry</Button> : undefined}>
+            {error?.message || readError}
           </Banner>
         )}
+        {notice && <Banner tone="idle" focusOnChange>{notice}</Banner>}
         {stage === "type" && (
           <>
             <p>Choose the work to start. You can review every setting before anything is dispatched.</p>
@@ -246,7 +280,9 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
         )}
         {stage === "confirm" && kind && (
           <>
-            <p>Confirm these settings to start the run. Nothing has been dispatched yet.</p>
+            <p>{leftBehind
+              ? `Run ${leftBehind} was recorded with these settings but did not start. Resume it to finish starting it, or abort it to discard it.`
+              : "Confirm these settings to start the run. Nothing has been dispatched yet."}</p>
             <KeyValue items={kind === "feature" ? [
               { label: "Run type", value: typeNames[kind] },
               { label: "Specification", value: spec.trim(), data: true },

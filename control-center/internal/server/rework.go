@@ -19,7 +19,7 @@ func (a *api) ReworkRun(ctx context.Context, req apigen.ReworkRunRequestObject) 
 	}
 	result, err := source.ReworkRun(ctx, req.RunId, apigen.ReworkRequest(*req.Body))
 	if errors.Is(err, livestate.ErrRework) {
-		return apigen.ReworkRun409JSONResponse{Error: "invalid_rework", Message: err.Error()}, nil
+		return apigen.ReworkRun409JSONResponse(actionProblem("invalid_rework", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.ReworkRun502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil

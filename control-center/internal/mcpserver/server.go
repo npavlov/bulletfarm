@@ -158,6 +158,8 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "abort_run", "Stop an active pipeline, Code Review or Manual QA run. Unarchived worktrees are retained.", "POST", func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/abort", nil })
 	bind(server, api, "dispatch_run", "Dispatch a spec folder or link and return the new run.", "POST",
 		func(in apigen.DispatchRunJSONRequestBody) (string, any) { return "/api/v1/runs", in })
+	bind(server, api, "resume_run", "Finish starting a feature run that dispatch recorded but could not start (a failed dispatch names it). Abort it with abort_run instead to discard it.", "POST",
+		func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/resume", nil })
 	bind(server, api, "list_runs", "List open runs and progress. With featuresOnly, includeCompleted exposes finished published revisions for Manual QA.", "GET", func(in apigen.ListRunsParams) (string, any) {
 		query := url.Values{}
 		if in.FeaturesOnly {

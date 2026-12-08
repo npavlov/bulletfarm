@@ -17,7 +17,7 @@ func (a *api) AbortRun(ctx context.Context, req apigen.AbortRunRequestObject) (a
 	}
 	out, err := s.AbortRun(ctx, req.RunId)
 	if errors.Is(err, livestate.ErrAbortUnavailable) {
-		return apigen.AbortRun409JSONResponse{Error: "abort_unavailable", Message: err.Error()}, nil
+		return apigen.AbortRun409JSONResponse(actionProblem("abort_unavailable", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.AbortRun502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil

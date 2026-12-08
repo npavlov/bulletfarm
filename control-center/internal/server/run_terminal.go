@@ -29,7 +29,7 @@ func (a *api) OpenRunTerminal(ctx context.Context, req apigen.OpenRunTerminalReq
 	}
 	err := source.OpenTerminal(ctx, req.RunId)
 	if errors.Is(err, livestate.ErrTerminalUnavailable) || errors.Is(err, livestate.ErrNotFound) {
-		return apigen.OpenRunTerminal409JSONResponse{Error: "terminal_unavailable", Message: err.Error()}, nil
+		return apigen.OpenRunTerminal409JSONResponse(actionProblem("terminal_unavailable", err)), nil
 	}
 	return apigen.OpenRunTerminal204Response{}, err
 }
@@ -47,7 +47,7 @@ func terminalFailure(err error) (apigen.Error, bool) {
 	case errors.Is(err, livestate.ErrNotFound):
 		return apigen.Error{Error: "no_worktree", Message: "The run has no assigned worktree."}, true
 	case errors.Is(err, errTooManyTerminalGrants):
-		return apigen.Error{Error: "terminal_unavailable", Message: err.Error()}, true
+		return apigen.Error(actionProblem("terminal_unavailable", err)), true
 	}
 	return apigen.Error{}, false
 }
@@ -143,7 +143,7 @@ func (a *api) OpenAgentTerminal(ctx context.Context, req apigen.OpenAgentTermina
 	err := source.OpenAgentTerminal(ctx, req.AgentId)
 	switch {
 	case errors.Is(err, livestate.ErrTerminalUnavailable):
-		return apigen.OpenAgentTerminal409JSONResponse{Error: "terminal_unavailable", Message: err.Error()}, nil
+		return apigen.OpenAgentTerminal409JSONResponse(actionProblem("terminal_unavailable", err)), nil
 	case errors.Is(err, livestate.ErrNotFound):
 		return apigen.OpenAgentTerminal404JSONResponse{Error: "not_found", Message: "No such agent session on this rig."}, nil
 	}

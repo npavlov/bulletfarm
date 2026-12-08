@@ -3,7 +3,6 @@ package livestate
 import (
 	"context"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 
@@ -17,23 +16,23 @@ var (
 	commentID         = regexp.MustCompile("^(github-(inline|conversation|review)|gitlab-note):[0-9]+$")
 )
 
-func (c *Client) reviewFeedbackCommand(ctx context.Context, id string, target any, flags ...string) error {
+func (c *Client) reviewFeedbackCommand(ctx context.Context, id, lead string, target any, flags ...string) error {
 	if !runName.MatchString(id) {
-		return fmt.Errorf("%w: invalid run ID", ErrReviewFeedback)
+		return rejected(ErrReviewFeedback, "invalid run ID")
 	}
 	args := append(c.rigArgs(), "bulletfarm", "review-fixes", id)
 	args = append(args, flags...)
 	err := c.runJSON(ctx, "gc bulletfarm review-fixes", target, append(args, "--json")...)
 	var failure *gcexec.ExitError
 	if errors.As(err, &failure) && failure.ExitCode == 1 && strings.Contains(failure.Stderr, "review-fixes:") {
-		return fmt.Errorf("%w: %s", ErrReviewFeedback, strings.TrimSpace(failure.Stderr))
+		return refused(ErrReviewFeedback, lead, "gc bulletfarm review-fixes", failure)
 	}
 	return err
 }
 
 func (c *Client) ListReviewFeedback(ctx context.Context, id string) (apigen.ReviewFeedback, error) {
 	var result apigen.ReviewFeedback
-	err := c.reviewFeedbackCommand(ctx, id, &result)
+	err := c.reviewFeedbackCommand(ctx, id, "Could not read the review feedback", &result)
 	if err == nil && (result.RunId != id || !feedbackDigest.MatchString(result.Snapshot) || result.Comments == nil) {
 		err = asUpstream("review-fixes", errors.New("invalid feedback snapshot"))
 	}
@@ -43,18 +42,18 @@ func (c *Client) ListReviewFeedback(ctx context.Context, id string) (apigen.Revi
 func (c *Client) ApplyReviewFeedback(ctx context.Context, id string, selection apigen.ReviewFeedbackSelection) (apigen.DesignActionResult, error) {
 	var result apigen.DesignActionResult
 	if !feedbackDigest.MatchString(selection.Snapshot) || len(selection.Comments) == 0 {
-		return result, fmt.Errorf("%w: supply the snapshot and selected comment IDs", ErrReviewFeedback)
+		return result, rejected(ErrReviewFeedback, "supply the snapshot and selected comment IDs")
 	}
 	flags := []string{"--snapshot", selection.Snapshot}
 	seen := map[string]bool{}
 	for _, comment := range selection.Comments {
 		if seen[comment] || !commentID.MatchString(comment) {
-			return result, fmt.Errorf("%w: invalid or repeated comment ID", ErrReviewFeedback)
+			return result, rejected(ErrReviewFeedback, "invalid or repeated comment ID")
 		}
 		seen[comment] = true
 		flags = append(flags, "--comment", comment)
 	}
-	err := c.reviewFeedbackCommand(ctx, id, &result, flags...)
+	err := c.reviewFeedbackCommand(ctx, id, "Could not send the selected feedback to rework", &result, flags...)
 	if err == nil && (result.RunId != id || result.Phase == "") {
 		err = asUpstream("review-fixes", errors.New("unexpected rework result"))
 	}

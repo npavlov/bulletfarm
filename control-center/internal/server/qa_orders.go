@@ -29,7 +29,7 @@ func (a *api) ListQaOrders(ctx context.Context, req apigen.ListQaOrdersRequestOb
 func (a *api) CreateQaOrder(ctx context.Context, req apigen.CreateQaOrderRequestObject) (apigen.CreateQaOrderResponseObject, error) {
 	err := a.source.ChangeQaOrder(ctx, "create", req.Name, req.Body)
 	if errors.Is(err, livestate.ErrInvalidQaOrder) {
-		return apigen.CreateQaOrder400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.CreateQaOrder400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.CreateQaOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -40,7 +40,7 @@ func (a *api) CreateQaOrder(ctx context.Context, req apigen.CreateQaOrderRequest
 func (a *api) EditQaOrder(ctx context.Context, req apigen.EditQaOrderRequestObject) (apigen.EditQaOrderResponseObject, error) {
 	err := a.source.ChangeQaOrder(ctx, "edit", req.Name, req.Body)
 	if errors.Is(err, livestate.ErrInvalidQaOrder) {
-		return apigen.EditQaOrder400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.EditQaOrder400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.EditQaOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -51,7 +51,7 @@ func (a *api) EditQaOrder(ctx context.Context, req apigen.EditQaOrderRequestObje
 func (a *api) RemoveQaOrder(ctx context.Context, req apigen.RemoveQaOrderRequestObject) (apigen.RemoveQaOrderResponseObject, error) {
 	err := a.source.ChangeQaOrder(ctx, "remove", req.Name, nil)
 	if errors.Is(err, livestate.ErrInvalidQaOrder) {
-		return apigen.RemoveQaOrder400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.RemoveQaOrder400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.RemoveQaOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -69,7 +69,7 @@ func (a *api) SetQaOrderEnabled(ctx context.Context, req apigen.SetQaOrderEnable
 	}
 	err := a.source.ChangeQaOrder(ctx, action, req.Name, nil)
 	if errors.Is(err, livestate.ErrInvalidQaOrder) {
-		return apigen.SetQaOrderEnabled400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.SetQaOrderEnabled400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.SetQaOrderEnabled502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil

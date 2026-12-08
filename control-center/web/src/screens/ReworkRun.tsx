@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { problem, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import { Banner, Button, Checkbox, Dialog, Field, Loader, Stack, TagInput, Text, TextField, useToast } from "../design-system";
 import { parseDesign } from "./designPlan";
@@ -42,21 +43,21 @@ export function ReworkDialog({ run, title = run, full, onClose, onStarted }: {
   const [note, setNote] = useState("");
   const [units, setUnits] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   async function start() {
     if (!note.trim()) {
-      setError("Enter the feedback the run should address.");
+      setError({ message: "Enter the feedback the run should address." });
       return;
     }
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       await runRequest(runPath(run, "rework"), postJson({ note, ...(units.length ? { units } : {}) }));
       toast.show("ok", `${title} returns to implementation with your feedback.`);
       onStarted();
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(problem(e, "Could not send the run to rework."));
     } finally {
       setBusy(false);
     }
@@ -78,7 +79,7 @@ export function ReworkDialog({ run, title = run, full, onClose, onStarted }: {
       </Field>}
       {full && planned && planned.length === 0 && <TagInput label="Design units" hint="The design's units could not be read. Enter unit IDs to rerun, or leave empty for a revised design."
         value={units} onChange={setUnits} data />}
-      {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
+      {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
     </Stack>
   </Dialog>;
 }

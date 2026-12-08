@@ -97,7 +97,7 @@ function time(value: string | undefined): number {
 /** Reads a run list, again on every run change (or every 15 s while the event stream is down). Off when `url` is empty. */
 function useRunFeed(url: string) {
   const feed = useResource<components["schemas"]["RunList"]>(url, { failure: "Could not read the runs.", events: runEvents });
-  return { runs: feed.data?.runs, error: feed.error?.message ?? "", lastRead: feed.lastRead, refresh: feed.refresh };
+  return { runs: feed.data?.runs, error: feed.error?.message ?? "", detail: feed.error?.detail || undefined, lastRead: feed.lastRead, refresh: feed.refresh };
 }
 
 const emptyTabs: Record<ListTab, { title: string; text: string }> = {
@@ -217,7 +217,7 @@ export function RunsList({ query }: { query: string }) {
       onChange={next => update({ tab: next, state: undefined }, true)} />
     <TabPanel id={`runs-${tab}-panel`}>
       <Stack>
-        {feed.error && <Banner tone="bad" action={<Button size="sm" onClick={feed.refresh}>Retry</Button>}>
+        {feed.error && <Banner tone="bad" detail={feed.detail} action={<Button size="sm" onClick={feed.refresh}>Retry</Button>}>
           {tabRows ? "Showing runs as last read. " : ""}{feed.error}
         </Banner>}
         {tabRows && total === 0 && !filtering

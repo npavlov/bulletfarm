@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { problem, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import { Banner, Button, ConfirmDialog, Stack, Text, useToast } from "../design-system";
 import { runPath, runRequest } from "./runApi";
@@ -15,10 +16,10 @@ export function AbortRunDialog({ id, title, onClose, onAborted }: {
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   async function abort() {
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       const result = await runRequest<AbortResult>(runPath(id, "abort"), { method: "POST" });
       const kept = result.retainedWorktrees?.length ? ` Retained worktrees: ${result.retainedWorktrees.join(", ")}.` : "";
@@ -26,7 +27,7 @@ export function AbortRunDialog({ id, title, onClose, onAborted }: {
       onAborted?.(result);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not abort the run.");
+      setError(problem(err, "Could not abort the run."));
     } finally {
       setBusy(false);
     }
@@ -36,7 +37,7 @@ export function AbortRunDialog({ id, title, onClose, onAborted }: {
     <Stack>
       <Text>Abort {title}? Its assigned agents and its preview stop now.</Text>
       <Text variant="muted">Checkouts with local changes or unarchived commits are kept, so the work can be inspected later.</Text>
-      {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
+      {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
     </Stack>
   </ConfirmDialog>;
 }

@@ -320,6 +320,20 @@ stops immediately for human review. The checker imports available observations
 before comparing usage to limits. Missing transcripts are reported in the
 accounting log.
 
+### A dispatch that did not start
+
+Dispatch runs preflight, which includes the project profile check, and then
+checks that the target branch carries the confirmed
+`.bulletfarm/profile.toml`. Both happen before a run is recorded. When one
+fails, dispatch reports only the failing check and records nothing.
+
+A later failure can leave a recorded run that has not started.
+Dispatch then names the run: `run RUN did not start. Resume with
+bulletfarm dispatch --resume RUN, or abort it with bulletfarm abort RUN`.
+The panel's New run dialog shows the same run, with Resume run and Abort
+run. The API returns its id as the error's `runId`. The MCP tools are
+`resume_run` and `abort_run`.
+
 ### Abort an active run
 
 `bulletfarm abort RUN [--json]` cancels the run's native assignments, including

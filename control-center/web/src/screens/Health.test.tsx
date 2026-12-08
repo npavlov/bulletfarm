@@ -20,7 +20,7 @@ function fixture(): HealthRead {
   });
   return {
     status: "ok", version: "1.2.3",
-    gc: { ok: true, version: "1.5.1" }, store: { ok: true },
+    gc: { ok: true, version: "1.5.1" }, city: { ok: true, detail: "The rig's bead store answered a read." }, store: { ok: true },
     storage: {
       status: "ok", checkedAt: "2026-01-01T01:00:00Z",
       database: {
@@ -136,6 +136,22 @@ it("names degraded database statistics and unavailable artifact reads", async ()
   expect(within(table).getByText("Storage read")).toBeVisible();
   expect(screen.getByText(/1 check needs attention/)).toBeVisible();
   expect(screen.getByRole("tab", { name: "Readiness 1" })).toBeVisible();
+});
+
+it("reports Gas City reads failing even when gc answers its version", async () => {
+  const health = fixture();
+  health.status = "degraded";
+  health.city = { ok: false, detail: "Gas City could not be read: gc bd list: exit status 1: gc: controller unreachable" };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/health" ? Response.json(health) : okWorktrees([])));
+  render(<Health tab="readiness" />);
+  const table = await screen.findByRole("table", { name: "Readiness checks" });
+  const row = within(table).getByText("Gas City reads").closest("tr");
+  if (!row) throw new Error("no Gas City reads row");
+  expect(within(row).getByText(/controller unreachable/)).toBeVisible();
+  expect(within(row).getByText(/Start the city with gc start/)).toBeVisible();
+  expect(within(row).queryByText("OK")).toBeNull();
+  expect(screen.getByText(/1 check needs attention/)).toBeVisible();
+  expect(screen.getAllByText("Degraded").length).toBeGreaterThan(0);
 });
 
 it("keeps the backup available and shows the detail when the first Health read fails", async () => {

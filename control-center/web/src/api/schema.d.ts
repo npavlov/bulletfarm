@@ -123,6 +123,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish starting a feature run that was recorded but did not start.
+         * @description Runs `bulletfarm dispatch --resume`. The run keeps its recorded spec,
+         *     flow and starting commit. A failed dispatch names such a run in its
+         *     error's `runId`.
+         */
+        post: operations["resumeRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/budgets": {
         parameters: {
             query?: never;
@@ -1269,6 +1291,11 @@ export interface components {
              *     Left out when there is nothing beyond the message.
              */
             detail?: string;
+            /**
+             * @description A run the failed action left behind: dispatch recorded it but could
+             *     not start it. Resume it with resumeRun or abort it with abortRun.
+             */
+            runId?: string;
         };
         Health: {
             /** @enum {string} */
@@ -1276,6 +1303,12 @@ export interface components {
             /** @description The control center's own version. */
             version: string;
             gc: components["schemas"]["DependencyStatus"];
+            /**
+             * @description A read of the city's live state through gc (one bead from the
+             *     rig's store). gc can answer its version while every read of the
+             *     city fails; this is the check that notices.
+             */
+            city: components["schemas"]["DependencyStatus"];
             store: components["schemas"]["DependencyStatus"];
             storage: components["schemas"]["StorageHealth"];
         };
@@ -2156,6 +2189,38 @@ export interface operations {
             };
             /** @description This run cannot be aborted. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    resumeRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run started; its planning state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignActionResult"];
+                };
+            };
+            /** @description The run cannot be resumed, or starting it failed again. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3661,6 +3726,19 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunEnvironment"];
+                };
+            };
+            /**
+             * @description The run cannot start a local build, for example because its
+             *     confirmed profile has no preview configuration. `message` names
+             *     the cause.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             502: components["responses"]["UpstreamError"];

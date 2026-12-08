@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { problem, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import {
   Banner, Button, Checkbox, ConfirmDialog, EmptyState, KeyValue, Link, Loader, Mono, Panel, Stack, Text, useToast,
@@ -19,33 +20,33 @@ export function ReviewFeedback({ run, title = run, onStarted }: { run: string; t
   const toast = useToast();
   const [review, setReview] = useState<Feedback>();
   const [selected, setSelected] = useState<string[]>([]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [dialogError, setDialogError] = useState("");
+  const [dialogError, setDialogError] = useState<Problem>();
   const [revision, setRevision] = useState(0);
   const route = runPath(run, "review-feedback");
 
   useEffect(() => {
     const controller = new AbortController();
-    setError("");
+    setError(undefined);
     runRequest<Feedback>(route, { signal: controller.signal })
       .then(body => { if (!controller.signal.aborted) { setReview(body); setSelected([]); } })
-      .catch((e: Error) => { if (!controller.signal.aborted && e.name !== "AbortError") setError(e.message); });
+      .catch((e: Error) => { if (!controller.signal.aborted && e.name !== "AbortError") setError(problem(e, "Could not read the review comments.")); });
     return () => controller.abort();
   }, [route, revision]);
 
   async function apply() {
     if (!review || !selected.length) return;
     setBusy(true);
-    setDialogError("");
+    setDialogError(undefined);
     try {
       await runRequest(route, postJson({ snapshot: review.snapshot, comments: selected }));
       toast.show("ok", `${selected.length === 1 ? "One comment" : `${selected.length} comments`} sent to rework for ${title}.`);
       setConfirming(false);
       onStarted();
     } catch (e) {
-      setDialogError((e as Error).message);
+      setDialogError(problem(e, "Could not send the selected feedback to rework."));
     } finally {
       setBusy(false);
     }
@@ -53,9 +54,9 @@ export function ReviewFeedback({ run, title = run, onStarted }: { run: string; t
 
   const chosen = review?.comments.filter(comment => selected.includes(comment.id)) ?? [];
   return <Panel title="Draft & feedback" actions={review && review.comments.length > 0
-    ? <Button size="sm" disabled={busy || !selected.length} onClick={() => { setDialogError(""); setConfirming(true); }}>Address selected comments…</Button>
+    ? <Button size="sm" disabled={busy || !selected.length} onClick={() => { setDialogError(undefined); setConfirming(true); }}>Address selected comments…</Button>
     : undefined}><Stack>
-    {error && <Banner tone="bad" action={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry</Button>}>{error}</Banner>}
+    {error && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry</Button>}>{error.message}</Banner>}
     {!review && !error && <Loader label="Reading review comments" />}
     {review && <>
       <KeyValue items={[
@@ -77,7 +78,7 @@ export function ReviewFeedback({ run, title = run, onStarted }: { run: string; t
       <Stack>
         <Text>{title} returns to implementation to address {chosen.length === 1 ? "this comment" : `these ${chosen.length} comments`}. This spends tokens.</Text>
         {chosen.map(comment => <Text key={comment.id} variant="small">{comment.body}</Text>)}
-        {dialogError && <Banner tone="bad" focusOnChange>{dialogError}</Banner>}
+        {dialogError && <Banner tone="bad" focusOnChange detail={dialogError.detail}>{dialogError.message}</Banner>}
       </Stack>
     </ConfirmDialog>}
   </Panel>;

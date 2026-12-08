@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { problem, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import { isLocalOrigin } from "../api/localOrigin";
 import { Banner, Button, ConfirmDialog, KeyValue, Loader, LogView, Panel, Pill, Row, Stack, Text, useToast } from "../design-system";
@@ -11,7 +12,7 @@ type Preview = components["schemas"]["RunEnvironment"];
 export function RunEnvironment({ run, title = run }: { run: string; title?: string }) {
   const toast = useToast();
   const [preview, setPreview] = useState<Preview>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   const [pending, setPending] = useState<"PUT" | "DELETE">();
   const [confirmStop, setConfirmStop] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -22,9 +23,9 @@ export function RunEnvironment({ run, title = run }: { run: string; title?: stri
     async function refresh() {
       try {
         const data = await runRequest<Preview>(runPath(run, "environment"), { signal: controller.signal });
-        if (!controller.signal.aborted) { setPreview(data); setError(""); }
+        if (!controller.signal.aborted) { setPreview(data); setError(undefined); }
       } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not read the local build.");
+        if (!controller.signal.aborted) setError(problem(err, "Could not read the local build."));
       } finally {
         if (!controller.signal.aborted) timer = setTimeout(() => void refresh(), 5000);
       }
@@ -40,7 +41,8 @@ export function RunEnvironment({ run, title = run }: { run: string; title?: stri
       setPreview(next);
       toast.show("ok", method === "PUT" ? `Local build of ${title} is starting.` : `Local build of ${title} stopped; its isolated data was removed.`);
     } catch (err) {
-      toast.show("bad", err instanceof Error ? err.message : "The local build request failed.");
+      const { message, detail } = problem(err, "The local build request failed.");
+      toast.show("bad", message, { detail });
     } finally {
       setPending(undefined);
       setConfirmStop(false);
@@ -54,7 +56,7 @@ export function RunEnvironment({ run, title = run }: { run: string; title?: stri
     ? <Button size="sm" disabled={Boolean(pending) || preview.state === "stopping"} loading={pending === "DELETE"} onClick={() => setConfirmStop(true)}>Stop local build…</Button>
     : <Button size="sm" disabled={Boolean(pending)} loading={pending === "PUT"} onClick={() => void change("PUT")}>Start local build</Button>)}>
     <Stack>
-      {error && <Banner tone="bad" action={<Button size="sm" onClick={() => { setError(""); setRevision(n => n + 1); }}>Retry</Button>}>{error}</Banner>}
+      {error && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={() => { setError(undefined); setRevision(n => n + 1); }}>Retry</Button>}>{error.message}</Banner>}
       {!preview && !error && <Loader label="Reading the local build" />}
       {preview && state && <>
         <Row>

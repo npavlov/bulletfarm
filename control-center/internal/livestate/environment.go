@@ -11,6 +11,9 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
 
+// ErrPreviewUnavailable is a local build the pack refused to start or stop.
+var ErrPreviewUnavailable = errors.New("local build unavailable")
+
 func (c *Client) RunEnvironment(ctx context.Context, action, id, scope string) (apigen.RunEnvironment, error) {
 	var state apigen.RunEnvironment
 	if !runName.MatchString(id) || (action != "start" && action != "status" && action != "stop") {
@@ -28,6 +31,12 @@ func (c *Client) RunEnvironment(ctx context.Context, action, id, scope string) (
 		ctx = gcexec.WithTimeout(ctx, time.Minute)
 	}
 	err := c.runJSON(ctx, "gc bulletfarm env "+action, &state, args...)
+	var exit *gcexec.ExitError
+	if action == "start" && errors.As(err, &exit) && exit.ExitCode == 1 && packRefusal(exit.Stderr, "env") {
+		// The verb said why ("the confirmed profile has no preview
+		// configuration"): a fact about the run, not gc being unavailable.
+		return state, refused(ErrPreviewUnavailable, "Could not "+action+" the local build", "gc bulletfarm env "+action, exit)
+	}
 	if err == nil && (state.RunId != id || !state.State.Valid()) {
 		return state, asUpstream("preview", errors.New("unexpected preview state"))
 	}

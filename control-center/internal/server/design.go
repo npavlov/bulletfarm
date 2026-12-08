@@ -21,7 +21,7 @@ func (a *api) designAction(ctx context.Context, action, run, note, expected stri
 func (a *api) GetRunDesign(ctx context.Context, req apigen.GetRunDesignRequestObject) (apigen.GetRunDesignResponseObject, error) {
 	state, err := a.designAction(ctx, "read", req.RunId, "", "", nil)
 	if errors.Is(err, livestate.ErrDesignAction) {
-		return apigen.GetRunDesign400JSONResponse{Message: err.Error()}, nil
+		return apigen.GetRunDesign400JSONResponse(actionProblem("design_rejected", err)), nil
 	}
 	if up, ok := upstream(err); ok {
 		return apigen.GetRunDesign502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(up)}, nil
@@ -31,11 +31,11 @@ func (a *api) GetRunDesign(ctx context.Context, req apigen.GetRunDesignRequestOb
 
 func (a *api) EditRunDesign(ctx context.Context, req apigen.EditRunDesignRequestObject) (apigen.EditRunDesignResponseObject, error) {
 	if req.Body == nil {
-		return apigen.EditRunDesign400JSONResponse{Message: "Request body is required."}, nil
+		return apigen.EditRunDesign400JSONResponse{Error: "bad_request", Message: "Request body is required."}, nil
 	}
 	state, err := a.designAction(ctx, "edit", req.RunId, "", "", (*apigen.DesignEdit)(req.Body))
 	if errors.Is(err, livestate.ErrDesignAction) {
-		return apigen.EditRunDesign400JSONResponse{Message: err.Error()}, nil
+		return apigen.EditRunDesign400JSONResponse(actionProblem("design_rejected", err)), nil
 	}
 	if up, ok := upstream(err); ok {
 		return apigen.EditRunDesign502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(up)}, nil
@@ -50,7 +50,7 @@ func (a *api) ApproveRunDesign(ctx context.Context, req apigen.ApproveRunDesignR
 	}
 	state, err := a.designAction(ctx, "approve", req.RunId, "", expected, nil)
 	if errors.Is(err, livestate.ErrDesignAction) {
-		return apigen.ApproveRunDesign400JSONResponse{Message: err.Error()}, nil
+		return apigen.ApproveRunDesign400JSONResponse(actionProblem("design_rejected", err)), nil
 	}
 	if up, ok := upstream(err); ok {
 		return apigen.ApproveRunDesign502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(up)}, nil
@@ -60,11 +60,11 @@ func (a *api) ApproveRunDesign(ctx context.Context, req apigen.ApproveRunDesignR
 
 func (a *api) SendBackRunDesign(ctx context.Context, req apigen.SendBackRunDesignRequestObject) (apigen.SendBackRunDesignResponseObject, error) {
 	if req.Body == nil {
-		return apigen.SendBackRunDesign400JSONResponse{Message: "Request body is required."}, nil
+		return apigen.SendBackRunDesign400JSONResponse{Error: "bad_request", Message: "Request body is required."}, nil
 	}
 	state, err := a.designAction(ctx, "send-back", req.RunId, req.Body.Note, "", nil)
 	if errors.Is(err, livestate.ErrDesignAction) {
-		return apigen.SendBackRunDesign400JSONResponse{Message: err.Error()}, nil
+		return apigen.SendBackRunDesign400JSONResponse(actionProblem("design_rejected", err)), nil
 	}
 	if up, ok := upstream(err); ok {
 		return apigen.SendBackRunDesign502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(up)}, nil

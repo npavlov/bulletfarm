@@ -31,7 +31,7 @@ func (a *api) ListReviewOrders(ctx context.Context, req apigen.ListReviewOrdersR
 func (a *api) CreateReviewOrder(ctx context.Context, req apigen.CreateReviewOrderRequestObject) (apigen.CreateReviewOrderResponseObject, error) {
 	err := a.source.ChangeReviewOrder(ctx, "create", req.Name, req.Body)
 	if errors.Is(err, livestate.ErrInvalidReviewOrder) {
-		return apigen.CreateReviewOrder400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.CreateReviewOrder400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.CreateReviewOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -42,7 +42,7 @@ func (a *api) CreateReviewOrder(ctx context.Context, req apigen.CreateReviewOrde
 func (a *api) EditReviewOrder(ctx context.Context, req apigen.EditReviewOrderRequestObject) (apigen.EditReviewOrderResponseObject, error) {
 	err := a.source.ChangeReviewOrder(ctx, "edit", req.Name, req.Body)
 	if errors.Is(err, livestate.ErrInvalidReviewOrder) {
-		return apigen.EditReviewOrder400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.EditReviewOrder400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.EditReviewOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -53,7 +53,7 @@ func (a *api) EditReviewOrder(ctx context.Context, req apigen.EditReviewOrderReq
 func (a *api) RemoveReviewOrder(ctx context.Context, req apigen.RemoveReviewOrderRequestObject) (apigen.RemoveReviewOrderResponseObject, error) {
 	err := a.source.ChangeReviewOrder(ctx, "remove", req.Name, nil)
 	if errors.Is(err, livestate.ErrInvalidReviewOrder) {
-		return apigen.RemoveReviewOrder400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.RemoveReviewOrder400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.RemoveReviewOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -71,7 +71,7 @@ func (a *api) SetReviewOrderEnabled(ctx context.Context, req apigen.SetReviewOrd
 	}
 	err := a.source.ChangeReviewOrder(ctx, action, req.Name, nil)
 	if errors.Is(err, livestate.ErrInvalidReviewOrder) {
-		return apigen.SetReviewOrderEnabled400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.SetReviewOrderEnabled400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.SetReviewOrderEnabled502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
