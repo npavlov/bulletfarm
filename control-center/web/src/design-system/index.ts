@@ -94,3 +94,7 @@ export {
   type DesignDecisionRevision,
 } from "./DesignDecision";
 export type { MarkdownCodeBlock } from "./Markdown";
+// The changed files viewer: its navigator, and the Diff types it shares.
+export { ChangeTree, type ChangeTreeProps } from "./ChangeTree";
+export { orderChangeFiles, type ChangeTreeFile, type ChangeTreeGrouping, type ChangeTreePin } from "./changeTreeModel";
+export type { DiffHandle, DiffLineRef, DiffScope, DiffTarget } from "./Diff";

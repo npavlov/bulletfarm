@@ -12,7 +12,7 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `dispatchRun` | `dispatch SPEC` |
 | `listRuns` | `status` |
 | `getRun` | `show RUN` |
-| `getRunChanges` | `changes RUN --path PATH` |
+| `getRunChanges` | `changes RUN --path PATH --context N` |
 | `getRunDesign` | `design RUN` |
 | `editRunDesign` | `design RUN --file DESIGN --if-sha256 DIGEST` |
 | `approveRunDesign` | `approve RUN` |

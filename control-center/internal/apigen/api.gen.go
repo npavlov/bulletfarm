@@ -516,6 +516,27 @@ func (e RunKind) Valid() bool {
 	}
 }
 
+// Defines values for RunChangeScope.
+const (
+	Committed   RunChangeScope = "committed"
+	Uncommitted RunChangeScope = "uncommitted"
+	Untracked   RunChangeScope = "untracked"
+)
+
+// Valid indicates whether the value is a known member of the RunChangeScope enum.
+func (e RunChangeScope) Valid() bool {
+	switch e {
+	case Committed:
+		return true
+	case Uncommitted:
+		return true
+	case Untracked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunChangeStatus.
 const (
 	Added    RunChangeStatus = "added"
@@ -1640,30 +1661,65 @@ type RunKind string
 
 // RunChange defines model for RunChange.
 type RunChange struct {
+	// Added Lines added since the baseline; absent for a binary file.
+	Added  *int `json:"added,omitempty"`
 	Binary bool `json:"binary"`
+
+	// Lines Lines in the full patch; present when it was truncated.
+	Lines int `json:"lines,omitempty"`
 
 	// OldPath Original path for a rename
 	OldPath string `json:"oldPath"`
 
 	// Patch Present only on the selected file.
-	Patch  string          `json:"patch,omitempty"`
-	Path   string          `json:"path"`
+	Patch string `json:"patch,omitempty"`
+	Path  string `json:"path"`
+
+	// Removed Lines removed since the baseline; absent for a binary file.
+	Removed *int `json:"removed,omitempty"`
+
+	// Scope committed is on the run branch; uncommitted is tracked but differs from its head (it may also have commits); untracked is new and not added. The draft PR/MR is built from commits only.
+	Scope  RunChangeScope  `json:"scope"`
 	Status RunChangeStatus `json:"status"`
+
+	// Truncated The patch was cut at a whole line under 1 MiB.
+	Truncated bool `json:"truncated,omitempty"`
 }
+
+// RunChangeScope committed is on the run branch; uncommitted is tracked but differs from its head (it may also have commits); untracked is new and not added. The draft PR/MR is built from commits only.
+type RunChangeScope string
 
 // RunChangeStatus defines model for RunChange.Status.
 type RunChangeStatus string
 
+// RunChangeTotals Every changed file and its summed line counts; binary files count as a file only.
+type RunChangeTotals struct {
+	Added   int `json:"added"`
+	Files   int `json:"files"`
+	Removed int `json:"removed"`
+}
+
 // RunChanges defines model for RunChanges.
 type RunChanges struct {
 	// BaseCommit Immutable implementation baseline
-	BaseCommit string      `json:"baseCommit"`
-	Files      []RunChange `json:"files"`
-	RunId      string      `json:"runId"`
-	Selected   RunChange   `json:"selected,omitempty"`
+	BaseCommit string `json:"baseCommit"`
+
+	// Branch The branch checked out in the worktree; empty for a detached head.
+	Branch string      `json:"branch,omitempty"`
+	Files  []RunChange `json:"files"`
+
+	// HeadCommit The run branch's head commit in the worktree; present when the worktree was read.
+	HeadCommit string `json:"headCommit,omitempty"`
+	RunId      string `json:"runId"`
+
+	// Selected The requested file with its patch; absent when no path was requested.
+	Selected *RunChange `json:"selected,omitempty"`
 
 	// State Unavailable provenance and worktrees are distinct from a real empty diff.
 	State RunChangesState `json:"state"`
+
+	// Totals Present when the worktree was read.
+	Totals *RunChangeTotals `json:"totals,omitempty"`
 
 	// Worktree Expected owned run worktree; never created by this read.
 	Worktree string `json:"worktree"`
@@ -2082,6 +2138,9 @@ type ApproveRunDesignParams struct {
 type GetRunChangesParams struct {
 	// Path Return the patch for this changed file in addition to the metadata list.
 	Path string `form:"path,omitempty" json:"path,omitempty"`
+
+	// Context Unchanged lines around each change in the selected patch, passed to `git diff -U`. 3 to 500, or `all` for the whole file. Default 3.
+	Context string `form:"context,omitempty" json:"context,omitempty"`
 }
 
 // StopRunEnvironmentParams defines parameters for StopRunEnvironment.
@@ -3518,6 +3577,14 @@ func (siw *ServerInterfaceWrapper) GetRunChanges(w http.ResponseWriter, r *http.
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "context" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "context", r.URL.Query(), &params.Context, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "context", Err: err})
 		return
 	}
 

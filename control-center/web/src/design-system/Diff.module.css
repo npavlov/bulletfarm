@@ -68,6 +68,21 @@
   white-space: nowrap;
 }
 
+.scope {
+  color: var(--bf-text-muted);
+  font: 500 var(--bf-text-xs) / var(--bf-leading-tight) var(--bf-font-data);
+  white-space: nowrap;
+}
+
+/* Copy, wrap, viewed: the end of the header, wrapping under the path on a phone. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2);
+  margin-left: auto;
+}
+
 .note {
   margin: 0;
   padding: var(--bf-space-3);
@@ -106,6 +121,32 @@
   background: var(--bf-surface);
   color: var(--bf-text-muted);
   white-space: pre;
+  outline: var(--bf-border-width) solid transparent;
+  scroll-margin-top: var(--bf-space-7);
+}
+
+.hunk td:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+/* Unchanged lines left out: a count and the buttons that reveal them. */
+.gap td {
+  padding: 0 var(--bf-space-3);
+  background: var(--bf-surface);
+  color: var(--bf-text-muted);
+}
+
+.gapInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-1) var(--bf-space-2);
+  min-height: var(--bf-control-sm);
+}
+
+.gapWords {
+  margin-right: var(--bf-space-2);
+  font-family: var(--bf-font-text);
 }
 
 tbody + tbody .hunk td {
@@ -128,6 +169,22 @@ tbody + tbody .hunk td {
   user-select: none;
 }
 
+/* Line numbers that link: they look like numbers and are not copied. */
+.numButton {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.numButton:hover {
+  color: var(--bf-text);
+  text-decoration: underline;
+}
+
 .sign {
   width: 1%;
   padding: 0 var(--bf-space-1);
@@ -139,6 +196,16 @@ tbody + tbody .hunk td {
 .code {
   padding: 0 var(--bf-space-3) 0 var(--bf-space-1);
   white-space: pre;
+}
+
+/* Wrap: long lines break instead of scrolling sideways. */
+.table[data-wrap="true"] {
+  width: 100%;
+}
+
+.table[data-wrap="true"] .code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* An empty line keeps its height. */
@@ -153,6 +220,28 @@ tbody + tbody .hunk td {
 
 .line[data-kind="del"] td {
   background: var(--bf-diff-del);
+}
+
+/* A deep-linked line: its own tint, an accent edge and a hidden word, never colour alone. */
+.line[data-target="true"] td {
+  background: var(--bf-diff-target);
+  scroll-margin: var(--bf-space-7);
+}
+
+.line[data-target="true"] td:first-child {
+  box-shadow: inset var(--bf-border-width) 0 0 var(--bf-accent);
+}
+
+/* Changed words inside a line (word-level highlight): a stronger tint and an underline. */
+.line[data-kind="add"] ins,
+.line[data-kind="del"] del {
+  background: var(--bf-diff-add-word);
+  text-decoration: underline;
+  text-decoration-thickness: var(--bf-border-width);
+}
+
+.line[data-kind="del"] del {
+  background: var(--bf-diff-del-word);
 }
 
 @media (max-width: 40rem), (pointer: coarse) {

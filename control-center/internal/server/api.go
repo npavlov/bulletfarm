@@ -143,7 +143,10 @@ func (a *api) GetRun(ctx context.Context, req apigen.GetRunRequestObject) (apige
 }
 
 func (a *api) GetRunChanges(ctx context.Context, req apigen.GetRunChangesRequestObject) (apigen.GetRunChangesResponseObject, error) {
-	changes, err := a.source.GetRunChanges(ctx, req.RunId, req.Params.Path)
+	changes, err := a.source.GetRunChanges(ctx, req.RunId, req.Params.Path, req.Params.Context)
+	if errors.Is(err, livestate.ErrInvalidChangeContext) {
+		return apigen.GetRunChanges400JSONResponse{Error: "bad_request", Message: "Context must be 3 to 500 lines, or all."}, nil
+	}
 	if errors.Is(err, livestate.ErrNotFound) {
 		return apigen.GetRunChanges404JSONResponse{Error: "not_found", Message: "No run with id " + strconv.Quote(req.RunId) + "."}, nil
 	}

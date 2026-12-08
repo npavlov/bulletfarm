@@ -105,6 +105,11 @@ const pairs: [string, string, number][] = [
   ["--bf-text", "--bf-diff-del", TEXT],
   ["--bf-text-muted", "--bf-diff-add", TEXT],
   ["--bf-text-muted", "--bf-diff-del", TEXT],
+  // Changed words inside a line, and a deep-linked line with its numbers
+  ["--bf-text", "--bf-diff-add-word", TEXT],
+  ["--bf-text", "--bf-diff-del-word", TEXT],
+  ["--bf-text", "--bf-diff-target", TEXT],
+  ["--bf-text-muted", "--bf-diff-target", TEXT],
   // Chart series against the panel and the page
   ...["--bf-chart-1", "--bf-chart-2", "--bf-chart-3", "--bf-chart-4"].flatMap((series) =>
     ["--bf-surface", "--bf-bg"].map((bg) => [series, bg, UI] as [string, string, number]),

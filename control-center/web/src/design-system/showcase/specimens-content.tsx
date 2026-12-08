@@ -1,12 +1,20 @@
 /*
- * Specimens for the content components: Markdown, Disclosure and Diff.
+ * Specimens for the content components: Markdown, Disclosure, Diff and ChangeTree.
  * Invented example data only.
  */
+import { useState } from "react";
+import { ChangeTree } from "../ChangeTree";
+import type { ChangeTreeFile } from "../changeTreeModel";
+import { Checkbox } from "../Checkbox";
 import { Diff } from "../Diff";
 import { Disclosure } from "../Disclosure";
+import { IconButton } from "../IconButton";
 import { Markdown } from "../Markdown";
 import { Mono } from "../Mono";
+import { Pill } from "../Pill";
+import { Row } from "../Row";
 import { Stack } from "../Stack";
+import { Switch } from "../Switch";
 import type { Specimen } from "./specimens";
 
 const spec = `# Gift cards at checkout
@@ -151,6 +159,73 @@ index 81aa0b2..3c4d9e1 100644
  }
 `;
 
+/** Two changes far apart in one file, and the same file with every unchanged line: what a full-context read returns. */
+const shipping = `@@ -3,3 +3,3 @@ export function shippingFor(cart: Cart): number {
+ const base = 450;
+-const express = 900;
++const express = 950;
+ const free = 10000;
+@@ -40,3 +40,4 @@ export function shippingFor(cart: Cart): number {
+ if (cart.subtotal >= free) return 0;
++if (cart.giftCard) return base;
+ return cart.express ? express : base;
+ }
+`;
+const shippingFull = `@@ -1,44 +1,45 @@
+${Array.from({ length: 44 }, (_, i) =>
+  i === 3 ? "-const express = 900;\n+const express = 950;" : i === 40 ? "+if (cart.giftCard) return base;\n return cart.express ? express : base;" : ` // shipping rule ${i + 1}`,
+).join("\n")}
+`;
+
+const changedFiles: ChangeTreeFile[] = [
+  { id: "specs/gift-cards/design.md", path: "specs/gift-cards/design.md", status: "added", added: 120, removed: 0, scope: "untracked" },
+  { id: "specs/gift-cards/questions.md", path: "specs/gift-cards/questions.md", status: "added", added: 23, removed: 0, viewed: true },
+  { id: "src/checkout/total.ts", path: "src/checkout/total.ts", status: "modified", added: 8, removed: 3, scope: "uncommitted" },
+  { id: "src/checkout/giftCard.ts", path: "src/checkout/giftCard.ts", status: "added", added: 6, removed: 0, viewed: true },
+  { id: "src/checkout/OrderSummary.tsx", path: "src/checkout/OrderSummary.tsx", oldPath: "src/checkout/summary.tsx", status: "renamed", added: 1, removed: 1, changedSinceViewed: true },
+  { id: "src/legacy/coupons.ts", path: "src/legacy/coupons.ts", status: "deleted", added: 0, removed: 2 },
+  { id: "public/gift-card.png", path: "public/gift-card.png", status: "modified", binary: true },
+];
+
+function ChangeTreeDemo({ groupBy }: { groupBy: "folder" | "flat" }) {
+  const [selected, setSelected] = useState("src/checkout/total.ts");
+  return (
+    <ChangeTree
+      label={groupBy === "folder" ? "Changed files by folder" : "Changed files by path"}
+      files={changedFiles}
+      groupBy={groupBy}
+      pinned={{ label: "specs/gift-cards", prefix: "specs/gift-cards" }}
+      selectedId={selected}
+      onSelect={setSelected}
+    />
+  );
+}
+
+function DiffViewerDemo() {
+  const [wrap, setWrap] = useState(false);
+  const [viewed, setViewed] = useState(false);
+  const [context, setContext] = useState<string>();
+  return (
+    <Diff
+      path="src/checkout/shipping.ts"
+      patch={shipping}
+      scope="uncommitted"
+      wrap={wrap}
+      targetLines={{ side: "new", from: 41 }}
+      onLineSelect={() => undefined}
+      contextPatch={context}
+      onRequestContext={() => setContext(shippingFull)}
+      actions={
+        <>
+          <IconButton icon="copy" size="sm" tone="ghost" label="Copy path" />
+          <Switch label="Wrap" checked={wrap} onChange={setWrap} />
+          <Checkbox label="Viewed" checked={viewed} onChange={setViewed} />
+        </>
+      }
+    />
+  );
+}
+
 export const contentSpecimens: Specimen[] = [
   {
     name: "Markdown",
@@ -186,6 +261,24 @@ export const contentSpecimens: Specimen[] = [
         <Diff path="src/checkout/OrderSummary.tsx" oldPath="src/checkout/summary.tsx" status="renamed" patch={renamed} />
         <Diff path="public/gift-card.png" status="added" patch="" binary />
         <Diff path="src/legacy/coupons.ts" status="deleted" patch={"@@ -1,2 +0,0 @@\n-export const coupons = [];\n-export default coupons;\n"} defaultCollapsed />
+        <DiffViewerDemo />
+      </Stack>
+    ),
+  },
+  {
+    name: "ChangeTree",
+    note: "A run's changed files, to move between diffs. Folder mode compresses single-child folders and totals them, the spec folder pinned first; flat mode lists paths. Status as a letter with its word, counts, a dot for not committed, a check for viewed and ↻ for changed since viewed. Arrows move, Left and Right fold, Enter opens.",
+    render: () => (
+      <Stack>
+        <Row gap={2}>
+          <Pill tone="ok" form="letter">added</Pill>
+          <Pill tone="idle" form="letter">modified</Pill>
+          <Pill tone="bad" form="letter">deleted</Pill>
+          <Pill tone="idle" form="letter">renamed</Pill>
+          <Pill tone="idle" form="letter">binary</Pill>
+        </Row>
+        <ChangeTreeDemo groupBy="folder" />
+        <ChangeTreeDemo groupBy="flat" />
       </Stack>
     ),
   },

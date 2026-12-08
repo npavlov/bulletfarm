@@ -57,6 +57,7 @@ func newFake() *gcexec.Fake {
 	f.Set("order list --json", orderList)
 	f.Set("bulletfarm changes bf-run-1 --json", `{"runId":"bf-run-1","state":"ready","baseCommit":"abc","worktree":"/tmp/run","files":[{"path":"main.go","oldPath":"","status":"modified","binary":false}]}`)
 	f.Set("bulletfarm changes bf-run-1 --path main.go --json", `{"runId":"bf-run-1","state":"ready","baseCommit":"abc","worktree":"/tmp/run","files":[],"selected":{"path":"main.go","oldPath":"","status":"modified","binary":false,"patch":"+new"}}`)
+	f.Set("bulletfarm changes bf-run-1 --path main.go --context all --json", `{"runId":"bf-run-1","state":"ready","baseCommit":"abc","worktree":"/tmp/run","files":[],"selected":{"path":"main.go","oldPath":"","status":"modified","binary":false,"scope":"committed","patch":"+all"}}`)
 	f.SetResponse("bulletfarm changes bf-missing --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 2, Stderr: "changes: run bf-missing not found"}})
 	f.SetResponse("bulletfarm changes bf-run-1 --path nope --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 2, Stderr: "changes: path is not changed in run bf-run-1: nope"}})
 	return f
@@ -148,8 +149,15 @@ func TestGetRunChanges(t *testing.T) {
 	if code := getJSON(t, srv.URL+"/api/v1/runs/bf-run-1/changes", &changes); code != 200 || len(changes.Files) != 1 || changes.Files[0].Path != "main.go" {
 		t.Fatalf("changes: %d %+v", code, changes)
 	}
-	if code := getJSON(t, srv.URL+"/api/v1/runs/bf-run-1/changes?path=main.go", &changes); code != 200 || changes.Selected.Patch != "+new" {
+	if changes.Selected != nil {
+		t.Fatalf("list read carries a selected file: %+v", changes.Selected)
+	}
+	if code := getJSON(t, srv.URL+"/api/v1/runs/bf-run-1/changes?path=main.go", &changes); code != 200 || changes.Selected == nil || changes.Selected.Patch != "+new" {
 		t.Fatalf("selected patch: %d %+v", code, changes)
+	}
+	changes = apigen.RunChanges{}
+	if code := getJSON(t, srv.URL+"/api/v1/runs/bf-run-1/changes?path=main.go&context=all", &changes); code != 200 || changes.Selected == nil || changes.Selected.Patch != "+all" {
+		t.Fatalf("patch with full context: %d %+v", code, changes)
 	}
 	var problem apigen.Error
 	if code := getJSON(t, srv.URL+"/api/v1/runs/bf-missing/changes", &problem); code != 404 || problem.Error != "not_found" {
@@ -157,6 +165,10 @@ func TestGetRunChanges(t *testing.T) {
 	}
 	if code := getJSON(t, srv.URL+"/api/v1/runs/bf-run-1/changes?path=nope", &problem); code != 400 || problem.Error != "bad_request" {
 		t.Fatalf("invalid path: %d %+v", code, problem)
+	}
+	problem = apigen.Error{}
+	if code := getJSON(t, srv.URL+"/api/v1/runs/bf-run-1/changes?path=main.go&context=900", &problem); code != 400 || problem.Error != "bad_request" {
+		t.Fatalf("invalid context: %d %+v", code, problem)
 	}
 }
 
