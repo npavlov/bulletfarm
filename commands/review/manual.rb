@@ -1,4 +1,5 @@
 require 'uri'
+require 'tmpdir'
 require_relative '../review-sweep/sweep'
 
 def eligible_target(change)
@@ -16,9 +17,26 @@ rescue URI::InvalidURIError
   raise UsageError, 'invalid change URL'
 end
 
+# Previews unsaved automation settings: the same order file the save would
+# write, validated by the same checker, swept as a dry run from a private
+# staging directory that gc never scans. Nothing is written to the city.
+def preview_settings(city, rigs, name, raw)
+  settings = JSON.parse(raw)
+  Dir.mktmpdir('bf-review-preview-') do |stage|
+    manager = ReviewOrders.new(stage)
+    path = File.join(stage, name + '.toml')
+    File.write(path, manager.set_enabled(manager.settings_order(name, settings), true))
+    output, status = Open3.capture2e('/bin/bash', ReviewOrders::CHECKER, 'validate', path)
+    raise UsageError, output.strip.gsub(stage + '/', '') unless status.success?
+    ReviewSweep.new(city, stage, name, rigs).run(number: nil, watch: nil, force: false, dry_run: true)
+  end
+rescue JSON::ParserError => e
+  raise UsageError, "settings are not JSON: #{e.message}"
+end
+
 begin
   city, rigs, json = ARGV.shift(3)
-  order = change = nil
+  order = change = settings = nil
   force = dry_run = false
   until ARGV.empty?
     arg = ARGV.shift
@@ -28,12 +46,19 @@ begin
     when '--order'
       order = ARGV.shift
       raise UsageError, 'expected a review order name' unless order && /\Areview-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?\z/.match?(order)
+    when '--settings'
+      settings = ARGV.shift
+      raise UsageError, 'expected settings JSON' unless settings
     else
       raise UsageError, 'expected one change' if change || arg.start_with?('-')
       change = arg
     end
   end
-  raise UsageError, 'specify a change, or use --order NAME --dry-run' unless change || (order && dry_run && !force)
+  if settings
+    raise UsageError, '--settings previews only: use --dry-run without a change or --force' if change || force || !dry_run
+  else
+    raise UsageError, 'specify a change, or use --order NAME --dry-run' unless change || (order && dry_run && !force)
+  end
   watch = number = nil
   if change
     if /\A[1-9][0-9]*\z/.match?(change)
@@ -44,18 +69,22 @@ begin
     end
   end
   dir = File.join(city, 'orders')
-  raise UsageError, 'no review orders in this city' unless File.directory?(dir)
-  unless order
-    orders = File.open(dir) do |lock|
-      lock.flock(File::LOCK_SH)
-      ReviewOrders.new(dir).read_orders
+  if settings
+    result = preview_settings(city, rigs, order || 'review-preview', settings)
+  else
+    raise UsageError, 'no review orders in this city' unless File.directory?(dir)
+    unless order
+      orders = File.open(dir) do |lock|
+        lock.flock(File::LOCK_SH)
+        ReviewOrders.new(dir).read_orders
+      end
+      found = orders.find { |row| %w[forge host repository].map { |k| row.fetch(k).downcase }.join('/') == watch }
+      raise UsageError, 'no order watches this repository' unless found
+      order = found.fetch('name')
     end
-    found = orders.find { |row| %w[forge host repository].map { |k| row.fetch(k).downcase }.join('/') == watch }
-    raise UsageError, 'no order watches this repository' unless found
-    order = found.fetch('name')
+    raise UsageError, "unknown order #{order}" unless File.file?(File.join(dir, order + '.toml'))
+    result = ReviewSweep.new(city, dir, order, rigs).run(number: number, watch: watch, force: force, dry_run: dry_run)
   end
-  raise UsageError, "unknown order #{order}" unless File.file?(File.join(dir, order + '.toml'))
-  result = ReviewSweep.new(city, dir, order, rigs).run(number: number, watch: watch, force: force, dry_run: dry_run)
   if json == '1'
     puts JSON.generate(result)
   else

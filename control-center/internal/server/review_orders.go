@@ -17,7 +17,15 @@ func (a *api) ListReviewOrders(ctx context.Context, req apigen.ListReviewOrdersR
 		}
 		return nil, err
 	}
-	return apigen.ListReviewOrders200JSONResponse{Orders: orders}, nil
+	// The paused banner polls every view; it needs no activity.
+	if req.Params.PausedOnly || len(orders) == 0 {
+		return apigen.ListReviewOrders200JSONResponse{Orders: orders}, nil
+	}
+	runs, unavailable := a.runsByName(ctx, "review")
+	for i := range orders {
+		orders[i].LastActivityAt, orders[i].LastOutcome, orders[i].LastRunId = livestate.LastActivity(runs[orders[i].Name])
+	}
+	return apigen.ListReviewOrders200JSONResponse{Orders: orders, ActivityUnavailable: unavailable}, nil
 }
 
 func (a *api) CreateReviewOrder(ctx context.Context, req apigen.CreateReviewOrderRequestObject) (apigen.CreateReviewOrderResponseObject, error) {

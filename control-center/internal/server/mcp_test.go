@@ -287,6 +287,24 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("set_qa_order_enabled", map[string]any{"name": "qa-demo", "enabled": true})
 	call("set_qa_order_enabled", map[string]any{"name": "qa-demo", "enabled": false})
 	call("remove_qa_order", map[string]any{"name": "qa-demo"})
+	f.Set("bulletfarm review-sweep review-demo --json", `{"order":"review-demo","status":"started","message":"Started 1 review.","runs":[{"number":7,"runId":"rv-1"}]}`)
+	f.Set("bulletfarm qa-sweep qa-demo --json", `{"order":"qa-demo","status":"disabled","message":"The automation is disabled.","runs":[]}`)
+	f.Set("bd list --all --include-ephemeral --include-gates --limit 0 --json --type convoy --has-metadata-key bf.qa_order",
+		`[{"id":"qa-run","status":"open","created_at":"2026-12-02T10:00:00Z","metadata":{"bf.qa_order":"qa-demo","bf.qa_state":"running"}}]`)
+	swept := call("sweep_review_order", map[string]any{"name": "review-demo"})
+	if raw, _ := json.Marshal(swept.StructuredContent); !strings.Contains(string(raw), `"runId":"rv-1"`) {
+		t.Fatalf("sweep_review_order: %s", raw)
+	}
+	call("sweep_qa_order", map[string]any{"name": "qa-demo"})
+	qaRuns := call("list_qa_order_runs", map[string]any{"name": "qa-demo", "limit": 5})
+	if raw, _ := json.Marshal(qaRuns.StructuredContent); !strings.Contains(string(raw), `"id":"qa-run"`) {
+		t.Fatalf("list_qa_order_runs: %s", raw)
+	}
+	f.Set(`bulletfarm review --order review-draft --dry-run --settings {"caps":{},"filters":{},"forge":"github","repository":"example/widgets"} --json`,
+		`{"order":"review-draft","status":"preview","changes":[]}`)
+	call("dispatch_review", map[string]any{"order": "review-draft", "dryRun": true, "settings": map[string]any{"forge": "github", "repository": "example/widgets"}})
+	call("list_review_history", map[string]any{"order": "review-demo"})
+	call("get_usage", map[string]any{"group": "day", "from": "2026-12-01", "to": "2026-12-07"})
 	call("list_stale_worktrees", map[string]any{})
 	call("clean_stale_worktrees", map[string]any{})
 	backup := call("back_up_database", map[string]any{})

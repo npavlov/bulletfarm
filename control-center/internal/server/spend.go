@@ -28,7 +28,7 @@ func (a *api) GetUsageReport(ctx context.Context, req apigen.GetUsageReportReque
 
 func (a *api) GetUsage(ctx context.Context, req apigen.GetUsageRequestObject) (apigen.GetUsageResponseObject, error) {
 	s, ok := a.store.(interface {
-		Usage(context.Context, string, string, []apigen.ModelPrice) ([]apigen.UsageGroup, error)
+		Usage(context.Context, string, store.UsageFilter, []apigen.ModelPrice) ([]apigen.UsageGroup, error)
 	})
 	if !ok {
 		return nil, errors.New("usage store unavailable")
@@ -41,8 +41,8 @@ func (a *api) GetUsage(ctx context.Context, req apigen.GetUsageRequestObject) (a
 	if group == "" {
 		group = "day"
 	}
-	rows, err := s.Usage(ctx, group, req.Params.Run, prices)
-	if errors.Is(err, store.ErrUsageGroup) {
+	rows, err := s.Usage(ctx, group, store.UsageFilter{Run: req.Params.Run, From: req.Params.From, To: req.Params.To}, prices)
+	if errors.Is(err, store.ErrUsageGroup) || errors.Is(err, store.ErrUsageRange) {
 		return apigen.GetUsage400JSONResponse{Error: "bad_request", Message: err.Error()}, nil
 	}
 	return apigen.GetUsage200JSONResponse(rows), err

@@ -12,4 +12,4 @@ if [ "$#" -ne 1 ] || ! [[ "$1" =~ ^qa-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$ ]]; th
   exit 2
 fi
 city="$(bf_city_dir)" || exit 2
-exec ruby --disable-gems "$dir/sweep.rb" "$city" "${ORDER_DIR:-$city/orders}" "$1" "$(bf_site_rigs "$city")"
+exec ruby --disable-gems "$dir/sweep.rb" "$city" "${ORDER_DIR:-$city/orders}" "$1" "$(bf_site_rigs "$city")" "$BF_JSON"

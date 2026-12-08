@@ -13,8 +13,10 @@ import (
 )
 
 type ReviewHistoryReader interface {
-	ReviewHistory(context.Context, int, int, ...apigen.ModelPrice) ([]store.ReviewHistoryEntry, error)
+	ReviewHistory(context.Context, string, int, int, ...apigen.ModelPrice) ([]store.ReviewHistoryEntry, error)
 }
+
+var reviewOrderName = regexp.MustCompile(`^review-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$`)
 
 var reviewHost = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$`)
 
@@ -56,6 +58,9 @@ func (a *api) ListReviewHistory(ctx context.Context, req apigen.ListReviewHistor
 	if limit < 1 || limit > 100 || offset < 0 {
 		return apigen.ListReviewHistory400JSONResponse{Error: "bad_request", Message: "Use a limit from 1 to 100 and a nonnegative offset."}, nil
 	}
+	if req.Params.Order != "" && !reviewOrderName.MatchString(req.Params.Order) {
+		return apigen.ListReviewHistory400JSONResponse{Error: "bad_request", Message: "Name a Code Review automation such as review-widgets."}, nil
+	}
 	history, ok := a.store.(ReviewHistoryReader)
 	if !ok {
 		return nil, errors.New("review history unavailable")
@@ -64,7 +69,7 @@ func (a *api) ListReviewHistory(ctx context.Context, req apigen.ListReviewHistor
 	if err != nil {
 		return nil, err
 	}
-	rows, err := history.ReviewHistory(ctx, limit+1, offset, rates...)
+	rows, err := history.ReviewHistory(ctx, req.Params.Order, limit+1, offset, rates...)
 	if err != nil {
 		return nil, err
 	}

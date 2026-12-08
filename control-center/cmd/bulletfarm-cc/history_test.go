@@ -27,7 +27,7 @@ func TestHistoryRefreshReadsConfiguredRigStores(t *testing.T) {
 	if err := importRigHistory(ctx, st, source); err == nil {
 		t.Fatal("offline rig error lost")
 	}
-	rows, err := st.ReviewHistory(ctx, 5, 0)
+	rows, err := st.ReviewHistory(ctx, "", 5, 0)
 	if err != nil || len(rows) != 1 || rows[0].ID != "r" {
 		t.Fatalf("healthy rig missing: %v %v", rows, err)
 	}

@@ -34,20 +34,23 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `createRunTerminalSession` | `terminal RUN --json` |
 | `streamRunTerminal` | `terminal RUN` |
 | `launchRunTerminal` | `terminal RUN --open shell` or `terminal RUN --open ide` |
-| `dispatchReview` | `review URL` |
-| `listReviewHistory` | `review-history` |
-| `listReviewOrders` | `order list` |
+| `dispatchReview` | `review URL` or `review --settings JSON --dry-run` |
+| `listReviewHistory` | `review-history --order NAME` |
+| `listReviewOrders` | `order list --activity` |
 | `createReviewOrder` | `order create NAME --file PATH` |
 | `editReviewOrder` | `order edit NAME --file PATH` |
 | `removeReviewOrder` | `order remove NAME` |
 | `setReviewOrderEnabled` | `order enable NAME` or `order disable NAME` |
-| `listQaOrders` | `qa-order list` |
+| `sweepReviewOrder` | `review-sweep NAME --json` |
+| `listQaOrders` | `qa-order list --activity` |
 | `createQaOrder` | `qa-order create NAME --file PATH` |
 | `editQaOrder` | `qa-order edit NAME --file PATH` |
 | `removeQaOrder` | `qa-order remove NAME` |
 | `setQaOrderEnabled` | `qa-order enable NAME` or `qa-order disable NAME` |
+| `sweepQaOrder` | `qa-sweep NAME --json` |
+| `listQaOrderRuns` | `qa-order runs NAME` |
 | `listOrders` | `order scheduled` |
-| `getUsage` | `tokens` |
+| `getUsage` | `tokens --from DAY --to DAY` |
 | `getUsageReport` | `tokens report [RUN]` |
 | `getBudgets` | `budget show` |
 | `setBudget` | `budget set run TOKENS` or `budget inherit RUN` |

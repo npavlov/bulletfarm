@@ -1,1 +1,4 @@
 description = "Run one Code Review order sweep over open pull or merge requests"
+
+[bulletfarm]
+json = true

@@ -8,8 +8,13 @@ set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 if [ "$BF_HELP" = 1 ]; then cat "$dir/help.md"; exit 0; fi
 limit=50
 offset=0
+order=
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --order)
+      if [ "$#" -lt 2 ] || ! [[ "$2" =~ ^review-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$ ]]; then cat "$dir/help.md" >&2; exit 2; fi
+      order="$2"
+      shift 2 ;;
     --limit|--offset)
       if [ "$#" -lt 2 ] || ! [[ "$2" =~ ^[0-9]+$ ]]; then cat "$dir/help.md" >&2; exit 2; fi
       if [ "$1" = --limit ]; then
@@ -22,7 +27,9 @@ while [ "$#" -gt 0 ]; do
     *) cat "$dir/help.md" >&2; exit 2 ;;
   esac
 done
-result="$(bf_api_request GET "/api/v1/review-history?limit=$limit&offset=$offset")"
+query="limit=$limit&offset=$offset"
+if [ -n "$order" ]; then query="$query&order=$order"; fi
+result="$(bf_api_request GET "/api/v1/review-history?$query")"
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
 printf '%s\n' "$result" | jq -r 'if (.reviews | length) == 0 then "No completed reviews."
   else (["CHANGE","VERDICT","LANES","FINDINGS","POSTED","TOKENS","COST (USD)","LINK"],

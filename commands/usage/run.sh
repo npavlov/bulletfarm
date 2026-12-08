@@ -34,11 +34,16 @@ if [ "${1:-}" = report ]; then
 fi
 group=day
 run=
+from=
+to=
+day='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 while [ "$#" -gt 0 ]; do
   if [ "$#" -lt 2 ]; then cat "$dir/help.md" >&2; exit 2; fi
   case "$1" in
     --group) group="$2" ;;
     --run) run="$2" ;;
+    --from) [[ "$2" =~ $day ]] || { cat "$dir/help.md" >&2; exit 2; }; from="$2" ;;
+    --to) [[ "$2" =~ $day ]] || { cat "$dir/help.md" >&2; exit 2; }; to="$2" ;;
     *) cat "$dir/help.md" >&2; exit 2 ;;
   esac
   shift 2
@@ -46,6 +51,8 @@ done
 case "$group" in day|track|role|model|run) ;; unit) [ -n "$run" ] || { cat "$dir/help.md" >&2; exit 2; } ;; *) cat "$dir/help.md" >&2; exit 2 ;; esac
 query="group=$group"
 if [ -n "$run" ]; then query="$query&run=$(jq -rn --arg run "$run" '$run|@uri')"; fi
+if [ -n "$from" ]; then query="$query&from=$from"; fi
+if [ -n "$to" ]; then query="$query&to=$to"; fi
 result="$(bf_api_request GET "/api/v1/usage?$query")"
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
 printf '%s\n' "$result" | jq -r 'if length==0 then "No recorded usage." else

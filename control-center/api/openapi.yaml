@@ -232,6 +232,14 @@ paths:
           in: query
           description: Restrict to this convoy. Required for unit groups.
           schema: { type: string }
+        - name: from
+          in: query
+          description: First UTC day to include (YYYY-MM-DD). Left out, the range is open at the start.
+          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        - name: to
+          in: query
+          description: Last UTC day to include (YYYY-MM-DD). Left out, the range is open at the end.
+          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
       responses:
         "200":
           description: Groups of observed usage. Cost is null when observations are unpriced.
@@ -239,7 +247,7 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/UsageGroup" } }
         "400":
-          description: Invalid grouping.
+          description: Invalid grouping or date range.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -608,6 +616,10 @@ paths:
       parameters:
         - { in: query, name: limit, schema: { type: integer, default: 50, minimum: 1, maximum: 100, x-go-type-skip-optional-pointer: false } }
         - { in: query, name: offset, schema: { type: integer, default: 0, minimum: 0, x-go-type-skip-optional-pointer: false } }
+        - name: order
+          in: query
+          description: Only reviews started by this Code Review automation (order name).
+          schema: { type: string, pattern: "^review-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
       responses:
         "200":
           description: Reviews and recorded usage from the derived history.
@@ -620,7 +632,7 @@ paths:
                   reviews: { type: array, items: { $ref: "#/components/schemas/ReviewHistoryEntry" } }
                   hasMore: { type: boolean }
         "400":
-          description: Invalid page bounds.
+          description: Invalid page bounds or automation name.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -636,7 +648,7 @@ paths:
           schema: { type: boolean }
       responses:
         "200":
-          description: Automation status from the city's order files.
+          description: Automation status from the city's order files, with each automation's last run read from the rig's beads.
           content:
             application/json:
               schema:
@@ -646,6 +658,7 @@ paths:
                   orders:
                     type: array
                     items: { $ref: "#/components/schemas/ReviewOrder" }
+                  activityUnavailable: { type: string, description: "Why last activity could not be read; the orders are still listed. Empty when it was read." }
         "502":
           $ref: "#/components/responses/UpstreamError"
   /api/v1/review-orders/{name}:
@@ -735,6 +748,29 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/review-orders/{name}/sweep:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^review-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
+    post:
+      operationId: sweepReviewOrder
+      tags: [orders]
+      summary: Run one sweep of an enabled Code Review automation now. Starts reviews of eligible changes and spends tokens.
+      responses:
+        "200":
+          description: What the sweep did. A disabled, paused or busy automation starts nothing and says why.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderSweepResult" }
+        "400":
+          description: The automation name is invalid or it does not exist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/qa-orders:
     get:
       operationId: listQaOrders
@@ -742,7 +778,7 @@ paths:
       summary: AI Manual QA automations (QA orders), including disabled ones.
       responses:
         "200":
-          description: Automation status from the city's validated QA order files.
+          description: Automation status from the city's validated QA order files, with each automation's last run read from the rig's beads.
           content:
             application/json:
               schema:
@@ -750,6 +786,7 @@ paths:
                 required: [orders]
                 properties:
                   orders: { type: array, items: { $ref: "#/components/schemas/QaOrder" } }
+                  activityUnavailable: { type: string, description: "Why last activity could not be read; the orders are still listed. Empty when it was read." }
         "502":
           $ref: "#/components/responses/UpstreamError"
   /api/v1/qa-orders/{name}:
@@ -827,6 +864,56 @@ paths:
         "204": { description: Order updated. }
         "400":
           description: The automation or requested change is invalid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+  /api/v1/qa-orders/{name}/sweep:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^qa-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
+    post:
+      operationId: sweepQaOrder
+      tags: [orders]
+      summary: Run one sweep of an enabled AI Manual QA automation now. Starts QA for changes that became ready for review and spends tokens.
+      responses:
+        "200":
+          description: What the sweep did. A disabled or busy automation starts nothing and says why.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderSweepResult" }
+        "400":
+          description: The automation name is invalid or it does not exist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+  /api/v1/qa-orders/{name}/runs:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^qa-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
+    get:
+      operationId: listQaOrderRuns
+      tags: [orders]
+      summary: AI Manual QA runs this automation started, newest first, read from the rig's beads.
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, default: 50, minimum: 1, maximum: 100, x-go-type-skip-optional-pointer: false } }
+      responses:
+        "200":
+          description: The automation's runs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs]
+                properties:
+                  runs: { type: array, items: { $ref: "#/components/schemas/AutomationRun" } }
+        "400":
+          description: Invalid automation name or limit.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2093,6 +2180,10 @@ components:
         change: { type: string, description: "Pull/merge request URL or a positive change number." }
         force: { type: boolean, default: false }
         dryRun: { type: boolean, default: false }
+        settings:
+          allOf: [{ $ref: "#/components/schemas/ReviewOrderSettings" }]
+          x-go-type-skip-optional-pointer: false
+          description: "Unsaved automation settings to preview with dryRun, before the automation is saved. Not with a change or force; order, when given, names the preview."
     ReviewDispatchResult:
       type: object
       required: [order, status, changes]
@@ -2148,6 +2239,42 @@ components:
           properties:
             name: { type: string }
             enabled: { type: boolean }
+            lastActivityAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: "When this automation's most recent run finished, or started while it is still running. Absent when it has none." }
+            lastOutcome: { $ref: "#/components/schemas/AutomationOutcome" }
+            lastRunId: { type: string, description: The run (bead id) of that most recent run. }
+    AutomationOutcome:
+      type: string
+      description: "How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled."
+      enum: [running, passed, failed, finished, blocked, canceled]
+    AutomationRun:
+      type: object
+      required: [id, outcome, startedAt]
+      properties:
+        id: { type: string, description: "Run id (bead id); the run opens at /runs/ID." }
+        outcome: { $ref: "#/components/schemas/AutomationOutcome" }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false }
+        changeNumber: { type: integer }
+        changeUrl: { type: string }
+        summary: { type: string }
+    OrderSweepResult:
+      type: object
+      required: [order, status, message, runs]
+      properties:
+        order: { type: string }
+        status:
+          type: string
+          enum: [started, disabled, paused, busy, limited]
+          description: "started: the sweep ran (runs may be empty); disabled: the automation is off; paused: it paused itself after failures; busy: another sweep holds it; limited: its parallel limit is reached."
+        message: { type: string, description: One sentence for a person. }
+        runs:
+          type: array
+          items:
+            type: object
+            required: [number, runId]
+            properties:
+              number: { type: integer, description: Pull or merge request number. }
+              runId: { type: string }
     ReviewOrderSettings:
       type: object
       required: [forge, repository]
@@ -2172,6 +2299,9 @@ components:
             name: { type: string }
             enabled: { type: boolean }
             pauseReason: { type: string }
+            lastActivityAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: "When this automation's most recent run finished, or started while it is still running. Absent when it has none." }
+            lastOutcome: { $ref: "#/components/schemas/AutomationOutcome" }
+            lastRunId: { type: string, description: The run (bead id) of that most recent run. }
     Order:
       type: object
       required: [name, scopedName, type, trigger, enabled]

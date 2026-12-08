@@ -4,11 +4,32 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
 
 var ErrUsageGroup = errors.New("choose day, track, role, model, run or unit; unit requires a run")
+
+// ErrUsageRange says a date range is not two UTC days in order.
+var ErrUsageRange = errors.New("give from and to as UTC days (YYYY-MM-DD), from not after to")
+
+// UsageFilter narrows usage to one run and to a range of UTC days, both inclusive.
+type UsageFilter struct {
+	Run, From, To string
+}
+
+func (f UsageFilter) valid() bool {
+	day := func(v string) bool {
+		if v == "" {
+			return true
+		}
+		_, err := time.Parse(time.DateOnly, v)
+		return err == nil
+	}
+	return day(f.From) && day(f.To) && (f.From == "" || f.To == "" || f.From <= f.To)
+}
 
 // Convoys can acquire a review record after the usage was collected. Code Review
 // roles identify reviews in flight, including sessions awaiting assignment.
@@ -25,7 +46,11 @@ const usageTracks = `, ` + witnessConvoys + `, classified AS (
 	FROM priced p LEFT JOIN witness w ON w.convoy=p.run_id
 )`
 
-func (s *Store) Usage(ctx context.Context, group, run string, prices []apigen.ModelPrice) ([]apigen.UsageGroup, error) {
+func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices []apigen.ModelPrice) ([]apigen.UsageGroup, error) {
+	if !f.valid() {
+		return nil, ErrUsageRange
+	}
+	run := f.Run
 	key, label, track := "", "k", "''"
 	order := "tokens DESC, k"
 	switch group {
@@ -53,11 +78,24 @@ func (s *Store) Usage(ctx context.Context, group, run string, prices []apigen.Mo
 	if err != nil {
 		return nil, err
 	}
-	filter := ""
+	var where []string
 	args := []any{string(rates)}
 	if run != "" {
-		filter = " WHERE u.run_id=?"
+		where = append(where, "u.run_id=?")
 		args = append(args, run)
+	}
+	// occurred_at is an RFC 3339 time or a bare day, so whole days compare as text.
+	if f.From != "" {
+		where = append(where, "u.occurred_at>=?")
+		args = append(args, f.From)
+	}
+	if f.To != "" {
+		where = append(where, "u.occurred_at<date(?,'+1 day')")
+		args = append(args, f.To)
+	}
+	filter := ""
+	if len(where) > 0 {
+		filter = " WHERE " + strings.Join(where, " AND ")
 	}
 	// key, track, label and order above are selected exclusively from fixed expressions.
 	q := pricedUsage + usageTracks + `, grouped AS (

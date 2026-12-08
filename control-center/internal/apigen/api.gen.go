@@ -102,6 +102,36 @@ func (e ArtifactGroupStatus) Valid() bool {
 	}
 }
 
+// Defines values for AutomationOutcome.
+const (
+	AutomationOutcomeBlocked  AutomationOutcome = "blocked"
+	AutomationOutcomeCanceled AutomationOutcome = "canceled"
+	AutomationOutcomeFailed   AutomationOutcome = "failed"
+	AutomationOutcomeFinished AutomationOutcome = "finished"
+	AutomationOutcomePassed   AutomationOutcome = "passed"
+	AutomationOutcomeRunning  AutomationOutcome = "running"
+)
+
+// Valid indicates whether the value is a known member of the AutomationOutcome enum.
+func (e AutomationOutcome) Valid() bool {
+	switch e {
+	case AutomationOutcomeBlocked:
+		return true
+	case AutomationOutcomeCanceled:
+		return true
+	case AutomationOutcomeFailed:
+		return true
+	case AutomationOutcomeFinished:
+		return true
+	case AutomationOutcomePassed:
+		return true
+	case AutomationOutcomeRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BudgetChangeScope.
 const (
 	BudgetChangeScopeDay     BudgetChangeScope = "day"
@@ -321,6 +351,33 @@ func (e OrderType) Valid() bool {
 	case Exec:
 		return true
 	case Formula:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrderSweepResultStatus.
+const (
+	OrderSweepResultStatusBusy     OrderSweepResultStatus = "busy"
+	OrderSweepResultStatusDisabled OrderSweepResultStatus = "disabled"
+	OrderSweepResultStatusLimited  OrderSweepResultStatus = "limited"
+	OrderSweepResultStatusPaused   OrderSweepResultStatus = "paused"
+	OrderSweepResultStatusStarted  OrderSweepResultStatus = "started"
+)
+
+// Valid indicates whether the value is a known member of the OrderSweepResultStatus enum.
+func (e OrderSweepResultStatus) Valid() bool {
+	switch e {
+	case OrderSweepResultStatusBusy:
+		return true
+	case OrderSweepResultStatusDisabled:
+		return true
+	case OrderSweepResultStatusLimited:
+		return true
+	case OrderSweepResultStatusPaused:
+		return true
+	case OrderSweepResultStatusStarted:
 		return true
 	default:
 		return false
@@ -1060,6 +1117,24 @@ type ArtifactStorage struct {
 	Status StorageReadStatus `json:"status"`
 }
 
+// AutomationOutcome How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
+type AutomationOutcome string
+
+// AutomationRun defines model for AutomationRun.
+type AutomationRun struct {
+	ChangeNumber int        `json:"changeNumber,omitempty"`
+	ChangeUrl    string     `json:"changeUrl,omitempty"`
+	FinishedAt   *time.Time `json:"finishedAt,omitempty"`
+
+	// Id Run id (bead id); the run opens at /runs/ID.
+	Id string `json:"id"`
+
+	// Outcome How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
+	Outcome   AutomationOutcome `json:"outcome"`
+	StartedAt time.Time         `json:"startedAt"`
+	Summary   string            `json:"summary,omitempty"`
+}
+
 // BudgetChange defines model for BudgetChange.
 type BudgetChange struct {
 	// Inherit Remove the named run override to inherit the city run limit.
@@ -1379,6 +1454,24 @@ type OrderList struct {
 	Orders []Order `json:"orders"`
 }
 
+// OrderSweepResult defines model for OrderSweepResult.
+type OrderSweepResult struct {
+	// Message One sentence for a person.
+	Message string `json:"message"`
+	Order   string `json:"order"`
+	Runs    []struct {
+		// Number Pull or merge request number.
+		Number int    `json:"number"`
+		RunId  string `json:"runId"`
+	} `json:"runs"`
+
+	// Status started: the sweep ran (runs may be empty); disabled: the automation is off; paused: it paused itself after failures; busy: another sweep holds it; limited: its parallel limit is reached.
+	Status OrderSweepResultStatus `json:"status"`
+}
+
+// OrderSweepResultStatus started: the sweep ran (runs may be empty); disabled: the automation is off; paused: it paused itself after failures; busy: another sweep holds it; limited: its parallel limit is reached.
+type OrderSweepResultStatus string
+
 // PairedDevice defines model for PairedDevice.
 type PairedDevice struct {
 	Current bool   `json:"current"`
@@ -1417,10 +1510,19 @@ type QaOrder struct {
 	Forge       QaOrderForge `json:"forge"`
 	Host        string       `json:"host,omitempty"`
 	Interval    string       `json:"interval,omitempty"`
-	Name        string       `json:"name"`
-	Repository  string       `json:"repository"`
-	Rig         string       `json:"rig,omitempty"`
-	Timeout     string       `json:"timeout,omitempty"`
+
+	// LastActivityAt When this automation's most recent run finished, or started while it is still running. Absent when it has none.
+	LastActivityAt *time.Time `json:"lastActivityAt,omitempty"`
+
+	// LastOutcome How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
+	LastOutcome AutomationOutcome `json:"lastOutcome,omitempty"`
+
+	// LastRunId The run (bead id) of that most recent run.
+	LastRunId  string `json:"lastRunId,omitempty"`
+	Name       string `json:"name"`
+	Repository string `json:"repository"`
+	Rig        string `json:"rig,omitempty"`
+	Timeout    string `json:"timeout,omitempty"`
 }
 
 // QaOrderForge defines model for QaOrder.Forge.
@@ -1458,6 +1560,9 @@ type ReviewDispatchRequest struct {
 
 	// Order Automation (order) name. Required for a change number or a whole-order preview.
 	Order string `json:"order,omitempty"`
+
+	// Settings Unsaved automation settings to preview with dryRun, before the automation is saved. Not with a change or force; order, when given, names the preview.
+	Settings *ReviewOrderSettings `json:"settings,omitempty"`
 }
 
 // ReviewDispatchResult defines model for ReviewDispatchResult.
@@ -1539,20 +1644,29 @@ type ReviewHistoryEntry struct {
 
 // ReviewOrder defines model for ReviewOrder.
 type ReviewOrder struct {
-	Caps          ReviewOrderCaps    `json:"caps,omitempty"`
-	Description   string             `json:"description,omitempty"`
-	Enabled       bool               `json:"enabled"`
-	Filters       ReviewOrderFilters `json:"filters,omitempty"`
-	Forge         ReviewOrderForge   `json:"forge"`
-	Host          string             `json:"host,omitempty"`
-	Interval      string             `json:"interval,omitempty"`
-	Mode          ReviewOrderMode    `json:"mode,omitempty"`
-	Name          string             `json:"name"`
-	PauseReason   string             `json:"pauseReason,omitempty"`
-	Repository    string             `json:"repository"`
-	ReviewedLabel string             `json:"reviewed_label,omitempty"`
-	Rig           string             `json:"rig,omitempty"`
-	Timeout       string             `json:"timeout,omitempty"`
+	Caps        ReviewOrderCaps    `json:"caps,omitempty"`
+	Description string             `json:"description,omitempty"`
+	Enabled     bool               `json:"enabled"`
+	Filters     ReviewOrderFilters `json:"filters,omitempty"`
+	Forge       ReviewOrderForge   `json:"forge"`
+	Host        string             `json:"host,omitempty"`
+	Interval    string             `json:"interval,omitempty"`
+
+	// LastActivityAt When this automation's most recent run finished, or started while it is still running. Absent when it has none.
+	LastActivityAt *time.Time `json:"lastActivityAt,omitempty"`
+
+	// LastOutcome How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
+	LastOutcome AutomationOutcome `json:"lastOutcome,omitempty"`
+
+	// LastRunId The run (bead id) of that most recent run.
+	LastRunId     string          `json:"lastRunId,omitempty"`
+	Mode          ReviewOrderMode `json:"mode,omitempty"`
+	Name          string          `json:"name"`
+	PauseReason   string          `json:"pauseReason,omitempty"`
+	Repository    string          `json:"repository"`
+	ReviewedLabel string          `json:"reviewed_label,omitempty"`
+	Rig           string          `json:"rig,omitempty"`
+	Timeout       string          `json:"timeout,omitempty"`
 }
 
 // ReviewOrderForge defines model for ReviewOrder.Forge.
@@ -2102,10 +2216,18 @@ type SetQaOrderEnabledJSONBody struct {
 	Enabled *bool `json:"enabled"`
 }
 
+// ListQaOrderRunsParams defines parameters for ListQaOrderRuns.
+type ListQaOrderRunsParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListReviewHistoryParams defines parameters for ListReviewHistory.
 type ListReviewHistoryParams struct {
 	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
 	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Order Only reviews started by this Code Review automation (order name).
+	Order string `form:"order,omitempty" json:"order,omitempty"`
 }
 
 // ListReviewOrdersParams defines parameters for ListReviewOrders.
@@ -2177,6 +2299,12 @@ type GetUsageParams struct {
 
 	// Run Restrict to this convoy. Required for unit groups.
 	Run string `form:"run,omitempty" json:"run,omitempty"`
+
+	// From First UTC day to include (YYYY-MM-DD). Left out, the range is open at the start.
+	From string `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Last UTC day to include (YYYY-MM-DD). Left out, the range is open at the end.
+	To string `form:"to,omitempty" json:"to,omitempty"`
 }
 
 // GetUsageParamsGroup defines parameters for GetUsage.
@@ -2322,6 +2450,12 @@ type ServerInterface interface {
 	// Enable or disable draft-to-ready Manual QA.
 	// (PUT /api/v1/qa-orders/{name}/enabled)
 	SetQaOrderEnabled(w http.ResponseWriter, r *http.Request, name string)
+	// AI Manual QA runs this automation started, newest first, read from the rig's beads.
+	// (GET /api/v1/qa-orders/{name}/runs)
+	ListQaOrderRuns(w http.ResponseWriter, r *http.Request, name string, params ListQaOrderRunsParams)
+	// Run one sweep of an enabled AI Manual QA automation now. Starts QA for changes that became ready for review and spends tokens.
+	// (POST /api/v1/qa-orders/{name}/sweep)
+	SweepQaOrder(w http.ResponseWriter, r *http.Request, name string)
 	// Completed Code Review reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams)
@@ -2340,6 +2474,9 @@ type ServerInterface interface {
 	// Enable or disable the automation.
 	// (PUT /api/v1/review-orders/{name}/enabled)
 	SetReviewOrderEnabled(w http.ResponseWriter, r *http.Request, name string)
+	// Run one sweep of an enabled Code Review automation now. Starts reviews of eligible changes and spends tokens.
+	// (POST /api/v1/review-orders/{name}/sweep)
+	SweepReviewOrder(w http.ResponseWriter, r *http.Request, name string)
 	// Start one Code Review review or preview an order's eligible changes.
 	// (POST /api/v1/reviews/dispatch)
 	DispatchReview(w http.ResponseWriter, r *http.Request)
@@ -3088,6 +3225,83 @@ func (siw *ServerInterfaceWrapper) SetQaOrderEnabled(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListQaOrderRuns operation middleware
+func (siw *ServerInterfaceWrapper) ListQaOrderRuns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListQaOrderRunsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListQaOrderRuns(w, r, name, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SweepQaOrder operation middleware
+func (siw *ServerInterfaceWrapper) SweepQaOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SweepQaOrder(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListReviewHistory operation middleware
 func (siw *ServerInterfaceWrapper) ListReviewHistory(w http.ResponseWriter, r *http.Request) {
 
@@ -3117,6 +3331,14 @@ func (siw *ServerInterfaceWrapper) ListReviewHistory(w http.ResponseWriter, r *h
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
 		return
 	}
 
@@ -3289,6 +3511,39 @@ func (siw *ServerInterfaceWrapper) SetReviewOrderEnabled(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetReviewOrderEnabled(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SweepReviewOrder operation middleware
+func (siw *ServerInterfaceWrapper) SweepReviewOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SweepReviewOrder(w, r, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4248,6 +4503,22 @@ func (siw *ServerInterfaceWrapper) GetUsage(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetUsage(w, r, params)
 	}))
@@ -4439,12 +4710,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/qa-orders/{name}", wrapper.CreateQaOrder)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/qa-orders/{name}", wrapper.EditQaOrder)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/qa-orders/{name}/enabled", wrapper.SetQaOrderEnabled)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/qa-orders/{name}/runs", wrapper.ListQaOrderRuns)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/qa-orders/{name}/sweep", wrapper.SweepQaOrder)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-history", wrapper.ListReviewHistory)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-orders", wrapper.ListReviewOrders)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.RemoveReviewOrder)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.CreateReviewOrder)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.EditReviewOrder)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}/enabled", wrapper.SetReviewOrderEnabled)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/review-orders/{name}/sweep", wrapper.SweepReviewOrder)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/reviews/dispatch", wrapper.DispatchReview)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs", wrapper.DispatchRun)
@@ -5037,7 +5311,9 @@ type ListQaOrdersResponseObject interface {
 }
 
 type ListQaOrders200JSONResponse struct {
-	Orders []QaOrder `json:"orders"`
+	// ActivityUnavailable Why last activity could not be read; the orders are still listed. Empty when it was read.
+	ActivityUnavailable string    `json:"activityUnavailable,omitempty"`
+	Orders              []QaOrder `json:"orders"`
 }
 
 func (response ListQaOrders200JSONResponse) VisitListQaOrdersResponse(w http.ResponseWriter) error {
@@ -5195,6 +5471,79 @@ func (response SetQaOrderEnabled502JSONResponse) VisitSetQaOrderEnabledResponse(
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListQaOrderRunsRequestObject struct {
+	Name   string `json:"name"`
+	Params ListQaOrderRunsParams
+}
+
+type ListQaOrderRunsResponseObject interface {
+	VisitListQaOrderRunsResponse(w http.ResponseWriter) error
+}
+
+type ListQaOrderRuns200JSONResponse struct {
+	Runs []AutomationRun `json:"runs"`
+}
+
+func (response ListQaOrderRuns200JSONResponse) VisitListQaOrderRunsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListQaOrderRuns400JSONResponse Error
+
+func (response ListQaOrderRuns400JSONResponse) VisitListQaOrderRunsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListQaOrderRuns502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListQaOrderRuns502JSONResponse) VisitListQaOrderRunsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SweepQaOrderRequestObject struct {
+	Name string `json:"name"`
+}
+
+type SweepQaOrderResponseObject interface {
+	VisitSweepQaOrderResponse(w http.ResponseWriter) error
+}
+
+type SweepQaOrder200JSONResponse OrderSweepResult
+
+func (response SweepQaOrder200JSONResponse) VisitSweepQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SweepQaOrder400JSONResponse Error
+
+func (response SweepQaOrder400JSONResponse) VisitSweepQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SweepQaOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response SweepQaOrder502JSONResponse) VisitSweepQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListReviewHistoryRequestObject struct {
 	Params ListReviewHistoryParams
 }
@@ -5233,7 +5582,9 @@ type ListReviewOrdersResponseObject interface {
 }
 
 type ListReviewOrders200JSONResponse struct {
-	Orders []ReviewOrder `json:"orders"`
+	// ActivityUnavailable Why last activity could not be read; the orders are still listed. Empty when it was read.
+	ActivityUnavailable string        `json:"activityUnavailable,omitempty"`
+	Orders              []ReviewOrder `json:"orders"`
 }
 
 func (response ListReviewOrders200JSONResponse) VisitListReviewOrdersResponse(w http.ResponseWriter) error {
@@ -5385,6 +5736,41 @@ func (response SetReviewOrderEnabled400JSONResponse) VisitSetReviewOrderEnabledR
 type SetReviewOrderEnabled502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response SetReviewOrderEnabled502JSONResponse) VisitSetReviewOrderEnabledResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SweepReviewOrderRequestObject struct {
+	Name string `json:"name"`
+}
+
+type SweepReviewOrderResponseObject interface {
+	VisitSweepReviewOrderResponse(w http.ResponseWriter) error
+}
+
+type SweepReviewOrder200JSONResponse OrderSweepResult
+
+func (response SweepReviewOrder200JSONResponse) VisitSweepReviewOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SweepReviewOrder400JSONResponse Error
+
+func (response SweepReviewOrder400JSONResponse) VisitSweepReviewOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SweepReviewOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response SweepReviewOrder502JSONResponse) VisitSweepReviewOrderResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
 
@@ -6391,6 +6777,12 @@ type StrictServerInterface interface {
 	// Enable or disable draft-to-ready Manual QA.
 	// (PUT /api/v1/qa-orders/{name}/enabled)
 	SetQaOrderEnabled(ctx context.Context, request SetQaOrderEnabledRequestObject) (SetQaOrderEnabledResponseObject, error)
+	// AI Manual QA runs this automation started, newest first, read from the rig's beads.
+	// (GET /api/v1/qa-orders/{name}/runs)
+	ListQaOrderRuns(ctx context.Context, request ListQaOrderRunsRequestObject) (ListQaOrderRunsResponseObject, error)
+	// Run one sweep of an enabled AI Manual QA automation now. Starts QA for changes that became ready for review and spends tokens.
+	// (POST /api/v1/qa-orders/{name}/sweep)
+	SweepQaOrder(ctx context.Context, request SweepQaOrderRequestObject) (SweepQaOrderResponseObject, error)
 	// Completed Code Review reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(ctx context.Context, request ListReviewHistoryRequestObject) (ListReviewHistoryResponseObject, error)
@@ -6409,6 +6801,9 @@ type StrictServerInterface interface {
 	// Enable or disable the automation.
 	// (PUT /api/v1/review-orders/{name}/enabled)
 	SetReviewOrderEnabled(ctx context.Context, request SetReviewOrderEnabledRequestObject) (SetReviewOrderEnabledResponseObject, error)
+	// Run one sweep of an enabled Code Review automation now. Starts reviews of eligible changes and spends tokens.
+	// (POST /api/v1/review-orders/{name}/sweep)
+	SweepReviewOrder(ctx context.Context, request SweepReviewOrderRequestObject) (SweepReviewOrderResponseObject, error)
 	// Start one Code Review review or preview an order's eligible changes.
 	// (POST /api/v1/reviews/dispatch)
 	DispatchReview(ctx context.Context, request DispatchReviewRequestObject) (DispatchReviewResponseObject, error)
@@ -7190,6 +7585,59 @@ func (sh *strictHandler) SetQaOrderEnabled(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListQaOrderRuns operation middleware
+func (sh *strictHandler) ListQaOrderRuns(w http.ResponseWriter, r *http.Request, name string, params ListQaOrderRunsParams) {
+	var request ListQaOrderRunsRequestObject
+
+	request.Name = name
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListQaOrderRuns(ctx, request.(ListQaOrderRunsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListQaOrderRuns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListQaOrderRunsResponseObject); ok {
+		if err := validResponse.VisitListQaOrderRunsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SweepQaOrder operation middleware
+func (sh *strictHandler) SweepQaOrder(w http.ResponseWriter, r *http.Request, name string) {
+	var request SweepQaOrderRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SweepQaOrder(ctx, request.(SweepQaOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SweepQaOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SweepQaOrderResponseObject); ok {
+		if err := validResponse.VisitSweepQaOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListReviewHistory operation middleware
 func (sh *strictHandler) ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams) {
 	var request ListReviewHistoryRequestObject
@@ -7360,6 +7808,32 @@ func (sh *strictHandler) SetReviewOrderEnabled(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetReviewOrderEnabledResponseObject); ok {
 		if err := validResponse.VisitSetReviewOrderEnabledResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SweepReviewOrder operation middleware
+func (sh *strictHandler) SweepReviewOrder(w http.ResponseWriter, r *http.Request, name string) {
+	var request SweepReviewOrderRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SweepReviewOrder(ctx, request.(SweepReviewOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SweepReviewOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SweepReviewOrderResponseObject); ok {
+		if err := validResponse.VisitSweepReviewOrderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
