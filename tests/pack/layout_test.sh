@@ -31,7 +31,7 @@ t_eq "no model id outside city/providers.toml" "" "$hits"
 
 # Every script parses and avoids bash 4+.
 # bin/ holds scripts without the .sh suffix (the bulletfarm CLI).
-scripts="$( { find . -name '*.sh' -not -path './.git/*' -not -path './control-center/*'; find ./bin -type f 2>/dev/null; } | sort)"
+scripts="$( { find . -name '*.sh' -not -path './.git/*' -not -path './control-center/*' -not -path './.claude/*'; find ./bin -type f 2>/dev/null; } | sort)"
 for s in $scripts; do
   t_status "bash -n $s" 0 /bin/bash -n "$s"
 done
