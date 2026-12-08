@@ -156,6 +156,32 @@ those bytes. Missing or changed profiles require review. Schema validation,
 scout checks and explicit verification can read a proposed profile during
 setup.
 
+### Runs keep the profile they started with
+
+Dispatch checks that the run's pinned starting commit carries the confirmed
+profile, then records that digest on the run as `bf.profile_sha256`. The
+run's worktrees check out the profile from that commit. Approving a changed
+profile later applies to runs dispatched afterwards; a run in progress keeps
+building and checking with the profile it started with:
+
+- `bf_profile_confirmed_json` accepts the worktree's profile when its digest
+  is the one confirmed now, or the one recorded on the run that owns the
+  worktree. The run is named by the worktree's branch:
+  `bulletfarm/run-RUN` for the run checkout, `bulletfarm/unit-RUN/UNIT` for a
+  unit's. Gates, design checks, the local build and agents calling
+  `lib/profile.sh` all use it, so they agree.
+- A worktree whose profile matches neither is refused, naming the digest the
+  run started with. Updating a run from its target branch can bring in the
+  newly confirmed profile; that one is accepted too.
+- Manual QA of a finished feature records the feature's digest on the QA run,
+  because it builds the feature's published commit.
+- Runs dispatched before digests were recorded accept only the profile
+  confirmed now.
+
+The panel's approve dialog, `bulletfarm profile approve` and the
+`approve_project_profile` MCP tool say the same: new runs use the approved
+profile, runs in progress keep theirs.
+
 ## Checks for a single surface
 
 A rig may specify a complete set of checks for one area:

@@ -60,13 +60,15 @@ begin
     start = revision
     spec = RunSpec.new(rig, ARGV.first, revision)
     # The run's worktree reads the profile committed at its pinned commit.
-    # Refuse before recording a run that could never prepare.
-    checked('/bin/bash', File.join(pack, 'lib/profile.sh'), 'confirmed-at', city, name, rig, revision)
+    # Refuse before recording a run that could never prepare. The run keeps
+    # this confirmed profile when a person approves a changed one later.
+    profile = checked('/bin/bash', File.join(pack, 'lib/profile.sh'), 'confirmed-at', city, name, rig, revision)
+    raise 'profile check returned no digest' unless profile.match?(/\A[0-9a-f]{64}\z/)
     ref = spec.reference
     attrs = {'bf.rig' => name, 'bf.flow' => flow_kind, 'bf.mode' => mode,
              'bf.phase' => 'preparing', 'bf.plan_generation' => (flow_kind == 'full' ? '1' : '0'),
              'bf.spec_ref' => ref, 'bf.target' => target, 'bf.start_commit' => start,
-             'bf.questions' => questions}
+             'bf.profile_sha256' => profile, 'bf.questions' => questions}
     if flow_kind == 'full'
       attrs['bf.crew_policy'] = 'specialists'
     else

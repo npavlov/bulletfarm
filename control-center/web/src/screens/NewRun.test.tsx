@@ -197,6 +197,34 @@ it("offers only closed published features, shows the exact revision, and starts 
   expect(started).toHaveBeenCalledWith("qa-new");
 });
 
+it("names a QA run that was recorded but did not start, retries it and can abort it", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  let attempts = 0;
+  const request = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/v1/runs/feature-ready/qa" && init?.method === "POST") {
+      attempts += 1;
+      return attempts === 1
+        ? Response.json({ error: "qa_unavailable", runId: "demo-qa1",
+          message: "Run demo-qa1 was recorded but did not start: QA preview could not start." }, { status: 409 })
+        : Response.json({ qaRunId: "demo-qa1", sourceRunId: "feature-ready", headSha: publishedHead, state: "running" });
+    }
+    return Response.json({ runs: [{ id: "feature-ready", title: "Published export", status: "closed", publishedHead }] });
+  });
+  vi.stubGlobal("fetch", request);
+  render(<NewRun onClose={() => undefined} onStarted={started} />);
+  await chooseType("AI Manual QA");
+  await user.selectOptions(await screen.findByRole("combobox", { name: /Completed feature/ }), "feature-ready");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start QA" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Run demo-qa1 was recorded but did not start: QA preview could not start.");
+  expect(screen.getByText(/Manual QA run demo-qa1 was recorded but did not start/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Abort run" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Retry QA" }));
+  expect(started).toHaveBeenCalledWith("demo-qa1");
+  expect(attempts).toBe(2);
+});
+
 it("dispatches one-off Code Review through an existing order without creating an automation", async () => {
   const user = userEvent.setup();
   const started = vi.fn();

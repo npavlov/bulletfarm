@@ -3,4 +3,6 @@
 
 Start a separate hands-on check of a finished feature's published commit.
 A concurrent request reuses its active QA run. After completion, another
-request starts a new check. Reports lists each QA run and its observations.
+request starts a new check. A start refused by its checks records nothing.
+One that fails after recording its QA run names it: run qa again to retry
+it, or abort it with bulletfarm abort QA_RUN. Reports lists each QA run and its observations.

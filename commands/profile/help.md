@@ -12,6 +12,8 @@ the draft. Verify runs the candidate commands in a disposable worktree;
 with --background it returns at once and show follows it. Approve installs
 those exact verified bytes in the rig's .bulletfarm/profile.toml. Commit
 that file in the project to make it available to future run worktrees.
+Approval applies to runs dispatched afterwards: a run in progress keeps
+the profile it started with, recorded on the run at dispatch.
 Discover queues the setup scout on the city's selected rig; the scout
 spends tokens.
 

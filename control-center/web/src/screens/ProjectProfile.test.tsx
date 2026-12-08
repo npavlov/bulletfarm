@@ -110,7 +110,7 @@ it("starts verification, follows its log and says how it ended", async () => {
   expect(screen.getByRole("button", { name: "Approve…" })).toBeEnabled();
 });
 
-it("approves only after a confirmation that says every gate changes", async () => {
+it("approves only after a confirmation that says which runs the change affects", async () => {
   const user = userEvent.setup();
   const request = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async url => {
     if (url === "/api/v1/profile/approve") {
@@ -124,7 +124,8 @@ it("approves only after a confirmation that says every gate changes", async () =
   expect(await screen.findByText(/Verification passed on the rig's current commit/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Approve…" }));
   const dialog = await screen.findByRole("dialog", { name: "Approve project profile?" });
-  expect(dialog).toHaveTextContent("This changes what every gate runs");
+  expect(dialog).toHaveTextContent("Each feature run started on this rig from now on");
+  expect(dialog).toHaveTextContent("Runs already in progress keep the profile they started with");
   expect(dialog).toHaveTextContent("2 commands, verified on commit " + commit.slice(0, 12));
   expect(request.mock.calls.some(([url]) => url === "/api/v1/profile/approve")).toBe(false);
   await user.click(within(dialog).getByRole("button", { name: "Approve profile" }));

@@ -113,11 +113,16 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
     setStage("confirm");
   }
 
-  // A dispatch that recorded its run but could not start it names the run:
-  // resume it from its recorded settings, or abort it to discard it.
-  const leftBehind = kind === "feature" ? error?.runId : undefined;
+  // A dispatch or Manual QA start that recorded its run but could not start
+  // it names the run: resume it (a QA start is retried and reuses it), or
+  // abort it to discard it.
+  const leftBehind = kind === "feature" || kind === "qa" ? error?.runId : undefined;
   async function settle(action: "resume" | "abort") {
     if (!leftBehind || busy) return;
+    if (action === "resume" && kind === "qa") {
+      await start();
+      return;
+    }
     setBusy(true);
     try {
       if (action === "resume") {
@@ -199,7 +204,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   ) : leftBehind ? (
     <>
       <Button tone="danger" disabled={busy} onClick={() => void settle("abort")}>Abort run</Button>
-      <Button tone="primary" loading={busy} onClick={() => void settle("resume")}>Resume run</Button>
+      <Button tone="primary" loading={busy} onClick={() => void settle("resume")}>{kind === "qa" ? "Retry QA" : "Resume run"}</Button>
     </>
   ) : (
     <>
@@ -287,7 +292,9 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
         {stage === "confirm" && kind && (
           <>
             <p>{leftBehind
-              ? `Run ${leftBehind} was recorded with these settings but did not start. Resume it to finish starting it, or abort it to discard it.`
+              ? kind === "qa"
+                ? `Manual QA run ${leftBehind} was recorded but did not start. Retry to start it again, or abort it to discard it.`
+                : `Run ${leftBehind} was recorded with these settings but did not start. Resume it to finish starting it, or abort it to discard it.`
               : "Confirm these settings to start the run. Nothing has been dispatched yet."}</p>
             <KeyValue items={kind === "feature" ? [
               { label: "Run type", value: typeNames[kind] },

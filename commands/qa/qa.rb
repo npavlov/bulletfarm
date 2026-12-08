@@ -5,6 +5,16 @@ require_relative '../env/preview'
 
 class QAInfrastructureError < StandardError; end
 
+# A failure after the QA run was recorded. It names the run, so the operator
+# can retry the start (the next request reuses it) or abort it.
+class QAStartError < StandardError
+  attr_reader :qa
+  def initialize(qa, message)
+    @qa = qa
+    super(message)
+  end
+end
+
 class ManualQA < DesignFlow
   def initialize(city, name, rig, base, run)
     super
@@ -77,7 +87,8 @@ class ManualQA < DesignFlow
       design = File.join(spec, 'design.md')
       raise 'published design differs from accepted design' unless File.file?(design) && !File.symlink?(design) &&
         Digest::SHA256.file(design).hexdigest == m.fetch('bf.design_sha256')
-      plan = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/plan.sh'), 'json', @city, @name, tree, spec, m.fetch('bf.crew_policy') { m.fetch('bf.max_hands') }.to_s))
+      plan = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/plan.sh'), 'json', @city, @name, tree, spec,
+                                m.fetch('bf.crew_policy') { m.fetch('bf.max_hands') }.to_s, @run))
       expected = plan.fetch('units').flat_map { |unit| unit.fetch('acceptance') }
       members = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json'))
       unit_ids = plan.fetch('units').map { |unit| unit.fetch('id') }
@@ -94,6 +105,58 @@ class ManualQA < DesignFlow
     expected = (expected + scenarios.map { |s| s.fetch('criterion') }).uniq
     raise 'finished feature has no acceptance criteria' unless expected.any? && expected.all? { |s| s.is_a?(String) && !s.strip.empty? }
     {'criteria'=>expected, 'testerScenarios'=>scenarios}
+  end
+
+  # Every check that does not depend on the QA run, in a disposable detached
+  # checkout of the published commit, before anything is recorded: the spec
+  # folder, the accepted design and its criteria, and a confirmed profile
+  # with a preview. A refused start leaves no QA run and no worktree behind.
+  # Returns the profile digest the source feature ran with, when recorded.
+  def validate(sha, source)
+    require 'tmpdir'
+    Dir.mktmpdir('bf-qa-check-') do |dir|
+      tree = File.join(File.realpath(dir), 'tree')
+      command('git', '-C', @rig, 'worktree', 'add', '--quiet', '--detach', tree, sha)
+      begin
+        rel = source.fetch('bf.spec_dir')
+        path = File.expand_path(rel, tree)
+        raise "the published revision has no spec folder #{rel}" unless File.directory?(path)
+        spec = File.realpath(path)
+        raise 'expected a spec folder inside the QA checkout' unless spec.start_with?(tree + '/')
+        criteria(source, tree, spec)
+        preview_profile(tree)
+      ensure
+        Open3.capture3('git', '-C', @rig, 'worktree', 'remove', '--force', tree)
+        Open3.capture3('git', '-C', @rig, 'worktree', 'prune')
+      end
+    end
+    pin = source['bf.profile_sha256'].to_s
+    pin.match?(/\A[0-9a-f]{64}\z/) ? pin : nil
+  end
+
+  # The confirmed profile in TREE, as the feature that published it ran with
+  # it, which must configure an isolated preview.
+  def preview_profile(tree)
+    profile = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/profile.sh'), 'confirmed', @city, @name, tree, @run))
+    raise 'the confirmed profile needs an isolated preview for Manual QA' unless profile['environment']
+    profile
+  end
+
+  # After a failed start, remove the QA checkout when it holds nothing but the
+  # published commit, so no stale worktree is left behind. A retry makes it again.
+  def discard_worktree(qa, sha)
+    tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; target="$(_bf_worktree_path "$2" "$3" "$4/run")" || exit 1
+      _bf_worktree_owned "$2" "$target" "bulletfarm/run-$4" && printf "%s" "$target"',
+      'qa-discard', File.join(@pack, 'lib'), @rig, @base, qa).strip
+    return if tree.empty?
+    return unless command('git', '-C', tree, 'rev-parse', 'HEAD').strip == sha &&
+                  command('git', '-C', tree, 'status', '--porcelain', '--untracked-files=no').empty?
+    command('git', '-C', @rig, 'worktree', 'remove', '--force', tree)
+    command('git', '-C', @rig, 'update-ref', '-d', "refs/heads/bulletfarm/run-#{qa}", sha)
+    parent = File.dirname(tree)
+    Dir.rmdir(parent) if Dir.empty?(parent)
+  rescue StandardError
+    nil # Not owned or already gone: nothing of this start to remove.
   end
 
   def worktree(qa, sha)
@@ -160,7 +223,10 @@ class ManualQA < DesignFlow
       end
       qa = active && active.fetch('id')
       unless qa
+        pin = validate(sha, m)
         attrs = {'bf.rig'=>@name, 'bf.qa_source'=>@run, 'bf.qa_head'=>sha, 'bf.qa_state'=>'preparing'}.merge(automation)
+        # QA builds the feature's published commit with the profile the feature ran with.
+        attrs['bf.profile_sha256'] = pin if pin
         qa = command(*@bd, 'create', "Manual QA: #{source.fetch('title')}", '--type', 'convoy', '--labels', 'owned',
                      '--metadata', JSON.generate(attrs), '--silent').strip
       end
@@ -170,14 +236,21 @@ class ManualQA < DesignFlow
       rescue StandardError => e
         # Once cooked, a native workflow can be executing immediately. Preserve
         # its live environment and let the next request reconcile the attachment.
-        assignment = "#{qa}-exercise"
-        edges = JSON.parse(command(*@bd, 'list', '--all', '--id', assignment, '--json')).first
-        unless edges && record(assignment).fetch('dependencies', []).any? { |d| d['dependency_type'] == 'blocks' }
-          Preview.new(@city, @name, qa).stop
-          set(qa, 'bf.qa_state'=>'blocked', 'bf.qa_message'=>e.message)
-          command(*@bd, 'close', qa, '--reason', 'QA could not start')
+        # Otherwise stop the preview and remove the checkout. The run stays
+        # open and named, like a dispatch that did not start: a retry reuses
+        # it, and abort discards it.
+        begin
+          assignment = "#{qa}-exercise"
+          edges = JSON.parse(command(*@bd, 'list', '--all', '--id', assignment, '--json')).first
+          unless edges && record(assignment).fetch('dependencies', []).any? { |d| d['dependency_type'] == 'blocks' }
+            Preview.new(@city, @name, qa).stop
+            discard_worktree(qa, sha)
+            set(qa, 'bf.qa_message'=>e.message)
+          end
+        rescue StandardError
+          nil # The start failure is the one to report.
         end
-        raise
+        raise QAStartError.new(qa, e.message)
       end
       view(record(qa))
     end
@@ -193,8 +266,7 @@ class ManualQA < DesignFlow
     inputs = criteria(source, tree, spec)
     expected = File.join(dir, 'criteria.json')
     write(expected, JSON.generate(inputs))
-    profile = JSON.parse(command('/bin/bash', File.join(@pack, 'lib/profile.sh'), 'confirmed', @city, @name, tree))
-    raise 'the confirmed profile needs an isolated preview for Manual QA' unless profile['environment']
+    profile = preview_profile(tree)
     # Start the supervisor in a separate process. It must not inherit the
     # source-run lock that serializes concurrent operator requests.
     preview = JSON.parse(command(RbConfig.ruby, '--disable-gems', File.join(@pack, 'commands/env/preview.rb'),
@@ -366,6 +438,10 @@ if $PROGRAM_NAME == __FILE__
         end
       end
     end
+  rescue QAStartError => e
+    warn "qa: #{e.message}"
+    warn "qa: run #{e.qa} did not start. Retry with bulletfarm qa #{source}, or abort it with bulletfarm abort #{e.qa}"
+    exit 1
   rescue QAInfrastructureError => e
     warn "qa: #{e.message}"
     exit(action == 'gate' ? 75 : 1)

@@ -58,18 +58,50 @@ bf_profile_json() {
       else . end' || return 1
 }
 
-# Gate entry point. Only consume the bytes confirmed for this rig, from
-# the assigned revision of its checkout.
+# bf_profile_run_pin CITY RIG_NAME WORKTREE [RUN] — the profile digest pinned
+# on the run that owns WORKTREE (bf.profile_sha256, recorded at dispatch), or
+# nothing. The run is named by the worktree's branch: bulletfarm/run-RUN for
+# the run (and Manual QA) checkout, bulletfarm/unit-RUN/UNIT for a unit's.
+# RUN names it instead for a checkout on no run branch.
+bf_profile_run_pin() (
+  local city="$1" name="$2" tree="$3" run="${4:-}" ref row
+  if [ -z "$run" ]; then
+    ref="$(git -C "$tree" symbolic-ref -q HEAD 2>/dev/null)" || exit 0
+    case "$ref" in
+      refs/heads/bulletfarm/run-*) run="${ref#refs/heads/bulletfarm/run-}" ;;
+      refs/heads/bulletfarm/unit-*/*) run="${ref#refs/heads/bulletfarm/unit-}"; run="${run%%/*}" ;;
+      *) exit 0 ;;
+    esac
+  fi
+  [[ "$run" =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 0
+  row="$("${GC_BIN:-gc}" --city "$city" --rig "$name" bd show "$run" --json 2>/dev/null)" || exit 0
+  printf '%s' "$row" | jq -r --arg run "$run" --arg rig "$name" '
+    (if type == "array" then .[0] else . end) // {}
+    | select(.id == $run and .issue_type == "convoy" and (.metadata // {})["bf.rig"] == $rig)
+    | (.metadata["bf.profile_sha256"] // "") | select(test("^[0-9a-f]{64}$"))' 2>/dev/null
+)
+
+# Gate entry point. Only consume confirmed bytes for this rig, from the
+# assigned revision of its checkout: the profile confirmed now, or the one
+# the worktree's run started with. Approving a changed profile applies to
+# new runs; a run in progress keeps the profile pinned at its dispatch.
 bf_profile_confirmed_json() (
-  [ "$#" -eq 3 ] && [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { bf_err "expected CITY RIG_NAME WORKTREE"; exit 2; }
+  { [ "$#" -eq 3 ] || [ "$#" -eq 4 ]; } && [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { bf_err "expected CITY RIG_NAME WORKTREE [RUN]"; exit 2; }
   local approved="$1/.gc/bulletfarm/profiles/$2/confirmed.sha256"
-  local f="$3/.bulletfarm/profile.toml" hash
+  local f="$3/.bulletfarm/profile.toml" hash pin
   [ -f "$approved" ] && [ -f "$f" ] && [ ! -L "$f" ] && [ ! -L "$3/.bulletfarm" ] || { bf_err "rig profile is unconfirmed"; exit 1; }
   snapshot="$(mktemp "${TMPDIR:-/tmp}/bf-profile.XXXXXX")" || exit 2
   trap 'rm -f "$snapshot"' EXIT
   cp -f "$f" "$snapshot" || exit 2
   hash="$(ruby --disable-gems -rdigest -e 'puts Digest::SHA256.file(ARGV.fetch(0)).hexdigest' "$snapshot")" || exit 2
-  [ "$hash" = "$(cat "$approved")" ] || { bf_err "rig profile changed after confirmation"; exit 1; }
+  if [ "$hash" != "$(cat "$approved")" ]; then
+    pin="$(bf_profile_run_pin "$1" "$2" "$3" "${4:-}")"
+    if [ -z "$pin" ]; then bf_err "rig profile changed after confirmation"; exit 1; fi
+    [ "$hash" = "$pin" ] || {
+      bf_err "the worktree's .bulletfarm/profile.toml differs from the profile its run started with (${pin:0:12}); restore that file"
+      exit 1
+    }
+  fi
   bf_profile_json "$snapshot"
 )
 
@@ -88,7 +120,8 @@ bf_profile_status() (
 # bf_profile_confirmed_at CITY RIG_NAME RIG_DIR REVISION — does REVISION carry
 # the confirmed profile? A run's worktree is checked out at its pinned commit,
 # so dispatch asks this before it records a run: the bytes committed there
-# are the ones bf_profile_confirmed_json reads later. Exit 0 or 1, as above.
+# are the ones bf_profile_confirmed_json reads later. Exit 0 or 1, as above;
+# on success print the digest, which dispatch pins on the run.
 bf_profile_confirmed_at() (
   [ "$#" -eq 4 ] && [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] && [[ "$4" =~ ^[a-f0-9]{40}([a-f0-9]{24})?$ ]] ||
     { bf_err "expected CITY RIG_NAME RIG_DIR REVISION"; exit 2; }
@@ -103,6 +136,7 @@ bf_profile_confirmed_at() (
   hash="$(git -C "$3" cat-file blob "$blob" | ruby --disable-gems -rdigest -e 'puts Digest::SHA256.hexdigest($stdin.binmode.read)')" || exit 2
   [ "$hash" = "$(cat "$approved")" ] ||
     { bf_err "the target branch carries a different rig profile than the one confirmed; commit and push the confirmed .bulletfarm/profile.toml"; exit 1; }
+  printf '%s\n' "$hash"
 )
 
 # Whole-rig checks when no paths are given, or the checks for changed paths.

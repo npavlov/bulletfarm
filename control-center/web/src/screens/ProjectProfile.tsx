@@ -266,7 +266,8 @@ export function ProjectProfile() {
     {confirm === "approve" && report && <ConfirmDialog open title="Approve project profile?" confirmLabel="Approve profile" loading={busy === "approve"}
       onCancel={() => { if (!busy) setConfirm(undefined); }} onConfirm={() => void act("approve")}>
       <Stack>
-        <Text>This changes what every gate runs. From now on each feature run on this rig builds and checks with these {plural(report.commands.length, "command")}, verified on commit {short(report.revision)}.</Text>
+        <Text>This changes what gates run. Each feature run started on this rig from now on builds and checks with these {plural(report.commands.length, "command")}, verified on commit {short(report.revision)}.</Text>
+        <Text>Runs already in progress keep the profile they started with until they finish.</Text>
         <Text variant="muted">Approval installs the profile in the rig as .bulletfarm/profile.toml. Commit that file so run worktrees check out the same instructions.</Text>
         {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
       </Stack>

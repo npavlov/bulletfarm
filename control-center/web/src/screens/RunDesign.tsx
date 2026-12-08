@@ -50,6 +50,11 @@ function verdictWord(verdict: string): { word: string; tone: StateTone } {
 
 const short = (sha: string) => sha.slice(0, 8);
 
+/** Has this exact revision passed independent review? The pack approves only such a revision. */
+function reviewedRevision(design: Design): boolean {
+  return Boolean(design.sha256) && design.design_reviewed_sha256 === design.sha256 && design.review_design_sha256 === design.sha256;
+}
+
 /** An empty last heading about the plan ("## Work plan"), which the architect writes above the plan block. */
 const trailingPlanHeading = /(?:^|\n) {0,3}(#{1,6})[ \t]+([^\n]*\bplan\b[^\n]*?)[ \t#]*\s*$/i;
 
@@ -147,6 +152,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
   async function change(verb: "design" | "approve" | "send-back") {
     setPending(true);
     if (verb === "design") setError(undefined); else setDialogError(undefined);
+    const unchanged = verb === "design" && draft === design?.content;
     try {
       const body = verb === "design" ? { content: draft, sha256: design?.sha256 } : verb === "send-back" ? { note } : undefined;
       const result = await request(run, verb, verb === "design" ? "PUT" : "POST", body, undefined, verb === "approve" ? design?.sha256 : undefined);
@@ -157,7 +163,8 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
       const reviewing = verb === "design" && result.phase === "reviewing";
       toast.show("ok", verb === "approve" ? `Design for ${title} approved. Implementation starts.`
         : verb === "send-back" ? `Design for ${title} sent back to the Architect.`
-          : reviewing ? `Design for ${title} saved. An independent design review has started.` : `Design for ${title} saved.`);
+          : reviewing ? (unchanged ? `An independent design review of ${title} has started.` : `Design for ${title} saved. An independent design review has started.`)
+            : `Design for ${title} saved.`);
       setRevision(v => v + 1);
       onChanged?.();
     } catch (err) {
@@ -171,6 +178,11 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
     return <EmptyState title="No design yet">The Architect writes design.md in the spec folder once planning starts.</EmptyState>;
   }
   const waiting = design?.phase === "awaiting_approval";
+  // Approval is offered only for the exact revision that passed review; an
+  // unreviewed revision gets a review first.
+  const approvable = Boolean(design && waiting && reviewedRevision(design));
+  const unreviewed = Boolean(design?.content && waiting && !approvable);
+  const reviewOnly = unreviewed && draft === design?.content;
   const writing = design && writingPhases.includes(design.phase);
   const state = design ? phaseWord(design.phase) : undefined;
   const questions = outline?.openQuestions?.items ?? [];
@@ -200,10 +212,14 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
     <Panel title="Decision" actions={waiting && draft === undefined ? <>
       <Button size="sm" disabled={pending} onClick={() => { setDialogError(undefined); setConfirm("send-back"); }}>Send back…</Button>
       <Button size="sm" disabled={pending} onClick={() => setDraft(design?.content ?? "")}>Edit design</Button>
-      <Button size="sm" tone="primary" disabled={pending || !design?.sha256} onClick={openApprove}>Approve design</Button>
+      {approvable && <Button size="sm" tone="primary" disabled={pending} onClick={openApprove}>Approve design</Button>}
     </> : undefined}>
       {error && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={() => { setDraft(undefined); setError(undefined); setRevision(v => v + 1); }}>{draft === undefined ? "Reload design" : "Discard edits and reload"}</Button>}>{error.message}</Banner>}
       {!design && !error && <Loader label="Reading the design" />}
+      {unreviewed && draft === undefined && <Banner tone="wait" action={<Button size="sm" disabled={pending}
+        onClick={() => { setDraft(design?.content ?? ""); setDialogError(undefined); setConfirm("save"); }}>Start review…</Button>}>
+        This revision of the design has not passed independent review, so it cannot be approved yet. Start its review, edit it, or send it back.
+      </Banner>}
       {design && state && <>
         <Row gap={2}>
           <Pill tone={state.tone}>{state.word}</Pill>
@@ -261,16 +277,22 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
         {dialogError && <Banner tone="bad" focusOnChange detail={dialogError.detail}>{dialogError.message}</Banner>}
       </Stack>
     </ConfirmDialog>}
-    {confirm === "save" && <ConfirmDialog open title="Save the design?" confirmLabel="Save and start review" loading={pending}
+    {confirm === "save" && (reviewOnly ? <ConfirmDialog open title="Review this revision?" confirmLabel="Start review" loading={pending}
+      onCancel={() => { if (!pending) { setConfirm(undefined); setDraft(undefined); } }} onConfirm={() => void change("design")}>
+      <Stack>
+        <Text>Start an independent design review of the current {design?.design_path ? <Mono>{design.design_path}</Mono> : "design.md"} for {title}?</Text>
+        <Text variant="muted">The review spends tokens; the design comes back for approval when it passes.</Text>
+      </Stack>
+    </ConfirmDialog> : <ConfirmDialog open title="Save the design?" confirmLabel="Save and start review" loading={pending}
       onCancel={() => { if (!pending) setConfirm(undefined); }} onConfirm={() => void change("design")}>
       <Stack>
         <Text>Save your edits to {design?.design_path ? <Mono>{design.design_path}</Mono> : "design.md"} for {title}?</Text>
         <Text variant="muted">
           Saving makes this a new revision. An independent design review of it starts at once and spends tokens;
-          the design comes back for approval when the review passes.
+          the design comes back for approval when the review passes. A design the plan checks refuse is not saved.
         </Text>
       </Stack>
-    </ConfirmDialog>}
+    </ConfirmDialog>)}
     {confirm === "send-back" && <Dialog open title="Send back" dismissible={!pending} onClose={() => setConfirm(undefined)} actions={<>
       <Button disabled={pending} onClick={() => setConfirm(undefined)}>Cancel</Button>
       <Button tone="primary" loading={pending} onClick={() => void change("send-back")}>Send back</Button>

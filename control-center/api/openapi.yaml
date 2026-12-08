@@ -436,7 +436,7 @@ paths:
     post:
       operationId: approveProjectProfile
       tags: [system]
-      summary: Confirm the verified profile. Every gate on the rig runs its commands from then on.
+      summary: Confirm the verified profile. Runs dispatched from then on build and check with its commands; runs in progress keep the profile they started with.
       requestBody:
         required: true
         content:
@@ -1072,7 +1072,7 @@ paths:
     put:
       operationId: editRunDesign
       tags: [runs]
-      summary: Save edits if the displayed design is still current.
+      summary: Save edits if the displayed design is still current and passes the plan checks, then start their independent review. A refused edit leaves the design unchanged.
       requestBody:
         required: true
         content:
@@ -1102,7 +1102,7 @@ paths:
           description: Approve only if the current design matches the revision being reviewed.
           schema: { type: string, pattern: "^[0-9a-f]{64}$", x-go-type-skip-optional-pointer: false }
       tags: [runs]
-      summary: Recheck and approve the current design.
+      summary: Recheck and approve the current design. Only a revision that passed independent review can be approved.
       responses:
         "200":
           description: Current design and planning state.
@@ -1274,7 +1274,7 @@ paths:
     post:
       operationId: startManualQa
       tags: [runs]
-      summary: Request hands-on QA against the finished feature's published head.
+      summary: Request hands-on QA against the finished feature's published head. A refused start records nothing; one that fails after recording its QA run names it in runId.
       responses:
         "200":
           description: The isolated QA run.
@@ -1990,8 +1990,10 @@ components:
         runId:
           type: string
           description: |
-            A run the failed action left behind: dispatch recorded it but could
-            not start it. Resume it with resumeRun or abort it with abortRun.
+            A run the failed action left behind: dispatch or Manual QA recorded
+            it but could not start it. Resume a feature with resumeRun, retry
+            Manual QA with startManualQa (it reuses the run), or abort either
+            with abortRun.
     Health:
       type: object
       required: [status, version, gc, city, store, storage]

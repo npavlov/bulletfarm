@@ -146,13 +146,18 @@ def owned_files(units, root, profile)
 end
 
 begin
-  mode, tree, folder, policy = ARGV
+  mode, tree, folder, policy, candidate = ARGV
   root = File.realpath(tree)
   spec = File.realpath(File.expand_path(folder, root))
   raise ArgumentError, 'spec folder is outside the worktree' unless spec == root || spec.start_with?(root + '/')
   raise ArgumentError, 'expected specialists or a recorded legacy cap' unless policy == 'specialists' || policy.match?(/\A[1-9][0-9]*\z/)
   path = File.join(spec, 'design.md')
   raise ArgumentError, 'design.md must be a regular file in the spec folder' if File.symlink?(path) || !File.file?(path)
+  # A proposed replacement for design.md, checked before it is written.
+  if candidate
+    raise ArgumentError, 'the proposed design must be a regular file' if File.symlink?(candidate) || !File.file?(candidate)
+    path = candidate
+  end
   bytes = File.read(path)
   plan = read_plan(bytes)
   validate(plan, policy)

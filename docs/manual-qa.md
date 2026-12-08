@@ -16,6 +16,17 @@ a fresh port and data directory. The completed feature's convoy can stay
 closed. Concurrent requests for the same revision share the active QA
 attempt. Another request after completion starts a fresh one.
 
+Before it records anything, the operation checks the published revision in a
+disposable checkout: its spec folder, that its design is the accepted one, its
+acceptance criteria and Tester handoffs, and that its profile is confirmed
+and configures a preview. A start refused there records no QA run and leaves
+no worktree. If a later step fails, for example the preview does not start,
+the QA checkout is removed and the QA run stays open with the reason; the
+error names it, as a failed dispatch does. Start QA again to retry it (the
+request reuses it), or abort it with `bulletfarm abort QA_RUN`, `abort_run` or
+the panel's **Abort run**. QA builds the feature with the profile the feature
+ran with; see [Runs keep the profile they started with](profile.md#runs-keep-the-profile-they-started-with).
+
 A separately configured QA automation can start the same flow when an observed
 draft PR/MR becomes ready for review. See [Orders and automations](orders.md).
 
