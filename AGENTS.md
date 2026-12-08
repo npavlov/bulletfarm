@@ -103,13 +103,16 @@ A file that fits none of these needs a new row here in the same change.
   model choice would be ignored anyway.) The tiers are `strong`, `standard` and
   `cheap`; the file is the city's `providers.toml` (template
   `city/providers.toml`). See `docs/decisions/providers.md`.
-- **Strong plans, cheap implements.** The architect runs on the strong tier. It
+- **Claude tiers: strong = Fable, standard = Opus, cheap = Sonnet.** Haiku is
+  not used. Reasoning effort is set per tier (and per role where needed) in the
+  same file, never inherited from the operator's own harness settings.
+- **Strong plans, standard implements.** The architect runs on the strong tier. It
   writes the system design and assigns each full-flow unit to a fixed specialist:
   Backend, Frontend, Fullstack or Security. Assign Security when the unit
   implements a protection such as authorization, secret handling or validation
   of untrusted input. Use Fullstack for a cohesive cross-layer
   change or shared tooling. The design explains the selection.
-- **The roles**: architect (`strong`) writes the design; hands (`cheap`)
+- **The roles**: architect (`strong`) writes the design; hands (`standard`)
   implement its units; solo (`standard`) implements a whole spec in the
   direct flow; tester (`standard`) writes and runs tests against the spec's
   acceptance criteria and checks the feature meets them (not merely adding or
