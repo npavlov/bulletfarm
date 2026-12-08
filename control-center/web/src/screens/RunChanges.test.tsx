@@ -113,6 +113,25 @@ it("states what is compared and that uncommitted files stay out of the draft", a
   expect(window.location.hash).toContain("status=uncommitted");
 });
 
+it("moves off a file the filters hide: to the first file shown, or to none", async () => {
+  window.history.replaceState(null, "", "#/runs/demo-run/changes?file=src%2Fcart%2Ftotal.ts");
+  serve();
+  render(<RunChanges run="demo-run" />);
+  const tree = await screen.findByRole("tree", { name: "Changed files" });
+  expect(await screen.findByText("const c = 4;")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show them" }));
+  const design = within(tree).getByRole("treeitem", { name: /specs\/gift-cards\/design\.md/ });
+  await waitFor(() => expect(design).toHaveAttribute("aria-selected", "true"));
+  expect(window.location.hash).toBe("#/runs/demo-run/changes?file=specs%2Fgift-cards%2Fdesign.md&status=uncommitted");
+  expect(await screen.findByText("Hold the balance.")).toBeVisible();
+  expect(screen.queryByText("const c = 4;")).toBeNull();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter files" }), { target: { value: "nothing-matches" } });
+  expect(await screen.findByText("No changed file matches these filters.")).toBeVisible();
+  await waitFor(() => expect(window.location.hash).not.toContain("file="));
+  expect(screen.getByRole("heading", { name: "Select a file" })).toBeVisible();
+  expect(screen.queryByText("Hold the balance.")).toBeNull();
+});
+
 it("filters by path, glob and status, and clears the filters", async () => {
   serve();
   render(<RunChanges run="demo-run" />);
