@@ -8,6 +8,8 @@ git -C "$r" -c user.name=Example -c user.email=dev@example.org commit -qm seed
 "$T_ROOT/city/create.sh" --render-only --city "$c" --rig-path "$r" --rig-name widget >/dev/null
 unset GC_BIN GC_CITY GC_RIG GC_RIG_ROOT BULLETFARM_RIG_DIR BULLETFARM_RIG
 cli() { "$T_ROOT/bin/bulletfarm" --city "$c" --rig widget profile "$@"; }
+# The report alone: a failing check also explains itself on stderr.
+cli_json() { cli "$@" 2>/dev/null; }
 t_status "initial profile" 0 cli show --json
 t_eq "initial state" 'initial draft' "$(jq -r '.state' <<< "$T_OUT")"
 t_status "draft not confirmed" 1 bf_profile_confirmed_json "$c" widget "$r"
@@ -33,9 +35,16 @@ t_status "unapproved edit rejected" 1 bf_profile_confirmed_json "$c" widget "$r"
 t_status "changed bytes cannot be approved with stale check" 1 cli approve
 sed 's/test -f seed/false/' "$p" > "$T_SCRATCH/bad"
 t_status "failed candidate editable" 0 cli edit --file "$T_SCRATCH/bad"
-t_status "failed verification reported" 1 cli verify --json
+t_status "failed verification reported" 1 cli_json verify --json
 t_eq "failed report" false "$(jq '.passed' <<< "$T_OUT")"
 t_status "failed draft cannot be confirmed" 1 cli approve
+sed 's/test -f seed/touch artifact/' "$p" > "$T_SCRATCH/dirty"
+t_status "dirtying candidate editable" 0 cli edit --file "$T_SCRATCH/dirty"
+t_status "command leaving changes fails verification" 1 cli_json verify --json
+t_eq "changed paths reported" '["artifact"] ["artifact"]' "$(jq -c '.commands[0].dirty' <<< "$T_OUT") $(jq -c '.dirty' <<< "$T_OUT")"
+t_status "show names the changes" 0 cli show
+t_contains "show explains the failure" 'test left changes in the worktree: artifact' "$T_OUT"
+t_status "dirtying draft cannot be confirmed" 1 cli approve
 cat > "$T_SCRATCH/gc" <<'FAKE'
 #!/bin/bash
 case " $* " in

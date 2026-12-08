@@ -28,9 +28,38 @@ ensure
   reap(pid)
 end
 
+# The worktree's changes, as the gates see them: every path that
+# `git status --porcelain --untracked-files=all` lists, with its content
+# digest so that a later command changing an already dirty file is noticed.
+def tree_state(checkout)
+  out, status = Open3.capture2('git', '-C', checkout, 'status', '--porcelain', '-z', '--untracked-files=all')
+  raise ArgumentError, 'cannot read the verification worktree status' unless status.success?
+  state = {}
+  entries = out.split("\0")
+  until entries.empty?
+    entry = entries.shift
+    code = entry[0, 2]
+    path = entry[3..-1]
+    # A rename or copy is followed by its source path.
+    entries.shift if code.include?('R') || code.include?('C')
+    file = File.join(checkout, path)
+    content = if File.symlink?(file) then "link:#{File.readlink(file)}"
+              elsif File.file?(file) then Digest::SHA256.file(file).hexdigest
+              end
+    state[path] = [code, content]
+  end
+  state
+end
+
+# Paths whose status or content differs between two tree states.
+def changed_paths(before, after)
+  (before.keys | after.keys).reject { |path| before[path] == after[path] }.sort
+end
+
 def check_commands(checkout, commands, timeout, environment)
   groups = []
   results = []
+  state = tree_state(checkout)
   begin
     commands.each do |key, command|
       began = monotonic
@@ -54,19 +83,39 @@ def check_commands(checkout, commands, timeout, environment)
         sleep 0.025
       end
       code = status && (status.exitstatus || 128 + status.termsig)
-      results << {name: key, command: command, exit_code: code,
-                  outcome: outcome || (code.zero? ? 'passed' : 'failed'),
-                  duration_ms: ((monotonic - began) * 1000).round}
+      duration = ((monotonic - began) * 1000).round
       unless key == 'start' && (outcome == 'running' || code == 0)
         terminate_group(pid)
         groups.delete(pid)
       end
+      # Gates require a clean tree after their commands; attribute new
+      # changes to the command that made them.
+      after = tree_state(checkout)
+      results << {name: key, command: command, exit_code: code,
+                  outcome: outcome || (code.zero? ? 'passed' : 'failed'),
+                  duration_ms: duration, dirty: changed_paths(state, after)}
+      state = after
     end
   ensure
     # Includes background jobs created by launch scripts that already exited.
     groups.each { |pid| terminate_group(pid) }
   end
   results
+end
+
+# One sentence naming every command that failed or left changes, or nil.
+def verification_failure(results, dirty)
+  reasons = results.map do |r|
+    problems = []
+    problems << 'timed out' if r[:outcome] == 'timeout'
+    problems << "failed (exit #{r[:exit_code]})" if r[:outcome] == 'failed'
+    problems << "left changes in the worktree: #{r[:dirty].join(', ')}" unless r[:dirty].empty?
+    "#{r[:name]} #{problems.join(' and ')}" unless problems.empty?
+  end.compact
+  unattributed = dirty - results.flat_map { |r| r[:dirty] }
+  reasons << "the worktree has changes after the commands ran: #{unattributed.join(', ')}" unless unattributed.empty?
+  return nil if reasons.empty?
+  reasons.join('; ')
 end
 
 begin
@@ -96,8 +145,11 @@ begin
                 else
                   check_commands(checkout, ordered, timeout, {})
                 end
+      # Background processes are gone now; anything they left still counts.
+      dirty = tree_state(checkout).keys.sort
+      failure = verification_failure(results, dirty)
       report = {profile_sha256: Digest::SHA256.hexdigest(bytes), revision: revision.strip,
-                passed: results.all? { |r| %w[passed running].include?(r[:outcome]) }, commands: results}
+                passed: failure.nil?, failure: failure, dirty: dirty, commands: results}
     ensure
       abort 'cannot remove profile verification worktree' unless
         system('git', '-C', rig, 'worktree', 'remove', '--force', checkout)
@@ -108,6 +160,7 @@ begin
     tmp.close
     File.rename(tmp.path, report_path)
   end
+  warn "profile verification: #{report[:failure]}" unless report[:passed]
   exit(report[:passed] ? 0 : 1)
 rescue SystemCallError, ArgumentError, JSON::ParserError => e
   warn "profile verification: #{e.message}"
