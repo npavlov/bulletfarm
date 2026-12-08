@@ -117,7 +117,7 @@ gc config show --validate --city "$demo_dir/city"
 bin/bulletfarm --help
 ```
 
-For a persistent city, supply a new city directory and the path to the Git repository you want to register, and omit `--render-only`. Start it with `gc start <city-dir>` and check it with `bin/bulletfarm --city <city-dir> preflight`. The quickstart above uses the installed pack so the city does not depend on a disposable checkout.
+For a persistent city, supply a new city directory and the path to the Git repository you want to register, and omit `--render-only`. Setup makes no commit in that repository and refuses one that tracks `.beads/` in git, because gc keeps and rewrites the rig's bead store there ([decision](docs/decisions/rig-store.md)). Start it with `gc start <city-dir>` and check it with `bin/bulletfarm --city <city-dir> preflight`. The quickstart above uses the installed pack so the city does not depend on a disposable checkout.
 
 ### Requirements
 

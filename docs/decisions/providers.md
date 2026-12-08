@@ -133,3 +133,6 @@ comments. Keep these explanations here so they also survive later repairs.
   rig's `.gitignore`. The rule "the rig's own checkout is never modified"
   needs agents to work in run worktrees (`work_dir`) before the first real
   run.
+- `gc rig add` also creates the rig's bead store in `<rig>/.beads`, and its
+  `bd init` commits it unless git ignores it. How setup keeps that out of the
+  rig's tracked files is in [rig-store.md](rig-store.md).

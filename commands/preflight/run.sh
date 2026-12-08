@@ -7,9 +7,9 @@
 #   2  preflight could not run: bad usage, or the city cannot be found
 #
 # Checks: gc and bd versions; the tier table and the agents' tiers; the
-# default harness CLI and Claude authentication; rig binding; reachable,
-# durability-pinned bead stores; a writable worktree base; forge CLI login
-# (gh or glab) for the rig's remote.
+# default harness CLI and Claude authentication; rig binding; .beads/ not
+# tracked by the rig's git; reachable, durability-pinned bead stores; a
+# writable worktree base; forge CLI login (gh or glab) for the rig's remote.
 #
 # Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
 # {"city", "ready", "checks": [{"name", "ok", "detail"}]}); see docs/cli.md.
@@ -131,6 +131,16 @@ else
   fail rig "$(sed 's/^bulletfarm: //' "$errf" | tr '\n' ';')"
 fi
 rm -f "$errf"
+
+# gc rewrites the rig store's files in <rig>/.beads: git must not track them.
+if [ "$RIG_OK" -eq 1 ]; then
+  tracked="$(bf_rig_tracked_beads "$BF_RIG_DIR")"
+  if [ -z "$tracked" ]; then
+    pass rig-beads ".beads/ is not tracked by the rig's git repository"
+  else
+    fail rig-beads "the rig tracks $(printf '%s\n' "$tracked" | wc -l | tr -d ' ') files under .beads/ in git, which gc rewrites; stop tracking them (git -C '$BF_RIG_DIR' rm -r --cached .beads, then commit); see docs/decisions/rig-store.md"
+  fi
+fi
 
 # --- bead stores ---------------------------------------------------------------------
 check_store() {

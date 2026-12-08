@@ -1,12 +1,88 @@
 # shellcheck shell=bash
 # Shared registration of new and previously detached rig repositories.
+#
+# Setup must not change what the rig's git repository tracks: gc keeps the rig's
+# bead store in <rig>/.beads and rewrites its files, and the `bd init` that
+# `gc rig add` runs commits .beads/ to the rig's current branch unless git
+# ignores it. See docs/decisions/rig-store.md.
+#
+#   bf_rig_guard RIG          refuse the pack's own repository and a rig that
+#                             tracks .beads/
+#   bf_rig_exclude_store RIG  ignore RIG/.beads/ in the clone's info/exclude
+#   bf_register_rig ...       gc rig add, then pin the store and ignore gc's files
 . "$(dirname "${BASH_SOURCE[0]}")/beads.sh"
+
+BF_RIG_SETUP_PACK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# bf_git_common_dir DIR — the physical path of the git directory shared by every
+# worktree of DIR's repository. Fails when DIR is not in a git work tree.
+bf_git_common_dir() {
+  local dir
+  dir="$(git -C "$1" rev-parse --git-common-dir 2>/dev/null)" || return 1
+  case "$dir" in /*) ;; *) dir="$1/$dir" ;; esac
+  (cd -P -- "$dir" 2>/dev/null && pwd -P)
+}
+
+# bf_rig_guard RIG — refuse a rig whose tracked files setup would change.
+bf_rig_guard() {
+  local rig="$1" pack_git rig_git tracked count
+  if pack_git="$(bf_git_common_dir "$BF_RIG_SETUP_PACK")" \
+      && rig_git="$(bf_git_common_dir "$rig")" && [ "$pack_git" = "$rig_git" ]; then
+    bf_err "the rig is the Bullet Farm pack's own repository ($rig); bind another repository (for a trial, a scratch one: git init /tmp/demo-rig)"
+    return 1
+  fi
+  tracked="$(bf_rig_tracked_beads "$rig")"
+  if [ -n "$tracked" ]; then
+    count="$(printf '%s\n' "$tracked" | wc -l | tr -d ' ')"
+    bf_err "the rig tracks .beads/ in git: $rig ($count files, e.g. $(printf '%s\n' "$tracked" | head -n 1))"
+    bf_err "gc keeps the rig's bead store in <rig>/.beads and rewrites its config.yaml and metadata.json, so setup would change tracked files and share the project's own Beads data"
+    bf_err "to bind this rig, stop tracking .beads/ there first (git rm -r --cached .beads, then commit); see docs/decisions/rig-store.md"
+    return 1
+  fi
+}
+
+# bf_rig_exclude_store RIG — add RIG/.beads/ to the clone's .git/info/exclude,
+# which git never tracks. Idempotent.
+bf_rig_exclude_store() {
+  local rig="$1" exclude prefix entry
+  exclude="$(git -C "$rig" rev-parse --git-path info/exclude)" || return 1
+  case "$exclude" in /*) ;; *) exclude="$rig/$exclude" ;; esac
+  prefix="$(git -C "$rig" rev-parse --show-prefix)" || return 1
+  entry="/${prefix}.beads/"
+  if [ -f "$exclude" ] && grep -Fxq -e "$entry" "$exclude"; then
+    return 0
+  fi
+  mkdir -p "$(dirname "$exclude")" || return 1
+  if [ -s "$exclude" ] && [ -n "$(tail -c 1 "$exclude")" ]; then printf '\n' >> "$exclude"; fi
+  printf '# Bullet Farm: the gc rig bead store is local to this clone\n%s\n' "$entry" >> "$exclude"
+}
+
+# bf_rig_restore_index RIG HEAD-BEFORE STAGED-BEFORE — after gc rig add, fail if
+# the rig's HEAD moved, and unstage what bd init staged for its (refused) commit.
+bf_rig_restore_index() {
+  local rig="$1" head_before="$2" staged_before="$3" head_after path
+  head_after="$(git -C "$rig" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null || true)"
+  if [ "$head_after" != "$head_before" ]; then
+    bf_err "gc rig add committed to the rig's current branch in $rig (HEAD ${head_before:-unborn} -> $head_after); inspect it with: git -C '$rig' log -1 --stat"
+    return 1
+  fi
+  git -C "$rig" diff --cached --name-only 2>/dev/null | while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    if printf '%s\n' "$staged_before" | grep -Fxq -e "$path"; then continue; fi
+    if [ -n "$head_after" ]; then
+      git -C "$rig" reset -q -- "$path" || exit 1
+    else
+      git -C "$rig" rm --cached -q -- "$path" || exit 1
+    fi
+  done
+}
 
 # bf_register_rig CITY NAME PATH BRANCH [PREFIX]
 bf_register_rig() {
   local city="$1" name="$2" rig="$3" branch="$4" prefix="${5:-}"
-  local args=(--name "$name")
+  local args=(--name "$name") head_before staged_before
   [ -z "$branch" ] || args+=(--default-branch "$branch")
+  bf_rig_guard "$rig" || return 1
   if [ -f "$rig/.beads/metadata.json" ] && [ -f "$rig/.beads/config.yaml" ]; then
     # bd can keep the prefix only in its store. gc adopt also needs it in
     # the YAML config. Use the actual store prefix when restoring a binding.
@@ -21,7 +97,13 @@ bf_register_rig() {
     args+=(--prefix "$prefix")
   fi
   [ ! -L "$rig/.gitignore" ] || { bf_err "rig .gitignore is a symbolic link: $rig/.gitignore"; return 1; }
+  # bd init (run by gc rig add) stages .beads/ and .gitignore and commits them
+  # unless git ignores .beads/. Ignore it locally first, then put the index back.
+  bf_rig_exclude_store "$rig" || return 1
+  head_before="$(git -C "$rig" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null || true)"
+  staged_before="$(git -C "$rig" diff --cached --name-only 2>/dev/null || true)"
   "${GC_BIN:-gc}" --city "$city" rig add "$rig" "${args[@]}" || return 1
+  bf_rig_restore_index "$rig" "$head_before" "$staged_before" || return 1
   bf_store_pin "$rig" || return 1
   # gc versions differ in which runtime directories they add. Preserve the rig's
   # existing ignore rules and add any missing root entries.

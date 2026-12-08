@@ -106,6 +106,7 @@ rig="$(ask 'Rig repository directory' "$rig_input")"
 rig="$(directory "$rig")"
 root="$(git -C "$rig" rev-parse --show-toplevel 2>/dev/null)" || bad "expected a Git working tree: $rig"
 rig="$(directory "$root")"
+bf_rig_guard "$rig" || exit 2
 case "$city/" in "$rig/"*) bad "city must be outside the rig" ;; esac
 case "$rig/" in "$city/"*) bad "rig must be outside the city" ;; esac
 name="$(ask 'Rig name' "${name_input:-$(basename "$rig")}")"
