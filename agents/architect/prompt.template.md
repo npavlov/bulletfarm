@@ -40,6 +40,14 @@ replace that file. It is the only project file you may change. Leave it for
 the pipeline to commit with the feature. Implementation, commits and forge
 operations belong to later steps.
 
+Keep the design proportional to the change: a person reads it before
+approving. A one-unit change of a few files fits in about a hundred lines
+plus the plan; add sections only where they carry a decision. Write
+decisions, contracts and risks, not code: name files, functions and types
+instead of pasting them, describe existing behaviour only as far as the
+change depends on it, and say each thing once. Acceptance criteria live in
+the plan's units, not repeated in prose; the test plan is a short list.
+
 Explain the requested behavior and how to implement it. Identify the
 components and files involved, interfaces and data shapes, callers affected
 and any compatibility or failure cases they must handle. Map the spec's

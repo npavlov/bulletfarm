@@ -14,6 +14,11 @@ and compatibility cases, acceptance criteria and how to verify them. Record
 unresolved questions for the operator. Explain why the proposed units can
 be delivered independently or why a dependency is necessary.
 
+Keep it proportional: a one-unit change of a few files fits in about a
+hundred lines plus the plan. Decisions, contracts and risks belong in it;
+pasted code, restated existing behaviour and repeated criteria do not
+(criteria live in the plan's units).
+
 Two sections have fixed headings, because the panel reads them for the
 operator's decision summary: `## Summary` (what the change does, in a few
 sentences) near the top, and `## Open questions`, listing anything a person
