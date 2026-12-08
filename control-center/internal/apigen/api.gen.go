@@ -2165,7 +2165,7 @@ type RunGate struct {
 	// Outcome gc verdict such as pass, fail, error or timeout.
 	Outcome string `json:"outcome,omitempty"`
 
-	// RecordedAt When the attempt was recorded. Gates are listed in this order.
+	// RecordedAt When the attempt was recorded. Left out for an attempt known only from its step's attempt log, which records no time. Gates are listed in the order their attempts happened.
 	RecordedAt string `json:"recordedAt,omitempty"`
 
 	// Round Which run of this step's workflow the attempt belongs to, counted from 1. A step runs again in a new workflow after a design revision or rework; attempts restart there.

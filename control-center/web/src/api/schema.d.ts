@@ -1915,7 +1915,7 @@ export interface components {
             round?: number;
             /**
              * Format: date-time
-             * @description When the attempt was recorded. Gates are listed in this order.
+             * @description When the attempt was recorded. Left out for an attempt known only from its step's attempt log, which records no time. Gates are listed in the order their attempts happened.
              */
             recordedAt?: string;
             /** @description Operator who last intervened in this attempt. */
