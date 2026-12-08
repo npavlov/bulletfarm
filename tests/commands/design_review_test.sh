@@ -45,6 +45,7 @@ t_eq 'planning generation advances' 2 "$(jq -r '."demo-run".metadata["bf.plan_ge
 t_eq 'return reason is retained on the run' true "$(jq -r '."demo-run".metadata["bf.design_review_reason"] | contains("Required change:") | tostring' "$BF_FIXTURE_DB")"
 t_eq 'Architect receives the material findings' true "$(jq -r '."demo-run-plan-2".metadata["bf.replan_note"] | contains("validation entry point") | tostring' "$BF_FIXTURE_DB")"
 t_eq 'returned review stops its own retry loop' hard "$(jq -r '."review-logical".metadata["gc.failure_class"]' "$BF_FIXTURE_DB")"
+t_eq 'the review step gets no further attempt' 1 "$(jq -r '."review-logical".metadata["gc.max_attempts"]' "$BF_FIXTURE_DB")"
 t_eq 'returned attempt is halted so gc honours the hard failure' true/fail/hard \
   "$(jq -r '."review-iteration".metadata | "\(.["bf.gate_halted"])/\(.["gc.outcome"])/\(.["gc.failure_class"])"' "$BF_FIXTURE_DB")"
 # Through the gate wrapper, the halted attempt asks gc for one re-read (75),
