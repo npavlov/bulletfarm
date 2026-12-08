@@ -79,12 +79,32 @@ it("pairs a device from the header and explains when the panel is local only", a
   const dialog = await screen.findByRole("dialog", { name: "Pair a device" });
   expect(await within(dialog).findByText(/listens on this machine only/)).toBeVisible();
   expect(within(dialog).getByRole("link", { name: "Open Access settings" })).toHaveAttribute("href", "#/settings/access");
+  // One condition, one banner: no code is made that other devices could not open, so no second "Problem" banner.
+  expect(request.mock.calls.filter(([url]) => url === "/api/v1/pairings")).toHaveLength(0);
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+  expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
+});
+
+it("makes a pairing code when the panel listens on the LAN", async () => {
+  const invite = { code: "ABCD-EFGH", link: "http://192.0.2.20:7788/pair#ABCD-EFGH", expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    modules: [[true, false], [false, true]] };
+  const request = vi.fn(async (url: string) => {
+    if (url === "/api/v1/devices") return Response.json({ devices: [] });
+    if (url === "/api/v1/network") return Response.json({ ...local, currentListen: "0.0.0.0:7788", nextListen: "0.0.0.0:7788" });
+    if (url === "/api/v1/pairings") return Response.json(invite);
+    return Response.json({});
+  });
+  vi.stubGlobal("fetch", request);
+  render(<Settings tab="devices" />);
+  await userEvent.click(await screen.findByRole("button", { name: "Pair a device" }));
+  const dialog = await screen.findByRole("dialog", { name: "Pair a device" });
   await waitFor(() => expect(request.mock.calls.filter(([url]) => url === "/api/v1/pairings")).toHaveLength(1));
+  expect(within(dialog).queryByText(/listens on this machine only/)).toBeNull();
 });
 
 it("keeps this device's default design approval under Preferences", async () => {
   render(<Settings tab="preferences" />);
   expect(screen.getByRole("radio", { name: "Manual" })).toBeChecked();
-  expect(screen.getByText(/toggle in the top bar/)).toBeVisible();
+  expect(screen.getByText(/Night \/ Day toggle under the section list, or at the top on a phone/)).toBeVisible();
   expect(screen.getByRole("tab", { name: "Preferences", selected: true })).toBeVisible();
 });

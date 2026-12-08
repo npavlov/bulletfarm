@@ -1,4 +1,6 @@
-/** One call to the run API. Throws an Error carrying the server's message. */
+import { ApiError } from "../api/client";
+
+/** One call to the run API. Throws an ApiError carrying the server's message and the HTTP status. */
 export async function runRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
   let body: unknown = undefined;
@@ -9,9 +11,14 @@ export async function runRequest<T>(path: string, init?: RequestInit): Promise<T
   }
   if (!response.ok) {
     const message = body && typeof body === "object" && "message" in body ? String((body as { message: unknown }).message) : "";
-    throw new Error(message || `Request failed (HTTP ${response.status}).`);
+    throw new ApiError(message || `Request failed (HTTP ${response.status}).`, response.status ?? 0);
   }
   return body as T;
+}
+
+/** True when a failed call says the thing asked for does not exist. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
 }
 
 export function runPath(run: string, verb?: string): string {

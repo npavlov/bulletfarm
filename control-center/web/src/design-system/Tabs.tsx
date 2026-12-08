@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { PixelIcon, type PixelIconName } from "./PixelIcon";
 import { Count } from "./Count";
-import { nextIndex, useControllable } from "./internal";
+import { nextIndex, useControllable, useScrollHint } from "./internal";
 import styles from "./Tabs.module.css";
 
 export interface TabItem<T extends string = string> {
@@ -72,6 +72,7 @@ export function Tabs<T extends string = string>({
     if (id !== undefined) onChange?.(id);
   });
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const listRef = useScrollHint<HTMLDivElement>(overflow === "scroll");
   const selectedIndex = items.findIndex((item) => item.id === selected);
 
   useEffect(() => {
@@ -81,7 +82,7 @@ export function Tabs<T extends string = string>({
 
   if (variant === "navigation") {
     return (
-      <div className={styles.list} data-variant={variant} data-overflow={overflow}>
+      <div ref={listRef} className={styles.list} data-variant={variant} data-overflow={overflow}>
         {items.map((item) => (
           <a key={item.id} href={href?.(item.id)} className={styles.tab} aria-current={item.id === selected ? "page" : undefined}
             onClick={onChange ? (event) => {
@@ -108,7 +109,7 @@ export function Tabs<T extends string = string>({
   }
 
   return (
-    <div role="tablist" aria-label={label} className={styles.list} data-variant={variant} data-overflow={overflow}>
+    <div ref={listRef} role="tablist" aria-label={label} className={styles.list} data-variant={variant} data-overflow={overflow}>
       {items.map((item, index) => {
         const isSelected = item.id === selected;
         return (

@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import type { components } from "../api/schema";
 import { useResource } from "../api/resource";
 import { Banner, Button, DataTable, FilterBar, KeyValue, Link, Panel, Select, Stack, Text } from "../design-system";
-import { formatCost, formatSeconds, formatTokens } from "./format";
+import { formatCost, formatSeconds, formatTokens, plural } from "./format";
+import { executionWord, formulaWord } from "./formulaWords";
 import { useReportFreshness } from "./pageFreshness";
 
 type Report = components["schemas"]["UsageReport"];
@@ -10,6 +11,13 @@ type Summary = components["schemas"]["UsageSummary"];
 
 function cost(usage: Summary): string {
   return usage.costMicrousd == null ? (usage.unpriced ? "Unpriced" : formatCost(0)) : formatCost(usage.costMicrousd);
+}
+
+/** "42 s", "42 s · 3 not measured", or "3 not measured" when none was. */
+function measured(seconds: number, unmeasured: number, noun: string): string {
+  if (unmeasured === 0) return formatSeconds(seconds);
+  const missing = `${plural(unmeasured, noun)} not measured`;
+  return seconds > 0 ? `${formatSeconds(seconds)} · ${missing}` : missing;
 }
 
 /**
@@ -26,7 +34,7 @@ export function FormulaUsage() {
   if (report.data && !selected && report.data !== overview) setOverview(report.data);
   const known = overview ?? report.data;
   const executions = useMemo(() => (known?.formulas ?? []).flatMap(formula => formula.executions.map(execution => ({
-    value: execution.runId, label: `${execution.title || execution.runId} · ${formula.formula || "Unknown formula"}`,
+    value: execution.runId, label: `${executionWord(execution.title, execution.runId)} · ${formulaWord(formula.formula)}`,
   }))), [known?.formulas]);
   const data = report.data;
   const execution = selected && data?.execution?.runId === selected ? data.execution : undefined;
@@ -42,20 +50,20 @@ export function FormulaUsage() {
       { key: "handoff", label: "Handoff wait", numeric: true }, { key: "cost", label: "Cost (USD)", numeric: true },
       { key: "missing", label: "Missing telemetry", numeric: true, hideBelow: "narrow" },
     ]} rows={(data?.formulas ?? []).map(formula => ({
-      id: formula.formula || "unknown", formula: formula.formula || "Unknown formula",
+      id: formula.formula || "unknown", formula: formulaWord(formula.formula),
       runs: formula.runs, measured: formula.measuredRuns, tokens: formatTokens(formula.usage.tokens), elapsed: formatSeconds(formula.elapsedSeconds),
-      handoff: `${formatSeconds(formula.handoffWaitSeconds)} (${formula.unmeasuredHandoffs} unknown)`, cost: cost(formula.usage),
-      missing: `${formula.missingTelemetryRuns} runs`,
+      handoff: measured(formula.handoffWaitSeconds, formula.unmeasuredHandoffs, "handoff"), cost: cost(formula.usage),
+      missing: plural(formula.missingTelemetryRuns, "run"),
     }))} empty="No imported formula executions." />}
     {execution && <Panel title="Execution">
       <Stack>
         <KeyValue items={[
           { label: "Run", value: <Link href={`#/runs/${encodeURIComponent(execution.runId)}`}>{execution.runId}</Link>, data: true },
-          { label: "Formula", value: execution.formula || "Unknown formula" },
+          { label: "Formula", value: formulaWord(execution.formula) },
           { label: "Tokens", value: formatTokens(execution.usage.tokens), data: true }, { label: "Cost", value: cost(execution.usage), data: true },
           { label: "Run elapsed", value: formatSeconds(execution.elapsedSeconds), data: true },
-          { label: "Execution", value: `${formatSeconds(execution.executionSeconds)} (${execution.unmeasuredExecutions} unknown)`, data: true },
-          { label: "Handoff wait", value: `${formatSeconds(execution.handoffWaitSeconds)} (${execution.unmeasuredHandoffs} unknown)`, data: true },
+          { label: "Execution", value: measured(execution.executionSeconds, execution.unmeasuredExecutions, "attempt"), data: true },
+          { label: "Handoff wait", value: measured(execution.handoffWaitSeconds, execution.unmeasuredHandoffs, "handoff"), data: true },
         ]} />
         <DataTable label={`Agent attempts in ${execution.runId}`} density="compact" columns={[
           { key: "attempt", label: "Attempt" }, { key: "session", label: "Agent session" }, { key: "role", label: "Role" }, { key: "model", label: "Model" },
@@ -67,13 +75,13 @@ export function FormulaUsage() {
           attempt: agent.attemptId || "Unattributed",
           session: agent.sessionId ? <Link href={`#/agents/${encodeURIComponent(agent.sessionId)}`}>{agent.sessionId}</Link> : "Unattributed",
           role: agent.role || "Unknown role", model: agent.model || "Unknown model",
-          unit: agent.unitId || "Unattributed", telemetry: agent.telemetryStatus === "missing" ? "Missing" : `${agent.usage.observations} responses`,
+          unit: agent.unitId || "Unattributed", telemetry: agent.telemetryStatus === "missing" ? "Missing" : plural(agent.usage.observations, "response"),
           tokens: formatTokens(agent.usage.tokens), handoff: formatSeconds(agent.handoffWaitSeconds), execution: formatSeconds(agent.executionSeconds), cost: cost(agent.usage),
         }))} empty="No claims or measured usage for this execution." />
       </Stack>
     </Panel>}
     {data && data.unattributed.observations > 0 && <Text variant="small">
-      Unattributed usage: {data.unattributed.observations} responses, {formatTokens(data.unattributed.tokens)} tokens, {cost(data.unattributed)}.
+      Unattributed usage: {plural(data.unattributed.observations, "response")}, {formatTokens(data.unattributed.tokens)} tokens, {cost(data.unattributed)}.
     </Text>}
     {data && <Text variant="small">{data.handoffMethod}</Text>}
   </Stack>;

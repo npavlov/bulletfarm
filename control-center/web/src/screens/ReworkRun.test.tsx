@@ -34,6 +34,19 @@ it("sends the feedback and the units chosen from the design's plan", async () =>
   expect(await screen.findByText("Export records returns to implementation with your feedback.")).toBeVisible();
 });
 
+it("waits for the design's units before it can be sent, so the unit choice is not skipped", async () => {
+  const user = userEvent.setup();
+  let answer: (response: Response) => void = () => {};
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { answer = resolve; })));
+  renderWithToasts(<ReworkDialog run="demo-1" full onClose={vi.fn()} onStarted={vi.fn()} />);
+  await user.type(screen.getByRole("textbox", { name: /Feedback/ }), "Address the empty result.");
+  expect(screen.getByText("Reading the design's units")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Send to rework" })).toBeDisabled();
+  answer(Response.json({ run_id: "demo-1", phase: "draft", design_path: "specs/export/design.md", plan_generation: 1, content: design }));
+  expect(await screen.findByRole("checkbox", { name: /Encode rows/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Send to rework" })).toBeEnabled();
+});
+
 it("falls back to typed unit ids when the plan cannot be read, and needs no units in direct flow", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ message: "No design." }, { status: 404 })));

@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import styles from "./DataTable.module.css";
 import { PixelIcon } from "./PixelIcon";
+import { useScrollHint } from "./internal";
 import { Skeleton } from "./Skeleton";
 import { VisuallyHidden } from "./VisuallyHidden";
 
@@ -82,6 +83,7 @@ export function DataTable<R extends { id: string }>({
   rowHref,
 }: DataTableProps<R>) {
   const captionId = useId();
+  const wrapRef = useScrollHint<HTMLDivElement>();
   const [ownSort, setOwnSort] = useState<Sort>(defaultSort ?? null);
   const sort = controlledSort === undefined ? ownSort : controlledSort;
   function setSort(next: (current: Sort) => Sort) {
@@ -120,7 +122,7 @@ export function DataTable<R extends { id: string }>({
   const table = (
     // Scrolls sideways inside itself, so it must be reachable by keyboard.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-    <div className={styles.wrap} role="region" aria-labelledby={captionId} tabIndex={0}>
+    <div ref={wrapRef} className={styles.wrap} role="region" aria-labelledby={captionId} tabIndex={0}>
       <table className={styles.table} data-density={density}>
         <caption>
           <VisuallyHidden id={captionId}>{label}</VisuallyHidden>

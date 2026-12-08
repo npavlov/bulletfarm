@@ -88,6 +88,7 @@
   --bf-column-md: 280px;
   --bf-column-lg: 360px;
   --bf-terminal-height: 480px;  /* TerminalView: about 26 rows of the data face */
+  --bf-scroll-fade: 48px;  /* a strip that scrolls sideways fades this far at an edge with more beyond it */
   /*
    * Breakpoints: the narrow layout (phones) starts below 40rem,
    * the wide workspace at 56rem, and a document's contents column at 64rem.

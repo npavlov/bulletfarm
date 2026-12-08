@@ -206,3 +206,37 @@ it("counts the runs that need the operator on the Runs navigation item, and leav
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: "Runs" })).toBeVisible();
 });
+
+it("titles the document for the page shown, a not-found page included", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.startsWith("/api/v1/runs/no-such-run")) return Response.json({ message: 'No run with id "no-such-run".' }, { status: 404 });
+    if (url.startsWith("/api/v1/usage")) return Response.json([]);
+    return Response.json(url.includes("orders") ? { orders: [] } : url === "/api/v1/runs" ? { runs: [] } : []);
+  }));
+  window.location.hash = "/runs/BAD_ID";
+  const page = render(<App />);
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+  expect(document.title).toBe("Page not found · Bullet Farm");
+  page.unmount();
+
+  window.location.hash = "/automations/rules/nothing";
+  const rule = render(<App />);
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+  expect(document.title).toBe("Page not found · Bullet Farm");
+  rule.unmount();
+
+  window.location.hash = "/runs/no-such-run";
+  const run = render(<App />);
+  expect(await screen.findByRole("heading", { level: 1, name: "Run not found" })).toBeVisible();
+  expect(document.title).toBe("Run not found · Bullet Farm");
+  expect(screen.queryByText(/Offline/)).toBeNull();
+  run.unmount();
+
+  // Spend for a run that does not exist and has nothing recorded: not found, not an empty spend page.
+  window.location.hash = "/guzzoline/runs/no-such-run";
+  render(<App />);
+  expect(await screen.findByRole("heading", { level: 1, name: "Run not found" })).toBeVisible();
+  expect(document.title).toBe("Run not found · Guzzoline · Bullet Farm");
+  expect(screen.queryByText("Spend by unit")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open run" })).toBeNull();
+});

@@ -2,7 +2,9 @@ import { useState } from "react";
 import { createAutomation, editAutomation, type QaOrder, type QaSettings } from "../api/automations";
 import { problem } from "../api/client";
 import { Banner, Button, Dialog, Disclosure, KeyValue, SegmentedControl, Stack, Text, TextField } from "../design-system";
-import { changeWord, defaultInterval, everyWords, orderName, repositoryName, validOrderName } from "./automationWords";
+import {
+  changeWord, defaultInterval, everyWords, orderName, repositoryName, repositoryPlaceholder, shortOrderName, validOrderName,
+} from "./automationWords";
 
 interface Props {
   /** Edit this rule; left out, the wizard creates a new one. */
@@ -65,14 +67,17 @@ export function ManualQAWizard({ order, onClose, onSaved }: Props) {
       <Text variant="small">Step {step + 1} of {steps.length} · {steps[step]}</Text>
       {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
       {step === 0 && <Stack>
-        <TextField label="Name" value={order ? order.name : typed} onChange={setTyped} readOnly={!!order} required data
-          placeholder="widgets" hint={`Saved as ${name || "qa-<name>"} in the city's orders/.`}
+        {/* The same short name in both: creating asks for it, editing shows it and says it stays. */}
+        <TextField label="Name" value={order ? shortOrderName("qa", order.name) : typed} onChange={setTyped} readOnly={!!order} required data
+          placeholder="widgets" hint={order
+            ? `A rule keeps its name: to rename it, create a new rule and remove this one. Saved as ${name} in the city's orders/.`
+            : `Saved as ${name || "qa-<name>"} in the city's orders/.`}
           error={attempted && !validName ? "Use lowercase letters, numbers or hyphens, such as widgets." : undefined} />
         <SegmentedControl label="Forge" value={draft.forge}
           options={[{ value: "github", label: "GitHub" }, { value: "gitlab", label: "GitLab" }]}
           onChange={forge => set({ forge, host: draft.host === draft.forge + ".com" ? undefined : draft.host })} />
         <TextField label="Repository" value={draft.repository} onChange={repository => set({ repository })} required data
-          placeholder="group/project" error={attempted && !validRepo ? "Enter the repository path." : undefined} />
+          placeholder={repositoryPlaceholder(draft.forge)} error={attempted && !validRepo ? "Enter the repository path." : undefined} />
         <TextField label="Host" value={draft.host ?? ""} onChange={host => set({ host })} placeholder={draft.forge + ".com"} data />
         <TextField label="Rig" value={draft.rig ?? ""} onChange={rig => set({ rig })} hint="Required in a city with more than one rig." data />
         <TextField label="Description" value={draft.description ?? ""} onChange={description => set({ description })} />

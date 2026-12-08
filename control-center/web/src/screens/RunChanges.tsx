@@ -79,6 +79,8 @@ export function RunChanges({ run }: { run: string }) {
   const [readAt, setReadAt] = useState<Date>();
   const [reading, setReading] = useState(false);
   const [detail, setDetail] = useState<RunDetail>();
+  // The run has been read, or could not be: until then the pinned spec folder, and so the list's order, is unknown.
+  const [detailSettled, setDetailSettled] = useState(false);
   const [query, setQuery] = useState<ChangesQuery>(() => parseChangesQuery(window.location.hash));
   const [patches, setPatches] = useState<Record<string, PatchEntry>>({});
   const [viewed, setViewed] = useState<ViewedMarks>(() => readViewed(run));
@@ -136,6 +138,7 @@ export function RunChanges({ run }: { run: string }) {
       } catch {
         // Without it the tab still works: no pinned spec folder and no unit banner.
       }
+      if (!controller.signal.aborted) setDetailSettled(true);
     })();
     return () => controller.abort();
   }, [run]);
@@ -209,12 +212,12 @@ export function RunChanges({ run }: { run: string }) {
     navigate({ ...query, file: undefined, line: undefined }, "replace");
   }, [list, query, byPath, navigate]);
 
-  // Wide, with nothing selected: the first unviewed file opens.
+  // Wide, with nothing selected: the first unviewed file in the list's order opens, once that order is known.
   useEffect(() => {
-    if (!wide || !list || list.state !== "ready" || query.file) return;
+    if (!wide || !list || list.state !== "ready" || query.file || !detailSettled) return;
     const first = order.find((path) => { const file = byPath.get(path); return file && viewedOf(file) !== "viewed"; }) ?? order[0];
     if (first) navigate({ ...query, file: first, line: undefined }, "replace");
-  }, [wide, list, query, order, byPath, viewedOf, navigate]);
+  }, [wide, list, query, order, byPath, viewedOf, navigate, detailSettled]);
 
   const fetchPatch = useCallback(async (path: string, sig: string, context?: "all") => {
     const key = `${path}\0${sig}\0${context ?? ""}`;

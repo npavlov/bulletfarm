@@ -16,6 +16,22 @@
   white-space: nowrap;
 }
 
+/* More beyond an edge: that edge fades out, the hint to scroll (useScrollHint sets data-more). */
+.list[data-overflow="scroll"][data-more="end"] {
+  -webkit-mask-image: linear-gradient(to left, transparent, currentColor var(--bf-scroll-fade));
+  mask-image: linear-gradient(to left, transparent, currentColor var(--bf-scroll-fade));
+}
+
+.list[data-overflow="scroll"][data-more="start"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, currentColor var(--bf-scroll-fade));
+  mask-image: linear-gradient(to right, transparent, currentColor var(--bf-scroll-fade));
+}
+
+.list[data-overflow="scroll"][data-more="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, currentColor var(--bf-scroll-fade), currentColor calc(100% - var(--bf-scroll-fade)), transparent);
+  mask-image: linear-gradient(to right, transparent, currentColor var(--bf-scroll-fade), currentColor calc(100% - var(--bf-scroll-fade)), transparent);
+}
+
 .panel {
   min-width: 0;
 }

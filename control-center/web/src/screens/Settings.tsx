@@ -5,6 +5,7 @@ import { settingsTabLabels, type SettingsTab } from "./areaTabs";
 import { Devices } from "./Devices";
 import { NetworkSettings } from "./NetworkSettings";
 import { usePageFreshness } from "./pageFreshness";
+import { useCloseOnViewChange } from "./pageTitle";
 import { RunSettings } from "./RunSettings";
 
 
@@ -12,6 +13,7 @@ import { RunSettings } from "./RunSettings";
 export function Settings({ tab }: { tab: SettingsTab }) {
   const { freshness, Provider, report } = usePageFreshness();
   const [pairing, setPairing] = useState(false);
+  useCloseOnViewChange(tab, () => setPairing(false));
   const panelId = (id: SettingsTab) => `settings-${id}-panel`;
   return <Stack gap={5}>
     <PageHeader title="Settings" freshness={tab === "preferences" ? undefined : freshness}

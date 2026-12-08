@@ -161,6 +161,13 @@ describe("PlanView summary density", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("leaves out its own heading when the heading around it names the plan", () => {
+    render(<PlanView crew={{ kind: "hands", count: 1 }} units={[unit]} heading="none" />);
+    const plan = screen.getByRole("region", { name: "Plan" });
+    expect(within(plan).queryByRole("heading", { name: "Plan" })).toBeNull();
+    expect(plan).toHaveTextContent("Architect + 1 hand");
+  });
+
   it("joins a list of paths in full density", () => {
     render(<PlanView crew={{ kind: "hands", count: 1 }} units={[unit]} />);
     expect(screen.getByRole("region", { name: "Plan" })).toHaveTextContent("api/export/**, tests/export/access, contracts/export.yaml");
@@ -195,6 +202,13 @@ describe("DesignDecision", () => {
     expect(screen.getByText("No line-by-line comparison is available.")).toBeVisible();
     expect(screen.getByRole("region", { name: "Plan" })).toHaveTextContent("3 acceptance criteria · 1 security criterion");
     await expectNoA11yViolations(container);
+  });
+
+  it("keeps an approved design's open questions as a record, without asking to read them before approving", () => {
+    render(<DesignDecision approved openQuestions="1. Keep the old page?" openQuestionCount={1} />);
+    const questions = screen.getByRole("region", { name: "Open questions (1)" });
+    expect(questions).toHaveTextContent("The design was approved with this question from the Architect open.");
+    expect(questions).not.toHaveTextContent(/before you approve/);
   });
 
   it("says when the design records no open questions and shows a plan problem in place of the plan", () => {

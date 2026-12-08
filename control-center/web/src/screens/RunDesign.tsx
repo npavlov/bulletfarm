@@ -49,6 +49,9 @@ function verdictWord(verdict: string): { word: string; tone: StateTone } {
 
 const short = (sha: string) => sha.slice(0, 8);
 
+/** An empty last heading about the plan ("## Work plan"), which the architect writes above the plan block. */
+const trailingPlanHeading = /(?:^|\n) {0,3}(#{1,6})[ \t]+([^\n]*\bplan\b[^\n]*?)[ \t#]*\s*$/i;
+
 /** The decision summary's review, returned findings and revision parts, from the run's design record. */
 function reviewParts(design: Design, revisionChanges: string | undefined): Pick<DesignDecisionProps, "review" | "returned" | "revision"> {
   const generation = design.plan_generation;
@@ -96,7 +99,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [confirm, setConfirm] = useState<"approve" | "send-back">();
+  const [confirm, setConfirm] = useState<"approve" | "send-back" | "save">();
   const [dialogError, setDialogError] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [acknowledgeError, setAcknowledgeError] = useState("");
@@ -125,14 +128,18 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
   const outline = useMemo(() => parsed ? readDesign(parsed.document) : undefined, [parsed]);
   const plan = parsed?.plan;
   // The plan block becomes the document's last section, so the contents list it; renderCode shows it as a PlanView.
+  // A design that already ends in its own plan heading keeps that heading, once, instead of a second "Work plan".
   const documentSource = useMemo(() => {
     if (!parsed) return "";
     if (!plan || parsed.planSource === undefined) return parsed.document;
-    const level = "#".repeat(outline?.sectionLevel ?? 2);
-    return `${parsed.document}\n\n${level} Work plan\n\n\`\`\`bulletfarm-plan\n${parsed.planSource}\n\`\`\`\n`;
+    const own = trailingPlanHeading.exec(parsed.document);
+    const heading = own ? `${own[1]} ${own[2]}` : `${"#".repeat(outline?.sectionLevel ?? 2)} Work plan`;
+    const prose = own ? parsed.document.slice(0, own.index).trimEnd() : parsed.document;
+    return `${prose}\n\n${heading}\n\n\`\`\`bulletfarm-plan\n${parsed.planSource}\n\`\`\`\n`;
   }, [parsed, plan, outline]);
+  // The section heading above names the plan, so the PlanView leaves out its own.
   const renderCode = useCallback((block: MarkdownCodeBlock) => block.lang === "bulletfarm-plan" && plan ? <Stack>
-    <PlanView {...plan} />
+    <PlanView {...plan} heading="none" />
     <Disclosure summary="The plan as written (JSON)"><Mono variant="block" label="bulletfarm-plan">{block.text}</Mono></Disclosure>
   </Stack> : undefined, [plan]);
 
@@ -146,15 +153,16 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
       setDraft(undefined);
       setNote("");
       setConfirm(undefined);
+      const reviewing = verb === "design" && result.phase === "reviewing";
       toast.show("ok", verb === "approve" ? `Design for ${title} approved. Implementation starts.`
-        : verb === "send-back" ? `Design for ${title} sent back to the Architect.` : `Design for ${title} saved.`);
-      if (verb !== "design") {
-        setRevision(v => v + 1);
-        onChanged?.();
-      }
+        : verb === "send-back" ? `Design for ${title} sent back to the Architect.`
+          : reviewing ? `Design for ${title} saved. An independent design review has started.` : `Design for ${title} saved.`);
+      setRevision(v => v + 1);
+      onChanged?.();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not update the design.";
-      if (verb === "design") setError(message); else setDialogError(message);
+      // A failed save shows in the Decision panel, which offers to discard the edits and reload.
+      if (verb === "design") { setConfirm(undefined); setError(message); } else setDialogError(message);
     } finally { setPending(false); }
   }
 
@@ -205,6 +213,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
           summary={outline?.summary}
           openQuestions={outline?.openQuestions?.body}
           openQuestionCount={questions.length}
+          approved={state.word === "Approved"}
           {...review}
           plan={plan}
           planProblem={parsed?.planError ? <Banner tone="bad">{parsed.planError} The raw design remains available below.</Banner> : undefined}
@@ -218,7 +227,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
         <TextField label="Design Markdown" type="multiline" data rows={20} value={draft} onChange={setDraft} disabled={pending} />
         <Row>
           <Button disabled={pending} onClick={() => setDraft(undefined)}>Cancel edits</Button>
-          <Button tone="primary" loading={pending} onClick={() => void change("design")}>Save design</Button>
+          <Button tone="primary" disabled={pending} onClick={() => { setDialogError(""); setConfirm("save"); }}>Save design…</Button>
         </Row>
       </> : <Disclosure summary={`Read the full design (${lineCount === 1 ? "1 line" : `${lineCount} lines`})`} defaultOpen={!hasDecision}>
         <Markdown source={documentSource} headingOffset={2} label="Technical design document" toc collapsible renderCode={renderCode} />
@@ -249,6 +258,16 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
           />
         </>}
         {dialogError && <Banner tone="bad" focusOnChange>{dialogError}</Banner>}
+      </Stack>
+    </ConfirmDialog>}
+    {confirm === "save" && <ConfirmDialog open title="Save the design?" confirmLabel="Save and start review" loading={pending}
+      onCancel={() => { if (!pending) setConfirm(undefined); }} onConfirm={() => void change("design")}>
+      <Stack>
+        <Text>Save your edits to {design?.design_path ? <Mono>{design.design_path}</Mono> : "design.md"} for {title}?</Text>
+        <Text variant="muted">
+          Saving makes this a new revision. An independent design review of it starts at once and spends tokens;
+          the design comes back for approval when the review passes.
+        </Text>
       </Stack>
     </ConfirmDialog>}
     {confirm === "send-back" && <Dialog open title="Send back" dismissible={!pending} onClose={() => setConfirm(undefined)} actions={<>

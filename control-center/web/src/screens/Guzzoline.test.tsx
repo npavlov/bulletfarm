@@ -31,6 +31,16 @@ it("adds a model price from the header in a dialog that states the re-costing", 
   expect(save).toBeDisabled();
   await user.type(within(dialog).getByLabelText("Model"), "example/small");
   for (const label of ["Input", "Output", "Cache read", "Cache write"]) await user.type(within(dialog).getByLabelText(label), "1");
+  // A rate the server would refuse is marked on its field before anything is sent.
+  const input = within(dialog).getByLabelText("Input");
+  await user.clear(input);
+  await user.type(input, "-3");
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(within(dialog).getByText(/nonnegative amount below 1000000 with up to six decimal places/)).toBeVisible();
+  expect(save).toBeDisabled();
+  await user.clear(input);
+  await user.type(input, "1.25");
+  expect(input).not.toHaveAttribute("aria-invalid", "true");
   await user.click(save);
   expect(await screen.findByText("Price for example/small saved; recorded usage is re-costed.")).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();

@@ -50,6 +50,11 @@ export interface DesignDecisionProps {
   plan?: PlanViewProps;
   /** Shown in place of the plan when it could not be read: a Banner. */
   planProblem?: ReactNode;
+  /**
+   * The design has been approved: the open questions are a record of what was
+   * open, no longer something to read before approving. Default false.
+   */
+  approved?: boolean;
 }
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -79,6 +84,7 @@ export function DesignDecision({
   revision,
   plan,
   planProblem,
+  approved = false,
 }: DesignDecisionProps) {
   const questionsId = useId();
   return (
@@ -91,8 +97,9 @@ export function DesignDecision({
           </h3>
           <div className={styles.questionsBody}>
             <p className={styles.lead}>
-              The Architect left {openQuestionCount === 1 ? "this question" : "these questions"} for you. Read{" "}
-              {openQuestionCount === 1 ? "it" : "them"} before you approve: approval asks you to confirm.
+              {approved
+                ? `The design was approved with ${openQuestionCount === 1 ? "this question" : "these questions"} from the Architect open.`
+                : `The Architect left ${openQuestionCount === 1 ? "this question" : "these questions"} for you. Read ${openQuestionCount === 1 ? "it" : "them"} before you approve: approval asks you to confirm.`}
             </p>
             <Markdown source={openQuestions} headingOffset={3} />
           </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppShell, Button, EmptyState, ErrorBoundary, ToastProvider } from "./design-system";
 import { ExampleScreen } from "./design-system/showcase/ExampleScreen";
 import { Showcase } from "./design-system/showcase/Showcase";
@@ -14,6 +14,7 @@ import { Automations } from "./screens/Automations";
 import { BudgetWarnings } from "./screens/Budgets";
 import { Guzzoline } from "./screens/Guzzoline";
 import { Health } from "./screens/Health";
+import { PageTitleSlot } from "./screens/pageTitle";
 import { ReviewPauseBanners } from "./screens/ReviewPauseBanners";
 import { RunDetail } from "./screens/RunDetail";
 import { AutomationDetail } from "./screens/AutomationDetail";
@@ -37,24 +38,49 @@ function decode(value: string): string {
   try { return decodeURIComponent(value); } catch { return ""; }
 }
 
-/** "Rules · Automations": the document title before " · Bullet Farm". */
-function titleOf(path: string): string {
-  const area = path.split("/")[0];
-  if (path === "runs") return "Runs";
-  if (area === "runs") return "Run details";
-  if (path === "agents") return "Agents";
-  if (area === "agents") return "Agent session";
-  if (/^automations\/rules\/[^/]+/.test(path)) return "Automation · Automations";
-  if (area === "automations") {
+interface View {
+  /** The document title before " · Bullet Farm": "Rules · Automations". */
+  title: string;
+  content: ReactNode;
+}
+
+/** A tab of an area with tabs ("guzzoline/prices"), or undefined when the path is anything else. */
+function areaTab<T extends string>(path: string, area: string, wanted: string, labels: Record<T, string>): T | undefined {
+  return area === wanted && path.split("/").length === 2 ? tabOf<T>(path, labels) : undefined;
+}
+
+/** The view a route opens and its title, decided together so the title always names what is shown. */
+function viewOf(path: string, query: string, area: string): View {
+  const run = new RegExp(`^runs/([a-z0-9][a-z0-9-]*)(?:/(${runViews}))?$`).exec(path);
+  const session = /^agents\/([^/]+)$/.exec(path);
+  const sessionId = session?.[1] ? decode(session[1]) : "";
+  const runSpend = /^guzzoline\/runs\/([^/]+)$/.exec(path);
+  const rule = /^automations\/rules\/((?:review|qa)-[^/]+)(?:\/(settings|edit))?$/.exec(path);
+  const guzzoline = areaTab<GuzzolineTab>(path, area, "guzzoline", guzzolineTabLabels);
+  const health = areaTab<HealthTab>(path, area, "health", healthTabLabels);
+  const settings = areaTab<SettingsTab>(path, area, "settings", settingsTabLabels);
+  if (path === "runs") return { title: "Runs", content: <RunsList query={query} /> };
+  if (run?.[1]) return { title: "Run details", content: <RunDetail key={run[1]} id={run[1]} view={run[2] || "progress"} /> };
+  if (path === "agents") return { title: "Agents", content: <Agents query={query} /> };
+  if (sessionId) return { title: "Agent session", content: <AgentSession key={sessionId} id={sessionId} /> };
+  if (/^automations\/(rules|history|schedule|new|new\/code-review|new\/qa)$/.test(path)) {
     const view = path.startsWith("automations/new") ? "New automation" : automationsTabLabels[tabOf<AutomationsTab>(path, automationsTabLabels) ?? "rules"];
-    return `${view} · Automations`;
+    return { title: `${view} · Automations`, content: <Automations path={path} query={query} /> };
   }
-  if (path.startsWith("guzzoline/runs/")) return "Run spend · Guzzoline";
-  if (area === "guzzoline") return `${guzzolineTabLabels[tabOf<GuzzolineTab>(path, guzzolineTabLabels) ?? "spend"]} · Guzzoline`;
-  if (area === "health") return `${healthTabLabels[tabOf<HealthTab>(path, healthTabLabels) ?? "storage"]} · Health`;
-  if (area === "settings") return `${settingsTabLabels[tabOf<SettingsTab>(path, settingsTabLabels) ?? "access"]} · Settings`;
-  if (area?.startsWith("showcase")) return "Showcase";
-  return "Page not found";
+  if (rule?.[1] && decode(rule[1])) {
+    const view = rule[2] === "settings" ? "settings" : rule[2] === "edit" ? "edit" : "activity";
+    return { title: "Automation · Automations", content: <AutomationDetail key={rule[1]} name={decode(rule[1])} view={view} /> };
+  }
+  if (runSpend?.[1] && decode(runSpend[1])) {
+    return { title: "Run spend · Guzzoline", content: <RunSpend key={runSpend[1]} id={decode(runSpend[1])} /> };
+  }
+  if (guzzoline) return { title: `${guzzolineTabLabels[guzzoline]} · Guzzoline`, content: <Guzzoline tab={guzzoline} query={query} /> };
+  if (health) return { title: `${healthTabLabels[health]} · Health`, content: <Health tab={health} /> };
+  if (settings) return { title: `${settingsTabLabels[settings]} · Settings`, content: <Settings tab={settings} /> };
+  return {
+    title: "Page not found",
+    content: <EmptyState title="Page not found" action={<Button href="#/runs">Back to Runs</Button>}>This address does not open a view.</EmptyState>,
+  };
 }
 
 export function App() {
@@ -64,7 +90,10 @@ export function App() {
   const paused = useResource<{ orders: ReviewOrder[] }>(showcase ? "" : pausedReviewOrdersUrl,
     { failure: "Could not read paused automations.", events: ["order."] });
   const needsYou = useNeedsYouCount(!showcase);
-  const title = titleOf(path);
+  // A view may replace its route's title while it is shown: "Run not found".
+  const [titleOverride, setTitleOverride] = useState<string>();
+  const view = showcase ? { title: "Showcase", content: null } : viewOf(path, query, area);
+  const title = titleOverride ?? view.title;
   // Focus moves to the new view on navigation, not when only the list's filters in the query change.
   const previousPath = useRef(path);
   useEffect(() => {
@@ -76,35 +105,6 @@ export function App() {
   if (path === "showcase") return <Showcase />;
   if (path === "showcase/screen") return <ExampleScreen />;
 
-  const run = new RegExp(`^runs/([a-z0-9][a-z0-9-]*)(?:/(${runViews}))?$`).exec(path);
-  const session = /^agents\/([^/]+)$/.exec(path);
-  const sessionId = session?.[1] ? decode(session[1]) : "";
-  const runSpend = /^guzzoline\/runs\/([^/]+)$/.exec(path);
-  const rule = /^automations\/rules\/((?:review|qa)-[^/]+)(?:\/(settings|edit))?$/.exec(path);
-  let content;
-  if (path === "runs") {
-    content = <RunsList query={query} />;
-  } else if (run?.[1]) {
-    content = <RunDetail key={run[1]} id={run[1]} view={run[2] || "progress"} />;
-  } else if (path === "agents") {
-    content = <Agents query={query} />;
-  } else if (sessionId) {
-    content = <AgentSession key={sessionId} id={sessionId} />;
-  } else if (/^automations\/(rules|history|schedule|new|new\/code-review|new\/qa)$/.test(path)) {
-    content = <Automations path={path} query={query} />;
-  } else if (rule?.[1] && decode(rule[1])) {
-    content = <AutomationDetail key={rule[1]} name={decode(rule[1])} view={rule[2] === "settings" ? "settings" : rule[2] === "edit" ? "edit" : "activity"} />;
-  } else if (runSpend?.[1] && decode(runSpend[1])) {
-    content = <RunSpend key={runSpend[1]} id={decode(runSpend[1])} />;
-  } else if (area === "guzzoline" && tabOf(path, guzzolineTabLabels) && path.split("/").length === 2) {
-    content = <Guzzoline tab={tabOf(path, guzzolineTabLabels) as GuzzolineTab} query={query} />;
-  } else if (area === "health" && tabOf(path, healthTabLabels) && path.split("/").length === 2) {
-    content = <Health tab={tabOf(path, healthTabLabels) as HealthTab} />;
-  } else if (area === "settings" && tabOf(path, settingsTabLabels) && path.split("/").length === 2) {
-    content = <Settings tab={tabOf(path, settingsTabLabels) as SettingsTab} />;
-  } else {
-    content = <EmptyState title="Page not found" action={<Button href="#/runs">Back to Runs</Button>}>This address does not open a view.</EmptyState>;
-  }
   const pausedOrders = paused.data?.orders?.filter(order => !order.enabled && order.pauseReason);
   // A count shows only something to act on; an unknown or zero count is left out.
   const tabs = sections.map(section => section.id === "runs" && needsYou
@@ -115,6 +115,8 @@ export function App() {
   return <ToastProvider><AppShell layout="workspace" tabs={tabs} active={area || undefined} onNavigate={navigate}
     banner={<>{path !== "guzzoline/budgets" && <BudgetWarnings />}
       {area !== "automations" && <ReviewPauseBanners orders={pausedOrders} onResumed={paused.refresh} />}</>}>
-    <ErrorBoundary view={title.split(" · ")[0]} resetKey={path}>{content}</ErrorBoundary>
+    <PageTitleSlot.Provider value={setTitleOverride}>
+      <ErrorBoundary view={title.split(" · ")[0]} resetKey={path}>{view.content}</ErrorBoundary>
+    </PageTitleSlot.Provider>
   </AppShell></ToastProvider>;
 }

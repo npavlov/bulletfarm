@@ -8,7 +8,7 @@ import {
 } from "../design-system";
 import { navigate } from "../routes";
 import { healthTabLabels, type HealthTab } from "./areaTabs";
-import { formatByteDelta, formatBytes } from "./format";
+import { formatByteDelta, formatBytes, plural } from "./format";
 import { healthWord } from "./vocabulary";
 
 type HealthRead = operations["getHealth"]["responses"][200]["content"]["application/json"];
@@ -108,7 +108,7 @@ function backupItems(storage: StorageHealth): KeyValueItem[] {
     return [{ label: "Backups", value: "Unavailable" }, { label: "Latest backup", value: "Unavailable" }];
   }
   return [
-    { label: "Backups", value: `${storage.maintenance.backupCount.toLocaleString("en-US")} files · ${formatBytes(storage.maintenance.backupsBytes)}`, data: true },
+    { label: "Backups", value: `${plural(storage.maintenance.backupCount, "file")} · ${formatBytes(storage.maintenance.backupsBytes)}`, data: true },
     { label: "Latest backup", value: storage.maintenance.lastBackupAt ? <Timestamp value={storage.maintenance.lastBackupAt} /> : "No backup recorded" },
   ];
 }
@@ -260,7 +260,7 @@ export function Health({ tab = "storage" }: { tab?: HealthTab }) {
   const tabs: { id: HealthTab; label: string; count?: number }[] = [
     { id: "storage", label: "Storage" },
     { id: "maintenance", label: "Maintenance" },
-    { id: "readiness", label: "Readiness", ...(health.data ? { count: failing } : {}) },
+    { id: "readiness", label: "Readiness", ...(health.data && failing > 0 ? { count: failing } : {}) },
   ];
   const panelId = (id: HealthTab) => `health-${id}-panel`;
   return <Stack gap={5}>

@@ -4,6 +4,7 @@
  * pause banners.
  */
 import type { AutomationKind, QaOrder, ReviewOrder, ReviewSettings } from "../api/automations";
+import { plural } from "./format";
 
 /** One rule, of either kind. */
 export interface AutomationTarget {
@@ -106,7 +107,18 @@ export function runNowConsequence(kind: AutomationKind, order: ReviewOrder | QaO
   const review = order as ReviewOrder;
   const perCheck = review.caps?.max_reviews_per_sweep ?? defaultReviewsPerCheck;
   const outcome = review.mode === "post" ? `posts findings to ${forgeWord(review.forge)}` : "records findings without posting them";
-  return `Checks ${repo} now instead of waiting for the next interval. It starts up to ${perCheck} reviews of eligible changes; each spends tokens and ${outcome}.`;
+  return `Checks ${repo} now instead of waiting for the next interval. It starts up to ${plural(perCheck, "review")} of eligible changes; each spends tokens and ${outcome}.`;
+}
+
+/** What a repository path looks like on a forge: GitHub names owner/name, GitLab group/project. */
+export function repositoryPlaceholder(forge: string | undefined): string {
+  return forge === "gitlab" ? "group/project" : "owner/name";
+}
+
+/** A rule's name without its kind prefix, as the wizard asks for it: "widgets" for review-widgets. */
+export function shortOrderName(kind: AutomationKind, name: string): string {
+  const prefix = kind === "review" ? "review-" : "qa-";
+  return name.startsWith(prefix) ? name.slice(prefix.length) : name;
 }
 
 /** A rule's own page, or one of its views. */

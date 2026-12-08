@@ -1,5 +1,5 @@
 /* Helpers shared by components. Not exported from the index. */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 /** Joins class names, skipping empty ones. */
 export function cx(...names: (string | false | null | undefined)[]): string {
@@ -22,6 +22,44 @@ export function useControllable<T>(
     [controlled, onChange],
   );
   return [controlled ? value : own, set];
+}
+
+/**
+ * Marks an element that scrolls sideways with `data-more`: "start", "end" or
+ * "both" for the edges with content beyond them, left out when everything
+ * fits. Its CSS fades those edges, the hint that there is more to scroll to.
+ */
+export function useScrollHint<T extends HTMLElement>(enabled = true): RefObject<T> {
+  const ref = useRef<T>(null);
+  const update = useRef(() => {});
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !enabled) return;
+    const mark = () => {
+      const beyond = element.scrollWidth - element.clientWidth;
+      const start = beyond > 1 && element.scrollLeft > 1;
+      const end = beyond > 1 && element.scrollLeft < beyond - 1;
+      const more = start && end ? "both" : start ? "start" : end ? "end" : "";
+      if (more) element.dataset.more = more;
+      else delete element.dataset.more;
+    };
+    update.current = mark;
+    mark();
+    element.addEventListener("scroll", mark, { passive: true });
+    window.addEventListener("resize", mark);
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(mark);
+    observer?.observe(element);
+    return () => {
+      update.current = () => {};
+      element.removeEventListener("scroll", mark);
+      window.removeEventListener("resize", mark);
+      observer?.disconnect();
+      delete element.dataset.more;
+    };
+  }, [enabled]);
+  // Content that changes width without resizing the element (rows read, a tab added) is measured after each render.
+  useEffect(() => update.current());
+  return ref;
 }
 
 const numberFormat = new Intl.NumberFormat("en-US");

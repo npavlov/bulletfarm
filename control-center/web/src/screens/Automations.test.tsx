@@ -172,7 +172,13 @@ it("creates and enables an AI Manual QA automation from a wizard bookmark, then 
   const wizard = await screen.findByRole("dialog");
   await waitFor(() => expect(window.location.hash).toBe("#/automations/new/qa"));
   await user.type(within(wizard).getByRole("textbox", { name: /^Name/ }), "qa-example");
-  await user.type(within(wizard).getByRole("textbox", { name: /^Repository/ }), "example/widgets");
+  // GitHub names a repository owner/name; GitLab group/project.
+  const repository = within(wizard).getByRole("textbox", { name: /^Repository/ });
+  expect(repository).toHaveAttribute("placeholder", "owner/name");
+  await user.click(within(wizard).getByRole("radio", { name: "GitLab" }));
+  expect(repository).toHaveAttribute("placeholder", "group/project");
+  await user.click(within(wizard).getByRole("radio", { name: "GitHub" }));
+  await user.type(repository, "example/widgets");
   await user.type(within(wizard).getByLabelText("Rig"), "demo");
   await user.click(within(wizard).getByRole("button", { name: "Continue" }));
   await user.type(within(wizard).getByLabelText(/Check every/), "10m");
@@ -188,7 +194,11 @@ it("creates and enables an AI Manual QA automation from a wizard bookmark, then 
   await user.click(await screen.findByRole("button", { name: "Actions for AI Manual QA for example/widgets" }));
   await user.click(screen.getByRole("menuitem", { name: "Edit…" }));
   const edit = await screen.findByRole("dialog", { name: "Edit automation" });
-  expect(within(edit).getByRole("textbox", { name: /^Name/ })).toHaveAttribute("readonly");
+  // The same short name the create wizard asked for, kept: editing does not rename the rule.
+  const name = within(edit).getByRole("textbox", { name: /^Name/ });
+  expect(name).toHaveAttribute("readonly");
+  expect(name).toHaveValue("example");
+  expect(within(edit).getByText(/A rule keeps its name.*Saved as qa-example/)).toBeVisible();
   await user.click(within(edit).getByRole("button", { name: "Continue" }));
   await user.clear(within(edit).getByLabelText(/Check every/));
   await user.type(within(edit).getByLabelText(/Check every/), "15m");
@@ -233,6 +243,7 @@ it("previews and starts a review of one change from the row menu", async () => {
   await user.click(screen.getByRole("menuitem", { name: "Review a change…" }));
   const dialog = await screen.findByRole("dialog", { name: "Review a change" });
   expect(within(dialog).getByRole("button", { name: "Start review" })).toBeDisabled();
+  expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
   await user.click(within(dialog).getByRole("button", { name: "Preview" }));
   expect(await within(dialog).findByText("1 eligible change.")).toBeVisible();
   await user.type(within(dialog).getByRole("textbox", { name: /Change number/ }), "7");

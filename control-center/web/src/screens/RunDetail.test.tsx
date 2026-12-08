@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -273,4 +273,41 @@ it("keeps the last read run on screen, marked stale, when a refresh fails", asyn
   expect(screen.getByRole("alert")).toHaveTextContent("Showing the run as last read. Service unavailable");
   expect(screen.getByText(/^Stale since/)).toBeVisible();
   expect(screen.getByRole("heading", { name: "Units" })).toBeVisible();
+});
+
+it("closes a header dialog when Back or a typed address moves to another view", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub({ ...approval, run: { ...feature, status: "closed" }, phase: "draft", proposalUrl: "https://github.com/example/widgets/pull/9",
+    nextAction: { state: "completed", currentStep: "Draft", waitingFor: "", advanceBy: "" } });
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("button", { name: "Rework…" }));
+  expect(screen.getByRole("dialog", { name: "Rework" })).toBeVisible();
+  await act(async () => { window.location.hash = "/runs/expens-a91/findings"; });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Rework" })).toBeNull());
+  await user.click(screen.getByRole("button", { name: "Start AI Manual QA…" }));
+  expect(screen.getByRole("dialog", { name: "Start AI Manual QA?" })).toBeVisible();
+  await act(async () => { window.location.hash = "/runs/expens-a91"; });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Start AI Manual QA?" })).toBeNull());
+});
+
+it("says a run that does not exist was not found, not that it is offline", async () => {
+  window.history.replaceState(null, "", "/#/runs/no-such-run");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ message: 'No run with id "no-such-run".' }, { status: 404 })));
+  renderWithToasts(<Harness />);
+  expect(await screen.findByRole("heading", { level: 1, name: "Run not found" })).toBeVisible();
+  expect(screen.getByText("no-such-run")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Back to Runs" })).toHaveAttribute("href", "#/runs");
+  expect(screen.queryByText(/Offline/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.queryByRole("tablist")).toBeNull();
+});
+
+it("names a run being read once, by its id, until its detail arrives", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+  renderWithToasts(<Harness />);
+  expect(screen.getByRole("heading", { level: 1, name: "expens-a91" })).toBeVisible();
+  expect(screen.getAllByText("expens-a91")).toHaveLength(1);
+  expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
 });

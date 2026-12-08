@@ -16,6 +16,7 @@ import {
   automationKindWords, automationTitle, everyWords, forgeWord, repositoryName, reviewFilterWords, reviewModeWords,
   ruleHref, triggerWords, type AutomationTarget,
 } from "./automationWords";
+import { useCloseOnViewChange, usePageTitle } from "./pageTitle";
 import { CodeReviewWizard } from "./CodeReviewWizard";
 import { ManualQAWizard } from "./ManualQAWizard";
 import { usePageFreshness, useReportFreshness } from "./pageFreshness";
@@ -104,6 +105,9 @@ export function AutomationDetail({ name, view }: { name: string; view: View }) {
   const order = useMemo(() => list.data?.orders.find(o => o.name === name), [list.data, name]);
   const tab: Tab = view === "settings" ? "settings" : "activity";
   const back = { label: "Automations", href: "#/automations/rules" };
+  // Back, Forward or a tab moves to another view: a dialog opened over this one closes with it.
+  useCloseOnViewChange(view, () => setDialog(undefined));
+  usePageTitle(!kind || (list.data && !order) ? "Automation not found · Automations" : undefined);
 
   if (!kind) {
     return <EmptyState title="No such automation" action={<Button href="#/automations/rules">Back to Automations</Button>}>
