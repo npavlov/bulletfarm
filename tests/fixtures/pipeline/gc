@@ -55,6 +55,11 @@ when ['formula', 'cook']
   (items.fetch(convoy)['dependencies'] ||= []) << {'id' => id, 'dependency_type' => 'blocks'}
   puts JSON.generate('root_id' => id)
 when ['bd', 'close']
+  # Like bd: an issue with an open blocker cannot be closed.
+  open_blockers = (items.fetch(args.first)['dependencies'] || []).select do |d|
+    d['dependency_type'] == 'blocks' && items.key?(d['id']) && items[d['id']]['status'] != 'closed'
+  end
+  abort "cannot close blocked issue: #{args.first} is blocked by #{open_blockers.map { |d| d['id'] }}" unless open_blockers.empty?
   items.fetch(args.first)['status'] = 'closed'
   if items.fetch(args.first).fetch('metadata', {})['gc.kind'] == 'workflow'
     items.fetch(args.first)['metadata']['gc.outcome'] ||= 'pass'

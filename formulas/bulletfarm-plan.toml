@@ -25,8 +25,10 @@ required = true
 # questions. Its gate writes questions.md and closes the answers step when
 # there are none; otherwise `bulletfarm answer` closes it. The answers step is
 # parked on an agent that never starts, so no session claims it, and plan
-# needs it through an edge cooked into the workflow. (gc forbids a formula
-# gate on a step with a check, and ignores blockers added after cooking.)
+# needs it through an edge cooked into the workflow. It does not need clarify
+# itself: the clarify gate closes it while clarify is still open, and bd
+# refuses to close a blocked issue. (gc forbids a formula gate on a step with
+# a check, and ignores blockers added after cooking.)
 [[steps]]
 id = "clarify"
 title = "Clarify the spec for {{run_id}}"
@@ -46,14 +48,13 @@ timeout = "5m"
 id = "answers"
 title = "Answer clarifying questions for {{run_id}}"
 condition = "{{questions}} == ask"
-needs = ["clarify"]
 description = "Held for the operator: `bulletfarm answer {{run_id}}`. Closed at once when there are no questions."
 metadata = { "gc.run_target" = "{{parking}}", "bf.run_id" = "{{run_id}}", "bf.action" = "answers" }
 
 [[steps]]
 id = "plan"
 title = "Design the feature for {{run_id}}"
-needs = ["answers"]
+needs = ["clarify", "answers"]
 description = "Read planning assignment {{assignment}} for the mode, generation, checkout, spec, receipt directory and any operator note. Read questions.md in the spec folder first when it exists."
 metadata = { "gc.run_target" = "{{architect}}", "bf.run_id" = "{{run_id}}", "bf.plan_assignment" = "{{assignment}}" }
 

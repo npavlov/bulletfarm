@@ -42,10 +42,16 @@ module PipelineClarify
     expected = (1..questions.size).map { |i| "q#{i}" }
     raise 'question ids must be q1, q2, ... in order' unless questions.map { |q| q['id'] } == expected
     root = record(iteration).fetch('metadata').fetch('gc.root_bead_id')
-    if File.file?(questions_file)
-      recorded = JSON.parse(File.read(questions_file))
-      # A retried check after the store failed: keep what was recorded.
-      raise 'questions were already recorded for another clarify attempt' unless recorded['bead_id'] == receipt['bead_id']
+    recorded = File.file?(questions_file) ? JSON.parse(File.read(questions_file)) : nil
+    # Settled questions are final. Before that, a retried check of the same
+    # attempt keeps what it recorded, and a new attempt after a failed check
+    # replaces the questions of the attempt that failed.
+    if @meta['bf.questions_state'].to_s != ''
+      return state if recorded && recorded['bead_id'] == receipt['bead_id']
+      raise 'questions are already settled for this run'
+    end
+    if recorded && recorded['bead_id'] == receipt['bead_id']
+      questions = recorded.fetch('questions')
     else
       write_questions('run_id' => @run, 'role' => receipt['role'], 'bead_id' => receipt['bead_id'],
                       'summary' => receipt['summary'], 'notes' => receipt['notes'].to_s,

@@ -47,6 +47,16 @@ t_contains 'questions.md committed on the run branch' 'No questions' "$(git -C "
 t_eq 'questions commit recorded' "$(git -C "$tree" rev-parse HEAD)" "$(meta demo-run bf.questions_commit)"
 t_eq 'worktree left clean' '' "$(git -C "$tree" status --porcelain)"
 
+# --- A new attempt after a failed check replaces its unsettled questions.
+git -C "$tree" reset -q --hard "$seed"
+reset_db full planning; receipt architect 0
+jq -n '{bead_id:"clarify-earlier",questions:[]}' > "$city/.gc/bulletfarm/receipts/$run/questions.json"
+t_status 'retry replaces questions of a failed attempt' 0 verify
+t_eq 'recorded attempt replaced' clarify-iter "$(jq -r .bead_id "$city/.gc/bulletfarm/receipts/$run/questions.json")"
+t_status 'retrying the same settled attempt is idempotent' 0 verify
+jq '.bead_id = "clarify-later"' "$T_SCRATCH/receipt.json" > "$T_SCRATCH/r.json" && mv -f "$T_SCRATCH/r.json" "$T_SCRATCH/receipt.json"
+t_status 'another attempt cannot replace settled questions' 1 verify
+
 # --- Questions: the run waits for the operator.
 git -C "$tree" reset -q --hard "$seed"
 reset_db full planning; receipt architect 2
