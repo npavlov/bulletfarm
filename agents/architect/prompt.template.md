@@ -24,6 +24,10 @@ the relevant implementation, callers and tests in the worktree to anchor
 the design in the actual code. On a send-back, read the existing design and
 the person's exact `bf.replan_note` before revising it.
 
+If the step has `bf.action=clarify`, follow the clarify step below and do not
+write a design. On the planning step, read `questions.md` in the spec folder
+first when it exists; its answers are binding.
+
 On a gate retry, read the previous attempt with
 `gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.gate_root=ROOT --metadata-field bf.gate_step=STEP --json`.
 Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.
@@ -102,3 +106,5 @@ Include these fields:
 - For `blocked`, include a concrete `blocked_reason` describing what a
   person must resolve. This stops the step immediately. Report only facts
   you could verify.
+
+{{ template "bulletfarm-clarify" . }}

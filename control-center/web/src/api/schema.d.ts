@@ -587,6 +587,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        /** Read the clarifying questions asked before the design or the code, with any answers. */
+        get: operations["getRunQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer the clarifying questions and release the run. */
+        post: operations["answerRunQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{runId}/send-back": {
         parameters: {
             query?: never;
@@ -1182,6 +1220,58 @@ export interface components {
              * @enum {string}
              */
             mode: "manual" | "automatic";
+            /**
+             * @description ask lets the Architect or Solo ask up to five design-changing questions before the design or the code; assume skips the step.
+             * @default ask
+             * @enum {string}
+             */
+            questions: "ask" | "assume";
+        };
+        ClarifyingQuestion: {
+            id: string;
+            question: string;
+            /** @description How the answer changes the design. */
+            why: string;
+            /** @description What the agent assumes if the operator accepts the defaults. */
+            default: string;
+            answer?: string | null;
+            /** @enum {string|null} */
+            answer_source?: "operator" | "default" | null;
+        };
+        RunQuestions: {
+            run_id: string;
+            phase: string;
+            /** @description full or direct. */
+            flow: string;
+            /** @description The dispatch choice: ask or assume. */
+            mode: string;
+            /**
+             * @description none: no questions or the step was skipped; waiting: the run holds for answers.
+             * @enum {string}
+             */
+            state: "none" | "waiting" | "answered";
+            /** @description The role that asked (architect or solo). */
+            role?: string | null;
+            summary?: string | null;
+            /** @description Findings recorded for the next step. */
+            notes?: string | null;
+            asked_at?: string | null;
+            answered_at?: string | null;
+            answered_by?: string | null;
+            questions: components["schemas"]["ClarifyingQuestion"][];
+            /** @description Spec-relative path of questions.md in the run branch. */
+            path: string;
+        };
+        QuestionAnswers: {
+            /** @description Question id (q1..q5) to answer text. */
+            answers?: {
+                [key: string]: string;
+            };
+            /**
+             * @description Questions left unanswered take the agent's proposed default.
+             * @default false
+             */
+            defaults: boolean;
         };
         DesignActionResult: {
             run_id: string;
@@ -2867,6 +2957,74 @@ export interface operations {
                 };
             };
             /** @description Invalid input or the run cannot accept this action. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    getRunQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Questions and answers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunQuestions"];
+                };
+            };
+            /** @description Invalid input or the run has no questions to show. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    answerRunQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionAnswers"];
+            };
+        };
+        responses: {
+            /** @description Questions with the recorded answers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunQuestions"];
+                };
+            };
+            /** @description Invalid input or the run is not waiting for answers. */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -34,7 +34,7 @@ asynchronously.
 | `formulas/` | Work graphs: one `.toml` per track (pipeline, review, QA). |
 | `orders/` | Scheduled tracks every city runs from the pack (none yet). Review orders are not here: they live in the city, one per watched repository (`<city>/orders/review-<name>.toml`, see `docs/orders.md`). |
 | `template-fragments/` | Shared Gas City prompt fragments used across agent roles and harnesses. |
-| `agents/<role>/` | One directory per agent role: its prompt template and receipt schema. |
+| `agents/<role>/` | One directory per agent role: its prompt template and receipt schema. `agents/clarify.schema.json` is the clarify receipt the Architect and Solo share. |
 | `bin/` | `bulletfarm`, the operator CLI: dispatches `bulletfarm <verb>` to `commands/<verb>/run.sh` (see `docs/cli.md`). |
 | `commands/<verb>/` | Operator verbs, discovered by the CLI. Dispatch and check scripts live with their verb. |
 | `lib/` | Shell libraries sourced by commands and checks (directory resolvers, forge interface, profile reader, rules collector), and the Ruby helper that reads harness rule formats. |
@@ -165,8 +165,9 @@ A file that fits none of these needs a new row here in the same change.
   may return up to five questions, only those whose answer changes the design,
   each with the default it would otherwise take. Its gate writes
   `questions.md` in the spec folder; with no questions the run continues at
-  once. Otherwise a formula gate bead holds the next step until the operator
-  answers from the CLI, panel or MCP (another agent may answer through MCP).
+  once. Otherwise a parked `answers` step (cooked into the workflow, never
+  claimed) holds the next step until the operator answers from the CLI, panel
+  or MCP (another agent may answer through MCP).
   One round; the questions and answers are committed with the design. The
   operator can skip the step at dispatch; asking is the default. The run waits
   without a live session.

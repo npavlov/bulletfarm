@@ -15,11 +15,13 @@ begin
   mode = 'manual'
   flow_kind = 'full'
   tester = true
+  questions = 'ask'
   resume = nil
   opts = OptionParser.new do |p|
     p.on('--mode MODE', %w[manual automatic]) { |v| mode = v }
     p.on('--flow FLOW', %w[full direct]) { |v| flow_kind = v }
     p.on('--no-tester') { tester = false }
+    p.on('--questions MODE', %w[ask assume]) { |v| questions = v }
     p.on('--resume RUN') { |v| resume = v }
   end
   opts.parse!(ARGV)
@@ -50,7 +52,8 @@ begin
     ref = spec.reference
     attrs = {'bf.rig' => name, 'bf.flow' => flow_kind, 'bf.mode' => mode,
              'bf.phase' => 'preparing', 'bf.plan_generation' => (flow_kind == 'full' ? '1' : '0'),
-             'bf.spec_ref' => ref, 'bf.target' => target, 'bf.start_commit' => start}
+             'bf.spec_ref' => ref, 'bf.target' => target, 'bf.start_commit' => start,
+             'bf.questions' => questions}
     if flow_kind == 'full'
       attrs['bf.crew_policy'] = 'specialists'
     else

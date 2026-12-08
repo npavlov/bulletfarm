@@ -127,6 +127,11 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("bulletfarm abort bf-run-1 --json", `{"runId":"bf-run-1","track":"pipeline","stoppedSessions":[],"retainedWorktrees":[]}`)
 	f.Set("bulletfarm approve bf-run-1 --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/example/design.md","plan_generation":1,"workflow_id":"demo-build","convoy_id":"demo-units"}`)
 	f.Set("bulletfarm send-back bf-run-1 --note Add acceptance checks --json", `{"run_id":"bf-run-1","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":2,"plan_workflow":"demo-plan"}`)
+	questions := `{"run_id":"bf-run-1","phase":"awaiting_answers","flow":"full","mode":"ask","state":"waiting","role":"architect","questions":[{"id":"q1","question":"Keep the old format?","why":"It changes the reader.","default":"Keep it."}],"path":"specs/example/questions.md"}`
+	f.Set("bulletfarm questions bf-run-1 --json", questions)
+	f.Set("bulletfarm answer bf-run-1 --answer q1=Drop it --by the operator (panel or MCP) --json", strings.Replace(questions, `"state":"waiting"`, `"state":"answered"`, 1))
+	f.Set("bulletfarm answer bf-run-1 --defaults --by the operator (panel or MCP) --json", strings.Replace(questions, `"state":"waiting"`, `"state":"answered"`, 1))
+	f.Set("bulletfarm dispatch specs/example --mode manual --questions assume --json", `{"run_id":"bf-new","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1,"plan_workflow":"demo-plan"}`)
 	f.Set("bulletfarm order list --json", `{"orders":[]}`)
 	f.Set("rig list --json", `{"ok":true,"rigs":[{"name":"app"}]}`)
 	f.Set("--rig app bd list --all --type convoy --metadata-field bf.rig=app --has-metadata-key bf.flow --brief --limit 0 --json", `[{"id":"feature-finished","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full"}}]`)
@@ -221,6 +226,18 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("abort_run", map[string]any{"id": "bf-run-1"})
 	call("approve_run_design", map[string]any{"id": "bf-run-1"})
 	call("send_back_run_design", map[string]any{"id": "bf-run-1", "note": "Add acceptance checks"})
+	asked := call("get_run_questions", map[string]any{"id": "bf-run-1"})
+	askedJSON, _ := json.Marshal(asked.StructuredContent)
+	var askedRead apigen.RunQuestions
+	if err := json.Unmarshal(askedJSON, &askedRead); err != nil || askedRead.State != "waiting" || len(askedRead.Questions) != 1 {
+		t.Fatalf("get_run_questions: %s, %v", askedJSON, err)
+	}
+	call("answer_run_questions", map[string]any{"id": "bf-run-1", "answers": map[string]string{"q1": "Drop it"}})
+	call("answer_run_questions", map[string]any{"id": "bf-run-1", "defaults": true})
+	call("dispatch_run", map[string]any{"spec": "specs/example", "questions": "assume"})
+	if bad, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "answer_run_questions", Arguments: map[string]any{"id": "bf-run-1"}}); err != nil || !bad.IsError {
+		t.Fatalf("an empty answer must be refused: %v, %v", bad, err)
+	}
 	runResult := call("get_run", map[string]any{"id": "bf-run-1"})
 	runJSON, _ := json.Marshal(runResult.StructuredContent)
 	var runRead apigen.RunDetail

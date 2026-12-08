@@ -894,6 +894,51 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/questions:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRunQuestions
+      tags: [runs]
+      summary: Read the clarifying questions asked before the design or the code, with any answers.
+      responses:
+        "200":
+          description: Questions and answers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunQuestions" }
+        "400":
+          description: Invalid input or the run has no questions to show.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/answers:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: answerRunQuestions
+      tags: [runs]
+      summary: Answer the clarifying questions and release the run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuestionAnswers" }
+      responses:
+        "200":
+          description: Questions with the recorded answers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunQuestions" }
+        "400":
+          description: Invalid input or the run is not waiting for answers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/send-back:
     parameters:
       - { name: runId, in: path, required: true, schema: { type: string } }
@@ -1575,6 +1620,39 @@ components:
         flow: { type: string, enum: [full, direct], default: full }
         tester: { type: boolean, description: "Direct flow only. Defaults to true for Solo. In full flow the Architect selects testing for each unit.", x-go-type-skip-optional-pointer: false }
         mode: { type: string, enum: [manual, automatic], default: manual }
+        questions: { type: string, enum: [ask, assume], default: ask, description: "ask lets the Architect or Solo ask up to five design-changing questions before the design or the code; assume skips the step." }
+    ClarifyingQuestion:
+      type: object
+      required: [id, question, why, default]
+      properties:
+        id: { type: string, pattern: "^q[1-5]$" }
+        question: { type: string }
+        why: { type: string, description: How the answer changes the design. }
+        default: { type: string, description: What the agent assumes if the operator accepts the defaults. }
+        answer: { type: string, nullable: true }
+        answer_source: { type: string, enum: [operator, default], nullable: true }
+    RunQuestions:
+      type: object
+      required: [run_id, phase, flow, mode, state, questions, path]
+      properties:
+        run_id: { type: string }
+        phase: { type: string }
+        flow: { type: string, description: "full or direct." }
+        mode: { type: string, description: "The dispatch choice: ask or assume." }
+        state: { type: string, enum: [none, waiting, answered], description: "none: no questions or the step was skipped; waiting: the run holds for answers." }
+        role: { type: string, nullable: true, description: The role that asked (architect or solo). }
+        summary: { type: string, nullable: true }
+        notes: { type: string, nullable: true, description: Findings recorded for the next step. }
+        asked_at: { type: string, nullable: true }
+        answered_at: { type: string, nullable: true }
+        answered_by: { type: string, nullable: true }
+        questions: { type: array, items: { $ref: "#/components/schemas/ClarifyingQuestion" } }
+        path: { type: string, description: Spec-relative path of questions.md in the run branch. }
+    QuestionAnswers:
+      type: object
+      properties:
+        answers: { type: object, additionalProperties: { type: string }, description: "Question id (q1..q5) to answer text." }
+        defaults: { type: boolean, default: false, description: Questions left unanswered take the agent's proposed default. }
     DesignActionResult:
       type: object
       required: [run_id, phase, design_path, plan_generation]

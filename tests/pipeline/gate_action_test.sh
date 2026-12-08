@@ -11,7 +11,7 @@ bf() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo "$@"; }
 run="$(engine bd create 'Disposable gate fixture' --type convoy --silent --metadata '{"bf.flow":"direct","bf.rig":"demo","bf.phase":"implementing","bf.tester":false}')" || exit 1
 src="$(engine bd create 'Direct implementation' --silent --metadata "{\"bf.run_id\":\"$run\"}")" || exit 1
 script="$(/bin/bash "$T_ROOT/lib/final-gate.sh" install "$city" demo "$rig" "$city/worktrees/demo" "$run" solo)" || exit 1
-cooked="$(engine formula cook bulletfarm-direct --attach "$src" --var "run_id=$run" --var solo=demo/bulletfarm.solo --var "solo_gate=$script" --var "worktree=$s/tree" --var "spec_dir=$s/spec" --var "receipt_dir=$s/receipts" --json)" || exit 1
+cooked="$(engine formula cook bulletfarm-direct --attach "$src" --var "run_id=$run" --var solo=demo/bulletfarm.solo --var "solo_gate=$script" --var "worktree=$s/tree" --var "spec_dir=$s/spec" --var "receipt_dir=$s/receipts" --var questions=assume --var "clarify_gate=$script" --var parking=demo/bulletfarm.unit-root --json)" || exit 1
 root="$(jq -er .root_id <<< "$cooked")" || exit 1
 control="$(jq -er '.id_mapping["bulletfarm-direct.solo"]' <<< "$cooked")" || exit 1
 worker="$(jq -er '.id_mapping["bulletfarm-direct.solo.iteration.1"]' <<< "$cooked")" || exit 1

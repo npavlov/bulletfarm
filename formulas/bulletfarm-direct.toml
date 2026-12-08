@@ -1,5 +1,5 @@
 formula = "bulletfarm-direct"
-description = "Implement one specification on the isolated run branch."
+description = "Clarify, then implement one specification on the isolated run branch."
 
 [requires]
 formula_compiler = ">=2.0.0"
@@ -16,11 +16,46 @@ required = true
 required = true
 [vars.receipt_dir]
 required = true
+[vars.questions]
+description = "ask runs the clarify step; assume removes it."
+required = true
+[vars.clarify_gate]
+required = true
+[vars.parking]
+description = "A suspended agent that never starts; it holds the answers step for a person."
+required = true
+
+# The same clarify contract as the full flow: Solo may ask up to five
+# design-changing questions before writing code. Its gate writes questions.md
+# and closes the parked answers step when there are none; otherwise
+# `bulletfarm answer` closes it (see bulletfarm-plan for why a parked step).
+[[steps]]
+id = "clarify"
+title = "Clarify the spec for {{run_id}}"
+condition = "{{questions}} == ask"
+description = "Read the spec in {{spec_dir}}, the rules and the code, then return only the questions whose answers change the design. Do not change any file."
+metadata = { "gc.run_target" = "{{solo}}", "bf.role" = "solo", "bf.action" = "clarify", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.flow" = "direct" }
+
+[steps.check]
+max_attempts = 3
+[steps.check.check]
+mode = "exec"
+path = "{{clarify_gate}}"
+timeout = "5m"
+
+[[steps]]
+id = "answers"
+title = "Answer clarifying questions for {{run_id}}"
+condition = "{{questions}} == ask"
+needs = ["clarify"]
+description = "Held for the operator: `bulletfarm answer {{run_id}}`. Closed at once when there are no questions."
+metadata = { "gc.run_target" = "{{parking}}", "bf.run_id" = "{{run_id}}", "bf.action" = "answers" }
 
 [[steps]]
 id = "solo"
 title = "Implement the specification for {{run_id}}"
-description = "Implement the whole specification in {{spec_dir}} on the assigned run branch, then write the Solo receipt."
+needs = ["answers"]
+description = "Implement the whole specification in {{spec_dir}} on the assigned run branch, then write the Solo receipt. Read questions.md in the spec folder first when it exists."
 metadata = { "gc.run_target" = "{{solo}}", "bf.role" = "solo", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.flow" = "direct" }
 
 [steps.check]

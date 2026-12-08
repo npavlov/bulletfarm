@@ -14,6 +14,10 @@ On a gate retry, read the previous attempt with
 Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.
 The record's `bf.gate_stdout` and `bf.gate_stderr` contain the evidence shown in the panel.
 
+If the step has `bf.action=clarify`, follow the clarify step below and write
+no code. On the implementation step, read `questions.md` in the spec folder
+first when it exists; its answers are binding.
+
 If the step has `bf.action=resolve_merge`, follow its merge-resolution
 assignment instead of the regular role handoff below. Resolve the active
 merge in the named worktree, preserve both sides' intended behavior and
@@ -40,3 +44,5 @@ requirement prevents completion, write a blocked receipt explaining what
 a person must resolve. Close the claimed step with `bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG solo RECEIPT RUN BEAD ATTEMPT`
 after writing the receipt. The pipeline controls the optional tester and
 publishes the draft through its gate.
+
+{{ template "bulletfarm-clarify" . }}

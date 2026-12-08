@@ -33,6 +33,12 @@ func (c *Client) DispatchRun(ctx context.Context, params apigen.RunDispatch) (ap
 	if params.Tester != nil && !*params.Tester {
 		args = append(args, "--no-tester")
 	}
+	if params.Questions != "" {
+		if !params.Questions.Valid() {
+			return result, fmt.Errorf("%w: expected ask or assume for clarifying questions", ErrDesignAction)
+		}
+		args = append(args, "--questions", string(params.Questions))
+	}
 	args = append(args, "--json")
 	ctx = gcexec.WithTimeout(ctx, 2*time.Minute)
 	err := c.runJSON(ctx, "gc bulletfarm dispatch", &result, args...)

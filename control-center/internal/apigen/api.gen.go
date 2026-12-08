@@ -168,6 +168,24 @@ func (e BudgetMeterStatus) Valid() bool {
 	}
 }
 
+// Defines values for ClarifyingQuestionAnswerSource.
+const (
+	Default  ClarifyingQuestionAnswerSource = "default"
+	Operator ClarifyingQuestionAnswerSource = "operator"
+)
+
+// Valid indicates whether the value is a known member of the ClarifyingQuestionAnswerSource enum.
+func (e ClarifyingQuestionAnswerSource) Valid() bool {
+	switch e {
+	case Default:
+		return true
+	case Operator:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DatabaseObjectKind.
 const (
 	DatabaseIndex DatabaseObjectKind = "index"
@@ -582,6 +600,24 @@ func (e RunDispatchMode) Valid() bool {
 	}
 }
 
+// Defines values for RunDispatchQuestions.
+const (
+	Ask    RunDispatchQuestions = "ask"
+	Assume RunDispatchQuestions = "assume"
+)
+
+// Valid indicates whether the value is a known member of the RunDispatchQuestions enum.
+func (e RunDispatchQuestions) Valid() bool {
+	switch e {
+	case Ask:
+		return true
+	case Assume:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunEnvironmentState.
 const (
 	RunEnvironmentStateFailed   RunEnvironmentState = "failed"
@@ -630,6 +666,27 @@ func (e RunNextActionState) Valid() bool {
 	case RunNextActionStateUnavailable:
 		return true
 	case RunNextActionStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunQuestionsState.
+const (
+	RunQuestionsStateAnswered RunQuestionsState = "answered"
+	RunQuestionsStateNone     RunQuestionsState = "none"
+	RunQuestionsStateWaiting  RunQuestionsState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the RunQuestionsState enum.
+func (e RunQuestionsState) Valid() bool {
+	switch e {
+	case RunQuestionsStateAnswered:
+		return true
+	case RunQuestionsStateNone:
+		return true
+	case RunQuestionsStateWaiting:
 		return true
 	default:
 		return false
@@ -707,43 +764,43 @@ func (e StorageReadStatus) Valid() bool {
 
 // Defines values for ListAgentsParamsState.
 const (
-	ListAgentsParamsStateActive       ListAgentsParamsState = "active"
-	ListAgentsParamsStateAll          ListAgentsParamsState = "all"
-	ListAgentsParamsStateArchived     ListAgentsParamsState = "archived"
-	ListAgentsParamsStateAsleep       ListAgentsParamsState = "asleep"
-	ListAgentsParamsStateClosed       ListAgentsParamsState = "closed"
-	ListAgentsParamsStateCreating     ListAgentsParamsState = "creating"
-	ListAgentsParamsStateDraining     ListAgentsParamsState = "draining"
-	ListAgentsParamsStateFailedCreate ListAgentsParamsState = "failed-create"
-	ListAgentsParamsStateQuarantined  ListAgentsParamsState = "quarantined"
-	ListAgentsParamsStateStartPending ListAgentsParamsState = "start-pending"
-	ListAgentsParamsStateSuspended    ListAgentsParamsState = "suspended"
+	Active       ListAgentsParamsState = "active"
+	All          ListAgentsParamsState = "all"
+	Archived     ListAgentsParamsState = "archived"
+	Asleep       ListAgentsParamsState = "asleep"
+	Closed       ListAgentsParamsState = "closed"
+	Creating     ListAgentsParamsState = "creating"
+	Draining     ListAgentsParamsState = "draining"
+	FailedCreate ListAgentsParamsState = "failed-create"
+	Quarantined  ListAgentsParamsState = "quarantined"
+	StartPending ListAgentsParamsState = "start-pending"
+	Suspended    ListAgentsParamsState = "suspended"
 )
 
 // Valid indicates whether the value is a known member of the ListAgentsParamsState enum.
 func (e ListAgentsParamsState) Valid() bool {
 	switch e {
-	case ListAgentsParamsStateActive:
+	case Active:
 		return true
-	case ListAgentsParamsStateAll:
+	case All:
 		return true
-	case ListAgentsParamsStateArchived:
+	case Archived:
 		return true
-	case ListAgentsParamsStateAsleep:
+	case Asleep:
 		return true
-	case ListAgentsParamsStateClosed:
+	case Closed:
 		return true
-	case ListAgentsParamsStateCreating:
+	case Creating:
 		return true
-	case ListAgentsParamsStateDraining:
+	case Draining:
 		return true
-	case ListAgentsParamsStateFailedCreate:
+	case FailedCreate:
 		return true
-	case ListAgentsParamsStateQuarantined:
+	case Quarantined:
 		return true
-	case ListAgentsParamsStateStartPending:
+	case StartPending:
 		return true
-	case ListAgentsParamsStateSuspended:
+	case Suspended:
 		return true
 	default:
 		return false
@@ -932,6 +989,23 @@ type BudgetMeterScope string
 
 // BudgetMeterStatus defines model for BudgetMeter.Status.
 type BudgetMeterStatus string
+
+// ClarifyingQuestion defines model for ClarifyingQuestion.
+type ClarifyingQuestion struct {
+	Answer       string                         `json:"answer,omitempty"`
+	AnswerSource ClarifyingQuestionAnswerSource `json:"answer_source,omitempty"`
+
+	// Default What the agent assumes if the operator accepts the defaults.
+	Default  string `json:"default"`
+	Id       string `json:"id"`
+	Question string `json:"question"`
+
+	// Why How the answer changes the design.
+	Why string `json:"why"`
+}
+
+// ClarifyingQuestionAnswerSource defines model for ClarifyingQuestion.AnswerSource.
+type ClarifyingQuestionAnswerSource string
 
 // DatabaseObject defines model for DatabaseObject.
 type DatabaseObject struct {
@@ -1259,6 +1333,15 @@ type QaOrderSettings struct {
 // QaOrderSettingsForge defines model for QaOrderSettings.Forge.
 type QaOrderSettingsForge string
 
+// QuestionAnswers defines model for QuestionAnswers.
+type QuestionAnswers struct {
+	// Answers Question id (q1..q5) to answer text.
+	Answers map[string]string `json:"answers,omitempty"`
+
+	// Defaults Questions left unanswered take the agent's proposed default.
+	Defaults bool `json:"defaults,omitempty"`
+}
+
 // ReviewDispatchRequest defines model for ReviewDispatchRequest.
 type ReviewDispatchRequest struct {
 	// Change Pull/merge request URL or a positive change number.
@@ -1547,7 +1630,10 @@ type RunDetail struct {
 type RunDispatch struct {
 	Flow RunDispatchFlow `json:"flow,omitempty"`
 	Mode RunDispatchMode `json:"mode,omitempty"`
-	Spec string          `json:"spec"`
+
+	// Questions ask lets the Architect or Solo ask up to five design-changing questions before the design or the code; assume skips the step.
+	Questions RunDispatchQuestions `json:"questions,omitempty"`
+	Spec      string               `json:"spec"`
 
 	// Tester Direct flow only. Defaults to true for Solo. In full flow the Architect selects testing for each unit.
 	Tester *bool `json:"tester,omitempty"`
@@ -1558,6 +1644,9 @@ type RunDispatchFlow string
 
 // RunDispatchMode defines model for RunDispatch.Mode.
 type RunDispatchMode string
+
+// RunDispatchQuestions ask lets the Architect or Solo ask up to five design-changing questions before the design or the code; assume skips the step.
+type RunDispatchQuestions string
 
 // RunEnvironment defines model for RunEnvironment.
 type RunEnvironment struct {
@@ -1615,6 +1704,38 @@ type RunNextAction struct {
 
 // RunNextActionState defines model for RunNextAction.State.
 type RunNextActionState string
+
+// RunQuestions defines model for RunQuestions.
+type RunQuestions struct {
+	AnsweredAt string `json:"answered_at,omitempty"`
+	AnsweredBy string `json:"answered_by,omitempty"`
+	AskedAt    string `json:"asked_at,omitempty"`
+
+	// Flow full or direct.
+	Flow string `json:"flow"`
+
+	// Mode The dispatch choice: ask or assume.
+	Mode string `json:"mode"`
+
+	// Notes Findings recorded for the next step.
+	Notes string `json:"notes,omitempty"`
+
+	// Path Spec-relative path of questions.md in the run branch.
+	Path      string               `json:"path"`
+	Phase     string               `json:"phase"`
+	Questions []ClarifyingQuestion `json:"questions"`
+
+	// Role The role that asked (architect or solo).
+	Role  string `json:"role,omitempty"`
+	RunId string `json:"run_id"`
+
+	// State none: no questions or the step was skipped; waiting: the run holds for answers.
+	State   RunQuestionsState `json:"state"`
+	Summary string            `json:"summary,omitempty"`
+}
+
+// RunQuestionsState none: no questions or the step was skipped; waiting: the run holds for answers.
+type RunQuestionsState string
 
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {
@@ -1888,6 +2009,9 @@ type DispatchReviewJSONRequestBody = ReviewDispatchRequest
 // DispatchRunJSONRequestBody defines body for DispatchRun for application/json ContentType.
 type DispatchRunJSONRequestBody = RunDispatch
 
+// AnswerRunQuestionsJSONRequestBody defines body for AnswerRunQuestions for application/json ContentType.
+type AnswerRunQuestionsJSONRequestBody = QuestionAnswers
+
 // EditRunDesignJSONRequestBody defines body for EditRunDesign for application/json ContentType.
 type EditRunDesignJSONRequestBody = DesignEdit
 
@@ -2013,6 +2137,9 @@ type ServerInterface interface {
 	// Abort one feature, Code Review intake or Manual QA run and clean eligible checkouts.
 	// (POST /api/v1/runs/{runId}/abort)
 	AbortRun(w http.ResponseWriter, r *http.Request, runId string)
+	// Answer the clarifying questions and release the run.
+	// (POST /api/v1/runs/{runId}/answers)
+	AnswerRunQuestions(w http.ResponseWriter, r *http.Request, runId string)
 	// Recheck and approve the current design.
 	// (POST /api/v1/runs/{runId}/approve)
 	ApproveRunDesign(w http.ResponseWriter, r *http.Request, runId string, params ApproveRunDesignParams)
@@ -2046,6 +2173,9 @@ type ServerInterface interface {
 	// Request hands-on QA against the finished feature's published head.
 	// (POST /api/v1/runs/{runId}/qa)
 	StartManualQa(w http.ResponseWriter, r *http.Request, runId string)
+	// Read the clarifying questions asked before the design or the code, with any answers.
+	// (GET /api/v1/runs/{runId}/questions)
+	GetRunQuestions(w http.ResponseWriter, r *http.Request, runId string)
 	// Read authored comments on the run's original published change.
 	// (GET /api/v1/runs/{runId}/review-feedback)
 	ListReviewFeedback(w http.ResponseWriter, r *http.Request, runId string)
@@ -3108,6 +3238,39 @@ func (siw *ServerInterfaceWrapper) AbortRun(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// AnswerRunQuestions operation middleware
+func (siw *ServerInterfaceWrapper) AnswerRunQuestions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerRunQuestions(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ApproveRunDesign operation middleware
 func (siw *ServerInterfaceWrapper) ApproveRunDesign(w http.ResponseWriter, r *http.Request) {
 
@@ -3557,6 +3720,39 @@ func (siw *ServerInterfaceWrapper) StartManualQa(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetRunQuestions operation middleware
+func (siw *ServerInterfaceWrapper) GetRunQuestions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunQuestions(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListReviewFeedback operation middleware
 func (siw *ServerInterfaceWrapper) ListReviewFeedback(w http.ResponseWriter, r *http.Request) {
 
@@ -3956,6 +4152,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs", wrapper.DispatchRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/abort", wrapper.AbortRun)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/answers", wrapper.AnswerRunQuestions)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/changes", wrapper.GetRunChanges)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.GetRunDesign)
@@ -3967,6 +4164,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/gates/{gateId}/skip", wrapper.SkipGate)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.ListManualQaReports)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.StartManualQa)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/questions", wrapper.GetRunQuestions)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/review-feedback", wrapper.ListReviewFeedback)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/review-feedback", wrapper.ApplyReviewFeedback)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/rework", wrapper.ReworkRun)
@@ -5060,6 +5258,42 @@ func (response AbortRun502JSONResponse) VisitAbortRunResponse(w http.ResponseWri
 	return json.NewEncoder(w).Encode(response)
 }
 
+type AnswerRunQuestionsRequestObject struct {
+	RunId string `json:"runId"`
+	Body  *AnswerRunQuestionsJSONRequestBody
+}
+
+type AnswerRunQuestionsResponseObject interface {
+	VisitAnswerRunQuestionsResponse(w http.ResponseWriter) error
+}
+
+type AnswerRunQuestions200JSONResponse RunQuestions
+
+func (response AnswerRunQuestions200JSONResponse) VisitAnswerRunQuestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AnswerRunQuestions400JSONResponse Error
+
+func (response AnswerRunQuestions400JSONResponse) VisitAnswerRunQuestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AnswerRunQuestions502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response AnswerRunQuestions502JSONResponse) VisitAnswerRunQuestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ApproveRunDesignRequestObject struct {
 	RunId  string `json:"runId"`
 	Params ApproveRunDesignParams
@@ -5427,6 +5661,41 @@ func (response StartManualQa502JSONResponse) VisitStartManualQaResponse(w http.R
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetRunQuestionsRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type GetRunQuestionsResponseObject interface {
+	VisitGetRunQuestionsResponse(w http.ResponseWriter) error
+}
+
+type GetRunQuestions200JSONResponse RunQuestions
+
+func (response GetRunQuestions200JSONResponse) VisitGetRunQuestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunQuestions400JSONResponse Error
+
+func (response GetRunQuestions400JSONResponse) VisitGetRunQuestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunQuestions502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response GetRunQuestions502JSONResponse) VisitGetRunQuestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListReviewFeedbackRequestObject struct {
 	RunId string `json:"runId"`
 }
@@ -5766,6 +6035,9 @@ type StrictServerInterface interface {
 	// Abort one feature, Code Review intake or Manual QA run and clean eligible checkouts.
 	// (POST /api/v1/runs/{runId}/abort)
 	AbortRun(ctx context.Context, request AbortRunRequestObject) (AbortRunResponseObject, error)
+	// Answer the clarifying questions and release the run.
+	// (POST /api/v1/runs/{runId}/answers)
+	AnswerRunQuestions(ctx context.Context, request AnswerRunQuestionsRequestObject) (AnswerRunQuestionsResponseObject, error)
 	// Recheck and approve the current design.
 	// (POST /api/v1/runs/{runId}/approve)
 	ApproveRunDesign(ctx context.Context, request ApproveRunDesignRequestObject) (ApproveRunDesignResponseObject, error)
@@ -5799,6 +6071,9 @@ type StrictServerInterface interface {
 	// Request hands-on QA against the finished feature's published head.
 	// (POST /api/v1/runs/{runId}/qa)
 	StartManualQa(ctx context.Context, request StartManualQaRequestObject) (StartManualQaResponseObject, error)
+	// Read the clarifying questions asked before the design or the code, with any answers.
+	// (GET /api/v1/runs/{runId}/questions)
+	GetRunQuestions(ctx context.Context, request GetRunQuestionsRequestObject) (GetRunQuestionsResponseObject, error)
 	// Read authored comments on the run's original published change.
 	// (GET /api/v1/runs/{runId}/review-feedback)
 	ListReviewFeedback(ctx context.Context, request ListReviewFeedbackRequestObject) (ListReviewFeedbackResponseObject, error)
@@ -6838,6 +7113,39 @@ func (sh *strictHandler) AbortRun(w http.ResponseWriter, r *http.Request, runId 
 	}
 }
 
+// AnswerRunQuestions operation middleware
+func (sh *strictHandler) AnswerRunQuestions(w http.ResponseWriter, r *http.Request, runId string) {
+	var request AnswerRunQuestionsRequestObject
+
+	request.RunId = runId
+
+	var body AnswerRunQuestionsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AnswerRunQuestions(ctx, request.(AnswerRunQuestionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnswerRunQuestions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnswerRunQuestionsResponseObject); ok {
+		if err := validResponse.VisitAnswerRunQuestionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ApproveRunDesign operation middleware
 func (sh *strictHandler) ApproveRunDesign(w http.ResponseWriter, r *http.Request, runId string, params ApproveRunDesignParams) {
 	var request ApproveRunDesignRequestObject
@@ -7138,6 +7446,32 @@ func (sh *strictHandler) StartManualQa(w http.ResponseWriter, r *http.Request, r
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartManualQaResponseObject); ok {
 		if err := validResponse.VisitStartManualQaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRunQuestions operation middleware
+func (sh *strictHandler) GetRunQuestions(w http.ResponseWriter, r *http.Request, runId string) {
+	var request GetRunQuestionsRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRunQuestions(ctx, request.(GetRunQuestionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRunQuestions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRunQuestionsResponseObject); ok {
+		if err := validResponse.VisitGetRunQuestionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

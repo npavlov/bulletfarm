@@ -32,9 +32,12 @@ module PipelinePlan
     if roots.empty?
       gate = command('/bin/bash', File.join(__dir__, 'design-gate.sh'), 'install',
                      @city, @name, @rig, @base, @run, generation).strip
+      # Clarifying questions are asked once, before the first design.
+      clarify = clarify_vars(generation == '1' && !@meta['bf.rework_generation'])
       outcome = JSON.parse(command(*@gc, 'formula', 'cook', 'bulletfarm-plan', '--attach', id,
         '--var', "architect=#{@name}/bulletfarm.architect", '--var', "run_id=#{@run}",
-        '--var', "assignment=#{id}", '--var', "plan_gate=#{gate}", '--json'))
+        '--var', "assignment=#{id}", '--var', "plan_gate=#{gate}",
+        *clarify.flat_map { |k, v| ['--var', "#{k}=#{v}"] }, '--json'))
       root = outcome.fetch('root_id')
     else
       root = roots.first.fetch('id')

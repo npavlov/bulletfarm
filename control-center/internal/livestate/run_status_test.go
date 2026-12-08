@@ -25,6 +25,12 @@ func TestRunNextActionCoversConfirmedStates(t *testing.T) {
 			state:  "waiting", step: "Design approval", waiting: "Operator approval", advance: "approve the design",
 		},
 		{
+			name:   "clarifying questions",
+			detail: apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "open"}},
+			root:   runBead{ID: "feature", Status: "open", Meta: beadFields{"bf.phase": "awaiting_answers", "bf.questions_count": "3"}},
+			state:  "waiting", step: "Clarifying questions", waiting: "answers to 3 clarifying questions", advance: "answer the questions",
+		},
+		{
 			name:   "blocked unit",
 			detail: apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "open"}},
 			root:   runBead{ID: "feature", Meta: beadFields{"bf.phase": "blocked", "bf.blocked_unit": "storage"}},

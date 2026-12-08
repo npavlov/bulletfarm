@@ -54,6 +54,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   const [spec, setSpec] = useState("");
   const [flow, setFlow] = useState<"full" | "direct">("full");
   const [tester, setTester] = useState(true);
+  const [questions, setQuestions] = useState<"ask" | "assume">("ask");
   const [mode, setMode] = useState<"manual" | "automatic">(() => readDefaultRunMode());
   const [features, setFeatures] = useState<Run[]>();
   const [sourceFeature, setSourceFeature] = useState("");
@@ -113,7 +114,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
     setError("");
     try {
       let url = "/api/v1/runs";
-      let payload: Record<string, unknown> = { spec: spec.trim(), mode, flow, ...(flow === "direct" && { tester }) };
+      let payload: Record<string, unknown> = { spec: spec.trim(), mode, flow, questions, ...(flow === "direct" && { tester }) };
       if (kind === "qa") {
         if (!selectedFeature) throw new Error("Choose a published feature revision.");
         url = `/api/v1/runs/${encodeURIComponent(selectedFeature.id)}/qa`;
@@ -202,6 +203,12 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
               </Field>
             )}
             {flow === "direct" && <Checkbox label="Run Tester" checked={tester} onChange={setTester} disabled={busy} />}
+            <Field label="Clarifying questions" kind="group" hint={questions === "ask"
+              ? `Before ${flow === "full" ? "the design" : "the code"}, the ${flow === "full" ? "Architect" : "Solo developer"} may ask up to five questions that change the result. With none, the run continues at once.`
+              : "Skip questions: the agent records its own assumptions and starts at once."}>
+              <SegmentedControl label="Clarifying questions" value={questions} disabled={busy} onChange={setQuestions}
+                options={[{ value: "ask", label: "Ask first" }, { value: "assume", label: "Skip" }]} />
+            </Field>
           </>
         )}
         {stage === "details" && kind === "qa" && (
@@ -246,6 +253,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
               { label: "Flow", value: flow === "full" ? "Full" : "Direct" },
               ...(flow === "full" ? [{ label: "Design approval", value: mode === "manual" ? "Manual" : "Automatic" }]
                 : [{ label: "Tester", value: tester ? "Enabled" : "Disabled" }]),
+              { label: "Clarifying questions", value: questions === "ask" ? "Ask first (up to five)" : "Skip" },
             ] : kind === "qa" ? [
               { label: "Run type", value: typeNames[kind] },
               { label: "Source feature", value: `${selectedFeature?.title || sourceFeature} (${sourceFeature})` },

@@ -17,6 +17,8 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `editRunDesign` | `design RUN --file DESIGN --if-sha256 DIGEST` |
 | `approveRunDesign` | `approve RUN` |
 | `sendBackRunDesign` | `send-back RUN --note TEXT` |
+| `getRunQuestions` | `questions RUN` |
+| `answerRunQuestions` | `answer RUN --answer ID=TEXT --defaults` |
 | `abortRun` | `abort RUN` |
 | `retryGate` | `retry-gate RUN ITERATION` |
 | `skipGate` | `skip-gate RUN ITERATION --reason TEXT` |

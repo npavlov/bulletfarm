@@ -1,5 +1,5 @@
 formula = "bulletfarm-plan"
-description = "Write and verify a full-flow technical design."
+description = "Clarify, then write and verify a full-flow technical design."
 
 [requires]
 formula_compiler = ">=2.0.0"
@@ -12,11 +12,49 @@ required = true
 required = true
 [vars.plan_gate]
 required = true
+[vars.questions]
+description = "ask runs the clarify step; assume removes it."
+required = true
+[vars.clarify_gate]
+required = true
+[vars.parking]
+description = "A suspended agent that never starts; it holds the answers step for a person."
+required = true
+
+# Before the design: the same Architect may ask up to five design-changing
+# questions. Its gate writes questions.md and closes the answers step when
+# there are none; otherwise `bulletfarm answer` closes it. The answers step is
+# parked on an agent that never starts, so no session claims it, and plan
+# needs it through an edge cooked into the workflow. (gc forbids a formula
+# gate on a step with a check, and ignores blockers added after cooking.)
+[[steps]]
+id = "clarify"
+title = "Clarify the spec for {{run_id}}"
+condition = "{{questions}} == ask"
+description = "Read planning assignment {{assignment}}. Read the spec, rules and code, then return only the questions whose answers change the design."
+metadata = { "gc.run_target" = "{{architect}}", "bf.run_id" = "{{run_id}}", "bf.plan_assignment" = "{{assignment}}", "bf.action" = "clarify" }
+
+[steps.check]
+max_attempts = 3
+
+[steps.check.check]
+mode = "exec"
+path = "{{clarify_gate}}"
+timeout = "5m"
+
+[[steps]]
+id = "answers"
+title = "Answer clarifying questions for {{run_id}}"
+condition = "{{questions}} == ask"
+needs = ["clarify"]
+description = "Held for the operator: `bulletfarm answer {{run_id}}`. Closed at once when there are no questions."
+metadata = { "gc.run_target" = "{{parking}}", "bf.run_id" = "{{run_id}}", "bf.action" = "answers" }
 
 [[steps]]
 id = "plan"
 title = "Design the feature for {{run_id}}"
-description = "Read planning assignment {{assignment}} for the mode, generation, checkout, spec, receipt directory and any operator note."
+needs = ["answers"]
+description = "Read planning assignment {{assignment}} for the mode, generation, checkout, spec, receipt directory and any operator note. Read questions.md in the spec folder first when it exists."
 metadata = { "gc.run_target" = "{{architect}}", "bf.run_id" = "{{run_id}}", "bf.plan_assignment" = "{{assignment}}" }
 
 [steps.check]

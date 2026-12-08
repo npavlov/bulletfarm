@@ -45,6 +45,15 @@ func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead)
 	next := baseNextAction(run, root.Meta, root)
 	phase := root.Meta["bf.phase"]
 	switch {
+	case phase == "awaiting_answers":
+		next.State = "waiting"
+		next.CurrentStep = "Clarifying questions"
+		count := root.Meta["bf.questions_count"]
+		if count == "" {
+			count = "the"
+		}
+		next.WaitingFor = "Operator answers to " + count + " clarifying questions"
+		next.AdvanceBy = "Operator: answer the questions or accept the proposed defaults"
 	case phase == "awaiting_approval":
 		next.State = "waiting"
 		next.CurrentStep = "Design approval"

@@ -173,6 +173,18 @@ an unavailable worktree or missing legacy baseline, and never creates or
 modifies a checkout. The run's Changes tab and MCP `get_run_changes` expose the
 same read; patches are fetched only for the selected file.
 
+### Clarifying questions
+
+`bulletfarm dispatch SPEC --questions ask|assume` decides whether the
+Architect (full flow) or Solo (direct flow) may first ask up to five
+design-changing questions; `ask` is the default. A run with questions waits in
+phase `awaiting_answers`. `bulletfarm questions RUN` shows them with the
+proposed defaults; `bulletfarm answer RUN --answer q1=TEXT [--answer q2=TEXT]
+[--defaults]` answers and releases the run (`--defaults` alone accepts every
+proposed default). Answers are committed in the spec folder's `questions.md`.
+The run's Progress view and the `get_run_questions` and
+`answer_run_questions` MCP tools do the same.
+
 ### Manual QA of a finished feature
 
 `bulletfarm qa RUN` starts hands-on QA against the published revision.

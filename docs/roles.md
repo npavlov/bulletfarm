@@ -63,9 +63,9 @@ their original implementer pool.
 ## How a run uses them
 
 ```
-Full     spec → architect → design.md → independent design review → dispatch
+Full     spec → architect clarify → [answers] → architect → design.md → independent design review → dispatch
          → Hands and unit gates → tester (where selected) → integrator → integrate gate → draft
-Direct   spec → solo → tester (where selected) → publication gate → draft
+Direct   spec → solo clarify → [answers] → solo → tester (where selected) → publication gate → draft
 Manual   a passing review exposes design.md for approval; edits require re-review
 Automatic   only the passing review gate invokes dispatch
 ```
@@ -128,6 +128,45 @@ any failed check.
 A role never reports tokens, cost or its own model in a receipt.
 
 ---
+
+## Clarifying questions (Architect and Solo)
+
+Before the design (full flow) or the code (direct flow) the same role runs a
+`clarify` step (`bf.action=clarify`, its own pool and tier). It reads the
+spec, the rules and the code and changes no file. It asks only questions whose
+answer changes the design, at most five, and none when the spec is clear
+enough. The operator chooses at dispatch: `--questions ask` (the default) or
+`--questions assume`, which removes the step at cook time so the agent records
+its own assumptions instead. Re-plans and rework never ask again.
+
+**Receipt** `bulletfarm/clarify/v1`, schema `agents/clarify.schema.json`
+(shared by both roles; `lib/receipt.sh finish ... clarify ...`):
+
+| Field | Meaning |
+|---|---|
+| `role` | `architect` or `solo`; must match the flow |
+| `spec_dir` | absolute spec folder; must match the run |
+| `notes` | findings the next step starts from (files, behavior, constraints) |
+| `questions` | 0–5 of `{id: q1.., question, why, default}`; ids run q1, q2, … |
+
+**Gate** (`lib/clarify-gate.sh`, then `design-flow.rb verify-clarify`):
+writes `questions.json` beside the receipts and commits `questions.md` to the
+run branch (private index, like the accepted design). With no questions it
+closes the workflow's `answers` step at once and the run continues. Otherwise
+the run's phase becomes `awaiting_answers` and the `answers` step stays open.
+
+**The wait.** `answers` is a plain step between `clarify` and the next step,
+routed to the suspended `unit-root` agent, so no session ever claims it, and
+the next step needs it through an edge cooked into the workflow. `bulletfarm
+answer` (panel, MCP `answer_run_questions`) records every answer, or the
+proposed default for each one left empty with `--defaults`, commits
+`questions.md` and closes the step; the previous phase is restored. A formula
+`[steps.gate]` is not used: gc refuses it on a step with a check, and a
+blocker added after cooking does not hold a graph workflow step (spikes on gc
+1.5.1, bf-h5s.16.1).
+
+**Next step.** The Architect and Solo read `questions.md` first; its answers
+are binding. A Solo gate does not count the questions commit as Solo's work.
 
 ## Architect
 

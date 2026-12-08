@@ -80,6 +80,11 @@ type designEdit struct {
 	Content string `json:"content" jsonschema:"Complete revised design"`
 	SHA256  string `json:"sha256" jsonschema:"Digest returned by get_run_design"`
 }
+type questionAnswers struct {
+	ID       string            `json:"id" jsonschema:"Run convoy id"`
+	Answers  map[string]string `json:"answers,omitempty" jsonschema:"Question id (q1..q5) to answer text, from get_run_questions"`
+	Defaults bool              `json:"defaults,omitempty" jsonschema:"Unanswered questions take the agent's proposed default"`
+}
 type designFeedback struct {
 	ID   string `json:"id" jsonschema:"Run convoy id"`
 	Note string `json:"note" jsonschema:"Operator feedback for the next plan"`
@@ -221,6 +226,13 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "send_back_run_design", "Return the design to the architect with operator feedback.", "POST",
 		func(in designFeedback) (string, any) {
 			return "/api/v1/runs/" + url.PathEscape(in.ID) + "/send-back", map[string]string{"note": in.Note}
+		})
+
+	bind(server, api, "get_run_questions", "Read the clarifying questions (with defaults and answers) the Architect or Solo asked before the design or the code.", "GET",
+		func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/questions", nil })
+	bind(server, api, "answer_run_questions", "Answer the clarifying questions a run is waiting on and release it. Answers are binding on the next step.", "POST",
+		func(in questionAnswers) (string, any) {
+			return "/api/v1/runs/" + url.PathEscape(in.ID) + "/answers", apigen.QuestionAnswers{Answers: in.Answers, Defaults: in.Defaults}
 		})
 
 	feedbackRoute := func(id string) string { return "/api/v1/runs/" + url.PathEscape(id) + "/review-feedback" }

@@ -56,6 +56,10 @@ check_retry() {
   t_status "$formula retry does not inject a model override" 0 jq -e     '(has("opt_model") or has("gc.opt_model")) | not' <<< "$retry"
 }
 check_retry bulletfarm-unit implement implementer standard --var implementer=demo/bulletfarm.implementer --var "unit_gate=$gate" || exit 1
-check_retry bulletfarm-plan plan architect strong --var architect=demo/bulletfarm.architect --var run_id=demo-run --var assignment=demo-assignment --var "plan_gate=$gate" || exit 1
+plan_vars=(--var architect=demo/bulletfarm.architect --var run_id=demo-run --var assignment=demo-assignment --var "plan_gate=$gate"
+  --var "clarify_gate=$gate" --var parking=demo/bulletfarm.unit-root)
+check_retry bulletfarm-plan plan architect strong "${plan_vars[@]}" --var questions=assume || exit 1
+# The clarify step runs in the Architect's own pool and tier.
+check_retry bulletfarm-plan clarify architect strong "${plan_vars[@]}" --var questions=ask || exit 1
 check_retry bulletfarm-design-review review design-reviewer strong --var reviewer=demo/bulletfarm.design-reviewer --var run_id=demo-run --var assignment=demo-review --var "review_gate=$gate" || exit 1
 t_done

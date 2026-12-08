@@ -43,7 +43,7 @@ it("dispatches a Feature only after confirmation and preserves its settings on B
 
   expect(request).toHaveBeenCalledTimes(1);
   expect(request.mock.calls[0]?.[0]).toBe("/api/v1/runs");
-  expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({ spec: "specs/records", mode: "automatic", flow: "full" });
+  expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({ spec: "specs/records", mode: "automatic", flow: "full", questions: "ask" });
   expect(started).toHaveBeenCalledWith("feature-new");
 });
 

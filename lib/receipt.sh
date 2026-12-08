@@ -11,7 +11,11 @@ bf_receipt_check() {
     binary="$BF_RECEIPT_LIB/../control-center/bin/bulletfarm-cc"
   fi
   command -v "$binary" >/dev/null || { echo 'receipt validation requires bulletfarm-cc' >&2; return 75; }
-  "$binary" check-receipt "$BF_RECEIPT_LIB/../agents/$role/receipt.schema.json" "$receipt" || rc=$?
+  # The clarify step is shared by the architect and solo, so its schema is
+  # shared too; every other role has its own.
+  local schema="$BF_RECEIPT_LIB/../agents/$role/receipt.schema.json"
+  [ "$role" != clarify ] || schema="$BF_RECEIPT_LIB/../agents/clarify.schema.json"
+  "$binary" check-receipt "$schema" "$receipt" || rc=$?
   case "$rc" in 0|3) ;; 1) return 1 ;; *) return 75 ;; esac
   jq -e --arg run "$run" --arg bead "$bead" --arg attempt "$attempt" \
     '.run_id==$run and .bead_id==$bead and (.attempt|tostring)==$attempt' "$receipt" >/dev/null || {

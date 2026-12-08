@@ -20,6 +20,8 @@ module PipelineDirect
       vars["#{role}_gate"] = command('/bin/bash', File.join(__dir__, 'final-gate.sh'),
         'install', @city, @name, @rig, @base, @run, role).strip
     end
+    # Clarifying questions are asked once, before the first build.
+    vars.merge!(clarify_vars(!@meta['bf.rework_generation']))
     edges = record(id).fetch('dependencies', []).select { |d| d['dependency_type'] == 'blocks' }
     raise 'unexpected direct workflow dependencies' if edges.length > 1
     if edges.empty?

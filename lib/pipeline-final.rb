@@ -90,7 +90,9 @@ class RunGate < DesignFlow
     verify_head(field('implementation_base'), 'run branch no longer contains its assigned base') if field('flow') == 'direct'
     if role == 'solo'
       receipt.fetch('commits').each { |c| verify_head(c.fetch('sha'), 'reported Solo commit is missing') }
-      reject('Solo must implement the spec on the run branch') if head == field('implementation_base')
+      # Recording clarifying questions moves the branch too; that is not work.
+      reject('Solo must implement the spec on the run branch') if
+        [field('implementation_base'), @meta['bf.questions_commit']].include?(head)
       if field('tester').to_s == 'true'
         full_checks(head)
         update('solo_head' => head, 'solo_receipt' => file)

@@ -29,9 +29,26 @@ def finish(step, role, content)
   cmd('/bin/bash', File.join(PACK, 'lib/receipt.sh'), 'finish', CITY, 'fixture', role, path, @run, bead, data['attempt'].to_s)
 end
 
+def clarify(step, role)
+  bead = step.fetch('id')
+  m = step.fetch('metadata')
+  question = {'id'=>'q1','question'=>'Should the second field be optional?','why'=>'It decides the validation rule.',
+              'default'=>'Required, like the first field.'}
+  data = {'receipt'=>'bulletfarm/clarify/v1','role'=>role,'run_id'=>@run,'bead_id'=>bead,
+          'attempt'=>Integer(m.fetch('gc.attempt')),'status'=>'done','summary'=>'Fixture clarify completed.',
+          'spec_dir'=>@spec,'notes'=>'Fields live in src/.','questions'=>@rework ? [] : [question]}
+  path = File.join(@receipts, "#{bead}.json")
+  File.write(path, JSON.generate(data))
+  cmd('/bin/bash', File.join(PACK, 'lib/receipt.sh'), 'finish', CITY, 'fixture', 'clarify', path, @run, bead, data['attempt'].to_s)
+  @asked = true
+end
+
 def work(step, role)
+  return clarify(step, role) if step.fetch('metadata')['bf.action'] == 'clarify'
   case role
   when 'architect'
+    raise 'the Architect designed before its questions were asked' unless @asked
+    raise 'the Architect designed before the operator answered' unless @answered
     @units = %w[first second].map do |id|
       {'id'=>id,'title'=>"Deliver #{id}",'surface'=>["src/#{id}"],'acceptance'=>["Read #{id}"],'needs'=>id == 'first' ? [] : ['first']}
     end
@@ -115,6 +132,13 @@ loop do
   raise 'timed out driving the native workflow' if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
   run = rows('show',@run).first
   phase = run.fetch('metadata').fetch('bf.phase')
+  if phase == 'awaiting_answers'
+    raise 'asked twice' if @answered
+    answered = JSON.parse(cmd(*CLI,'answer',@run,'--answer','q1=Optional; reject only malformed values.','--json'))
+    raise 'answer was not recorded' unless answered['state'] == 'answered' && answered['questions'].first['answer'].start_with?('Optional')
+    raise 'questions.md was not committed' unless cmd('git','-C',@tree,'show',"HEAD:#{File.join(File.basename(File.dirname(@spec)), File.basename(@spec))}/questions.md").include?('Optional')
+    @answered = true
+  end
   if phase == 'awaiting_approval'
     raise 'manual approval created units early' unless @tips.empty?
     cmd(*CLI,'approve',@run,'--json')

@@ -5,6 +5,7 @@ require 'open3'
 require_relative 'pipeline-build'
 require_relative 'pipeline-plan'
 require_relative 'pipeline-direct'
+require_relative 'clarify'
 
 # The run convoy is the authority for planning. A native human gate blocks
 # closure of the run while the operator reads the editable design.
@@ -12,6 +13,7 @@ class DesignFlow
   include PipelineBuild
   include PipelinePlan
   include PipelineDirect
+  include PipelineClarify
   def initialize(city, name, rig, base, run)
     raise 'invalid run ID' unless run.match?(/\A[a-z0-9][a-z0-9-]*\z/)
     @run, @city, @name, @rig, @base = run, city, name, rig, base
@@ -227,7 +229,13 @@ if $PROGRAM_NAME == __FILE__
   begin
     action, city, name, rig, base, run, detail, artifact = ARGV
     flow = DesignFlow.new(city, name, rig, base, run)
-    result = flow.with_run(optional: action == 'read') do
+    if action == 'questions'
+      # A read: any feature run, open or finished, without the run lock.
+      puts JSON.generate(flow.read_questions_snapshot)
+      exit 0
+    end
+    flows = %w[verify-clarify answer].include?(action) ? %w[full direct] : ['full']
+    result = flow.with_run(optional: action == 'read', flows: flows) do
       case action
       when 'submit' then flow.submit(detail)
       when 'read' then flow.read_design
@@ -237,6 +245,12 @@ if $PROGRAM_NAME == __FILE__
       when 'verify' then flow.verify_planning(detail, artifact)
       when 'verify-review' then flow.verify_review(detail, artifact)
       when 'approve' then flow.approve(detail)
+      when 'verify-clarify' then flow.verify_clarify(detail, artifact)
+      when 'answer'
+        request = JSON.parse(File.read(detail))
+        answers = request.fetch('answers', {})
+        raise 'answers must map question ids to text' unless answers.is_a?(Hash) && answers.values.all? { |v| v.is_a?(String) }
+        flow.answer(answers, request['defaults'] == true, artifact.to_s.empty? ? 'the operator' : artifact)
       else raise 'unknown design action'
       end
     end

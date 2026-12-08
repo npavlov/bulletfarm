@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bulletfarm/clarify/v1",
+  "title": "Clarify receipt",
+  "description": "Written by the architect (full flow) or solo (direct flow) at the clarify step, before any design or code. Its gate writes questions.md in the spec folder and releases the next step at once when there are no questions. See docs/roles.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["receipt", "role", "run_id", "bead_id", "attempt", "status", "summary", "spec_dir", "questions"],
+  "properties": {
+    "receipt": { "const": "bulletfarm/clarify/v1" },
+    "role": { "enum": ["architect", "solo"], "description": "The role that claimed the clarify step." },
+    "run_id": { "type": "string", "minLength": 1, "description": "bf.run_id of the claimed bead." },
+    "bead_id": { "type": "string", "minLength": 1, "description": "The claimed clarify step bead." },
+    "attempt": { "type": "integer", "minimum": 1, "description": "gc.attempt of the claimed bead; 1 when absent." },
+    "status": { "enum": ["done", "blocked"] },
+    "summary": { "type": "string", "minLength": 1, "description": "One paragraph for a person: what the spec asks for and what was checked in the code." },
+    "blocked_reason": { "type": "string", "minLength": 1, "description": "Why nothing can be designed or built, e.g. the spec cannot be opened." },
+    "spec_dir": { "type": "string", "pattern": "^/", "description": "Absolute path of the spec folder." },
+    "notes": { "type": "string", "description": "Findings the next step should start from: relevant files, constraints, existing behavior. Written into questions.md." },
+    "questions": {
+      "type": "array",
+      "maxItems": 5,
+      "description": "Only questions whose answer changes the design. Empty when the spec is clear enough.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "question", "why", "default"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^q[1-5]$", "description": "q1 to q5, in order." },
+          "question": { "type": "string", "minLength": 1, "maxLength": 1000 },
+          "why": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "How the answer changes the design." },
+          "default": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "What the agent will assume if the operator accepts the defaults." }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "blocked" } } },
+      "then": { "required": ["blocked_reason"] }
+    }
+  ]
+}

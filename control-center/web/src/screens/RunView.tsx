@@ -10,12 +10,14 @@ import { RunChanges } from "./RunChanges";
 import { RunDesign } from "./RunDesign";
 import { RunEnvironment } from "./RunEnvironment";
 import { RunProgress } from "./RunProgress";
+import { RunQuestions } from "./RunQuestions";
 import { RunTerminal } from "./RunTerminal";
 
 type Run = components["schemas"]["Run"];
 
 export function RunView({ id, view }: { id: string; view: string }) {
   const [summary, setSummary] = useState<Run>();
+  const [progressRevision, setProgressRevision] = useState(0);
   const [runs, setRuns] = useState<Run[]>();
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
@@ -82,7 +84,9 @@ export function RunView({ id, view }: { id: string; view: string }) {
             ...(isLocalOrigin(window.location.hostname) ? [{ id: "terminal", label: "Terminal" }] : [])] : [])]}
         onChange={tab => { window.location.hash = tab === "progress" ? base : base + "/" + tab; }} />
       <div role="tabpanel" id={`run-${id}-${view}-panel`} aria-labelledby={`run-${id}-${view}-panel-tab`}>
-        {view === "progress" && <RunProgress key={id} run={id} onRead={setSummary} />}
+        {view === "progress" && feature && <RunQuestions key={id} run={id} changed={selected?.nextAction?.waitingFor}
+          onAnswered={() => setProgressRevision(n => n + 1)} />}
+        {view === "progress" && <RunProgress key={`${id}-${progressRevision}`} run={id} onRead={setSummary} />}
         {view !== "progress" && !selected && !error && <Loader label="Reading selected run" />}
         {view === "terminal" && feature && <RunTerminal key={id} id={id} />}
         {view === "changes" && hasChanges && <RunChanges key={id} run={id} />}
