@@ -2,13 +2,14 @@ import { useMemo } from "react";
 import type { components } from "../api/schema";
 import { freshnessOf, useResource } from "../api/resource";
 import {
-  Banner, Button, Chart, DataTable, FilterBar, Freshness, Grid, Link, PageHeader, Panel, SegmentedControl, Select, Stack, Stat, Text,
-  TextField, type DataTableColumn,
+  Banner, Button, Chart, DataTable, EmptyState, FilterBar, Freshness, Grid, Link, Mono, PageHeader, Panel, SegmentedControl, Select, Stack,
+  Stat, Text, TextField, type DataTableColumn,
 } from "../design-system";
 import { replaceQuery } from "../routes";
 import { formatCost, formatTokens } from "./format";
 import { ranges, spendRange, utcDay } from "./spendRange";
 import { useReportFreshness } from "./pageFreshness";
+import { usePageTitle } from "./pageTitle";
 
 type Usage = components["schemas"]["UsageGroup"];
 type By = "day" | "track" | "role" | "model" | "run";
@@ -35,7 +36,8 @@ function Totals({ rows, scope = "All recorded" }: { rows: readonly Usage[]; scop
   return <Stack gap={2}>
     <Grid min="sm">
       <Stat label="Tokens" value={formatTokens(tokens)} note={scope} />
-      <Stat label="Cost" value={priced.length > 0 ? formatCost(cost) : "Unpriced"} note="Priced responses only" />
+      <Stat label="Cost" value={priced.length > 0 || tokens === 0 ? formatCost(cost) : "Unpriced"}
+        note={tokens === 0 ? "Nothing recorded" : "Priced responses only"} />
       <Stat label="Unpriced" value={percent(unpricedTokens, tokens)} note="Of recorded tokens" />
     </Grid>
     {unpricedTokens > 0 && <Text variant="small">Some tokens have no price. <Link href="#/guzzoline/prices">Add prices</Link> to cost them.</Text>}
@@ -97,11 +99,23 @@ export function Spend({ query = "" }: { query?: string }) {
 /** One run's spend, unit by unit: reached from Spend › Run or review. */
 export function RunSpend({ id }: { id: string }) {
   const usage = useResource<Usage[]>(`/api/v1/usage?group=unit&run=${encodeURIComponent(id)}`, { failure: "Could not read this run's spend." });
+  // Usage is recorded per run id whether or not the run exists, so the run is read once to tell the two apart.
+  const run = useResource<unknown>(`/api/v1/runs/${encodeURIComponent(id)}?progressOnly=true`, { interval: 0, failure: "Could not read the run." });
+  const runGone = run.error?.status === 404;
+  const missing = runGone && usage.data?.length === 0;
+  usePageTitle(missing ? "Run not found · Guzzoline" : undefined);
   const fresh = freshnessOf([usage], "spend could not be read");
   const rows = useMemo<Row[]>(() => (usage.data ?? []).map(r => ({ ...r, id: r.key || "unattributed" })), [usage.data]);
+  const back = { label: "Guzzoline", href: "#/guzzoline/spend?by=run" };
+  if (missing) return <Stack gap={5}>
+    <PageHeader title="Run not found" />
+    <EmptyState title="No such run" action={<Button href={back.href}>Back to spend by run</Button>}>
+      No run has the id <Mono>{id}</Mono> and no usage is recorded for it.
+    </EmptyState>
+  </Stack>;
   return <Stack gap={5}>
-    <PageHeader title={id} titleFace="text" back={{ label: "Guzzoline", href: "#/guzzoline/spend?by=run" }}
-      meta={<Text as="span" variant="small">Spend by unit · <Link href={`#/runs/${encodeURIComponent(id)}`}>Open run</Link></Text>}
+    <PageHeader title={id} titleFace="text" back={back}
+      meta={<Text as="span" variant="small">Spend by unit{runGone ? " · The run no longer exists" : <> · <Link href={`#/runs/${encodeURIComponent(id)}`}>Open run</Link></>}</Text>}
       freshness={fresh ? <Freshness {...fresh} /> : undefined} />
     {usage.error && !usage.data && <Banner tone="bad" detail={usage.error.detail}
       action={<Button size="sm" onClick={usage.refresh}>Retry</Button>}>{usage.error.message}</Banner>}

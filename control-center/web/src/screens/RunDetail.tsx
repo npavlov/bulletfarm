@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { components } from "../api/schema";
 import { isLocalOrigin } from "../api/localOrigin";
 import {
-  Banner, Button, Freshness, Loader, Menu, Mono, PageHeader, Pill, Stack, TabPanel, Tabs, Text, Timestamp, useToast,
+  Banner, Button, EmptyState, Freshness, Loader, Menu, Mono, PageHeader, Pill, Stack, TabPanel, Tabs, Text, Timestamp, useToast,
   type MenuItem, type TabItem,
 } from "../design-system";
 import { AbortRunDialog } from "./AbortRun";
@@ -18,7 +18,8 @@ import { QAResults, ReviewFindings } from "./RunResults";
 import { RunTerminal } from "./RunTerminal";
 import { RunTokens } from "./RunTokens";
 import { RunVerification } from "./RunVerification";
-import { runPath, runRequest } from "./runApi";
+import { usePageTitle, useCloseOnViewChange } from "./pageTitle";
+import { isNotFound, runPath, runRequest } from "./runApi";
 import { runsListHref } from "./runPreferences";
 import { askerWord, hasQuestions, useRunQuestions } from "./runQuestionsData";
 import {
@@ -50,14 +51,16 @@ const tabLabels: Record<RunTab, string> = {
 function useRunDetail(id: string) {
   const [detail, setDetail] = useState<Detail>();
   const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
   const [lastRead, setLastRead] = useState<Date>();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
     let busy = false;
     let controller: AbortController | undefined;
+    let gone = false;
     async function read() {
-      if (!active || busy || document.hidden) return;
+      if (!active || busy || gone || document.hidden) return;
       busy = true;
       const current = new AbortController();
       controller = current;
@@ -67,9 +70,15 @@ function useRunDetail(id: string) {
           setDetail(data);
           setLastRead(new Date());
           setError("");
+          setNotFound(false);
         }
       } catch (e) {
-        if (active && !current.signal.aborted) setError((e as Error).message || "Could not read this run.");
+        if (active && !current.signal.aborted) {
+          setError((e as Error).message || "Could not read this run.");
+          // A run that does not exist will not appear by asking again: stop polling.
+          setNotFound(isNotFound(e));
+          gone = isNotFound(e);
+        }
       } finally {
         if (controller === current) {
           busy = false;
@@ -89,7 +98,7 @@ function useRunDetail(id: string) {
     };
   }, [id, revision]);
   const refresh = useCallback(() => setRevision(v => v + 1), []);
-  return { detail, error, lastRead, refresh };
+  return { detail, error, notFound, lastRead, refresh };
 }
 
 function tabsFor(detail: Detail, questionsAsked: boolean, waitingQuestions: number): TabItem<RunTab>[] {
@@ -131,11 +140,15 @@ type Dialogs = "answer" | "rework" | "abort" | "start-qa" | "qa-rework" | undefi
 /** One run: header with state and actions, the Next strip, and its tabs. */
 export function RunDetail({ id, view }: { id: string; view: string }) {
   const toast = useToast();
-  const { detail, error, lastRead, refresh } = useRunDetail(id);
+  const { detail, error, notFound, lastRead, refresh } = useRunDetail(id);
   const kind = (detail?.run.kind ?? undefined) as RunKind | undefined;
   const feature = kind === "feature";
   const questions = useRunQuestions(feature ? id : "", detail?.phase);
   const [dialog, setDialog] = useState<Dialogs>();
+  // Back, Forward or another tab moves to another view: a dialog opened over this one closes with it.
+  useCloseOnViewChange(view, () => setDialog(undefined));
+  const missing = notFound && !detail;
+  usePageTitle(missing ? "Run not found" : undefined);
   const base = "#/runs/" + encodeURIComponent(id);
   const tabHref = (tab: RunTab) => tab === "progress" ? base : `${base}/${tab}`;
   const listHref = runsListHref();
@@ -199,11 +212,11 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     <Mono key="id">{id}</Mono>,
     ...(detail.run.source ? [<span key="source">{detail.run.source}</span>] : []),
     ...(detail.run.target ? [<span key="target">target {detail.run.target}{detail.baseCommit ? <> @ <Mono>{shortSha(detail.baseCommit)}</Mono></> : null}</span>] : []),
-  ].flatMap((item, index) => index === 0 ? [item] : [<span key={`dot-${index}`} aria-hidden="true">·</span>, item]) : <Mono>{id}</Mono>;
+  ].flatMap((item, index) => index === 0 ? [item] : [<span key={`dot-${index}`} aria-hidden="true">·</span>, item]) : undefined;
 
   const strip = detail && next ? <Banner tone={next.tone} title="Next"
     meta={<>Advances: {next.advancedBy}
-      {detail.nextAction?.lastTransitionAt || detail.run.nextAction?.lastTransitionAt ? <> · Last confirmed {state?.word.toLowerCase()}{" "}
+      {detail.nextAction?.lastTransitionAt || detail.run.nextAction?.lastTransitionAt ? <> · Last confirmed change: {state?.word},{" "}
         <Timestamp value={(detail.nextAction?.lastTransitionAt || detail.run.nextAction?.lastTransitionAt) as string} /></> : null}</>}
     action={next.yours && primary ? (phase === "awaiting_answers"
       ? <Button size="sm" onClick={() => setDialog("answer")}>Answer questions</Button>
@@ -231,10 +244,19 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   else if (current === "feedback") content = <ReviewFeedback key={id} run={id} title={title} onStarted={refresh} />;
   else if (current === "terminal") content = <RunTerminal key={id} id={id} />;
 
+  // A run that does not exist: not a connection problem, so no Freshness and no Retry.
+  if (missing) return <Stack gap={5}>
+    <PageHeader title="Run not found" />
+    <EmptyState title="No such run" action={<Button href={listHref}>Back to Runs</Button>}>
+      No run has the id <Mono>{id}</Mono>. It may have been removed, or the address may be mistyped.
+    </EmptyState>
+  </Stack>;
+
   return <Stack gap={5}>
     <PageHeader title={title} titleFace="text"
       back={{ label: "Runs", href: listHref }}
-      breadcrumb={[{ label: "Runs", href: listHref }, ...(kind ? [{ label: kindWords[kind] }] : []), { label: title }]}
+      // While the run is read its id is the title, once; the trail and meta line follow with the run.
+      breadcrumb={detail ? [{ label: "Runs", href: listHref }, ...(kind ? [{ label: kindWords[kind] }] : []), { label: title }] : undefined}
       status={state ? <Pill tone={state.tone}>{state.word}</Pill> : undefined}
       meta={meta}
       freshness={detail || error ? <Freshness state={error ? (detail ? "stale" : "offline") : "live"} at={lastRead}

@@ -10,6 +10,28 @@
   box-shadow: var(--bf-focus-ring);
 }
 
+/* More beyond an edge: that edge fades out, the hint to scroll (useScrollHint sets data-more). */
+.wrap[data-more="end"] {
+  -webkit-mask-image: linear-gradient(to left, transparent, currentColor var(--bf-scroll-fade));
+  mask-image: linear-gradient(to left, transparent, currentColor var(--bf-scroll-fade));
+}
+
+.wrap[data-more="start"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, currentColor var(--bf-scroll-fade));
+  mask-image: linear-gradient(to right, transparent, currentColor var(--bf-scroll-fade));
+}
+
+.wrap[data-more="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, currentColor var(--bf-scroll-fade), currentColor calc(100% - var(--bf-scroll-fade)), transparent);
+  mask-image: linear-gradient(to right, transparent, currentColor var(--bf-scroll-fade), currentColor calc(100% - var(--bf-scroll-fade)), transparent);
+}
+
+/* A mask would clip the focus ring: while focused, the keyboard scrolls and the ring shows instead. */
+.wrap[data-more]:focus-visible {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

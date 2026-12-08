@@ -126,6 +126,7 @@ function PlanSpecimen() {
         notNeeded={[{ what: "Database migration", why: "The tokens table already has an expiry column." }]}
       />
       <PlanView crew={{ kind: "hands", count: 3 }} budget={240000} units={runningUnits} />
+      <PlanView crew={{ kind: "hands", count: 1 }} budget={60000} units={[apiUnit]} heading="none" />
       <PlanView
         crew={{ kind: "single" }}
         budget={60000}
@@ -200,6 +201,13 @@ function DecisionSpecimen() {
         review={{ verdict: "In review", tone: "wait", scope: "An independent reviewer is checking this revision." }}
         planProblem={<Banner tone="bad">The work plan could not be rendered: Unit 2 has no id or title.</Banner>}
       />
+      <DesignDecision
+        approved
+        openQuestions={"1. **Keep the old login page for a release?**\n   Approved with it open: the page stays until the next release."}
+        openQuestionCount={1}
+        review={{ verdict: "Passed", tone: "ok", scope: "Covers this revision · 3f9a01c2" }}
+        plan={decisionPlan}
+      />
     </Stack>
   );
 }
@@ -207,12 +215,12 @@ function DecisionSpecimen() {
 export const productSpecimens: Specimen[] = [
   {
     name: "PlanView",
-    note: "The plan from the architect's design.md: crew, budget, units in order with what each needs, and what was not needed. Approving, the summary density for a decision, running with statuses, single agent, and not written yet.",
+    note: "The plan from the architect's design.md: crew, budget, units in order with what each needs, and what was not needed. Approving, the summary density for a decision, running with statuses, without its own heading (under a design's Work plan heading), single agent, and not written yet.",
     render: () => <PlanSpecimen />,
   },
   {
     name: "DesignDecision",
-    note: "Above a design awaiting approval: open questions called out first, what changes, the review with returned findings, the revision and the plan in brief. Below: no open questions, review running, a plan that could not be read.",
+    note: "Above a design awaiting approval: open questions called out first, what changes, the review with returned findings, the revision and the plan in brief. Then: no open questions, review running, a plan that could not be read. Last: an approved design, whose open questions are a record, not a step before approving.",
     render: () => <DecisionSpecimen />,
   },
   {

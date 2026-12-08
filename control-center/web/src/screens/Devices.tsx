@@ -3,7 +3,7 @@ import type { components } from "../api/schema";
 import { problem, request } from "../api/client";
 import { useResource } from "../api/resource";
 import {
-  Banner, Button, ConfirmDialog, DataTable, Dialog, EmptyState, Pill, Stack, Text, Timestamp, useToast,
+  Banner, Button, ConfirmDialog, DataTable, Dialog, EmptyState, Pill, Skeleton, Stack, Text, Timestamp, useToast,
 } from "../design-system";
 import { lanListen, networkUrl } from "./NetworkSettings";
 import { useReportFreshness } from "./pageFreshness";
@@ -11,18 +11,21 @@ import { Pairing } from "./Pairing";
 
 type Device = components["schemas"]["PairedDevice"];
 
-/** Pair a device: the QR code and link, or, while the panel listens on this machine only, how to open it to the LAN. */
+/**
+ * Pair a device: the QR code and link, or, while the panel listens on this machine only, how to open it to the LAN.
+ * No code is made while other devices could not use it, so the one condition shows as one banner.
+ */
 function PairDialog({ onClose }: { onClose: () => void }) {
   const network = useResource<components["schemas"]["NetworkSettings"]>(networkUrl, { interval: 0, failure: "Could not read the network settings." });
-  const lan = network.data?.currentListen === lanListen;
-  return <Dialog open title="Pair a device" onClose={onClose}
-    actions={<Button onClick={onClose}>Close</Button>}>
+  const localOnly = Boolean(network.data) && network.data?.currentListen !== lanListen;
+  return <Dialog open title="Pair a device" onClose={onClose}>
     <Stack>
-      {network.data && !lan && <Banner tone="wait" action={<Button size="sm" href="#/settings/access" onClick={onClose}>Open Access settings</Button>}>
-        The panel listens on this machine only, so other devices cannot open the pairing link yet.
-      </Banner>}
-      <Text variant="muted">Open the link or scan the code on the other device before it expires. The device is listed here once it pairs.</Text>
-      <Pairing />
+      {localOnly ? <Banner tone="wait" action={<Button size="sm" href="#/settings/access" onClick={onClose}>Open Access settings</Button>}>
+        The panel listens on this machine only, so other devices cannot open a pairing link. Allow LAN access and restart the control center first.
+      </Banner> : network.data || network.error ? <>
+        <Text variant="muted">Open the link or scan the code on the other device before it expires. The device is listed here once it pairs.</Text>
+        <Pairing />
+      </> : <Skeleton label="Reading network settings" variant="line" lines={2} />}
     </Stack>
   </Dialog>;
 }

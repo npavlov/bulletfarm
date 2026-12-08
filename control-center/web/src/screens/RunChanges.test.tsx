@@ -85,6 +85,19 @@ it("shows a tree with the spec folder first, opens the first file and reads only
   expect(within(tree).getByRole("treeitem", { name: /public\/logo\.png, modified, binary, not committed/ })).toHaveTextContent(/Bbinary.*logo\.png|logo\.png.*binary/);
 });
 
+it("opens the first file of the list as shown, waiting for the run that pins the spec folder first", async () => {
+  let answer: (response: Response) => void = () => {};
+  const detail = new Promise<Response>((resolve) => { answer = resolve; });
+  serve({ handler: (url) => (url.pathname === "/api/v1/runs/demo-run" ? detail : undefined) as Response | undefined });
+  render(<RunChanges run="demo-run" />);
+  await screen.findByRole("tree", { name: "Changed files" });
+  // Without the run, the order is not final: nothing opens yet, so public/logo.png is not chosen by accident.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(window.location.hash).toBe("#/runs/demo-run/changes");
+  answer(Response.json({ run: { id: "demo-run", title: "Gift cards", status: "open", owned: true, progress: { closed: 0, total: 0 }, kind: "feature", source: "specs/gift-cards" }, units: [], phase: "draft" }));
+  await waitFor(() => expect(window.location.hash).toBe("#/runs/demo-run/changes?file=specs%2Fgift-cards%2Fdesign.md"));
+});
+
 it("states what is compared and that uncommitted files stay out of the draft", async () => {
   serve();
   render(<RunChanges run="demo-run" />);

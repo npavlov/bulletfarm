@@ -47,6 +47,11 @@
   min-width: 0;
 }
 
+/* In the column the message takes its own height: a flex basis would read as height and open a gap above the meta line. */
+.body > .message {
+  flex: none;
+}
+
 .meta {
   font-size: var(--bf-text-xs);
   line-height: var(--bf-leading-tight);

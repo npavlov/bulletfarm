@@ -47,6 +47,24 @@ it("shows one run's units with a back link to the run breakdown", async () => {
   expect(screen.getByRole("link", { name: "Open run" })).toHaveAttribute("href", "#/runs/review-7");
 });
 
+it("costs nothing recorded as nothing, not as unpriced", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
+  render(<Spend query="" />);
+  expect(await screen.findByText("Nothing recorded")).toBeVisible();
+  expect(screen.getByText("$0.00")).toBeVisible();
+  expect(screen.getAllByText("Unpriced")).toHaveLength(1); // the share-of-tokens label, not the cost
+});
+
+it("keeps the spend of a run that no longer exists, without a link to it", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.startsWith("/api/v1/runs/")
+    ? Response.json({ message: "No run with id \"review-7\"." }, { status: 404 })
+    : Response.json([{ ...row, key: "triage", label: "Triage assignment" }])));
+  render(<RunSpend id="review-7" />);
+  expect(await screen.findByRole("cell", { name: "Triage assignment" })).toBeVisible();
+  expect(await screen.findByText(/The run no longer exists/)).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Open run" })).toBeNull();
+});
+
 it("limits spend to a date range kept in the address", async () => {
   const fetch = stub();
   const user = userEvent.setup();

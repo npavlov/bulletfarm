@@ -26,7 +26,9 @@ it("drills into attempts and shows missing telemetry and the handoff proxy", asy
   const user = userEvent.setup();
   render(<FormulaUsage />);
   expect(await screen.findByText("pipeline")).toBeVisible();
-  expect(screen.getByText("Unattributed usage: 1 responses, 9 tokens, Unpriced.")).toBeVisible();
+  expect(screen.getByText("Unattributed usage: 1 response, 9 tokens, Unpriced.")).toBeVisible();
+  expect(screen.getByText("1 run")).toBeVisible();
+  expect(screen.getByText("12 s · 1 handoff not measured")).toBeVisible();
   await user.selectOptions(screen.getByLabelText("Formula execution"),"run-1");
   expect(await screen.findByText("attempt-1")).toBeVisible();
   expect(screen.getByText("attempt-2")).toBeVisible();
@@ -37,4 +39,20 @@ it("drills into attempts and shows missing telemetry and the handoff proxy", asy
   expect(fetch).toHaveBeenLastCalledWith("/api/v1/usage/report?run=run-1",expect.objectContaining({signal:expect.any(AbortSignal)}));
   await user.click(screen.getByRole("button",{name:"Clear filters"}));
   expect(fetch).toHaveBeenLastCalledWith("/api/v1/usage/report",expect.objectContaining({signal:expect.any(AbortSignal)}));
+});
+
+it("names the pack's formulas and crew convoys in words, and a run without a formula as such", async () => {
+  const pack = [
+    {...formulas[0], formula:"bulletfarm-crew-tested", executions:[{runId:"crew-1",title:"Crew for expens-cnu: security, tested, 1",startedAt:"2026-01-01T00:00:00Z"}]},
+    {...formulas[0], formula:"", unmeasuredHandoffs:3, handoffWaitSeconds:0, executions:[{runId:"expens-cnu",title:"claim-status-filter",startedAt:"2026-01-01T00:00:00Z"}]},
+  ];
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({formulas:pack,unattributed:{...summary,observations:0,tokens:0},handoffMethod:"",execution:null})));
+  render(<FormulaUsage />);
+  expect(await screen.findByText("Specialist crew with Tester")).toBeVisible();
+  expect(screen.getByText("No formula recorded")).toBeVisible();
+  expect(screen.queryByText("bulletfarm-crew-tested")).toBeNull();
+  expect(screen.queryByText("Unknown formula")).toBeNull();
+  expect(screen.getByText("3 handoffs not measured")).toBeVisible();
+  const options = Array.from((screen.getByLabelText("Formula execution") as HTMLSelectElement).options).map(option => option.text);
+  expect(options).toEqual(["All formulas", "Security crew 1 of expens-cnu · Specialist crew with Tester", "claim-status-filter · No formula recorded"]);
 });

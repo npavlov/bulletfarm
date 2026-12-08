@@ -64,7 +64,8 @@ export function ReworkDialog({ run, title = run, full, onClose, onStarted }: {
   const toggle = (id: string, checked: boolean) => setUnits(current => checked ? [...current, id] : current.filter(unit => unit !== id));
   return <Dialog open title="Rework" dismissible={!busy} onClose={onClose} actions={<>
     <Button disabled={busy} onClick={onClose}>Cancel</Button>
-    <Button tone="primary" loading={busy} disabled={!note.trim()} onClick={() => void start()}>Send to rework</Button>
+    {/* Not before the design's units are read: the unit choice must not be skipped by accident. */}
+    <Button tone="primary" loading={busy} disabled={!note.trim() || planned === undefined} onClick={() => void start()}>Send to rework</Button>
   </>}>
     <Stack>
       <Text>{title} returns to implementation with this feedback. Its recorded draft and worktree history are kept. Rework spends tokens.</Text>

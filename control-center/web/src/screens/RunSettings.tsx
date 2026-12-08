@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Field, Panel, SegmentedControl, Stack, Text, useToast } from "../design-system";
 import { readDefaultRunMode, storeDefaultRunMode, type RunMode } from "./runPreferences";
 
-/** Settings › Preferences: defaults kept on this device. The theme has one toggle, in the top bar. */
+/** Settings › Preferences: defaults kept on this device. The theme has one toggle, with the section navigation. */
 export function RunSettings() {
   const toast = useToast();
   const [mode, setMode] = useState<RunMode>(() => readDefaultRunMode());
@@ -17,6 +17,6 @@ export function RunSettings() {
       <SegmentedControl label="Default design approval" value={mode} onChange={change}
         options={[{ value: "manual", label: "Manual" }, { value: "automatic", label: "Automatic" }]} />
     </Field>
-    <Text variant="small">Theme: switch Night and Day with the toggle in the top bar.</Text>
+    <Text variant="small">Theme: switch between Night and Day with the Night / Day toggle under the section list, or at the top on a phone.</Text>
   </Stack></Panel>;
 }

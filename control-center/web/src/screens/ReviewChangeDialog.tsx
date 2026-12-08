@@ -41,7 +41,6 @@ export function ReviewChangeDialog({ order, repository, onClose }: { order: stri
 
   return <Dialog open size="lg" title="Review a change" onClose={onClose} dismissible={!busy}
     actions={<>
-      <Button disabled={Boolean(busy)} onClick={onClose}>Close</Button>
       <Button loading={busy === "preview"} disabled={Boolean(busy)} onClick={() => void submit(true)}>Preview</Button>
       <Button tone="primary" loading={busy === "start"} disabled={Boolean(busy) || !target} onClick={() => void submit(false)}>Start review</Button>
     </>}>

@@ -59,6 +59,12 @@ export interface PlanViewProps {
    * many criteria; what was not needed closed behind a disclosure.
    */
   density?: "full" | "summary";
+  /**
+   * `shown` (default): the plan's own "Plan" heading. `none` when a heading
+   * around it already names the plan, such as the "Work plan" section of a
+   * design document; the section is then named "Plan" for assistive technology.
+   */
+  heading?: "shown" | "none";
 }
 
 function plural(count: number, one: string, many = `${one}s`): string {
@@ -79,7 +85,7 @@ function crewWords(crew: PlanCrew): string {
 }
 
 /** The plan at the end of the architect's design.md: crew, budget, units in order, and what was not needed. In full, or as a summary for a decision. */
-export function PlanView({ crew, budget, summary, units, notNeeded, actions, density = "full" }: PlanViewProps) {
+export function PlanView({ crew, budget, summary, units, notNeeded, actions, density = "full", heading = "shown" }: PlanViewProps) {
   const titleId = useId();
   const unitsId = useId();
   const skipId = useId();
@@ -99,13 +105,15 @@ export function PlanView({ crew, budget, summary, units, notNeeded, actions, den
   facts.push({ label: "Units", value: String(units.length), data: true });
 
   return (
-    <section className={styles.plan} aria-labelledby={titleId} data-density={density}>
-      <header className={styles.head}>
-        <PixelIcon name="architect" size="md" />
-        <h3 id={titleId} className={styles.title}>
-          Plan
-        </h3>
-      </header>
+    <section className={styles.plan} {...(heading === "none" ? { "aria-label": "Plan" } : { "aria-labelledby": titleId })} data-density={density}>
+      {heading === "none" ? null : (
+        <header className={styles.head}>
+          <PixelIcon name="architect" size="md" />
+          <h3 id={titleId} className={styles.title}>
+            Plan
+          </h3>
+        </header>
+      )}
       <KeyValue items={facts} />
       {summary ? <p className={styles.summary}>{summary}</p> : null}
 

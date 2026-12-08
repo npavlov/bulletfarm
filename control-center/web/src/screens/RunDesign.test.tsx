@@ -25,8 +25,14 @@ it("saves changes with the reviewed digest and approves the saved design after c
   const field = screen.getByRole("textbox", { name: "Design Markdown" });
   await user.clear(field);
   await user.type(field, "# Revised design");
-  await user.click(screen.getByRole("button", { name: "Save design" }));
+  await user.click(screen.getByRole("button", { name: "Save design…" }));
+  // Saving starts a new design review, which spends tokens: the confirmation says so before anything is written.
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
+  const save = screen.getByRole("dialog", { name: "Save the design?" });
+  expect(save).toHaveTextContent(/independent design review of it starts at once and spends tokens/);
+  await user.click(within(save).getByRole("button", { name: "Save and start review" }));
   expect(await screen.findByRole("heading", { name: "Revised design" })).toBeVisible();
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true);
   await user.click(screen.getByRole("button", { name: "Approve design" }));
   expect(fetch.mock.calls.some(([url]) => url === "/api/v1/runs/bf-run/approve")).toBe(false);
   const confirm = screen.getByRole("dialog", { name: "Approve the design?" });
@@ -79,6 +85,39 @@ Use the existing repository.
   await user.click(within(document).getByText("The plan as written (JSON)"));
   expect(raw).toBeVisible();
   expect(raw).toHaveTextContent(/"token_budget":12000/);
+});
+
+it("lists a design's own Work plan heading once, with the plan under it and no second Plan heading", async () => {
+  const content = `# Export design
+
+## Summary
+
+Stream the caller's records as CSV.
+
+## Open questions
+
+1. Keep the old export page?
+
+## Work plan
+
+\`\`\`bulletfarm-plan
+{"schema":2,"token_budget":12000,"units":[{"id":"export","role":"fullstack","tester":true,"title":"Export records","surface":["commands/export"],"acceptance":["Records retain their order."],"needs":[]}],"not_needed":[]}
+\`\`\``;
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    run_id: "bf-run", phase: "implementing", content, sha256: "reviewed-sha", plan_generation: 1,
+    design_review_verdict: "passed", design_reviewed_sha256: "reviewed-sha",
+  })));
+  renderWithToasts(<RunDesign run="bf-run" />);
+  const document = await screen.findByRole("region", { name: "Design document" });
+  const contents = within(document).getByRole("navigation", { name: "Contents: Technical design document" });
+  expect(within(contents).getAllByRole("button").map(entry => entry.textContent)).toEqual(["Export design", "Summary", "Open questions", "Work plan"]);
+  expect(within(document).getAllByRole("heading", { name: "Work plan" })).toHaveLength(1);
+  const plan = within(document).getByRole("region", { name: "Plan" });
+  expect(within(plan).queryByRole("heading", { name: "Plan" })).toBeNull();
+  // Approved: the open questions are a record now, not a step before approving.
+  const questions = screen.getByRole("region", { name: "Open questions (1)" });
+  expect(questions).toHaveTextContent("The design was approved with this question from the Architect open.");
+  expect(questions).not.toHaveTextContent(/before you approve/);
 });
 
 it("calls out open questions and approves only after the operator confirms reading them", async () => {

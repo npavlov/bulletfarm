@@ -153,9 +153,12 @@ export function attentionRank(phase: RunPhase): number {
   return 5;
 }
 
-/** "Feature: Export records" → "Export records". */
-export function runTitle(run: Pick<Run, "id" | "title">): string {
-  const title = (run.title ?? "").replace(/^(feature|ai manual qa|manual qa|qa|code review|review)\s*:\s*/i, "").trim();
+/** "Feature: Export records" → "Export records"; "Manual QA: Export records" → "QA of Export records". */
+export function runTitle(run: Pick<Run, "id" | "title"> & Partial<Pick<Run, "kind">>): string {
+  const raw = (run.title ?? "").trim();
+  const title = raw.replace(/^(feature|ai manual qa|manual qa|qa|code review|review)\s*:\s*/i, "").trim();
+  // A QA run is titled with the feature it tests: keep its type so it never reads as that feature.
+  if (run.kind === "qa" && title && title !== raw) return `QA of ${title}`;
   return title || run.id;
 }
 
