@@ -37,7 +37,7 @@ func TestRefusedActionsKeepMessageAndDetailApart(t *testing.T) {
 		Stderr: "dispatch: store unavailable\ndispatch: run demo-hwe did not start. Resume with bulletfarm dispatch --resume demo-hwe, or abort it with bulletfarm abort demo-hwe\n"}})
 	f.SetResponse("bulletfarm env --host-runtime start demo-fkw --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1,
 		Stderr: "bulletfarm: env: the confirmed profile describes no local build; add an [environment] table to it\n"}})
-	f.Set("bulletfarm dispatch --resume demo-hwe --json", `{"run_id":"demo-hwe","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1}`)
+	f.Set("bulletfarm resume demo-hwe --json", `{"run_id":"demo-hwe","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1}`)
 	srv, _ := newServer(t, f, pinger{})
 
 	code, problem := send(t, http.MethodPost, srv.URL+"/api/v1/runs", `{"spec":"specs/report"}`)

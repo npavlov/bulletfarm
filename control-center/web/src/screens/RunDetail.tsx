@@ -15,6 +15,7 @@ import { RunChanges } from "./RunChanges";
 import { RunDesign } from "./RunDesign";
 import { RunEnvironment } from "./RunEnvironment";
 import { RunProgress } from "./RunProgress";
+import { ResumeRunDialog } from "./ResumeRun";
 import { AnswerQuestionsDialog, RunQuestions } from "./RunQuestions";
 import { QAResults, ReviewFindings } from "./RunResults";
 import { RunTerminal } from "./RunTerminal";
@@ -148,7 +149,7 @@ function gateErrorLines(gate: NonNullable<Detail["gates"]>[number]): string[] {
   return [...text.split("\n"), ...(gate.truncated ? ["[output truncated]"] : [])];
 }
 
-type Dialogs = "answer" | "rework" | "abort" | "start-qa" | "qa-rework" | undefined;
+type Dialogs = "answer" | "rework" | "abort" | "resume" | "start-qa" | "qa-rework" | undefined;
 
 /** One run: header with state and actions, the Next strip, and its tabs. */
 export function RunDetail({ id, view }: { id: string; view: string }) {
@@ -158,6 +159,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   const feature = kind === "feature";
   const questions = useRunQuestions(feature ? id : "", detail?.phase);
   const [dialog, setDialog] = useState<Dialogs>();
+  // The offer as confirmed: a poll that changes it does not change an open dialog.
+  const [resumeOffer, setResumeOffer] = useState<NonNullable<ReturnType<typeof nextStep>["resume"]>>();
   // Back, Forward or another tab moves to another view: a dialog opened over this one closes with it.
   useCloseOnViewChange(view, () => setDialog(undefined));
   const missing = notFound && !detail;
@@ -234,6 +237,9 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     if (phase === "awaiting_answers") return <Button size="sm" onClick={() => setDialog("answer")}>Answer questions</Button>;
     if (phase === "awaiting_approval" && current !== "design") return <Button size="sm" href={tabHref("design")}>Review design</Button>;
     if (phase === "gate_decision" && current !== "verification") return <Button size="sm" href={tabHref("verification")}>Resolve gate</Button>;
+    // Resume continues a failed step, or finishes starting a run dispatch recorded; otherwise a failed run is aborted.
+    const offer = next?.resume;
+    if (offer && open) return <Button size="sm" onClick={() => { setResumeOffer(offer); setDialog("resume"); }}>Resume…</Button>;
     if (phase === "step_failed" && open) return <Button size="sm" onClick={() => setDialog("abort")}>Abort run…</Button>;
     return null;
   })();
@@ -301,6 +307,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
       onAnswered={result => { questions.setData(result); refresh(); }} />}
     {dialog === "rework" && detail && <ReworkDialog run={id} title={title} full={detail.flow !== "direct"} onClose={() => setDialog(undefined)} onStarted={done} />}
     {dialog === "abort" && <AbortRunDialog id={id} title={title} onClose={() => setDialog(undefined)} onAborted={done} />}
+    {dialog === "resume" && resumeOffer && <ResumeRunDialog id={id} title={title} resume={resumeOffer}
+      onClose={() => setDialog(undefined)} onResumed={done} />}
     {dialog === "start-qa" && <StartManualQADialog run={id} title={title} onClose={() => setDialog(undefined)} onStarted={done} />}
     {dialog === "qa-rework" && detail?.qa && <QAReworkDialog report={detail.qa} title={detail.qa.sourceRunId} onClose={() => setDialog(undefined)} onDone={done} />}
   </Stack>;

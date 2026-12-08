@@ -1,0 +1,33 @@
+formula = "bulletfarm-retest"
+description = "Test the passing Solo implementation again after a failed test step."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.tester]
+required = true
+[vars.tester_gate]
+required = true
+[vars.run_id]
+required = true
+[vars.worktree]
+required = true
+[vars.spec_dir]
+required = true
+[vars.receipt_dir]
+required = true
+
+# `bulletfarm resume` cooks this when the direct flow's test step failed
+# before its work was verified. Solo already passed, so only the Tester runs.
+[[steps]]
+id = "test"
+title = "Test the feature for {{run_id}}"
+description = "Read the run's passing Solo head, then test the feature in {{worktree}} against {{spec_dir}}."
+metadata = { "gc.run_target" = "{{tester}}", "bf.role" = "tester", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.flow" = "direct" }
+
+[steps.check]
+max_attempts = 3
+[steps.check.check]
+mode = "exec"
+path = "{{tester_gate}}"
+timeout = "30m"

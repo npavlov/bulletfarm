@@ -1,0 +1,4 @@
+description = "Continue a feature run from where it stopped, keeping its finished work"
+
+[bulletfarm]
+json = true

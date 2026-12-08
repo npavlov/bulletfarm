@@ -96,10 +96,10 @@ class GateOutput
       status = run_locked
       # gc chooses between another attempt and a hard failure from the
       # attempt it read before this gate ran. A verifier that halted the
-      # step marked that attempt a hard failure; exit 75 makes gc read it
-      # again, and gc then fails the step without running this gate again
-      # or starting another attempt. The recorded evidence keeps the
-      # verifier's own exit code.
+      # step (lib/gate-halt.rb) marked that attempt a hard failure; exit 75
+      # makes gc read it again, and gc then fails the step without running
+      # this gate again or starting another attempt. The recorded evidence
+      # keeps the verifier's own exit code.
       return 75 if status != 0 && status != 75 && halted?
       status
     end

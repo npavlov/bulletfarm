@@ -133,10 +133,14 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Finish starting a feature run that was recorded but did not start.
-         * @description Runs `bulletfarm dispatch --resume`. The run keeps its recorded spec,
-         *     flow and starting commit. A failed dispatch names such a run in its
-         *     error's `runId`.
+         * Continue a feature run from where it stopped, keeping its finished work.
+         * @description Runs `bulletfarm resume`. A run that dispatch recorded but did not
+         *     start is started from its recorded spec, flow and starting commit; a
+         *     failed dispatch names such a run in its error's `runId`. A run whose
+         *     current workflow ended with a failed step gets a new workflow with
+         *     only that step's remaining work: publication alone when the step's
+         *     agent work was already verified (no tokens), otherwise the step's
+         *     agent again. `nextAction.resume` says which applies.
          */
         post: operations["resumeRun"];
         delete?: never;
@@ -1687,6 +1691,14 @@ export interface components {
             design_review_reason?: string | null;
             /** @description Independent reviewer and plan-checker result summary. */
             design_review_summary?: string | null;
+            /** @description After resumeRun: what was resumed (start, publish, integrate, solo, test, replan or review). */
+            resumed?: string;
+            /** @description After resumeRun */
+            resumed_step?: string;
+            /** @description After resumeRun */
+            spends_tokens?: boolean;
+            /** @description After resumeRun */
+            summary?: string;
         };
         DesignEdit: {
             content: string;
@@ -1857,6 +1869,20 @@ export interface components {
             holder?: string;
             /** @description Present when a step of one of the run's current workflows finished with a failed outcome. */
             failure?: components["schemas"]["RunFailure"];
+            /** @description Present when resumeRun can continue the run now, from recorded facts. */
+            resume?: components["schemas"]["RunResume"];
+        };
+        /** @description What resumeRun does for this run now. */
+        RunResume: {
+            /**
+             * @description start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; the others run that step's agent again.
+             * @enum {string}
+             */
+            resumeStep: "start" | "publish" | "integrate" | "solo" | "test" | "replan" | "review";
+            /** @description Whether resuming starts agent work. */
+            spendsTokens: boolean;
+            /** @description What resuming does, as a sentence. */
+            summary: string;
         };
         /** @description A workflow step that finished failed (gc.outcome=fail), with the last gate error. */
         RunFailure: {

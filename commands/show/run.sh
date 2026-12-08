@@ -27,6 +27,7 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       "Waiting for: \(.nextAction.waitingFor)", "Can advance: \(.nextAction.advanceBy)",
       (if .nextAction.holder then "Held by: \(.nextAction.holder)" else empty end),
       (.nextAction.failure // empty | "Failed step: \(.step)\(if .unit then " (unit \(.unit))" else "" end), attempt \(.attempts)\(if .maxAttempts then " of \(.maxAttempts)" else "" end)\(if .gateId then ", gate \(.gateId)" else "" end)"),
+      (.run.id as $id | .nextAction.resume // empty | "Resume: bulletfarm resume \($id)  (\(.resumeStep); \(if .spendsTokens then "spends tokens" else "no tokens" end)) \(.summary)"),
       (if .nextAction.lastTransition then "Last transition: \(.nextAction.lastTransition)" else empty end),
       (if .nextAction.lastTransitionAt then "Last transition at: \(.nextAction.lastTransitionAt)" else empty end) else empty end),
     "Tokens: \(.tokens // "unrecorded")", (.proposalUrl // empty),

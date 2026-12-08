@@ -29,14 +29,14 @@ ruby --disable-gems "$dir/design-flow.rb" verify-review "$city" "$name" "$rig" "
 rc="$?"
 if [ "$rc" = 4 ]; then
   # A material revision belongs to a new Architect generation, not another
-  # review attempt against the rejected bytes. Stop this native review loop.
+  # review attempt against the rejected bytes. Halt this native review loop
+  # (lib/gate-halt.rb): gc starts no further review attempt.
   logical="$(jq -er 'if type=="array" then .[0] else . end | .metadata["gc.logical_bead_id"] | strings' <<< "$row")" || exit 75
-  reason="$(jq -er '.summary' "$receipt")" || exit 75
-  for bead in "$GC_BEAD_ID" "$logical"; do
-    "${GC_BIN:-gc}" --city "$city" --rig "$name" bd update "$bead" \
-      --set-metadata gc.failure_class=hard --set-metadata gc.outcome=fail \
-      --set-metadata "gc.failure_reason=Design revision requested: $reason" >/dev/null || exit 75
-  done
+  reason="Design revision requested: $(jq -er '.summary' "$receipt")" || exit 75
+  ruby --disable-gems "$dir/gate-halt.rb" "$city" "$name" "$GC_BEAD_ID" "$reason" || exit 75
+  "${GC_BIN:-gc}" --city "$city" --rig "$name" bd update "$logical" \
+    --set-metadata gc.failure_class=hard --set-metadata gc.outcome=fail \
+    --set-metadata "gc.failure_reason=$reason" >/dev/null || exit 75
   exit 1
 fi
 exit "$rc"

@@ -220,9 +220,12 @@ export interface NextStep {
   since?: string;
   /** The failed step, when one stopped the run. */
   failure?: Failure;
+  /** What Resume does now, when the run can be resumed. */
+  resume?: Resume;
 }
 
 type Failure = components["schemas"]["RunFailure"];
+type Resume = components["schemas"]["RunResume"];
 
 /** "3 of 3 attempts", "1 attempt". */
 export function attemptsWord(failure: Failure): string {
@@ -259,6 +262,12 @@ function cleanServerText(text: string | undefined): string {
     .join("; ");
 }
 
+/** A feature run dispatch recorded and has not started: dispatch may still be starting it, or it stopped. */
+function notStarted(resume: Resume): NextStep {
+  return { sentence: "The run was recorded but has not started yet. If dispatch stopped, resume it to finish starting it.",
+    advancedBy: "Dispatch; if it stopped, you: resume the run or abort it", yours: false, tone: "wait", title: "Next", resume };
+}
+
 export function nextStep(run: Run, detail: Detail | undefined, asker = "Architect"): NextStep {
   const phase = runPhase(run, detail);
   const flow = detail?.flow;
@@ -285,10 +294,13 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
   switch (phase) {
     case "step_failed": {
       const failure = next?.failure as Failure;
+      const resume = next?.resume ?? undefined;
       return {
         sentence: `${failedStepName(failure)} failed after ${attemptsWord(failure)}: ${failure.error}`,
-        advancedBy: "You: fix the cause, then abort the run and dispatch the spec again",
-        yours: true, tone: "bad", title: "Failed", failure,
+        advancedBy: !resume ? "You: fix the cause, then abort the run and dispatch the spec again"
+          : resume.spendsTokens ? "You: fix the cause, then resume the run; its agent works again"
+          : "You: fix the cause, then resume the run to publish the verified work",
+        yours: true, tone: "bad", title: "Failed", failure, ...(resume ? { resume } : {}),
         ...(failure.failedAt || since ? { since: failure.failedAt || since } : {}),
       };
     }
@@ -312,6 +324,7 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
       };
     }
     case "preparing":
+      if (next?.resume) return notStarted(next.resume);
       return auto("Gas City", run.kind === "qa" ? "The isolated preview and the QA workflow are being prepared." : "The run's worktree is being prepared.");
     case "planning":
       return auto("Architect", "The Architect is writing the design.");
@@ -332,6 +345,7 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
     case "reviewing_change":
       return auto("Reviewers", "Reviewers are checking the change; verified findings go to the publication gate.");
     case "queued":
+      if (next?.resume) return notStarted(next.resume);
       return auto("Gas City", "The run is queued.");
     case "harvested":
       return auto("Nothing; the run is finished", detail?.proposalUrl ? "Finished. The draft pull or merge request is published." : "Finished.");

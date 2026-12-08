@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Trusted post-step check for roles working on the run branch.
+# Trusted post-step check for roles working on the run branch. The publisher
+# is no agent: it is the parked step `bulletfarm resume` closes to publish a
+# revision whose agent work an earlier gate verified, so it has no receipt.
 set -u
 dir="$(cd "$(dirname "$0")" && pwd -P)"
 . "$dir/receipt.sh"
 [ "$#" = 7 ] || exit 75
 action="$1"; city="$2"; name="$3"; rig="$4"; base="$5"; run="$6"; role="$7"
 [[ "$run" =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 75
-case "$role" in integrator|solo|tester) ;; *) exit 75 ;; esac
+case "$role" in integrator|solo|tester|publisher) ;; *) exit 75 ;; esac
 if [ "$action" = install ]; then
   root="$city/.gc/bulletfarm/run-gates"
   mkdir -p "$root" || exit 75
@@ -26,6 +28,7 @@ row="$("${GC_BIN:-gc}" --city "$city" --rig "$name" bd show "$GC_BEAD_ID" --json
 attempt="$(jq -er --arg id "$GC_BEAD_ID" --arg run "$run" --arg role "$role" '
   if type=="array" then .[0] else . end | select(.id==$id and .metadata["bf.run_id"]==$run and .metadata["bf.role"]==$role) |
   (.metadata["gc.attempt"] // 1) | tostring | select(test("^[1-9][0-9]*$"))' <<< "$row")" || exit 75
+[ "$role" != publisher ] || exec ruby --disable-gems "$dir/pipeline-final.rb" "$city" "$name" "$rig" "$base" "$run" publisher -
 receipt="$city/.gc/bulletfarm/receipts/$run/$GC_BEAD_ID.json"
 bf_receipt_check "$role" "$receipt" "$run" "$GC_BEAD_ID" "$attempt" || { rc=$?; [ "$rc" != 3 ] || rc=1; exit "$rc"; }
 exec ruby --disable-gems "$dir/pipeline-final.rb" "$city" "$name" "$rig" "$base" "$run" "$role" "$receipt"

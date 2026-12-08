@@ -51,7 +51,7 @@ func humanPhase(phase string) string {
 func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead, failure *apigen.RunFailure) {
 	run := detail.Run
 	next := recordedNextAction(run, root)
-	addRunFailure(&next, run, failure)
+	addRunFailure(&next, run, root.Meta, failure)
 	if run.Status != "closed" && next.State != "blocked" {
 		for _, gate := range detail.Gates {
 			if gate.ControlId == "" {
@@ -72,13 +72,16 @@ func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead,
 }
 
 // addRunFailure reports a failed step of a current workflow, unless the run
-// already stopped for a recorded reason.
-func addRunFailure(next *apigen.RunNextAction, run apigen.Run, failure *apigen.RunFailure) {
+// already stopped for a recorded reason, with the resume it allows.
+func addRunFailure(next *apigen.RunNextAction, run apigen.Run, meta beadFields, failure *apigen.RunFailure) {
 	if failure == nil || run.Status == "closed" || next.State == "completed" {
 		return
 	}
 	next.Failure = failure
 	if next.State != "blocked" {
+		if run.Kind == "feature" {
+			next.Resume = failureResume(meta, failure)
+		}
 		applyFailure(next, failure)
 	}
 }
@@ -115,6 +118,13 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		next.CurrentStep = "Run aborted"
 		next.WaitingFor = "Nothing; abort was recorded"
 		next.AdvanceBy = "Operator can inspect retained work or start another run"
+	case notStarted(run, root.Meta):
+		// Dispatch recorded the run and has not cooked its first workflow:
+		// either it is still starting it or it stopped. Resume is safe in both.
+		next.State = "waiting"
+		next.WaitingFor = "Dispatch to start the run's first workflow; none exists yet"
+		next.AdvanceBy = "Dispatch; if it stopped, Operator: resume the run to finish starting it, or abort it"
+		next.Resume = resumeOffer(apigen.RunResumeResumeStepStart)
 	}
 	if run.Kind == "qa" {
 		setQANextAction(&next, root.Meta)
@@ -123,6 +133,14 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		setReviewNextAction(&next, root.Meta)
 	}
 	return next
+}
+
+// notStarted reports a feature run dispatch recorded but did not start, the
+// case commands/resume/resume.rb hands back to dispatch.
+func notStarted(run apigen.Run, meta beadFields) bool {
+	return run.Kind == "feature" && run.Status != "closed" &&
+		(meta["bf.phase"] == "preparing" || meta["bf.phase"] == "queuing") &&
+		meta["bf.plan_workflow"] == "" && meta["bf.build_workflow"] == ""
 }
 
 func setQANextAction(next *apigen.RunNextAction, meta beadFields) {

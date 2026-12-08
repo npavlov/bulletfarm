@@ -1,0 +1,31 @@
+formula = "bulletfarm-publish"
+description = "Publish a run branch whose agent work an earlier gate verified."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.parking]
+description = "A suspended agent that never starts; `bulletfarm resume` closes the step itself."
+required = true
+[vars.run_id]
+required = true
+[vars.publish_gate]
+description = "The publication gate installed by lib/final-gate.sh for the publisher."
+required = true
+
+# A graph workflow that finished failed cannot be reopened. `bulletfarm resume`
+# cooks this one instead when the failed step's agent work was verified and
+# only publication failed. No agent claims the parked step: resume closes it,
+# and Gas City runs the same publication gate on the verified revision.
+[[steps]]
+id = "publish"
+title = "Publish the verified run branch of {{run_id}}"
+description = "Held for `bulletfarm resume {{run_id}}`, which closes it; the publication gate then checks and publishes the verified revision."
+metadata = { "gc.run_target" = "{{parking}}", "bf.run_id" = "{{run_id}}", "bf.role" = "publisher", "bf.action" = "publish" }
+
+[steps.check]
+max_attempts = 1
+[steps.check.check]
+mode = "exec"
+path = "{{publish_gate}}"
+timeout = "30m"

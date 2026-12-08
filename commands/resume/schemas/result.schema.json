@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "bulletfarm resume --json",
+  "description": "Continue a feature run from where it stopped, keeping its finished work. With --json the verb prints one JSON document on stdout, described in its help.md. This file declares that support to gc."
+}
