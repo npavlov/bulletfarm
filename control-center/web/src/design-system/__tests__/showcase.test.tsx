@@ -1,11 +1,20 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ExampleScreen } from "../showcase/ExampleScreen";
 import { Showcase } from "../showcase/Showcase";
 import { specimens } from "../showcase/specimens";
 
+// xterm.js needs canvas measurements jsdom lacks; TerminalView has its own tests.
+vi.mock("@xterm/xterm", () => ({
+  Terminal: function Terminal() {
+    throw new Error("no canvas in jsdom");
+  },
+}));
+vi.mock("@xterm/addon-fit", () => ({ FitAddon: function FitAddon() {} }));
+vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
+
 describe("Showcase", () => {
-  it("renders every specimen once in Night and once in Day", () => {
+  it("renders every specimen once in Night and once in Day", async () => {
     const { container } = render(<Showcase />);
     for (const specimen of specimens) {
       const section = screen.getByRole("region", { name: specimen.name });
@@ -13,6 +22,8 @@ describe("Showcase", () => {
       expect(section.querySelectorAll('[data-theme="light"]').length, specimen.name).toBeGreaterThanOrEqual(1);
     }
     expect(container.querySelectorAll('[data-theme="dark"]').length).toBeGreaterThanOrEqual(specimens.length);
+    // TerminalView loads its emulator after rendering; let it settle while the stand-in is in place.
+    expect((await screen.findAllByText(/could not start the terminal/i)).length).toBeGreaterThan(0);
   });
 });
 

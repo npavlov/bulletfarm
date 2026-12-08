@@ -31,6 +31,9 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `startRunEnvironment` | `env start RUN` |
 | `stopRunEnvironment` | `env stop RUN` |
 | `openRunTerminal` | `terminal RUN` |
+| `createRunTerminalSession` | `terminal RUN --json` |
+| `streamRunTerminal` | `terminal RUN` |
+| `launchRunTerminal` | `terminal RUN --open shell` or `terminal RUN --open ide` |
 | `dispatchReview` | `review URL` |
 | `listReviewHistory` | `review-history` |
 | `listReviewOrders` | `order list` |
@@ -76,7 +79,10 @@ same run, iteration and reason fields without browser confirmations.
 
 Two other HTTP operations support clients. A new device calls
 `exchangePairing` when it opens its invitation. The panel subscribes to
-`streamEvents` for live updates. The terminal opens only on the host.
+`streamEvents` for live updates. The run terminal (`createRunTerminalSession`,
+`streamRunTerminal`, `launchRunTerminal`, `openRunTerminal`) and the agent
+viewer serve only the local panel on the host: a paired device is refused and
+MCP has no terminal tool.
 
 Local setup and diagnostics have their own commands: `init`, `rig`,
 `profile`, `doctor`, `preflight` and `completion`.

@@ -744,6 +744,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/terminal/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare the run's tmux session for the panel's terminal tab (local panel only).
+         * @description Starts the run's tmux session when it is not running (the same
+         *     session `bulletfarm terminal RUN` uses) and returns a one-time token
+         *     for `streamRunTerminal`. The token is valid for 30 seconds, for this
+         *     run only, and for one connection. Only the local identity on a
+         *     loopback connection may call this; a paired device is refused.
+         */
+        post: operations["createRunTerminalSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}/terminal/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Attach to the run's tmux session over a WebSocket (local panel only).
+         * @description A WebSocket upgrade. The server runs `tmux attach-session -t
+         *     =<session>` under a pseudo-terminal and relays it. Binary messages
+         *     carry terminal bytes both ways (at most 64 KiB each); a text message
+         *     from the client is a JSON control message, `{"type":"resize","cols":N,"rows":N}`.
+         *     Closing the socket ends only the attached client: the tmux session
+         *     and its windows keep running. The upgrade is refused unless the
+         *     caller is the local identity on a loopback connection, the `Origin`
+         *     header names this control center, and `token` is an unused token
+         *     from `createRunTerminalSession` for the same run. Written by hand in
+         *     internal/server and only described here.
+         */
+        get: operations["streamRunTerminal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}/terminal/launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a shell, harness or desktop IDE in the run worktree (local panel only).
+         * @description `shell`, `claude` and `codex` open a new, selected window in the
+         *     run's tmux session; the harness program comes from the city's
+         *     provider configuration and no model is chosen. `ide` opens a desktop
+         *     IDE on the worktree folder on the host (`BULLETFARM_IDE`, else
+         *     antigravity, else code). Only the local identity on a loopback
+         *     connection may call this.
+         */
+        post: operations["launchRunTerminal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders": {
         parameters: {
             query?: never;
@@ -1066,6 +1144,34 @@ export interface components {
             message: string;
             log: string;
         };
+        RunTerminalSession: {
+            runId: string;
+            /** @description The tmux session name. */
+            session: string;
+            /** @description The run worktree the session starts in. */
+            worktree: string;
+            /** @description tmux clients attached before this connection. */
+            attachedClients: number;
+            /** @description The command that attaches a host terminal to the same session. */
+            attachCommand: string;
+            /** @description One-time token for streamRunTerminal. */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        RunTerminalLaunch: {
+            /** @enum {string} */
+            open: "shell" | "claude" | "codex" | "ide";
+        };
+        RunTerminalLaunched: {
+            /** @enum {string} */
+            open: "shell" | "claude" | "codex" | "ide";
+            worktree: string;
+            /** @description The tmux session that gained a window; empty for ide. */
+            session?: string;
+            /** @description The IDE that was opened; empty otherwise. */
+            program?: string;
+        };
         StaleWorktree: {
             run_id: string;
             unit_id: string;
@@ -1374,7 +1480,9 @@ export interface components {
             /** @description Published feature revision available to Manual QA. */
             publishedHead?: string;
             nextAction?: components["schemas"]["RunNextAction"];
+            /** @description Present only for an AI Manual QA run. */
             qa?: components["schemas"]["ManualQAReport"];
+            /** @description Present only for a Code Review run. */
             review?: components["schemas"]["ReviewRun"];
             /** @description Lifecycle stages in order, derived from the recorded run metadata. The panel, `bulletfarm show` and MCP `get_run` print the same list. Omitted when the run type is unknown. */
             stages?: components["schemas"]["RunStage"][];
@@ -3365,6 +3473,131 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    createRunTerminalSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session and a token for one terminal connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunTerminalSession"];
+                };
+            };
+            /** @description The request must come from the local panel on the host. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description The terminal cannot start. `error` is `no_worktree` (the run has
+             *     no assigned worktree), `tmux_missing` (tmux is not installed) or
+             *     `terminal_unavailable`.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    streamRunTerminal: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching to the WebSocket protocol. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the local panel, a foreign origin, or an invalid, used or expired token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    launchRunTerminal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunTerminalLaunch"];
+            };
+        };
+        responses: {
+            /** @description What was opened. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunTerminalLaunched"];
+                };
+            };
+            /** @description The request must come from the local panel on the host. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description Nothing was opened. `error` is `no_worktree`, `tmux_missing`,
+             *     `harness_missing`, `ide_missing`, `ide_failed` or
+             *     `terminal_unavailable`.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
         };
     };
     listOrders: {

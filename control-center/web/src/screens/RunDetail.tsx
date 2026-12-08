@@ -97,7 +97,7 @@ function tabsFor(detail: Detail, questionsAsked: boolean, waitingQuestions: numb
   const feature = kind === "feature";
   const draft = feature && Boolean(detail.proposalUrl);
   const pendingGates = (detail.gates ?? []).filter(gate => gate.controlId).length;
-  const findings = detail.review?.findings.length ?? 0;
+  const findings = detail.review?.findings?.length ?? 0;
   const ids: (RunTab | false)[] = [
     "progress",
     feature && questionsAsked && "questions",

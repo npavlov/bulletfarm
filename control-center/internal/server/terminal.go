@@ -7,8 +7,9 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/auth"
 )
 
-// The terminal action opens a host tmux window. Even a paired administrator
-// cannot dispatch it from another device. Wrap the API mux so future generated
+// The terminal routes open a host tmux window or relay the run's tmux session
+// to the local panel. Even a paired administrator cannot use them from
+// another device. Wrap the API mux so future generated
 // handlers on this route inherit the peer check independently of token auth.
 func guardTerminal(next http.Handler, log *slog.Logger) http.Handler {
 	routes := http.NewServeMux()
@@ -21,6 +22,7 @@ func guardTerminal(next http.Handler, log *slog.Logger) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 	routes.Handle("/api/v1/runs/{runId}/terminal", hostOnly)
+	routes.Handle("/api/v1/runs/{runId}/terminal/{action}", hostOnly)
 	routes.Handle("/api/v1/agents/{agentId}/terminal", hostOnly)
 	routes.Handle("/", next)
 	return routes

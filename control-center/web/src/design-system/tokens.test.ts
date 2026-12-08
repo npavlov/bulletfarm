@@ -111,6 +111,10 @@ const pairs: [string, string, number][] = [
   ),
   // The pairing QR code: scanners want strong contrast
   ["--bf-qr-dark", "--bf-qr-light", 7],
+  // The browser terminal: its text, cursor and the text over a selection
+  ["--bf-terminal-text", "--bf-terminal-bg", TEXT],
+  ["--bf-terminal-cursor", "--bf-terminal-bg", UI],
+  ["--bf-terminal-text", "--bf-terminal-selection", TEXT],
 ];
 
 describe("tokens.css", () => {

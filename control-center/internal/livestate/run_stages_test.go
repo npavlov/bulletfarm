@@ -268,7 +268,7 @@ func TestQAStages(t *testing.T) {
 			for k, v := range test.meta {
 				meta[k] = v
 			}
-			detail := apigen.RunDetail{Run: apigen.Run{Id: "qa", Kind: "qa", Status: "open"}, Qa: qa}
+			detail := apigen.RunDetail{Run: apigen.Run{Id: "qa", Kind: "qa", Status: "open"}, Qa: &qa}
 			if got := renderStages(runStages(&detail, runBead{ID: "qa", Meta: meta}, nil)); got != test.want {
 				t.Fatalf("stages\n got: %s\nwant: %s", got, test.want)
 			}
@@ -311,7 +311,7 @@ func TestReviewStages(t *testing.T) {
 				meta[k] = v
 			}
 			detail := apigen.RunDetail{Run: apigen.Run{Id: "review", Kind: "review", Status: "open"}, Units: test.units,
-				Review: apigen.ReviewRun{Posted: test.posted}}
+				Review: &apigen.ReviewRun{Posted: test.posted}}
 			if got := renderStages(runStages(&detail, runBead{ID: "review", Meta: meta}, nil)); got != test.want {
 				t.Fatalf("stages\n got: %s\nwant: %s", got, test.want)
 			}

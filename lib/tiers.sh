@@ -9,6 +9,7 @@
 #   bf_harness_valid NAME         true for claude | codex
 #   bf_check_providers FILE       every harness maps exactly the tiers
 #   bf_check_agent_tiers PACKDIR  every agent names a known tier
+#   bf_harness_command FILE NAME  the program that starts a harness by hand
 #
 # Checks print one line per problem on stderr and return 1 if there was any.
 
@@ -183,4 +184,20 @@ bf_city_harness() {
   /^[[:space:]]*\[/ { inws = ($0 ~ /^[[:space:]]*\[workspace\][[:space:]]*$/); next }
   inws && /^[[:space:]]*provider[[:space:]]*=/ { v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); print v; exit }
 ' "$1/city.toml"
+}
+
+# bf_harness_command FILE HARNESS — the program that starts HARNESS: the
+# `command` of [providers.HARNESS] in the city's providers.toml when one is
+# set (its first word: arguments and model flags are not taken), else the
+# harness name. Used to start an operator's own harness by hand, not agents.
+bf_harness_command() {
+  local cmd=""
+  if [ -f "$1" ]; then
+    cmd="$(awk -v h="$2" '
+      /^[[:space:]]*\[/ { line = $0; gsub(/[[:space:]]/, "", line); inblock = (line == "[providers." h "]"); next }
+      inblock && /^[[:space:]]*command[[:space:]]*=[[:space:]]*"/ { v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); print v; exit }
+    ' "$1")"
+  fi
+  cmd="${cmd%% *}"
+  printf '%s\n' "${cmd:-$2}"
 }

@@ -10,6 +10,8 @@ output-options:
   # written by hand in internal/events and only described in the spec.
   exclude-operation-ids:
     - streamEvents
+    # The run terminal is a WebSocket, written by hand in internal/server.
+    - streamRunTerminal
   # Keep schemas only the event stream references (StateEvent).
   skip-prune: true
   # Optional fields become plain values with omitempty instead of pointers.

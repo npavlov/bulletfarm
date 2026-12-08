@@ -59,7 +59,8 @@ func checkMCPInventory(t *testing.T, tools []*mcp.Tool) {
 	for i := range contract.NumMethod() {
 		op := contract.Method(i).Name
 		// Pairing exchange establishes the authentication required to enter MCP.
-		if op == "ExchangePairing" || op == "OpenRunTerminal" || op == "OpenAgentTerminal" {
+		if op == "ExchangePairing" || op == "OpenRunTerminal" || op == "OpenAgentTerminal" ||
+			op == "CreateRunTerminalSession" || op == "LaunchRunTerminal" {
 			continue
 		}
 		var name strings.Builder

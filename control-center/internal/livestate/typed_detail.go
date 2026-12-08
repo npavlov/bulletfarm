@@ -120,7 +120,7 @@ func (c *Client) setQADetail(detail *apigen.RunDetail, root runBead) error {
 			}
 		}
 	}
-	detail.Qa = qa
+	detail.Qa = &qa
 	detail.PublishedHead = qa.HeadSha
 	return nil
 }
@@ -160,7 +160,7 @@ func (c *Client) setReviewDetail(detail *apigen.RunDetail, root runBead) error {
 		return err
 	}
 	review.Findings = findings
-	detail.Review = review
+	detail.Review = &review
 	return nil
 }
 

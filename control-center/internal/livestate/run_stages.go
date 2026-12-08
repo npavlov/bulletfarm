@@ -373,7 +373,10 @@ func inferDirectPosition(meta beadFields, early int, tester bool) int {
 
 func qaStages(detail *apigen.RunDetail, root runBead) []apigen.RunStage {
 	meta := root.Meta
-	qa := detail.Qa
+	qa := apigen.ManualQAReport{}
+	if detail.Qa != nil {
+		qa = *detail.Qa
+	}
 	planned := meta["bf.qa_plan"] != "" || len(qa.Plan) > 0
 	reported := meta["bf.qa_report"] != ""
 	plan := apigen.RunStage{Id: "plan", Label: "Plan"}
@@ -449,19 +452,23 @@ func reviewStages(detail *apigen.RunDetail, root runBead) []apigen.RunStage {
 			}
 		}
 	}
+	review := apigen.ReviewRun{}
+	if detail.Review != nil {
+		review = *detail.Review
+	}
 	laneStage := apigen.RunStage{Id: "lanes", Label: "Review lanes"}
 	switch {
 	case lanes.total > 0:
 		laneStage.Detail = fmt.Sprintf("%d/%d lanes", lanes.closed, lanes.total)
-	case len(detail.Review.Lanes) > 0:
-		laneStage.Detail = fmt.Sprintf("%d lanes", len(detail.Review.Lanes))
+	case len(review.Lanes) > 0:
+		laneStage.Detail = fmt.Sprintf("%d lanes", len(review.Lanes))
 	}
 	final := apigen.RunStage{Id: "final_review", Label: "Final review"}
-	if n := len(detail.Review.Findings); n > 0 {
+	if n := len(review.Findings); n > 0 {
 		final.Detail = fmt.Sprintf("%d verified findings", n)
 	}
 	publish := apigen.RunStage{Id: "publish", Label: "Publish"}
-	if posted := detail.Review.Posted; posted != nil {
+	if posted := review.Posted; posted != nil {
 		publish.Detail = "report only"
 		if *posted {
 			publish.Detail = "posted"

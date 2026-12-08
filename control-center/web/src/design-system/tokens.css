@@ -83,6 +83,7 @@
   --bf-column-sm: 200px;   /* Grid: the narrowest a column may get before wrapping */
   --bf-column-md: 280px;
   --bf-column-lg: 360px;
+  --bf-terminal-height: 480px;  /* TerminalView: about 26 rows of the data face */
   /*
    * The narrow layout (phones) starts below 40rem. Media queries cannot read
    * custom properties, so components write "(max-width: 40rem)" literally.
@@ -150,6 +151,15 @@
   --bf-chart-4: var(--bf-raw-copper);
   --bf-qr-dark: var(--bf-raw-ink);            /* a QR code is dark on light in both themes: scanners expect it */
   --bf-qr-light: var(--bf-raw-paper);
+  /*
+   * The browser terminal (TerminalView). Programs in it (shells, harnesses,
+   * editors) choose their own colours for a dark ground, so the terminal is
+   * dark in both themes, like the QR code is light in both.
+   */
+  --bf-terminal-bg: var(--bf-raw-ink-deep);
+  --bf-terminal-text: var(--bf-raw-sand);
+  --bf-terminal-cursor: var(--bf-raw-brass);
+  --bf-terminal-selection: var(--bf-raw-steel-lo);
 }
 
 /* ── Day theme. Only colours change; type, space and shape are shared. ──── */
@@ -195,6 +205,10 @@
   --bf-chart-4: #b0661c;
   --bf-qr-dark: var(--bf-raw-ink);
   --bf-qr-light: var(--bf-raw-paper);
+  --bf-terminal-bg: var(--bf-raw-ink-deep);
+  --bf-terminal-text: var(--bf-raw-sand);
+  --bf-terminal-cursor: var(--bf-raw-brass);
+  --bf-terminal-selection: var(--bf-raw-steel-lo);
 }
 
 /* ── Built from colours, so re-resolved inside every theme scope. ───────── */

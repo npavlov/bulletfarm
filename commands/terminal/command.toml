@@ -1,1 +1,4 @@
-description = "Open a local tmux shell in a run worktree"
+description = "Open a local tmux shell, harness or IDE in a run worktree"
+
+[bulletfarm]
+json = true

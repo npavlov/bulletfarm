@@ -82,3 +82,5 @@ export { DeviceRow, type DeviceRowProps } from "./DeviceRow";
 // Run lifecycle
 export { Stepper, type StepperProps } from "./Stepper";
 export { currentStep, stepStateWords, summarizeSteps, type StepperStep, type StepState } from "./stepperSteps";
+// Hands-on work
+export { TerminalView, type TerminalViewHandle, type TerminalViewProps, type TerminalViewState } from "./TerminalView";
