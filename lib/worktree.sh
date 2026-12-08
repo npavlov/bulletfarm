@@ -84,12 +84,32 @@ bf_worktree_unit() {
   _bf_worktree_add "$rig" "$target" "$branch" "$commit"
 }
 
+# bf_worktree_kept_reason RIG TARGET BRANCH
+# Whether removing an owned checkout would lose work. Returns 0 when it would
+# not; 1 with the reason on stdout when cleanup must keep it (local files, a
+# tip with no remote copy); 2 when git cannot tell. Read-only: stale cleanup
+# lists the same reason before anything is removed.
+bf_worktree_kept_reason() {
+  local rig="$1" target="$2" branch="$3" changes tip saved
+  changes="$(git -C "$target" status --porcelain --untracked-files=all --ignored=matching --ignore-submodules=none)" || return 2
+  if [ -n "$changes" ]; then
+    printf 'local files remain at %s; archive or commit them and retry\n' "$target"
+    return 1
+  fi
+  tip="$(git -C "$target" rev-parse HEAD)" || return 2
+  saved="$(git -C "$rig" for-each-ref --count=1 --format='%(refname)' --contains "$tip" refs/remotes/origin/)" || return 2
+  if [ -z "$saved" ]; then
+    printf 'the tip of %s has no recorded remote copy; publish or archive your work before cleanup\n' "$branch"
+    return 1
+  fi
+}
+
 # bf_worktree_remove RIG BASE RUN [UNIT]
 # Shared by abort, harvest and stale-assignment cleanup. Operators may first
 # archive or publish retained work, then retry the same cleanup.
 bf_worktree_remove() {
   if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then bf_err 'usage: bf_worktree_remove RIG BASE RUN [UNIT]'; return 2; fi
-  local rig="$1" base="$2" run="$3" unit="${4:-}" rel branch target changes tip saved
+  local rig="$1" base="$2" run="$3" unit="${4:-}" rel branch target tip
   _bf_worktree_id "$run" || return 2
   if [ "$#" -eq 4 ]; then
     _bf_worktree_id "$unit" || return 2
@@ -112,17 +132,10 @@ bf_worktree_remove() {
       [ ! -e "$child" ] || { bf_err "worktree: remove the assigned units before run $run"; return 1; }
     done
   fi
-  changes="$(git -C "$target" status --porcelain --untracked-files=all --ignored=matching --ignore-submodules=none)" || return 1
-  if [ -n "$changes" ]; then
-    bf_err "worktree: local files remain at $target; archive or commit them and retry"
-    return 1
-  fi
+  local reason kept=0
+  reason="$(bf_worktree_kept_reason "$rig" "$target" "$branch")" || kept=$?
+  case "$kept" in 0) ;; 1) bf_err "worktree: $reason"; return 1 ;; *) return 1 ;; esac
   tip="$(git -C "$target" rev-parse HEAD)" || return 1
-  saved="$(git -C "$rig" for-each-ref --count=1 --format='%(refname)' --contains "$tip" refs/remotes/origin/)" || return 1
-  if [ -z "$saved" ]; then
-    bf_err "worktree: the tip of $branch has no recorded remote copy; publish or archive your work before cleanup"
-    return 1
-  fi
   git -C "$rig" worktree remove "$target" || return 1
   # Delete only the ref at the commit just verified on the remote-tracking
   # branch. A concurrent advance retains the branch.

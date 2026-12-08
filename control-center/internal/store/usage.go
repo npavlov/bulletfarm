@@ -22,8 +22,10 @@ type UsageRecord struct {
 // are the observable bounds used for handoff and execution duration reports.
 type UsageAttempt struct {
 	ID, SessionID, RunID, UnitID, Role, Tier string
-	ClaimedAt                                time.Time
-	ClosedAt                                 time.Time
+	// Formula is gc.formula_name of the workflow the claimed step belongs to.
+	Formula   string
+	ClaimedAt time.Time
+	ClosedAt  time.Time
 }
 
 // RecordUsage applies the observations for a transcript in one transaction.
@@ -78,9 +80,10 @@ func (s *Store) RecordAttempts(ctx context.Context, attempts []UsageAttempt) err
 	}
 	defer tx.Rollback()
 	stmt, err := tx.PrepareContext(ctx, `INSERT INTO usage_attempts
-		(id,session_id,run_id,unit_id,role,tier,claimed_at,closed_at) VALUES (?,?,?,?,?,?,?,?)
+		(id,session_id,run_id,unit_id,role,tier,formula,claimed_at,closed_at) VALUES (?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
 		run_id=COALESCE(NULLIF(excluded.run_id,''),usage_attempts.run_id),
+		formula=CASE WHEN excluded.formula<>'' THEN excluded.formula ELSE COALESCE(usage_attempts.formula,'') END,
 		unit_id=COALESCE(NULLIF(excluded.unit_id,''),usage_attempts.unit_id),
 		role=COALESCE(NULLIF(excluded.role,''),usage_attempts.role),
 		tier=COALESCE(NULLIF(excluded.tier,''),usage_attempts.tier),
@@ -98,13 +101,41 @@ func (s *Store) RecordAttempts(ctx context.Context, attempts []UsageAttempt) err
 		if !a.ClosedAt.IsZero() {
 			closed = a.ClosedAt.UTC().Format(time.RFC3339Nano)
 		}
-		_, err = stmt.ExecContext(ctx, a.ID, a.SessionID, a.RunID, a.UnitID, a.Role, a.Tier,
+		_, err = stmt.ExecContext(ctx, a.ID, a.SessionID, a.RunID, a.UnitID, a.Role, a.Tier, a.Formula,
 			a.ClaimedAt.UTC().Format(time.RFC3339Nano), closed)
 		if err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+// SessionsMissingFormula returns the sessions with an attempt recorded
+// before formulas were, so the importer can fill them from gc's claims even
+// when the session's transcript need not be read again.
+func (s *Store) SessionsMissingFormula(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT session_id FROM usage_attempts WHERE formula IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	missing := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		missing[id] = true
+	}
+	return missing, rows.Err()
+}
+
+// FormulasResolved records that every claim gc still holds for a session
+// has been read: its attempts still without a formula keep none, and are not
+// looked up again.
+func (s *Store) FormulasResolved(ctx context.Context, sessionID string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE usage_attempts SET formula='' WHERE session_id=? AND formula IS NULL`, sessionID)
+	return err
 }
 
 // TranscriptImport is the file state of a session's transcript when it was

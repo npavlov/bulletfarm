@@ -22,11 +22,13 @@ if [ "${1:-}" = report ]; then
       (if .unattributed.observations>0 then "Unattributed: \(.unattributed.observations) observations, \(.unattributed.tokens) tokens" else empty end),
       .handoffMethod'
   else
+    # A run that ran several formulas names them all; each attempt names its own.
     printf '%s\n' "$result" | jq -r '(["RUN","FORMULA","TOKENS","ELAPSED S","HANDOFF WAIT S","UNMEASURED HANDOFFS","USD"],
-      (.execution | [.runId,.formula,.usage.tokens,(.elapsedSeconds // "Unknown"),.handoffWaitSeconds,.unmeasuredHandoffs,
+      (.execution | [.runId,(if .formula != "" then .formula else ([.agents[].formula // "" | select(. != "")] | unique | join(",")) end),
+      .usage.tokens,(.elapsedSeconds // "Unknown"),.handoffWaitSeconds,.unmeasuredHandoffs,
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
-    printf '%s\n' "$result" | jq -r '(["ATTEMPT","ROLE","MODEL","UNIT","OBSERVATIONS","TOKENS","HANDOFF WAIT S","EXECUTION S","TELEMETRY","USD"],
-      (.execution.agents[] | [.attemptId,.role,.model,.unitId,.usage.observations,.usage.tokens,
+    printf '%s\n' "$result" | jq -r '(["ATTEMPT","FORMULA","ROLE","MODEL","UNIT","OBSERVATIONS","TOKENS","HANDOFF WAIT S","EXECUTION S","TELEMETRY","USD"],
+      (.execution.agents[] | [.attemptId,(.formula // ""),.role,.model,.unitId,.usage.observations,.usage.tokens,
       (.handoffWaitSeconds // "Unknown"),(.executionSeconds // "Unknown"),.telemetryStatus,
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
   fi

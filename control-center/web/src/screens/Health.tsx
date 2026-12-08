@@ -162,6 +162,8 @@ function MaintenanceTab({ health, onChanged }: { health: Resource<HealthRead>; o
       onChanged();
     } catch (e) {
       setError(problem(e, "The maintenance action failed."));
+      // Cleanup removes what it can before it reports a kept worktree.
+      if (action === "clean") trees.refresh();
     } finally {
       setBusy(false);
     }
@@ -182,7 +184,8 @@ function MaintenanceTab({ health, onChanged }: { health: Resource<HealthRead>; o
       {trees.error && !trees.data
         ? <Banner tone="bad" detail={trees.error.detail} action={<Button size="sm" onClick={trees.refresh}>Retry</Button>}>{trees.error.message}</Banner>
         : <DataTable<Tree & { id: string }> label="Worktrees of closed convoys" density="compact" loading={!trees.data}
-          columns={[{ key: "run_id", label: "Run" }, { key: "branch", label: "Branch" }, { key: "path", label: "Checkout" }]}
+          columns={[{ key: "run_id", label: "Run" }, { key: "branch", label: "Branch" }, { key: "path", label: "Checkout" },
+            { key: "cleanup", label: "Cleanup", render: tree => tree.kept_reason ? `Kept: ${tree.kept_reason}` : "Removes it" }]}
           rows={stale.map(tree => ({ ...tree, id: tree.path }))} empty="No stale worktrees in this rig." />}
     </Panel>
     <Panel title="Derived history" actions={<Button size="sm" tone="danger" onClick={() => { setError(undefined); setConfirm("reset"); }}>Reset derived history</Button>}>

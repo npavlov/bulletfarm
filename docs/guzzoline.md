@@ -52,10 +52,13 @@ collection errors rather than silently changed.
 ## Attribution and attempts
 
 A response is assigned only when exactly one claimed iteration in that gc
-session covers its timestamp. The claim supplies run, unit, attempt and tier;
-the session template supplies the role and the response supplies the model.
-Ambiguous, out-of-claim and unknown-run usage remains in the unattributed
-bucket. It is never discarded or assigned speculatively.
+session covers its timestamp. The claim supplies run, unit, attempt and tier,
+and its workflow root supplies the formula (`gc.formula_name`); the session
+template supplies the role and the response supplies the model. A claim that
+names a run is gc's record that the run exists, so an active run's usage is
+reported before the run reaches the history. Ambiguous and out-of-claim usage,
+and usage naming a run that no claim, active run or history knows, remains in
+the unattributed bucket. It is never discarded or assigned speculatively.
 
 The claim bead ID distinguishes retries in a pooled session. Attempts are
 stored even when no response was observed, allowing reports to distinguish
@@ -69,9 +72,19 @@ known fields.
 see its attempts, roles, models, units and token categories. The same contract
 backs the Guzzoline formula panel and the `get_usage_report` MCP tool.
 
+A full-flow run executes several formulas: the Architect's design, the
+design review, each unit's workflow in a specialist crew and integration.
+Each attempt is reported under the formula its claim's workflow ran, so the
+run is an execution of each of those formulas; selecting the run lists all
+its attempts with their formulas. A specialist crew's convoy belongs to its
+run and is not a run of its own. Attempts recorded before formulas were fall
+back to the run's formula until the importer reads their claims again.
+
 Agent token and cost totals combine into the execution total, and executions
 combine into the formula total. Run elapsed time uses the run's own start and
 finish, so concurrent or nested unit durations are not added as run wall time.
+For a run that executed several formulas, each formula's elapsed time runs
+from its first claim to its last claim's close.
 Missing run timestamps, responses, prices and claim endpoints are explicit.
 
 Handoff waiting is measured from claim to the first model response. It is an

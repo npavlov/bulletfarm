@@ -23,3 +23,14 @@ it("reads this run's usage by role, model and unit when opened", async () => {
     "/api/v1/usage?group=role&run=demo-1", "/api/v1/usage?group=model&run=demo-1", "/api/v1/usage?group=unit&run=demo-1",
   ]);
 });
+
+it("says a run with no recorded usage is not measured, as Details does, rather than reporting zero", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
+  render(<RunTokens run="demo-2" detail={{ run: { id: "demo-2", kind: "feature", title: "Export", status: "open", owned: true, progress: { closed: 0, total: 0 } }, units: [] }} />);
+  expect(await screen.findByText("Not measured")).toBeVisible();
+  expect(screen.getByText("No agent response has been recorded for this run.")).toBeVisible();
+  expect(screen.queryByText("0")).toBeNull();
+  expect(screen.queryByText("Cost")).toBeNull();
+  expect(screen.queryByText("Unpriced responses")).toBeNull();
+  expect(screen.queryByRole("table")).toBeNull();
+});

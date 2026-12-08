@@ -371,6 +371,15 @@ paths:
       responses:
         "204":
           description: Cleanup complete.
+        "409":
+          description: |
+            Cleanup kept at least one worktree, for example because its work
+            has no remote copy. Removable worktrees were still removed.
+            `message` names the first kept worktree's reason; `detail` has the
+            pack's output.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
   /api/v1/profile:
@@ -1632,20 +1641,21 @@ components:
         unpriced: { type: integer, format: int64, description: Number of observations without a known price. }
     FormulaExecution:
       type: object
+      description: One run's execution of the formula. A run that ran several formulas (design, design review, a crew, integration) is listed under each.
       required: [runId, title, startedAt]
       properties:
         runId: { type: string }
-        title: { type: string }
-        startedAt: { type: string }
+        title: { type: string, description: The run's title; empty while gc has not been read for an active run. }
+        startedAt: { type: string, description: The run's start, or this formula's first claim or response when the run ran several formulas. }
     FormulaUsage:
       type: object
       required: [formula, runs, measuredRuns, missingTelemetryRuns, elapsedSeconds, unmeasuredElapsedRuns, handoffWaitSeconds, unmeasuredHandoffs, executionSeconds, unmeasuredExecutions, executions, usage]
       properties:
-        formula: { type: string, description: Empty only when the imported execution has no formula name. }
-        runs: { type: integer, format: int64 }
+        formula: { type: string, description: "The workflow formula its attempts ran in (gc.formula_name of their root), else their run's. Empty only when neither is known." }
+        runs: { type: integer, format: int64, description: Runs that executed this formula, active runs included. }
         measuredRuns: { type: integer, format: int64 }
         missingTelemetryRuns: { type: integer, format: int64 }
-        elapsedSeconds: { type: integer, format: int64, description: Sum of known run wall-clock durations; concurrent nested units are not added to it. }
+        elapsedSeconds: { type: integer, format: int64, description: "Sum of known execution wall-clock durations: the run's start to finish, or first claim to last claim close for a run that executed several formulas. Concurrent nested units are not added to it." }
         unmeasuredElapsedRuns: { type: integer, format: int64 }
         handoffWaitSeconds: { type: integer, format: int64, description: Sum of known claim-to-first-response waits across attempts. }
         unmeasuredHandoffs: { type: integer, format: int64 }
@@ -1655,9 +1665,10 @@ components:
         usage: { $ref: "#/components/schemas/UsageSummary" }
     AgentUsage:
       type: object
-      required: [attemptId, sessionId, unitId, role, harness, provider, model, tier, telemetryStatus, claimedAt, closedAt, firstUsageAt, lastUsageAt, handoffWaitSeconds, executionSeconds, usage]
+      required: [attemptId, sessionId, unitId, role, harness, provider, model, tier, formula, telemetryStatus, claimedAt, closedAt, firstUsageAt, lastUsageAt, handoffWaitSeconds, executionSeconds, usage]
       properties:
         attemptId: { type: string, description: Claimed iteration bead. Empty for legacy or ambiguously attributed observations. }
+        formula: { type: string, description: "The workflow formula the attempt ran in, else the run's; empty when neither is known." }
         sessionId: { type: string }
         unitId: { type: string }
         role: { type: string }
@@ -1678,10 +1689,10 @@ components:
       required: [runId, formula, title, startedAt, finishedAt, elapsedSeconds, handoffWaitSeconds, unmeasuredHandoffs, executionSeconds, unmeasuredExecutions, usage, agents]
       properties:
         runId: { type: string }
-        formula: { type: string }
+        formula: { type: string, description: "The run's formula, or the one formula its attempts ran in; empty when they ran several (each agent names its own) or none is known." }
         title: { type: string }
         startedAt: { type: string }
-        finishedAt: { type: string }
+        finishedAt: { type: string, description: Empty while the run is active. }
         elapsedSeconds: { type: integer, format: int64, nullable: true, x-go-type: "*int64" }
         handoffWaitSeconds: { type: integer, format: int64 }
         unmeasuredHandoffs: { type: integer, format: int64 }
@@ -1700,7 +1711,7 @@ components:
           x-go-type-skip-optional-pointer: false
           allOf:
             - $ref: "#/components/schemas/ExecutionUsage"
-        unattributed: { $ref: "#/components/schemas/UsageSummary", description: Usage with no imported formula execution, retained instead of dropped. }
+        unattributed: { $ref: "#/components/schemas/UsageSummary", description: "Usage whose run no claim, active run or run history knows, retained instead of dropped." }
         handoffMethod: { type: string, description: Explains the first-response wait proxy and why input tokens are not a context-reread measurement. }
     ModelPrice:
       type: object
@@ -1942,6 +1953,9 @@ components:
         unit_id: { type: string }
         path: { type: string }
         branch: { type: string }
+        kept_reason:
+          type: string
+          description: Why cleanup keeps this worktree (local files, work with no remote copy, a kept unit). Absent when cleanup removes it.
     PairedDevice:
       type: object
       required: [id, name, pairedAt, current]

@@ -107,12 +107,17 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
     setLastRead(undefined);
   }
 
+  // The read itself, its timer and its event subscription are separate
+  // effects. The poll interval changes when the change stream opens a few
+  // milliseconds after the page loads; restarting the read then would cancel
+  // the first request and send it again.
+  const readVisible = useRef<() => void>(undefined);
+
   useEffect(() => {
     if (!url) return;
     let active = true;
     let reading = false;
     let leave: (() => void) | undefined;
-    let debounce: number | undefined;
     async function read() {
       if (!active || reading) return;
       reading = true;
@@ -136,26 +141,39 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
         }
       }
     }
-    const readVisible = () => { if (!document.hidden) void read(); };
+    const visible = () => { if (!document.hidden) void read(); };
+    readVisible.current = visible;
     // Deferred, so a StrictMode probe that unmounts at once reads nothing.
     queueMicrotask(() => void read());
-    const timer = every > 0 ? window.setInterval(readVisible, every) : undefined;
-    document.addEventListener("visibilitychange", readVisible);
-    const prefixes = wanted ? wanted.split(",") : [];
-    const unsubscribe = prefixes.length > 0 ? subscribeEvents(type => {
-      if (!matchesEvent(type, prefixes)) return;
-      window.clearTimeout(debounce);
-      debounce = window.setTimeout(readVisible, eventDebounceMs);
-    }) : undefined;
+    document.addEventListener("visibilitychange", visible);
     return () => {
       active = false;
       leave?.();
-      window.clearInterval(timer);
-      window.clearTimeout(debounce);
-      unsubscribe?.();
-      document.removeEventListener("visibilitychange", readVisible);
+      if (readVisible.current === visible) readVisible.current = undefined;
+      document.removeEventListener("visibilitychange", visible);
     };
-  }, [url, every, failure, revision, wanted]);
+  }, [url, failure, revision]);
+
+  useEffect(() => {
+    if (!url || every <= 0) return;
+    const timer = window.setInterval(() => readVisible.current?.(), every);
+    return () => window.clearInterval(timer);
+  }, [url, every]);
+
+  useEffect(() => {
+    if (!url || !wanted) return;
+    const prefixes = wanted.split(",");
+    let debounce: number | undefined;
+    const unsubscribe = subscribeEvents(type => {
+      if (!matchesEvent(type, prefixes)) return;
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => readVisible.current?.(), eventDebounceMs);
+    });
+    return () => {
+      window.clearTimeout(debounce);
+      unsubscribe();
+    };
+  }, [url, wanted]);
 
   const refresh = useCallback(() => {
     manual.current = true;

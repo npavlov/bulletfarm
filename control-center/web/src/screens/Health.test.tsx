@@ -102,6 +102,28 @@ it("keeps retention, worktree cleanup and history reset on the Maintenance tab, 
   expect(screen.getByText("Stale worktrees cleaned.")).toBeVisible();
 });
 
+it("marks the worktrees cleanup keeps and says why cleanup kept one", async () => {
+  const user = userEvent.setup();
+  const reason = "the tip of bulletfarm/run-abc has no recorded remote copy; publish or archive your work before cleanup";
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/v1/health") return Response.json(fixture());
+    if (init?.method === "DELETE") return Response.json({ error: "worktrees_kept",
+      message: `Cleanup kept a worktree: ${reason}.`, detail: `gc bulletfarm worktree clean-stale: exit status 1\nbulletfarm: worktree: ${reason}` }, { status: 409 });
+    return Response.json({ worktrees: [
+      { path: "/rig/run", branch: "bulletfarm/run-abc", run_id: "abc", unit_id: "", kept_reason: reason },
+      { path: "/rig/units/api", branch: "bulletfarm/unit-abc/api", run_id: "abc", unit_id: "api" },
+    ] });
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(<Health tab="maintenance" />);
+  expect(await screen.findByText(`Kept: ${reason}`)).toBeVisible();
+  expect(screen.getByText("Removes it")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Clean stale worktrees" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Clean worktrees" }));
+  expect(await within(screen.getByRole("dialog")).findByText(`Cleanup kept a worktree: ${reason}.`)).toBeVisible();
+  expect(screen.queryByText("Gas City did not complete the request.")).toBeNull();
+});
+
 it("names degraded database statistics and unavailable artifact reads", async () => {
   const health = fixture();
   health.status = "degraded";

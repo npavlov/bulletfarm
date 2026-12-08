@@ -33,11 +33,23 @@ export function FormulaUsage() {
   const [overview, setOverview] = useState<Report>();
   if (report.data && !selected && report.data !== overview) setOverview(report.data);
   const known = overview ?? report.data;
-  const executions = useMemo(() => (known?.formulas ?? []).flatMap(formula => formula.executions.map(execution => ({
-    value: execution.runId, label: `${executionWord(execution.title, execution.runId)} · ${formulaWord(formula.formula)}`,
-  }))), [known?.formulas]);
+  // A run that ran several formulas (design, review, crews, integration) is one choice listing them all.
+  const executions = useMemo(() => {
+    const runs = new Map<string, { title: string; formulas: string[] }>();
+    for (const formula of known?.formulas ?? []) {
+      for (const execution of formula.executions) {
+        const run = runs.get(execution.runId) ?? { title: execution.title, formulas: [] };
+        run.formulas.push(formulaWord(formula.formula));
+        runs.set(execution.runId, run);
+      }
+    }
+    return [...runs].map(([runId, run]) => ({ value: runId, label: `${executionWord(run.title, runId)} · ${run.formulas.join(", ")}` }));
+  }, [known?.formulas]);
   const data = report.data;
   const execution = selected && data?.execution?.runId === selected ? data.execution : undefined;
+  const executionFormulas = execution
+    ? execution.formula ? formulaWord(execution.formula) : [...new Set(execution.agents.map(agent => formulaWord(agent.formula)))].join(", ")
+    : "";
   return <Stack>
     {report.error && !data && <Banner tone="bad" detail={report.error.detail}
       action={<Button size="sm" onClick={report.refresh}>Retry</Button>}>{report.error.message}</Banner>}
@@ -59,14 +71,15 @@ export function FormulaUsage() {
       <Stack>
         <KeyValue items={[
           { label: "Run", value: <Link href={`#/runs/${encodeURIComponent(execution.runId)}`}>{execution.runId}</Link>, data: true },
-          { label: "Formula", value: formulaWord(execution.formula) },
+          { label: "Formula", value: executionFormulas || formulaWord("") },
           { label: "Tokens", value: formatTokens(execution.usage.tokens), data: true }, { label: "Cost", value: cost(execution.usage), data: true },
           { label: "Run elapsed", value: formatSeconds(execution.elapsedSeconds), data: true },
           { label: "Execution", value: measured(execution.executionSeconds, execution.unmeasuredExecutions, "attempt"), data: true },
           { label: "Handoff wait", value: measured(execution.handoffWaitSeconds, execution.unmeasuredHandoffs, "handoff"), data: true },
         ]} />
         <DataTable label={`Agent attempts in ${execution.runId}`} density="compact" columns={[
-          { key: "attempt", label: "Attempt" }, { key: "session", label: "Agent session" }, { key: "role", label: "Role" }, { key: "model", label: "Model" },
+          { key: "attempt", label: "Attempt" }, { key: "session", label: "Agent session" }, { key: "formula", label: "Formula", hideBelow: "narrow" },
+          { key: "role", label: "Role" }, { key: "model", label: "Model" },
           { key: "unit", label: "Unit" }, { key: "telemetry", label: "Telemetry" }, { key: "tokens", label: "Tokens", numeric: true },
           { key: "handoff", label: "Handoff wait", numeric: true }, { key: "execution", label: "Execution", numeric: true },
           { key: "cost", label: "Cost (USD)", numeric: true },
@@ -74,7 +87,7 @@ export function FormulaUsage() {
           id: `${agent.attemptId || "unattributed"}-${agent.model}-${index}`,
           attempt: agent.attemptId || "Unattributed",
           session: agent.sessionId ? <Link href={`#/agents/${encodeURIComponent(agent.sessionId)}`}>{agent.sessionId}</Link> : "Unattributed",
-          role: agent.role || "Unknown role", model: agent.model || "Unknown model",
+          formula: formulaWord(agent.formula), role: agent.role || "Unknown role", model: agent.model || "Unknown model",
           unit: agent.unitId || "Unattributed", telemetry: agent.telemetryStatus === "missing" ? "Missing" : plural(agent.usage.observations, "response"),
           tokens: formatTokens(agent.usage.tokens), handoff: formatSeconds(agent.handoffWaitSeconds), execution: formatSeconds(agent.executionSeconds), cost: cost(agent.usage),
         }))} empty="No claims or measured usage for this execution." />

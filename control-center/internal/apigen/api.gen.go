@@ -1139,6 +1139,9 @@ type AgentUsage struct {
 	ExecutionSeconds *int64 `json:"executionSeconds"`
 	FirstUsageAt     string `json:"firstUsageAt"`
 
+	// Formula The workflow formula the attempt ran in, else the run's; empty when neither is known.
+	Formula string `json:"formula"`
+
 	// HandoffWaitSeconds Observable claim-to-first-response wait; null when either endpoint is unavailable.
 	HandoffWaitSeconds *int64                    `json:"handoffWaitSeconds"`
 	Harness            string                    `json:"harness"`
@@ -1362,10 +1365,14 @@ type Error struct {
 // ExecutionUsage defines model for ExecutionUsage.
 type ExecutionUsage struct {
 	// Agents One row per participating attempt and model. Token totals sum exactly to execution usage
-	Agents               []AgentUsage `json:"agents"`
-	ElapsedSeconds       *int64       `json:"elapsedSeconds"`
-	ExecutionSeconds     int64        `json:"executionSeconds"`
-	FinishedAt           string       `json:"finishedAt"`
+	Agents           []AgentUsage `json:"agents"`
+	ElapsedSeconds   *int64       `json:"elapsedSeconds"`
+	ExecutionSeconds int64        `json:"executionSeconds"`
+
+	// FinishedAt Empty while the run is active.
+	FinishedAt string `json:"finishedAt"`
+
+	// Formula The run's formula, or the one formula its attempts ran in; empty when they ran several (each agent names its own) or none is known.
 	Formula              string       `json:"formula"`
 	HandoffWaitSeconds   int64        `json:"handoffWaitSeconds"`
 	RunId                string       `json:"runId"`
@@ -1376,29 +1383,35 @@ type ExecutionUsage struct {
 	Usage                UsageSummary `json:"usage"`
 }
 
-// FormulaExecution defines model for FormulaExecution.
+// FormulaExecution One run's execution of the formula. A run that ran several formulas (design, design review, a crew, integration) is listed under each.
 type FormulaExecution struct {
-	RunId     string `json:"runId"`
+	RunId string `json:"runId"`
+
+	// StartedAt The run's start
 	StartedAt string `json:"startedAt"`
-	Title     string `json:"title"`
+
+	// Title The run's title; empty while gc has not been read for an active run.
+	Title string `json:"title"`
 }
 
 // FormulaUsage defines model for FormulaUsage.
 type FormulaUsage struct {
-	// ElapsedSeconds Sum of known run wall-clock durations; concurrent nested units are not added to it.
+	// ElapsedSeconds Sum of known execution wall-clock durations: the run's start to finish, or first claim to last claim close for a run that executed several formulas. Concurrent nested units are not added to it.
 	ElapsedSeconds int64 `json:"elapsedSeconds"`
 
 	// ExecutionSeconds Sum of known first-response-to-claim-close intervals across attempts.
 	ExecutionSeconds int64              `json:"executionSeconds"`
 	Executions       []FormulaExecution `json:"executions"`
 
-	// Formula Empty only when the imported execution has no formula name.
+	// Formula The workflow formula its attempts ran in (gc.formula_name of their root), else their run's. Empty only when neither is known.
 	Formula string `json:"formula"`
 
 	// HandoffWaitSeconds Sum of known claim-to-first-response waits across attempts.
-	HandoffWaitSeconds    int64        `json:"handoffWaitSeconds"`
-	MeasuredRuns          int64        `json:"measuredRuns"`
-	MissingTelemetryRuns  int64        `json:"missingTelemetryRuns"`
+	HandoffWaitSeconds   int64 `json:"handoffWaitSeconds"`
+	MeasuredRuns         int64 `json:"measuredRuns"`
+	MissingTelemetryRuns int64 `json:"missingTelemetryRuns"`
+
+	// Runs Runs that executed this formula
 	Runs                  int64        `json:"runs"`
 	UnmeasuredElapsedRuns int64        `json:"unmeasuredElapsedRuns"`
 	UnmeasuredExecutions  int64        `json:"unmeasuredExecutions"`
@@ -2301,9 +2314,12 @@ type RunTerminalSession struct {
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {
 	Branch string `json:"branch"`
-	Path   string `json:"path"`
-	RunId  string `json:"run_id"`
-	UnitId string `json:"unit_id"`
+
+	// KeptReason Why cleanup keeps this worktree (local files, work with no remote copy, a kept unit). Absent when cleanup removes it.
+	KeptReason string `json:"kept_reason,omitempty"`
+	Path       string `json:"path"`
+	RunId      string `json:"run_id"`
+	UnitId     string `json:"unit_id"`
 }
 
 // StateEvent defines model for StateEvent.
@@ -5504,6 +5520,15 @@ type CleanStaleWorktrees204Response struct {
 func (response CleanStaleWorktrees204Response) VisitCleanStaleWorktreesResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type CleanStaleWorktrees409JSONResponse Error
+
+func (response CleanStaleWorktrees409JSONResponse) VisitCleanStaleWorktreesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
 }
 
 type CleanStaleWorktrees502JSONResponse struct{ UpstreamErrorJSONResponse }

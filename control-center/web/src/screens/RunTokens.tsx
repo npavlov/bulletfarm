@@ -32,21 +32,25 @@ export function RunTokens({ run, detail }: { run: string; detail: Detail }) {
   const priced = byRole.every(group => group.costMicrousd != null);
   const cost = byRole.reduce((sum, group) => sum + (group.costMicrousd ?? 0), 0);
   const unpriced = byRole.reduce((sum, group) => sum + group.unpriced, 0);
+  // Nothing recorded is missing telemetry, not zero spend: say so, as Progress › Details does.
+  const unmeasured = detail.tokens == null && groups != null && byRole.length === 0;
   return <Stack>
     {error && <Banner tone="bad" action={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry</Button>}>{error}</Banner>}
     <Panel title="Tokens">
       <Stack>
         <Grid min="sm">
-          {(detail.tokens != null || groups) && <Stat label="Recorded tokens" value={formatTokens(detail.tokens ?? measured)} />}
-          {groups && <Stat label="Cost" value={byRole.length === 0 ? "—" : priced ? formatCost(cost) : `${formatCost(cost)}+`}
+          {unmeasured
+            ? <Stat label="Recorded tokens" value="Not measured" note="No agent response has been recorded for this run." />
+            : (detail.tokens != null || groups) && <Stat label="Recorded tokens" value={formatTokens(detail.tokens ?? measured)} />}
+          {groups && !unmeasured && <Stat label="Cost" value={priced ? formatCost(cost) : `${formatCost(cost)}+`}
             note={!priced ? "Some responses have no price yet." : undefined} />}
-          {groups && <Stat label="Unpriced responses" value={formatTokens(unpriced)} />}
+          {groups && !unmeasured && <Stat label="Unpriced responses" value={formatTokens(unpriced)} />}
         </Grid>
         <Link href="#/guzzoline" variant="standalone">Open Guzzoline for all spend</Link>
       </Stack>
     </Panel>
     {!groups && !error && <Skeleton variant="table" label="Reading this run's token usage" rows={4} />}
-    {groups && groupings.map(grouping => <Panel key={grouping} title={titles[grouping]}>
+    {groups && !unmeasured && groupings.map(grouping => <Panel key={grouping} title={titles[grouping]}>
       <DataTable label={`Tokens ${titles[grouping].toLowerCase()}`} density="compact"
         rows={(groups[grouping] ?? []).map(group => ({ ...group, id: group.key }))}
         defaultSort={{ key: "tokens", direction: "descending" }}

@@ -56,3 +56,29 @@ it("names the pack's formulas and crew convoys in words, and a run without a for
   const options = Array.from((screen.getByLabelText("Formula execution") as HTMLSelectElement).options).map(option => option.text);
   expect(options).toEqual(["All formulas", "Security crew 1 of expens-cnu · Specialist crew with Tester", "claim-status-filter · No formula recorded"]);
 });
+
+it("lists an active run once across the formulas it ran in, and names each attempt's formula", async () => {
+  const run = {runId:"feat-1",title:"Feature: claim filter",startedAt:"2026-01-01T00:00:00Z"};
+  const pack = [
+    {...formulas[0], formula:"bulletfarm-plan", runs:1, executions:[run]},
+    {...formulas[0], formula:"bulletfarm-unit-tested", runs:1, executions:[{...run,startedAt:"2026-01-01T01:00:00Z"}]},
+  ];
+  const agent = {sessionId:"worker",unitId:"filter",harness:"claude",provider:"claude",model:"cheap",tier:"cheap",telemetryStatus:"measured",
+    claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:5,executionSeconds:30,usage:{...summary,observations:1,tokens:15}};
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({formulas:pack,unattributed:{...summary,observations:0,tokens:0},handoffMethod:"",
+    execution:url.includes("run=") ? {...run,formula:"",finishedAt:"",elapsedSeconds:null,handoffWaitSeconds:10,unmeasuredHandoffs:0,executionSeconds:60,
+      unmeasuredExecutions:0,usage:summary,agents:[
+        {...agent,attemptId:"plan-1",role:"architect",formula:"bulletfarm-plan"},
+        {...agent,attemptId:"unit-1",role:"security",formula:"bulletfarm-unit-tested"},
+      ]} : null})));
+  const user = userEvent.setup();
+  render(<FormulaUsage />);
+  expect(await screen.findByText("Design (Architect)")).toBeVisible();
+  const options = Array.from((screen.getByLabelText("Formula execution") as HTMLSelectElement).options).map(option => option.text);
+  expect(options).toEqual(["All formulas", "Feature: claim filter · Design (Architect), One unit with Tester"]);
+  await user.selectOptions(screen.getByLabelText("Formula execution"),"feat-1");
+  const table = await screen.findByRole("table",{name:"Agent attempts in feat-1"});
+  expect(table).toHaveTextContent("Design (Architect)");
+  expect(table).toHaveTextContent("One unit with Tester");
+  expect(screen.getByText("Design (Architect), One unit with Tester")).toBeVisible();
+});

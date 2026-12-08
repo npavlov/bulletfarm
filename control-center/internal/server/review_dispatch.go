@@ -22,6 +22,9 @@ func (a *api) DispatchReview(ctx context.Context, req apigen.DispatchReviewReque
 	if errors.Is(err, livestate.ErrReviewTarget) {
 		return apigen.DispatchReview400JSONResponse(actionProblem("invalid_review", err)), nil
 	}
+	if errors.Is(err, livestate.ErrReviewFailed) {
+		return apigen.DispatchReview502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(actionProblem("review_failed", err))}, nil
+	}
 	if e, ok := upstream(err); ok {
 		return apigen.DispatchReview502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
 	}

@@ -21,12 +21,21 @@ type usageRow struct {
 	model, tier, attempt                                string
 	input, output, cacheRead, cacheWrite, legacyCost    int64
 	occurred                                            time.Time
+	// formula is the workflow formula the response was made in: its
+	// attempt's, else its run's.
+	formula string
 }
 
 type attemptRow struct {
-	id, session, run, unit, role, tier string
-	claimed, closed                    time.Time
-	hasClosed                          bool
+	id, session, run, unit, role, tier, formula string
+	claimed, closed                             time.Time
+	hasClosed                                   bool
+}
+
+// ActiveRun is a run gc still holds open. Its usage is reported before the
+// run reaches the history: live state supplies its title and start.
+type ActiveRun struct {
+	ID, Title, StartedAt string
 }
 
 type runRow struct {
@@ -107,15 +116,35 @@ func combineUsage(dst *apigen.UsageSummary, part apigen.UsageSummary, costKnown 
 // UsageReport builds formula totals from individual executions, and execution
 // totals from attempt/model rows. Each token_usage row is visited once per
 // level, so retries and nested units cannot hide or duplicate observations.
-func (s *Store) UsageReport(ctx context.Context, selected string, prices []apigen.ModelPrice) (apigen.UsageReport, error) {
+// UsageReport groups usage by the formula each attempt ran in. A run that
+// executed several formulas (design, design review, a specialist crew,
+// integration) is one execution of each; the selected run's execution lists
+// all its attempts. Runs come from the history and, while active, from the
+// claims that name them, titled from active when it lists them.
+func (s *Store) UsageReport(ctx context.Context, selected string, prices []apigen.ModelPrice, active ...ActiveRun) (apigen.UsageReport, error) {
 	report := apigen.UsageReport{Formulas: []apigen.FormulaUsage{}, HandoffMethod: HandoffMethod}
 	runs, err := s.reportRuns(ctx)
 	if err != nil {
 		return report, err
 	}
+	attempts, err := s.reportAttempts(ctx)
+	if err != nil {
+		return report, err
+	}
+	addActiveRuns(runs, attempts, active)
 	if selected != "" {
 		if _, ok := runs[selected]; !ok {
 			return report, ErrUsageRun
+		}
+	}
+	attemptFormula := map[string]string{}
+	for _, attempt := range attempts {
+		if run, ok := runs[attempt.run]; ok {
+			if attempt.formula == "" {
+				attempt.formula = run.formula
+			}
+			attemptFormula[attempt.id] = attempt.formula
+			run.attempts = append(run.attempts, attempt)
 		}
 	}
 	records, err := s.reportUsage(ctx)
@@ -125,54 +154,60 @@ func (s *Store) UsageReport(ctx context.Context, selected string, prices []apige
 	rates := reportPrices(prices)
 	unattributed := &usageAggregate{}
 	for _, row := range records {
-		if run, ok := runs[row.run]; ok {
-			run.records = append(run.records, row)
-		} else {
+		run, ok := runs[row.run]
+		if !ok {
 			unattributed.add(row, rates)
+			continue
 		}
+		row.formula = run.formula
+		if formula, known := attemptFormula[row.attempt]; known && row.attempt != "" {
+			row.formula = formula
+		}
+		run.records = append(run.records, row)
 	}
 	report.Unattributed = unattributed.finish()
-	attempts, err := s.reportAttempts(ctx)
-	if err != nil {
-		return report, err
-	}
-	for _, attempt := range attempts {
-		if run, ok := runs[attempt.run]; ok {
-			run.attempts = append(run.attempts, attempt)
-		}
-	}
 
 	formulas := map[string]*apigen.FormulaUsage{}
 	costKnown := map[string]bool{}
 	for _, run := range runs {
-		formula := run.formula
-		group := formulas[formula]
-		if group == nil {
-			group = &apigen.FormulaUsage{Formula: formula, Executions: []apigen.FormulaExecution{}}
-			formulas[formula] = group
-			costKnown[formula] = true
+		parts := splitByFormula(run)
+		for _, part := range parts {
+			formula := part.formula
+			group := formulas[formula]
+			if group == nil {
+				group = &apigen.FormulaUsage{Formula: formula, Executions: []apigen.FormulaExecution{}}
+				formulas[formula] = group
+				costKnown[formula] = true
+			}
+			group.Runs++
+			execution := buildExecution(part, rates)
+			if len(parts) > 1 {
+				// The run's own start and finish span all its formulas.
+				execution.ElapsedSeconds = attemptSpan(part.attempts)
+			}
+			group.Executions = append(group.Executions, apigen.FormulaExecution{RunId: run.id, Title: run.title, StartedAt: part.started})
+			if execution.Usage.Observations > 0 {
+				group.MeasuredRuns++
+			}
+			known := costKnown[formula]
+			combineUsage(&group.Usage, execution.Usage, &known)
+			costKnown[formula] = known
+			if execution.ElapsedSeconds == nil {
+				group.UnmeasuredElapsedRuns++
+			} else {
+				group.ElapsedSeconds += *execution.ElapsedSeconds
+			}
+			group.HandoffWaitSeconds += execution.HandoffWaitSeconds
+			group.UnmeasuredHandoffs += execution.UnmeasuredHandoffs
+			group.ExecutionSeconds += execution.ExecutionSeconds
+			group.UnmeasuredExecutions += execution.UnmeasuredExecutions
 		}
-		group.Runs++
-		group.Executions = append(group.Executions, apigen.FormulaExecution{RunId: run.id, Title: run.title, StartedAt: run.started})
-		execution := buildExecution(run, rates)
-		if execution.Usage.Observations > 0 {
-			group.MeasuredRuns++
-		}
-		known := costKnown[formula]
-		combineUsage(&group.Usage, execution.Usage, &known)
-		costKnown[formula] = known
-		if execution.ElapsedSeconds == nil {
-			group.UnmeasuredElapsedRuns++
-		} else {
-			group.ElapsedSeconds += *execution.ElapsedSeconds
-		}
-		group.HandoffWaitSeconds += execution.HandoffWaitSeconds
-		group.UnmeasuredHandoffs += execution.UnmeasuredHandoffs
-		group.ExecutionSeconds += execution.ExecutionSeconds
-		group.UnmeasuredExecutions += execution.UnmeasuredExecutions
 		if selected == run.id {
-			copy := execution
-			report.Execution = &copy
+			execution := buildExecution(run, rates)
+			if execution.Formula == "" && len(parts) == 1 {
+				execution.Formula = parts[0].formula
+			}
+			report.Execution = &execution
 		}
 	}
 	for _, formula := range formulas {
@@ -188,6 +223,99 @@ func (s *Store) UsageReport(ctx context.Context, selected string, prices []apige
 	}
 	sort.Slice(report.Formulas, func(i, j int) bool { return report.Formulas[i].Formula < report.Formulas[j].Formula })
 	return report, nil
+}
+
+// addActiveRuns adds the runs that claimed attempts name but the history
+// does not hold yet: runs still in progress. A claim's run is gc's own record
+// that the run exists. Usage naming a run that no claim or history knows
+// stays unattributed.
+func addActiveRuns(runs map[string]*runRow, attempts []attemptRow, active []ActiveRun) {
+	live := make(map[string]ActiveRun, len(active))
+	for _, run := range active {
+		live[run.ID] = run
+	}
+	added := map[string]bool{}
+	for _, attempt := range attempts {
+		if attempt.run == "" {
+			continue
+		}
+		if _, known := runs[attempt.run]; !known {
+			runs[attempt.run] = &runRow{id: attempt.run, title: live[attempt.run].Title, started: live[attempt.run].StartedAt}
+			added[attempt.run] = live[attempt.run].StartedAt == ""
+		}
+		// Without a start from gc, the run started no later than its first
+		// claim; attempts arrive in claim order.
+		if run := runs[attempt.run]; added[attempt.run] && run.started == "" {
+			run.started = formatReportTime(attempt.claimed)
+		}
+	}
+}
+
+// splitByFormula divides a run into one execution per formula its attempts
+// and responses ran in, in formula order. A run with neither is one execution
+// of its own formula.
+func splitByFormula(run *runRow) []*runRow {
+	parts := map[string]*runRow{}
+	part := func(formula string) *runRow {
+		p := parts[formula]
+		if p == nil {
+			p = &runRow{id: run.id, formula: formula, title: run.title, started: run.started, finished: run.finished}
+			parts[formula] = p
+		}
+		return p
+	}
+	for _, attempt := range run.attempts {
+		p := part(attempt.formula)
+		p.attempts = append(p.attempts, attempt)
+	}
+	for _, row := range run.records {
+		p := part(row.formula)
+		p.records = append(p.records, row)
+	}
+	if len(parts) == 0 {
+		return []*runRow{part(run.formula)}
+	}
+	out := make([]*runRow, 0, len(parts))
+	for _, p := range parts {
+		if len(parts) > 1 {
+			// Each formula's execution starts at its first claim or response.
+			p.started = firstObserved(p)
+		}
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].formula < out[j].formula })
+	return out
+}
+
+func firstObserved(run *runRow) string {
+	var first time.Time
+	for _, attempt := range run.attempts {
+		first, _ = extendWindow(first, first, attempt.claimed)
+	}
+	for _, row := range run.records {
+		first, _ = extendWindow(first, first, row.occurred)
+	}
+	if first.IsZero() {
+		return run.started
+	}
+	return formatReportTime(first)
+}
+
+// attemptSpan is the wall time from a formula's first claim to its last
+// claim's close, when every claim has closed.
+func attemptSpan(attempts []attemptRow) *int64 {
+	var first, last time.Time
+	for _, attempt := range attempts {
+		if !attempt.hasClosed {
+			return nil
+		}
+		first, _ = extendWindow(first, first, attempt.claimed)
+		_, last = extendWindow(last, last, attempt.closed)
+	}
+	if first.IsZero() || last.Before(first) {
+		return nil
+	}
+	return secondsPointer(last.Sub(first))
 }
 
 func (s *Store) reportRuns(ctx context.Context) (map[string]*runRow, error) {
@@ -237,7 +365,7 @@ func (s *Store) reportUsage(ctx context.Context) ([]usageRow, error) {
 }
 
 func (s *Store) reportAttempts(ctx context.Context) ([]attemptRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,session_id,run_id,unit_id,role,tier,claimed_at,closed_at FROM usage_attempts ORDER BY claimed_at,id`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,session_id,run_id,unit_id,role,tier,coalesce(formula,''),claimed_at,closed_at FROM usage_attempts ORDER BY claimed_at,id`)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +375,7 @@ func (s *Store) reportAttempts(ctx context.Context) ([]attemptRow, error) {
 		var attempt attemptRow
 		var claimed string
 		var closed sql.NullString
-		if err := rows.Scan(&attempt.id, &attempt.session, &attempt.run, &attempt.unit, &attempt.role, &attempt.tier, &claimed, &closed); err != nil {
+		if err := rows.Scan(&attempt.id, &attempt.session, &attempt.run, &attempt.unit, &attempt.role, &attempt.tier, &attempt.formula, &claimed, &closed); err != nil {
 			return nil, err
 		}
 		attempt.claimed, err = time.Parse(time.RFC3339Nano, claimed)
@@ -285,7 +413,7 @@ func reportPrices(prices []apigen.ModelPrice) map[string]priceRate {
 }
 
 type agentKey struct {
-	attempt, session, unit, role, harness, provider, model, tier string
+	attempt, session, unit, role, harness, provider, model, tier, formula string
 }
 
 type agentBuild struct {
@@ -313,7 +441,7 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 	}
 	for _, row := range run.records {
 		key := agentKey{attempt: row.attempt, session: row.session, unit: row.unit, role: row.role,
-			harness: row.harness, provider: row.provider, model: row.model, tier: row.tier}
+			harness: row.harness, provider: row.provider, model: row.model, tier: row.tier, formula: row.formula}
 		agent := agents[agentMapKey(key)]
 		if agent == nil {
 			agent = &agentBuild{key: key}
@@ -338,7 +466,7 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 		if windows[attempt.id].hasUsage {
 			continue
 		}
-		key := agentKey{attempt: attempt.id, session: attempt.session, unit: attempt.unit, role: attempt.role, tier: attempt.tier}
+		key := agentKey{attempt: attempt.id, session: attempt.session, unit: attempt.unit, role: attempt.role, tier: attempt.tier, formula: attempt.formula}
 		agents[agentMapKey(key)] = &agentBuild{key: key}
 	}
 
@@ -358,7 +486,7 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 		}
 		agent := apigen.AgentUsage{AttemptId: build.key.attempt, SessionId: build.key.session, UnitId: build.key.unit,
 			Role: build.key.role, Harness: build.key.harness, Provider: build.key.provider, Model: build.key.model,
-			Tier: build.key.tier, TelemetryStatus: apigen.TelemetryMeasured, Usage: build.aggregate.finish()}
+			Tier: build.key.tier, Formula: build.key.formula, TelemetryStatus: apigen.TelemetryMeasured, Usage: build.aggregate.finish()}
 		if agent.Usage.Observations == 0 {
 			agent.TelemetryStatus = apigen.TelemetryMissing
 		}
@@ -412,7 +540,7 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 }
 
 func agentMapKey(key agentKey) string {
-	return key.attempt + "\x00" + key.session + "\x00" + key.unit + "\x00" + key.role + "\x00" + key.harness + "\x00" + key.provider + "\x00" + key.model + "\x00" + key.tier
+	return key.attempt + "\x00" + key.session + "\x00" + key.unit + "\x00" + key.role + "\x00" + key.harness + "\x00" + key.provider + "\x00" + key.model + "\x00" + key.tier + "\x00" + key.formula
 }
 
 func extendWindow(first, last, value time.Time) (time.Time, time.Time) {

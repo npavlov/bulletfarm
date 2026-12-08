@@ -77,9 +77,9 @@ func CurrentAssignments(ctx context.Context, r gcexec.Runner, rig, sessionID str
 }
 
 type assignment struct {
-	id              string
-	since, until    time.Time
-	run, unit, tier string
+	id                       string
+	since, until             time.Time
+	run, unit, tier, formula string
 }
 
 func readClaimRows(ctx context.Context, r gcexec.Runner, rig string, filter ...string) ([]claim, error) {
@@ -122,21 +122,32 @@ func referencedClaims(ctx context.Context, r gcexec.Runner, rig string, ids map[
 	return found, nil
 }
 
+// drainRoot reports whether a claim is a drained step whose run or unit
+// lives on the drain member rather than on the claim itself.
+func drainRoot(c claim) bool {
+	step := c.value("gc.step_id")
+	return c.value("gc.root_bead_id") != "" && (step == "implement" || step == "test") &&
+		(c.value("bf.run_id") == "" || c.value("bf.unit_id") == "")
+}
+
 // gc copies the run target onto each iteration. The unit and run of a
 // drained assignment live on the member referenced by the workflow root.
 func drainMembers(ctx context.Context, r gcexec.Runner, rig string, claims []claim) (map[string]claim, error) {
 	rootIDs := map[string]bool{}
 	for _, c := range claims {
-		root := c.value("gc.root_bead_id")
-		step := c.value("gc.step_id")
-		if root != "" && (step == "implement" || step == "test") && (c.value("bf.run_id") == "" || c.value("bf.unit_id") == "") {
-			rootIDs[root] = true
+		if drainRoot(c) {
+			rootIDs[c.value("gc.root_bead_id")] = true
 		}
 	}
 	roots, err := referencedClaims(ctx, r, rig, rootIDs)
 	if err != nil {
 		return nil, err
 	}
+	return membersOf(ctx, r, rig, roots)
+}
+
+// membersOf reads the drain members the given workflow roots reference.
+func membersOf(ctx context.Context, r gcexec.Runner, rig string, roots map[string]claim) (map[string]claim, error) {
 	memberIDs := map[string]bool{}
 	for _, root := range roots {
 		if id := root.value("gc.drain_member_id"); id != "" {
@@ -154,12 +165,31 @@ func drainMembers(ctx context.Context, r gcexec.Runner, rig string, claims []cla
 	return resolved, err
 }
 
+// loadClaims reads every claimed iteration of the rig with its run, unit and
+// the formula of the workflow it belongs to: the gc.formula_name of its root
+// (a drained unit's own workflow, a plan, design review or integration).
 func loadClaims(ctx context.Context, r gcexec.Runner, rig string) (map[string][]assignment, error) {
 	claims, err := readClaimRows(ctx, r, rig, "--has-metadata-key", "gc.session_id")
 	if err != nil {
 		return nil, err
 	}
-	members, err := drainMembers(ctx, r, rig, claims)
+	rootIDs := map[string]bool{}
+	for _, c := range claims {
+		if root := c.value("gc.root_bead_id"); root != "" {
+			rootIDs[root] = true
+		}
+	}
+	roots, err := referencedClaims(ctx, r, rig, rootIDs)
+	if err != nil {
+		return nil, err
+	}
+	drained := map[string]claim{}
+	for _, c := range claims {
+		if root, ok := roots[c.value("gc.root_bead_id")]; ok && drainRoot(c) {
+			drained[root.ID] = root
+		}
+	}
+	members, err := membersOf(ctx, r, rig, drained)
 	bySession := make(map[string][]assignment)
 	for _, c := range claims {
 		start, parseErr := time.Parse(time.RFC3339Nano, c.value("gc.claimed_at"))
@@ -175,7 +205,9 @@ func loadClaims(ctx context.Context, r gcexec.Runner, rig string) (map[string][]
 		}
 		id := c.value("gc.session_id")
 		work := c.work(members[c.value("gc.root_bead_id")])
-		bySession[id] = append(bySession[id], assignment{id: c.ID, since: start, until: end, run: work.Run, unit: work.Unit, tier: c.value("bf.tier")})
+		formula := roots[c.value("gc.root_bead_id")].value("gc.formula_name")
+		bySession[id] = append(bySession[id], assignment{id: c.ID, since: start, until: end, run: work.Run, unit: work.Unit,
+			tier: c.value("bf.tier"), formula: formula})
 	}
 	return bySession, err
 }
@@ -210,11 +242,25 @@ func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store
 		}
 	}
 	// Claims are rig-scoped; a city can contain several independent stores.
-	type rigClaims struct {
-		bySession map[string][]assignment
-		complete  bool
-	}
 	claimsByRig := map[string]rigClaims{}
+	rigClaimsOf := func(rig string) rigClaims {
+		claims, known := claimsByRig[rig]
+		if !known {
+			bySession, err := loadClaims(ctx, r, rig)
+			if err != nil {
+				failures = append(failures, fmt.Errorf("claims for rig %s: %w", rig, err))
+			}
+			claims = rigClaims{bySession, err == nil}
+			claimsByRig[rig] = claims
+		}
+		return claims
+	}
+	// Attempts recorded before formulas were: their claims give the formula
+	// even though the transcript need not be read again.
+	missingFormula, err := st.SessionsMissingFormula(ctx)
+	if err != nil {
+		failures = append(failures, err)
+	}
 	for _, s := range owned {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -226,23 +272,39 @@ func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store
 				continue
 			}
 			if done {
+				if missingFormula[s.ID] {
+					if err := backfillFormulas(ctx, st, s, rigClaimsOf(s.Rig)); err != nil {
+						failures = append(failures, fmt.Errorf("session %s: %w", s.ID, err))
+					}
+				}
 				continue
 			}
 		}
-		claims, known := claimsByRig[s.Rig]
-		if !known {
-			bySession, err := loadClaims(ctx, r, s.Rig)
-			if err != nil {
-				failures = append(failures, fmt.Errorf("claims for rig %s: %w", s.Rig, err))
-			}
-			claims = rigClaims{bySession, err == nil}
-			claimsByRig[s.Rig] = claims
-		}
+		claims := rigClaimsOf(s.Rig)
 		if err := importSession(ctx, r, s, claims.bySession[s.ID], claims.complete, st); err != nil {
 			failures = append(failures, fmt.Errorf("session %s: %w", s.ID, err))
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// rigClaims are one rig's claims by session, and whether all could be read.
+type rigClaims struct {
+	bySession map[string][]assignment
+	complete  bool
+}
+
+// backfillFormulas gives a finished session's attempts the formula of their
+// workflow from the claims gc still holds. Once the rig's claims were read
+// completely, attempts whose claim is gone keep none and are not retried.
+func backfillFormulas(ctx context.Context, st *store.Store, s session, claims rigClaims) error {
+	if err := st.RecordAttempts(ctx, sessionAttempts(s, claims.bySession[s.ID])); err != nil {
+		return err
+	}
+	if !claims.complete {
+		return nil
+	}
+	return st.FormulasResolved(ctx, s.ID)
 }
 
 // finalImportCurrent reports whether a closed session's transcript was
@@ -260,7 +322,8 @@ func finalImportCurrent(ctx context.Context, st *store.Store, sessionID string) 
 	return err == nil && info.Size() == prev.Size && info.ModTime().Equal(prev.ModifiedAt), nil
 }
 
-func importSession(ctx context.Context, r gcexec.Runner, s session, claims []assignment, claimsComplete bool, st *store.Store) error {
+// sessionAttempts are the claimed iterations of one session as stored.
+func sessionAttempts(s session, claims []assignment) []store.UsageAttempt {
 	role := strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")
 	attempts := make([]store.UsageAttempt, 0, len(claims))
 	for _, a := range claims {
@@ -268,8 +331,13 @@ func importSession(ctx context.Context, r gcexec.Runner, s session, claims []ass
 			continue
 		}
 		attempts = append(attempts, store.UsageAttempt{ID: a.id, SessionID: s.ID, RunID: a.run, UnitID: a.unit,
-			Role: role, Tier: a.tier, ClaimedAt: a.since, ClosedAt: a.until})
+			Role: role, Tier: a.tier, Formula: a.formula, ClaimedAt: a.since, ClosedAt: a.until})
 	}
+	return attempts
+}
+
+func importSession(ctx context.Context, r gcexec.Runner, s session, claims []assignment, claimsComplete bool, st *store.Store) error {
+	attempts := sessionAttempts(s, claims)
 	if err := st.RecordAttempts(ctx, attempts); err != nil {
 		return err
 	}
