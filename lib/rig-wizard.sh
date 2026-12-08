@@ -197,7 +197,7 @@ git config --file "$tmp" "rig.$name.runMode" "$mode"
 if [ "$setup_mode" = add ]; then
   bf_register_rig "$city" "$name" "$rig" "$branch"
   mv -f "$tmp" "$settings"
-  env -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE "$PACK_DIR/bin/bulletfarm" --city "$city" --rig "$name" preflight
+  env -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE "$PACK_DIR/bin/bulletfarm" --city "$city" --rig "$name" preflight --setup
   bf_setup_profile "$city" "$name" "$rig"
   exit
 fi

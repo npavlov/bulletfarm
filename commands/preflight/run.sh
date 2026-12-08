@@ -9,10 +9,13 @@
 # Checks: gc and bd versions; the tier table and the agents' tiers; the
 # default harness CLI and Claude authentication; rig binding; .beads/ not
 # tracked by the rig's git; reachable, durability-pinned bead stores; a
-# writable worktree base; forge CLI login (gh or glab) for the rig's remote.
+# confirmed project profile; a writable worktree base; forge CLI login (gh or
+# glab) for the rig's remote.
 #
 # Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
 # {"city", "ready", "checks": [{"name", "ok", "detail"}]}); see docs/cli.md.
+# --setup leaves out the project profile check, for setup's own preflight
+# (the profile is confirmed after the scout drafts it).
 #
 # Environment: BULLETFARM_CITY_DIR, BULLETFARM_RIG, BULLETFARM_RIG_DIR,
 # BULLETFARM_WORKTREE_BASE (see lib/city-dir.sh and lib/rig-dir.sh), and
@@ -28,13 +31,16 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" -eq 1 ]; then
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
-if [ "${#BF_ARGS[@]}" -gt 0 ]; then
-  printf 'preflight: unknown argument: %s\n' "${BF_ARGS[0]}" >&2
-  exit 2
-fi
+SETUP=0
+for arg in ${BF_ARGS[@]+"${BF_ARGS[@]}"}; do
+  case "$arg" in
+    --setup) SETUP=1 ;;
+    *) printf 'preflight: unknown argument: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
 # shellcheck source=lib/city-dir.sh
 . "$PACK_DIR/lib/city-dir.sh"
 # shellcheck source=lib/rig-dir.sh
@@ -167,6 +173,20 @@ read_rig_store() { "$GC" --city "$CITY_DIR" bd --rig "$BF_RIG_NAME" list --limit
 check_store city "$CITY_DIR" read_city_store
 if [ "$RIG_OK" -eq 1 ]; then
   check_store rig "$BF_RIG_DIR" read_rig_store
+fi
+
+# --- project profile -------------------------------------------------------------
+# Dispatch refuses a rig whose profile is unconfirmed, so a run is not ready
+# without one. Setup runs preflight before the scout has drafted a profile:
+# --setup leaves this check out.
+if [ "$RIG_OK" -eq 1 ] && [ "$SETUP" -eq 0 ]; then
+  # shellcheck source=lib/profile.sh
+  . "$PACK_DIR/lib/profile.sh"
+  if msg="$(bf_profile_status "$CITY_DIR" "$BF_RIG_NAME" "$BF_RIG_DIR" 2>&1)"; then
+    pass profile "the confirmed project profile is installed"
+  else
+    fail profile "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';'); review it with bulletfarm profile show, verify and approve"
+  fi
 fi
 
 # --- worktree base -------------------------------------------------------------

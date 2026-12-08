@@ -222,7 +222,7 @@ say "city created: $CITY_DIR"
 if [ "$PREFLIGHT" -eq 1 ]; then
   # The stores are available until the exit trap stops the city.
   if ! env -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE \
-      "$PACK_DIR/bin/bulletfarm" --city "$CITY_DIR" --rig "$RIG_NAME" preflight; then
+      "$PACK_DIR/bin/bulletfarm" --city "$CITY_DIR" --rig "$RIG_NAME" preflight --setup; then
     bf_err "city created, but preflight failed; fix the reported checks and rerun bulletfarm --city '$CITY_DIR' preflight"
     exit 1
   fi

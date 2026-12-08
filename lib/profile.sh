@@ -73,6 +73,38 @@ bf_profile_confirmed_json() (
   bf_profile_json "$snapshot"
 )
 
+# bf_profile_status CITY RIG_NAME RIG_DIR — is the rig's installed profile the
+# one the operator confirmed? Exit 0 when it is, 1 with the reason on stderr.
+# Preflight asks this; it reads the rig checkout and changes nothing.
+bf_profile_status() (
+  [ "$#" -eq 3 ] && [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { bf_err "expected CITY RIG_NAME RIG_DIR"; exit 2; }
+  local approved="$1/.gc/bulletfarm/profiles/$2/confirmed.sha256" f="$3/.bulletfarm/profile.toml" hash
+  [ -f "$approved" ] || { bf_err "rig profile is unconfirmed"; exit 1; }
+  [ -f "$f" ] && [ ! -L "$f" ] && [ ! -L "$3/.bulletfarm" ] || { bf_err "the confirmed rig profile is missing from the rig checkout"; exit 1; }
+  hash="$(ruby --disable-gems -rdigest -e 'puts Digest::SHA256.file(ARGV.fetch(0)).hexdigest' "$f")" || exit 2
+  [ "$hash" = "$(cat "$approved")" ] || { bf_err "rig profile changed after confirmation"; exit 1; }
+)
+
+# bf_profile_confirmed_at CITY RIG_NAME RIG_DIR REVISION — does REVISION carry
+# the confirmed profile? A run's worktree is checked out at its pinned commit,
+# so dispatch asks this before it records a run: the bytes committed there
+# are the ones bf_profile_confirmed_json reads later. Exit 0 or 1, as above.
+bf_profile_confirmed_at() (
+  [ "$#" -eq 4 ] && [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] && [[ "$4" =~ ^[a-f0-9]{40}([a-f0-9]{24})?$ ]] ||
+    { bf_err "expected CITY RIG_NAME RIG_DIR REVISION"; exit 2; }
+  local approved="$1/.gc/bulletfarm/profiles/$2/confirmed.sha256" entry blob hash
+  [ -f "$approved" ] || { bf_err "rig profile is unconfirmed"; exit 1; }
+  # Only a regular file in a real directory; a symbolic link is never read.
+  entry="$(git -C "$3" ls-tree "$4" -- .bulletfarm/profile.toml)" || exit 2
+  case "$entry" in
+    100644\ blob\ *|100755\ blob\ *) blob="${entry#* blob }"; blob="${blob%%	*}" ;;
+    *) bf_err "the confirmed rig profile is not committed on the target branch; commit and push .bulletfarm/profile.toml"; exit 1 ;;
+  esac
+  hash="$(git -C "$3" cat-file blob "$blob" | ruby --disable-gems -rdigest -e 'puts Digest::SHA256.hexdigest($stdin.binmode.read)')" || exit 2
+  [ "$hash" = "$(cat "$approved")" ] ||
+    { bf_err "the target branch carries a different rig profile than the one confirmed; commit and push the confirmed .bulletfarm/profile.toml"; exit 1; }
+)
+
 # Whole-rig checks when no paths are given, or the checks for changed paths.
 bf_profile_checks() {
   [ "$#" -ge 4 ] || { bf_err "expected checks|run-checks CITY RIG_NAME WORKTREE [PATH ...]"; return 2; }
@@ -95,6 +127,7 @@ bf_profile_check_tools() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in checks|run-checks) bf_profile_checks "$@"; exit $? ;; esac
   if [ "${1:-}" = confirmed ]; then shift; bf_profile_confirmed_json "$@"; exit $?; fi
+  if [ "${1:-}" = confirmed-at ]; then shift; bf_profile_confirmed_at "$@"; exit $?; fi
   if [ "${1:-}" = verify ]; then
     [ "$#" -eq 4 ] || { bf_err "expected verify PROFILE WORKTREE REPORT"; exit 2; }
     exec ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-verify.rb" "$2" "$3" "$4"

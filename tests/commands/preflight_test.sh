@@ -49,6 +49,10 @@ git -C "$S/rig" remote add origin git@github.com:example/widget.git
 mkdir -p "$S/city/.beads" "$S/rig/.beads"
 printf 'issue-prefix: hq\ndolt.auto-commit: on\n' > "$S/city/.beads/config.yaml"
 printf 'issue-prefix: widget\ndolt.auto-commit: on\n' > "$S/rig/.beads/config.yaml"
+# A confirmed project profile, as bulletfarm profile approve leaves it.
+mkdir -p "$S/rig/.bulletfarm" "$S/city/.gc/bulletfarm/profiles/widget"
+printf 'schema=1\nlanguages=[]\n[surfaces]\nsource=["**"]\n[commands]\n' > "$S/rig/.bulletfarm/profile.toml"
+ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$S/rig/.bulletfarm/profile.toml" > "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
 
 run_preflight() {
   # run_preflight [VAR=value...] — preflight with stubs first on PATH.
@@ -70,7 +74,7 @@ preflight_args() {
 
 # Everything in order.
 t_status "ready" 0 run_preflight
-for check in gc-version bd-version tiers agent-tiers harness harness-auth rig store-city store-rig worktree-base forge; do
+for check in gc-version bd-version tiers agent-tiers harness harness-auth rig store-city store-rig profile worktree-base forge; do
   t_contains "check $check passes" "ok    $check" "$T_OUT"
 done
 t_contains "says ready" "preflight: ready" "$T_OUT"
@@ -164,6 +168,23 @@ t_contains "json: not ready" '"ready":false' "$T_OUT"
 if command -v python3 >/dev/null 2>&1; then
   t_status "json parses" 0 python3 -c 'import json,sys; json.loads(sys.argv[1])' "$T_OUT"
 fi
+
+# Dispatch needs the confirmed profile, so preflight checks it; setup's own
+# preflight runs before the profile is drafted and leaves it out.
+mv -f "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256" "$S/confirmed.sha256"
+t_status "profile unconfirmed" 1 run_preflight
+t_contains "names the profile" "FAIL  profile          rig profile is unconfirmed; review it with bulletfarm profile show, verify and approve" "$T_OUT"
+t_status "setup leaves the profile out" 0 preflight_args -- --setup
+t_not_contains "no profile row during setup" "profile" "$T_OUT"
+mv -f "$S/confirmed.sha256" "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
+cp -f "$S/rig/.bulletfarm/profile.toml" "$S/profile.bak"
+printf '[commands]\ntest="true"\n' >> "$S/rig/.bulletfarm/profile.toml"
+t_status "profile edited after confirmation" 1 run_preflight
+t_contains "says it changed" "FAIL  profile          rig profile changed after confirmation" "$T_OUT"
+rm -f "$S/rig/.bulletfarm/profile.toml"
+t_status "profile missing from the checkout" 1 run_preflight
+t_contains "says it is missing" "confirmed rig profile is missing from the rig checkout" "$T_OUT"
+cp -f "$S/profile.bak" "$S/rig/.bulletfarm/profile.toml"
 
 # Cannot run at all: exit 2.
 t_status "no city" 2 run_preflight BULLETFARM_CITY_DIR="$S/nowhere"
