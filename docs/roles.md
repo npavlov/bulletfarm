@@ -450,6 +450,10 @@ description, then records the PR/MR number and URL on the run as metadata
   verdict that every unit passed;
 - forge writes happen in one deterministic place, as in Code Review ("the gate is
   the only thing that writes to the forge");
+- the gate checks the rig's forge configuration before its checks and the
+  push; an unusable setting fails the step once, as a hard failure that
+  names the setting, instead of re-engaging the integrator
+  (`docs/forge.md`, "A rig's forge");
 - `open_draft` returns an existing PR/MR for the same branch, so a retried gate
   cannot open two.
 

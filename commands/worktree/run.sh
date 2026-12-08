@@ -16,7 +16,7 @@ case "$action" in list-stale) ;; clean-stale) [ "$BF_JSON" = 0 ] || { bf_err 'cl
   *) cat "$dir/help.md" >&2; exit 2 ;; esac
 city="$(bf_city_dir)" && bf_resolve_rig "$city" || exit 2
 rig="$BF_RIG_DIR"; base="$BF_WORKTREE_BASE"
-bf_rig_origin "$rig"
+bf_rig_forge
 
 # A closed feature convoy is not a merged change. Only the recorded PR/MR,
 # still pointing at the recorded source, target and published head, authorizes
@@ -37,9 +37,9 @@ bf_worktree_change_merged() {
   forge="$(jq -r '.metadata["bf.forge"] // empty' <<< "$state")"
   repo="$(jq -r '.metadata["bf.forge_repo"] // empty' <<< "$state")"
   host="$(jq -r '.metadata["bf.forge_host"] // empty' <<< "$state")"
-  forge="${forge:-${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}}"
-  repo="${repo:-${BULLETFARM_FORGE_REPO:-$BF_ORIGIN_REPO}}"
-  host="${host:-${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}}"
+  forge="${forge:-$BF_FORGE_KIND}"
+  repo="${repo:-$BF_FORGE_REPOSITORY}"
+  host="${host:-$BF_FORGE_HOSTNAME}"
   bf_forge_use "$forge" "$repo" "$host"
   if ! change="$(bf_forge_get_pr "$number")"; then
     [ "$action" != clean-stale ] || bf_err "worktree: run $run retained: forge merge state is unavailable"

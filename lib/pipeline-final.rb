@@ -145,25 +145,48 @@ class RunGate < DesignFlow
       require 'tempfile'
       Tempfile.create('draft', report_dir) { |t| t.write(lines.join("\n") + "\n"); t.close; File.rename(t.path, body) }
     end
+    # Nothing is checked or pushed until the forge that receives the draft is
+    # known to be usable: a setting is not repaired by running again.
+    forge('bf_forge_config')
     full_checks(head)
     publish(title, body, head)
   end
-end
 
-if $PROGRAM_NAME == __FILE__
-  begin
-    city, name, rig, base, run, role, receipt = ARGV
-    gate = RunGate.new(city, name, rig, base, run)
+  # Stop this step for a person. gc reads the hard failure from the attempt
+  # and fails the step once, with no further attempt (see GateOutput#run).
+  def halt(reason)
+    attempt = ENV.fetch('GC_BEAD_ID')
+    command(*@bd, 'update', attempt, '--set-metadata', 'gc.outcome=fail', '--set-metadata', 'gc.failure_class=hard',
+      '--set-metadata', "gc.failure_reason=#{reason}", '--set-metadata', 'bf.gate_halted=true')
+  end
+
+  # The gate's exit code: 0 published, 1 rejected or halted, 75 unavailable.
+  def self.main(argv)
+    city, name, rig, base, run, role, receipt = argv
+    gate = new(city, name, rig, base, run)
     row = gate.record(run)
-    if row['status'] == 'closed' && row.fetch('metadata')['bf.phase'] == 'draft'
-      exit 0
-    end
+    return 0 if row['status'] == 'closed' && row.fetch('metadata')['bf.phase'] == 'draft'
     gate.with_run(flows: %w[full direct]) { gate.finish(role, receipt) }
+    0
   rescue GateRejected => e
     warn "final gate: #{e.message}"
-    exit 1
+    1
+  rescue ForgeConfigError => e
+    reason = "forge configuration: #{e.message}"
+    begin
+      gate.halt(reason)
+    rescue StandardError => mark
+      warn "final gate unavailable: cannot stop the step for #{reason}: #{mark.message}"
+      return 75
+    end
+    warn "final gate: #{reason}"
+    warn 'final gate: no draft was opened and this step will not be retried. ' \
+      'Fix the setting, then abort the run and dispatch the spec again.'
+    1
   rescue StandardError => e
     warn "final gate unavailable: #{e.message}"
-    exit 75
+    75
   end
 end
+
+exit RunGate.main(ARGV) if $PROGRAM_NAME == __FILE__

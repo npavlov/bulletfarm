@@ -8,6 +8,7 @@
 # Or run it as a command:  lib/forge.sh [--forge F --repo R --host H] OP ARGS
 #
 # Operations (every one prints JSON on stdout; docs/forge.md has the shapes):
+#   bf_forge_config                           the validated selection, no request
 #   bf_forge_get_repo                         repository path and default branch
 #   bf_forge_list_prs                         open PRs/MRs with metadata
 #   bf_forge_get_pr NUMBER                    one PR/MR, same shape
@@ -94,6 +95,10 @@ _bf_forge_setup() {
     "") _bf_forge_usage "no forge selected: set BULLETFARM_FORGE to github or gitlab (or call bf_forge_use)"; return ;;
     *) _bf_forge_usage "unknown forge '$_BF_FORGE': expected github or gitlab"; return ;;
   esac
+  if [[ ! "$_BF_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]]; then
+    _bf_forge_usage "BULLETFARM_FORGE_HOST must be a host name, got '$_BF_HOST'"
+    return
+  fi
   case "$_BF_REPO" in
     /*|*/|*//*|"") _bf_forge_usage "BULLETFARM_FORGE_REPO must be owner/name (GitHub) or group[/subgroup]/project (GitLab), got '$_BF_REPO'"; return ;;
     */*) ;;
@@ -872,6 +877,13 @@ _bf_forge_get_repo_impl() {
 }
 bf_forge_get_repo() { _bf_forge_run _bf_forge_get_repo_impl; }
 
+# The selected forge after validation, without a request: exit 2 when the
+# forge, repository, host or CLI is unusable.
+_bf_forge_config_impl() {
+  jq -n --arg f "$_BF_FORGE" --arg r "$_BF_REPO" --arg h "$_BF_HOST" '{forge: $f, repository: $r, host: $h}'
+}
+bf_forge_config() { _bf_forge_run _bf_forge_config_impl; }
+
 # ---------------------------------------------------------------- draft PR
 
 _bf_gh_open_draft() {
@@ -965,6 +977,7 @@ _bf_forge_main() {
   op="${1:-}"
   [ $# -gt 0 ] && shift
   case "$op" in
+    config) bf_forge_config ;;
     get-repo) bf_forge_get_repo ;;
     list-prs) bf_forge_list_prs "$@" ;;
     get-pr) bf_forge_get_pr "$@" ;;
@@ -981,7 +994,7 @@ _bf_forge_main() {
     read-issue) bf_forge_read_issue "$@" ;;
     *)
       bf_err "usage: forge.sh [--forge github|gitlab] [--repo R] [--host H] OP ARGS"
-      bf_err "  OP: list-prs | get-pr N | changed-paths N | diff N [--raw] | discussions N | feedback N | post-review N FILE"
+      bf_err "  OP: config | get-repo | list-prs | get-pr N | changed-paths N | diff N [--raw] | discussions N | feedback N | post-review N FILE"
       bf_err "      post-inline N PATH LINE SIDE BODY_FILE [KEY] | post-summary N BODY_FILE [KEY]"
       bf_err "      add-label N LABEL | remove-label N LABEL | open-draft SRC TITLE BODY_FILE [TARGET]"
       bf_err "      read-issue N"

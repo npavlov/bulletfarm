@@ -34,7 +34,8 @@ cat > "$s/bin/gh" <<'STUB'
 case " $* " in *" auth status "*) exit 0 ;; *) exit 1 ;; esac
 STUB
 chmod +x "$s/bin/claude" "$s/bin/gh"
-export PATH="$s/bin:$PATH" BULLETFARM_FORGE=github BULLETFARM_FORGE_REPO=example-org/widgets BULLETFARM_FORGE_HOST=fixture.invalid
+export PATH="$s/bin:$PATH"
+unset BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST
 "$T_ROOT/city/create.sh" --city "$city" --rig-name fixture --rig-path "$rig" --default-branch main > "$s/create.log" 2>&1 || { cat "$s/create.log"; exit 1; }
 trap 'gc stop "$city" >/dev/null 2>&1 || true; t_cleanup' EXIT
 mkdir -p "$city/.gc/bulletfarm/profiles/fixture"
@@ -43,6 +44,16 @@ rig_before="$(git -C "$rig" status --porcelain --untracked-files=all)"
 engine() { gc --city "$city" --rig fixture "$@"; }
 bf() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig fixture "$@"; }
 field() { engine bd show "$1" --json | jq -r ".[0]$2"; }
+
+# The origin is a local path: the forge comes only from the rig's settings,
+# and dispatch refuses a run that could never open its draft.
+conf="$city/.gc/bulletfarm.conf"
+git config --file "$conf" rig.fixture.forge github
+git config --file "$conf" rig.fixture.host fixture.invalid
+t_status 'dispatch refused without a forge repository' 1 bf dispatch specs/report --flow direct --mode automatic --json
+t_contains 'names the repository setting' 'rig.fixture.repository' "$T_OUT"
+t_eq 'refused dispatch creates no run' 0 "$(engine bd list --type convoy --json | jq 'length')"
+git config --file "$conf" rig.fixture.repository example-org/widgets
 
 # Fail only the checkout operation, after dispatch has committed its initial
 # run record. No hook in production code and no write to the rig are needed.
@@ -62,6 +73,8 @@ for flow in full direct; do
     [ -n "$run" ] || continue
     t_eq "$flow $kind start persisted before checkout" "$a" "$(field "$run" '.metadata["bf.start_commit"]')"
     t_eq "$flow $kind target persisted before checkout" main "$(field "$run" '.metadata["bf.target"]')"
+    t_eq "$flow $kind forge recorded from the rig's settings" github/example-org/widgets/fixture.invalid \
+      "$(field "$run" '.metadata | "\(.["bf.forge"])/\(.["bf.forge_repo"])/\(.["bf.forge_host"])"')"
     t_status "$flow $kind interrupted checkout absent" 1 test -e "$BULLETFARM_WORKTREE_BASE/$run/run"
     printf '%s\n' "$run" >> "$s/runs-$flow-$kind"
   done

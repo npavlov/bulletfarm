@@ -85,6 +85,7 @@ served only to the panel on the host, never to paired devices or MCP.
 | A run is waiting for plan approval | Read the prose, structured units and independent review result; approve or send back that exact revision. |
 | A gate failed | Open the attempt output, repair the cause and use the run's retry/rework action. The same role and tier are re-engaged; there is no automatic model escalation. |
 | An agent returned `blocked` | Read the blocking reason and resolve the spec, credentials or dependency. Bullet Farm does not spend retries on a blocked receipt. |
+| Preflight or the publication gate reports a forge configuration error | Set the named key (`rig.<name>.forge`, `.repository` or `.host`) in `<city>/.gc/bulletfarm.conf`; see [the forge interface](forge.md#a-rigs-forge). The gate pushes nothing and fails its step once, without retries; abort that run and dispatch the spec again. |
 | Dispatch was interrupted after creating a run | Resume with `bulletfarm --city CITY dispatch --resume RUN`. The original starting commit is retained. Legacy runs without one cannot be resumed. |
 | Review feedback requires changes | Use the run's rework flow with the selected review snapshot; new work is checked and published through the same gates. |
 | A run must stop | Use **Abort** or `bulletfarm abort RUN`. Preserve its history and inspect worktrees before cleanup. |
