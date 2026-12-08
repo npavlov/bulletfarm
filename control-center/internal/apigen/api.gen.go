@@ -1093,10 +1093,15 @@ type DesignRevision struct {
 
 // Error defines model for Error.
 type Error struct {
+	// Detail Technical detail for diagnosis, shown collapsed under the message:
+	// the failed gc command, its error code and its standard error.
+	// Left out when there is nothing beyond the message.
+	Detail string `json:"detail,omitempty"`
+
 	// Error A stable, machine-readable code.
 	Error string `json:"error"`
 
-	// Message A sentence for a person.
+	// Message One short sentence for a person, such as "Gas City could not be read."
 	Message string `json:"message"`
 }
 

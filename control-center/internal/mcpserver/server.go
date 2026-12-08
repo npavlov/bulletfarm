@@ -279,6 +279,10 @@ func bind[In any](s *mcp.Server, api http.Handler, name, description, method str
 		if response.Code < 200 || response.Code >= 300 {
 			var problem apigen.Error
 			if json.Unmarshal(response.Body.Bytes(), &problem) == nil && problem.Message != "" {
+				// An agent has no disclosure to open: it gets the detail with the message.
+				if problem.Detail != "" {
+					return nil, nil, errors.New(problem.Message + "\n" + problem.Detail)
+				}
 				return nil, nil, errors.New(problem.Message)
 			}
 			return nil, nil, fmt.Errorf("control center returned HTTP %d", response.Code)

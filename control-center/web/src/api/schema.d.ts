@@ -1098,8 +1098,14 @@ export interface components {
         Error: {
             /** @description A stable, machine-readable code. */
             error: string;
-            /** @description A sentence for a person. */
+            /** @description One short sentence for a person, such as "Gas City could not be read." */
             message: string;
+            /**
+             * @description Technical detail for diagnosis, shown collapsed under the message:
+             *     the failed gc command, its error code and its standard error.
+             *     Left out when there is nothing beyond the message.
+             */
+            detail?: string;
         };
         Health: {
             /** @enum {string} */
@@ -1620,7 +1626,11 @@ export interface components {
                 "application/json": components["schemas"]["NetworkSettings"];
             };
         };
-        /** @description Gas City could not be read (gc failed or returned something unreadable). */
+        /**
+         * @description Gas City could not be read or did not complete the request (gc failed
+         *     or returned something unreadable). `message` is one sentence; gc's
+         *     output is in `detail`.
+         */
         UpstreamError: {
             headers: {
                 [name: string]: unknown;

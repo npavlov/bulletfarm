@@ -238,6 +238,15 @@ func TestMCPOperatorActions(t *testing.T) {
 	if bad, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "answer_run_questions", Arguments: map[string]any{"id": "bf-run-1"}}); err != nil || !bad.IsError {
 		t.Fatalf("an empty answer must be refused: %v, %v", bad, err)
 	}
+	// A gc failure reaches an agent as the short message followed by gc's detail.
+	failed, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "abort_run", Arguments: map[string]any{"id": "bf-missing"}})
+	if err != nil || !failed.IsError {
+		t.Fatalf("a failed gc call must be an error: %v, %v", failed, err)
+	}
+	failedText, _ := json.Marshal(failed.Content)
+	if !strings.Contains(string(failedText), "Gas City did not complete the request.") || !strings.Contains(string(failedText), "gc bulletfarm abort") {
+		t.Fatalf("MCP error lacks the message or gc detail: %s", failedText)
+	}
 	runResult := call("get_run", map[string]any{"id": "bf-run-1"})
 	runJSON, _ := json.Marshal(runResult.StructuredContent)
 	var runRead apigen.RunDetail

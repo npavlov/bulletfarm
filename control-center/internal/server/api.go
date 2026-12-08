@@ -168,17 +168,41 @@ func (a *api) ListOrders(ctx context.Context, _ apigen.ListOrdersRequestObject) 
 	return apigen.ListOrders200JSONResponse{Orders: orders}, nil
 }
 
-// upstream converts a gc failure into the API's error body. Other errors
-// (a cancelled request, a bug) are left for the 500 handler.
+// upstream converts a gc failure into the API's error body: one sentence in
+// Message, and gc's command, code and output in Detail. Other errors (a
+// cancelled request, a bug) are left for the 500 handler.
 func upstream(err error) (apigen.Error, bool) {
 	var up *livestate.UpstreamError
 	if !errors.As(err, &up) {
 		return apigen.Error{}, false
 	}
-	return apigen.Error{
-		Error:   "gc_unavailable",
-		Message: "Gas City could not be read: " + up.Error(),
-	}, true
+	message := "Gas City did not complete the request."
+	if readOp(up.Op) {
+		message = "Gas City could not be read."
+	}
+	return apigen.Error{Error: "gc_unavailable", Message: message, Detail: upstreamDetail(up)}, true
+}
+
+// readOp reports whether a gc operation only reads state ("gc bd list",
+// "gc version"), so the message can say "read" rather than "complete".
+func readOp(op string) bool {
+	for _, word := range strings.Fields(op) {
+		switch word {
+		case "list", "show", "status", "version", "reports":
+			return true
+		}
+	}
+	return false
+}
+
+// upstreamDetail is the failure as gc reported it: the error line, then any
+// output it carries that the line does not already include.
+func upstreamDetail(up *livestate.UpstreamError) string {
+	detail := up.Error()
+	if extra := strings.TrimSpace(up.Detail); extra != "" && !strings.Contains(detail, extra) {
+		detail += "\n" + extra
+	}
+	return detail
 }
 
 // versionAtLeast compares dotted numeric versions ("1.5.2" >= "1.5.1").
