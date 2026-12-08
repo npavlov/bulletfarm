@@ -45,6 +45,42 @@ t_status "bf_rig_at_dir with no rig there" 1 bf_rig_at_dir "$S/city" "$S/rig-env
 GC_RIG=alpha BULLETFARM_RIG_DIR="$S/rig-b" bf_resolve_rig "$S/city"
 t_eq "rig dir beats gc's rig" "beta" "$BF_RIG_NAME"
 
+# Forge: environment, then the rig's settings, then the origin remote.
+unset BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST
+site '[[rig]]' 'name = "alpha"' "path = \"$S/rig-a\""
+git -C "$S/rig-a" init -q
+git -C "$S/rig-a" remote add origin "$S/bare.git"
+bf_resolve_rig "$S/city" && bf_rig_forge
+t_eq "local origin shows no repository" "" "$BF_FORGE_REPOSITORY"
+t_status "missing forge is named" 1 bf_rig_forge_check
+t_contains "names the forge setting" "set rig.alpha.forge to github or gitlab in $S/city/.gc/bulletfarm.conf" "$T_OUT"
+conf="$S/city/.gc/bulletfarm.conf"
+git config --file "$conf" rig.alpha.forge gitlab
+bf_resolve_rig "$S/city" && bf_rig_forge
+t_status "missing repository is named" 1 bf_rig_forge_check
+t_contains "names the repository setting" "set rig.alpha.repository to owner/name (GitHub) or group[/subgroup]/project (GitLab) in $conf" "$T_OUT"
+git config --file "$conf" rig.alpha.repo example-group/tools/widgets
+git config --file "$conf" rig.alpha.host gitlab.example.invalid
+bf_resolve_rig "$S/city" && bf_rig_forge
+t_eq "repo key read" example-group/tools/widgets "$BF_FORGE_REPOSITORY"
+t_eq "host from settings" gitlab.example.invalid "$BF_FORGE_HOSTNAME"
+t_status "settings are usable" 0 bf_rig_forge_check
+git config --file "$conf" rig.alpha.repository example-group/widgets
+bf_resolve_rig "$S/city" && bf_rig_forge
+t_eq "repository key wins over repo" example-group/widgets "$BF_FORGE_REPOSITORY"
+BULLETFARM_FORGE_REPO=example-org/other bf_resolve_rig "$S/city" && bf_rig_forge
+t_eq "environment wins over settings" example-org/other "$BF_FORGE_REPOSITORY"
+t_status "GitHub repository shape" 1 bf_rig_forge_check github example-group/tools/widgets ''
+t_contains "names the bad value" "rig.alpha.repository must be owner/name" "$T_OUT"
+t_status "host shape" 1 bf_rig_forge_check gitlab example-group/widgets 'https://host/'
+t_contains "names the host setting" "rig.alpha.host must be a host name" "$T_OUT"
+git -C "$S/rig-a" remote set-url origin git@github.com:example-org/widgets.git
+rm -f "$conf"
+bf_resolve_rig "$S/city" && bf_rig_forge
+t_eq "origin forge" github "$BF_FORGE_KIND"
+t_eq "origin repository" example-org/widgets "$BF_FORGE_REPOSITORY"
+t_eq "origin host" github.com "$BF_FORGE_HOSTNAME"
+
 # Failures.
 site 'workspace_name = "c"'
 t_status "no rig bound" 1 "$BASH" -c ". '$T_ROOT/lib/rig-dir.sh'; bf_resolve_rig '$S/city'"

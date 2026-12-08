@@ -8,15 +8,15 @@
 #
 # Checks: gc and bd versions; the tier table and the agents' tiers; the
 # default harness CLI and Claude authentication; rig binding; reachable,
-# durability-pinned bead stores; a writable worktree base; forge CLI login
-# (gh or glab) for the rig's remote.
+# durability-pinned bead stores; a writable worktree base; the rig's forge
+# repository (forge-repo) and forge CLI login (gh or glab).
 #
 # Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
 # {"city", "ready", "checks": [{"name", "ok", "detail"}]}); see docs/cli.md.
 #
 # Environment: BULLETFARM_CITY_DIR, BULLETFARM_RIG, BULLETFARM_RIG_DIR,
 # BULLETFARM_WORKTREE_BASE (see lib/city-dir.sh and lib/rig-dir.sh), and
-# BULLETFARM_FORGE=github|gitlab to skip forge detection.
+# BULLETFARM_FORGE, _REPO, _HOST over the rig's settings (docs/forge.md).
 
 set -uo pipefail
 
@@ -171,25 +171,41 @@ if [ "$RIG_OK" -eq 1 ]; then
 fi
 
 # --- forge CLI -------------------------------------------------------------------
-# The forge is GitHub or GitLab, from BULLETFARM_FORGE or the rig's origin
-# remote: a github.com host means GitHub, a host containing "gitlab" means
-# GitLab. Any other host needs BULLETFARM_FORGE.
+# The forge is GitHub or GitLab, from BULLETFARM_FORGE, the rig's settings
+# (rig.<name>.forge in .gc/bulletfarm.conf) or the rig's origin remote: a
+# github.com host means GitHub, a host containing "gitlab" means GitLab. Any
+# other host needs the setting. The repository comes the same way
+# (BULLETFARM_FORGE_REPO, rig.<name>.repository, the origin's path); a run
+# cannot publish its draft without both.
 if [ "$RIG_OK" -eq 1 ]; then
-  bf_rig_origin "$BF_RIG_DIR"
-  host="${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}"
-  forge="${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}"
+  bf_rig_forge
+  host="$BF_FORGE_HOSTNAME"
+  forge="$BF_FORGE_KIND"
+  setting="rig.$BF_RIG_NAME.forge in $BF_RIG_SETTINGS"
   case "$forge" in
     github) cli=gh ;;
     gitlab) cli=glab ;;
     "")
       if ! git -C "$BF_RIG_DIR" remote get-url origin >/dev/null 2>&1; then
-        fail forge "rig has no origin remote; add one or set BULLETFARM_FORGE=github|gitlab"
+        fail forge "rig has no origin remote; add one, or set $setting (or BULLETFARM_FORGE) to github or gitlab"
+      elif [ -z "$host" ]; then
+        fail forge "the origin remote names no forge host; set $setting (or BULLETFARM_FORGE) to github or gitlab"
       else
-        fail forge "cannot tell the forge of '$host'; set BULLETFARM_FORGE=github|gitlab"
+        fail forge "cannot tell the forge of '$host'; set $setting (or BULLETFARM_FORGE) to github or gitlab"
       fi
       cli="" ;;
-    *) fail forge "BULLETFARM_FORGE must be github or gitlab, not '$forge'"; cli="" ;;
+    *) fail forge "$setting (or BULLETFARM_FORGE) must be github or gitlab, not '$forge'"; cli="" ;;
   esac
+  if [ -n "$cli" ]; then
+    if problem="$(bf_rig_forge_check)"; then
+      pass forge-repo "$forge repository $BF_FORGE_REPOSITORY${host:+ on $host}"
+    else
+      fail forge-repo "$problem"
+    fi
+  fi
+  if [ -n "$cli" ] && [ -n "$host" ] && [[ ! "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]]; then
+    cli=""  # forge-repo named the host setting; do not pass it to the CLI
+  fi
   if [ -n "$cli" ]; then
     if ! command -v "$cli" >/dev/null 2>&1; then
       fail forge "$forge needs '$cli', which is not on PATH"

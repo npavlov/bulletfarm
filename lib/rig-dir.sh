@@ -22,12 +22,21 @@
 # Worktree base: $BULLETFARM_WORKTREE_BASE, then the init setting for this
 # rig, then <city>/worktrees/<rig>. Run
 # worktrees live outside the rig so the rig's own checkout is never touched.
+#
+# Forge: BULLETFARM_FORGE, BULLETFARM_FORGE_REPO and BULLETFARM_FORGE_HOST,
+# then the rig's settings in <city>/.gc/bulletfarm.conf (rig.<name>.forge,
+# .repository, .host; .repo is read when .repository is absent) set
+# BF_RIG_FORGE, BF_RIG_FORGE_REPO and BF_RIG_FORGE_HOST. bf_rig_forge adds
+# what the origin remote shows for anything still unset, and
+# bf_rig_forge_check says which setting to fix when the result is unusable.
 
 [ -n "${BF_RIG_DIR_SH:-}" ] && return 0
 BF_RIG_DIR_SH=1
 
 # shellcheck source=lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+# shellcheck source=lib/rig-origin.sh
+. "$(dirname "${BASH_SOURCE[0]}")/rig-origin.sh"
 
 # bf_site_rigs CITY_DIR — print "name<TAB>path" for each [[rig]] in
 # .gc/site.toml. A rig without a path prints an empty path.
@@ -119,14 +128,60 @@ bf_resolve_rig() {
   local city="$1"
   BF_RIG_NAME="$(bf_rig_name "$city")" || return 1
   BF_RIG_DIR="$(bf_rig_dir "$city" "$BF_RIG_NAME")" || return 1
-  local settings="$city/.gc/bulletfarm.conf" base="" forge="" host=""
+  local settings="$city/.gc/bulletfarm.conf" base="" forge="" host="" repo=""
   if [ -f "$settings" ]; then
     base="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.worktreeBase")" || [ "$?" -eq 1 ] || return 1
     host="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.host")" || [ "$?" -eq 1 ] || return 1
     forge="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.forge")" || [ "$?" -eq 1 ] || return 1
+    repo="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.repository")" || [ "$?" -eq 1 ] || return 1
+    if [ -z "$repo" ]; then
+      repo="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.repo")" || [ "$?" -eq 1 ] || return 1
+    fi
   fi
+  BF_RIG_SETTINGS="$settings"
   BF_WORKTREE_BASE="${BULLETFARM_WORKTREE_BASE:-${base:-$city/worktrees/$BF_RIG_NAME}}"
   BF_RIG_FORGE="${BULLETFARM_FORGE:-$forge}"
+  BF_RIG_FORGE_REPO="${BULLETFARM_FORGE_REPO:-$repo}"
   BF_RIG_FORGE_HOST="${BULLETFARM_FORGE_HOST:-$host}"
   export BF_RIG_NAME BF_RIG_DIR BF_WORKTREE_BASE
+}
+
+# bf_rig_forge — after bf_resolve_rig, the rig's forge in BF_FORGE_KIND,
+# BF_FORGE_REPOSITORY and BF_FORGE_HOSTNAME: the environment and the rig's
+# settings first, then what the origin remote shows.
+bf_rig_forge() {
+  bf_rig_origin "$BF_RIG_DIR"
+  BF_FORGE_KIND="${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}"
+  BF_FORGE_REPOSITORY="${BF_RIG_FORGE_REPO:-$BF_ORIGIN_REPO}"
+  BF_FORGE_HOSTNAME="${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}"
+}
+
+# bf_rig_forge_check [FORGE REPO HOST] — return 0 when the rig's forge (from
+# bf_rig_forge, or the arguments) can be used. Otherwise print one line on
+# stdout that names the setting to fix, and return 1.
+bf_rig_forge_check() {
+  local forge="${1-$BF_FORGE_KIND}" repo="${2-$BF_FORGE_REPOSITORY}" host="${3-$BF_FORGE_HOSTNAME}"
+  local key="rig.$BF_RIG_NAME" file="${BF_RIG_SETTINGS:-.gc/bulletfarm.conf}"
+  case "$forge" in
+    github|gitlab) ;;
+    '') printf "rig '%s' has no forge: set %s.forge to github or gitlab in %s (or BULLETFARM_FORGE)\n" "$BF_RIG_NAME" "$key" "$file"
+        return 1 ;;
+    *) printf "%s.forge must be github or gitlab, not '%s' (%s, or BULLETFARM_FORGE)\n" "$key" "$forge" "$file"
+       return 1 ;;
+  esac
+  if [ -z "$repo" ]; then
+    printf "rig '%s' has no forge repository and its origin remote names none: set %s.repository to owner/name (GitHub) or group[/subgroup]/project (GitLab) in %s (or BULLETFARM_FORGE_REPO)\n" \
+      "$BF_RIG_NAME" "$key" "$file"
+    return 1
+  fi
+  if [[ ! "$repo" =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$ ]] || [[ "/$repo/" == */../* ]] || [[ "/$repo/" == */./* ]] ||
+      { [ "$forge" = github ] && [[ "$repo" == */*/* ]]; }; then
+    printf "%s.repository must be owner/name (GitHub) or group[/subgroup]/project (GitLab), not '%s' (%s, or BULLETFARM_FORGE_REPO)\n" \
+      "$key" "$repo" "$file"
+    return 1
+  fi
+  if [ -n "$host" ] && [[ ! "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]]; then
+    printf "%s.host must be a host name, not '%s' (%s, or BULLETFARM_FORGE_HOST)\n" "$key" "$host" "$file"
+    return 1
+  fi
 }

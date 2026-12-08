@@ -93,8 +93,21 @@ class GateOutput
   def run
     with_attempt do
       return 75 if record(@iteration)['bf.gate_skip']
-      run_locked
+      status = run_locked
+      # gc chooses between another attempt and a hard failure from the
+      # attempt it read before this gate ran. A verifier that halted the
+      # step marked that attempt a hard failure; exit 75 makes gc read it
+      # again, and gc then fails the step without running this gate again
+      # or starting another attempt. The recorded evidence keeps the
+      # verifier's own exit code.
+      return 75 if status != 0 && status != 75 && halted?
+      status
     end
+  end
+
+  def halted?
+    m = record(@iteration)
+    m['bf.gate_halted'].to_s == 'true' && m['gc.outcome'] == 'fail' && m['gc.failure_class'] == 'hard'
   end
 
   def run_locked(forward: true)

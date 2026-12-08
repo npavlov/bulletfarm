@@ -7,6 +7,9 @@ require_relative 'pipeline-plan'
 require_relative 'pipeline-direct'
 require_relative 'clarify'
 
+# The forge configuration cannot be used: a person must change a setting.
+class ForgeConfigError < StandardError; end
+
 # The run convoy is the authority for planning. A native human gate blocks
 # closure of the run while the operator reads the editable design.
 class DesignFlow
@@ -28,16 +31,27 @@ class DesignFlow
     out
   end
 
+  # The forge recorded on the run at dispatch wins; a run without one uses the
+  # rig's settings, then its origin remote. Exit 2 from the resolver or from
+  # lib/forge.sh means the configuration is unusable, which no retry repairs.
   def forge(*args)
     target_env = {'BULLETFARM_FORGE' => @meta['bf.forge'], 'BULLETFARM_FORGE_REPO' => @meta['bf.forge_repo'],
                   'BULLETFARM_FORGE_HOST' => @meta['bf.forge_host']}.reject { |_, v| v.to_s.empty? }
-    JSON.parse(command(target_env, '/bin/bash', '-c', '
-        . "$1/rig-dir.sh"; . "$1/rig-origin.sh"; . "$1/forge.sh"
+    out, err, status = Open3.capture3(target_env, '/bin/bash', '-c', '
+        . "$1/rig-dir.sh"; . "$1/forge.sh"
         export BULLETFARM_RIG="$3" BULLETFARM_RIG_DIR="$4"
-        bf_resolve_rig "$2" && bf_rig_origin "$4" || exit 2
-        bf_forge_use "${BF_RIG_FORGE:-$BF_ORIGIN_FORGE}" "${BULLETFARM_FORGE_REPO:-$BF_ORIGIN_REPO}" "${BF_RIG_FORGE_HOST:-$BF_ORIGIN_HOST}"
+        bf_resolve_rig "$2" || exit 2
+        bf_rig_forge
+        problem="$(bf_rig_forge_check)" || { printf "%s\n" "$problem" >&2; exit 2; }
+        bf_forge_use "$BF_FORGE_KIND" "$BF_FORGE_REPOSITORY" "$BF_FORGE_HOSTNAME"
         shift 4; "$@"
-      ', 'run-forge', __dir__, @city, @name, @rig, *args))
+      ', 'run-forge', __dir__, @city, @name, @rig, *args)
+    unless status.success?
+      message = err.strip.empty? ? "forge #{args.first} failed (#{status.exitstatus})" : err.strip
+      raise ForgeConfigError, message if status.exitstatus == 2
+      raise message
+    end
+    JSON.parse(out)
   end
 
   def record(id)

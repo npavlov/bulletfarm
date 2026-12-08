@@ -53,7 +53,7 @@ printf 'issue-prefix: widget\ndolt.auto-commit: on\n' > "$S/rig/.beads/config.ya
 run_preflight() {
   # run_preflight [VAR=value...] — preflight with stubs first on PATH.
   env -u GC_CITY -u GC_CITY_PATH -u GC_PACK_DIR -u GC_BIN -u GC_RIG -u GC_RIG_ROOT \
-    -u BULLETFARM_RIG -u BULLETFARM_RIG_DIR -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE \
+    -u BULLETFARM_RIG -u BULLETFARM_RIG_DIR -u BULLETFARM_FORGE -u BULLETFARM_FORGE_REPO -u BULLETFARM_FORGE_HOST -u BULLETFARM_WORKTREE_BASE \
     PATH="$S/bin:/usr/bin:/bin" BULLETFARM_CITY_DIR="$S/city" "$@" "$BASH" "$PREFLIGHT"
 }
 
@@ -63,14 +63,14 @@ preflight_args() {
   while [ $# -gt 0 ] && [ "$1" != -- ]; do vars[$n]="$1"; n=$((n + 1)); shift; done
   shift
   env -u GC_CITY -u GC_CITY_PATH -u GC_PACK_DIR -u GC_BIN -u GC_RIG -u GC_RIG_ROOT \
-    -u BULLETFARM_RIG -u BULLETFARM_RIG_DIR -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE \
+    -u BULLETFARM_RIG -u BULLETFARM_RIG_DIR -u BULLETFARM_FORGE -u BULLETFARM_FORGE_REPO -u BULLETFARM_FORGE_HOST -u BULLETFARM_WORKTREE_BASE \
     PATH="$S/bin:/usr/bin:/bin" BULLETFARM_CITY_DIR="$S/city" ${vars[@]+"${vars[@]}"} \
     "$BASH" "$PREFLIGHT" "$@"
 }
 
 # Everything in order.
 t_status "ready" 0 run_preflight
-for check in gc-version bd-version tiers agent-tiers harness harness-auth rig store-city store-rig worktree-base forge; do
+for check in gc-version bd-version tiers agent-tiers harness harness-auth rig store-city store-rig worktree-base forge-repo forge; do
   t_contains "check $check passes" "ok    $check" "$T_OUT"
 done
 t_contains "says ready" "preflight: ready" "$T_OUT"
@@ -115,7 +115,26 @@ t_eq "glab asked about the host" "auth status --hostname gitlab.example.org" "$(
 git -C "$S/rig" remote remove origin
 t_status "no origin" 1 run_preflight
 t_contains "no origin message" "rig has no origin remote" "$T_OUT"
-git -C "$S/rig" remote add origin git@github.com:example/widget.git
+
+# A rig whose origin is a local path shows no forge and no repository: both
+# must come from the rig's settings before a run can publish.
+git -C "$S/rig" remote add origin "$S/bare.git"
+t_status "local origin without settings" 1 run_preflight
+t_contains "names the forge setting" "set rig.widget.forge in $S/city/.gc/bulletfarm.conf (or BULLETFARM_FORGE) to github or gitlab" "$T_OUT"
+conf="$S/city/.gc/bulletfarm.conf"
+git config --file "$conf" rig.widget.forge github
+t_status "local origin without a repository" 1 run_preflight
+t_contains "repository check fails" "FAIL  forge-repo" "$T_OUT"
+t_contains "names the repository setting" "set rig.widget.repository to owner/name (GitHub) or group[/subgroup]/project (GitLab) in $conf" "$T_OUT"
+t_contains "login is still checked" "ok    forge            gh logged in" "$T_OUT"
+git config --file "$conf" rig.widget.repository example/widget
+t_status "repository from the rig's settings" 0 run_preflight
+t_contains "repository reported" "ok    forge-repo       github repository example/widget" "$T_OUT"
+git config --file "$conf" rig.widget.repository 'example/group/widget'
+t_status "malformed GitHub repository" 1 run_preflight
+t_contains "names the bad value" "rig.widget.repository must be owner/name" "$T_OUT"
+rm -f "$conf"
+git -C "$S/rig" remote set-url origin git@github.com:example/widget.git
 
 t_status "worktree base not writable" 1 run_preflight BULLETFARM_WORKTREE_BASE=/dev/null/wt
 t_contains "worktree failure" "FAIL  worktree-base" "$T_OUT"

@@ -17,9 +17,50 @@ Reviewers record findings; they never call this library to write.
 | `BULLETFARM_FORGE_REPO` | GitHub `owner/name`; GitLab `group[/subgroup]/project` (URL-encoded for you) |
 | `BULLETFARM_FORGE_HOST` | optional: GitHub Enterprise or self-hosted GitLab host. Default `github.com` / `gitlab.com`. Always passed as `--hostname`, so the current directory's git remote never chooses the host |
 
-`bf_forge_use FORGE REPO [HOST]` sets all three. The rig's setup writes the
-rig's forge and repository (task bf-0bl.1.5); whatever reads that setting calls
-`bf_forge_use` before the first operation.
+`bf_forge_use FORGE REPO [HOST]` sets all three.
+
+### A rig's forge
+
+A rig's forge is configured in the city's settings file,
+`<city>/.gc/bulletfarm.conf` (git config format). `bulletfarm init` and
+`bulletfarm rig add` ask for these values and write them; edit them with
+`git config --file <city>/.gc/bulletfarm.conf rig.<name>.<key> <value>`:
+
+```ini
+[rig "widgets"]
+	forge = github
+	host = github.com
+	repository = example-org/widgets
+```
+
+| Key | Meaning | Overridden by |
+|---|---|---|
+| `rig.<name>.forge` | `github` or `gitlab` | `BULLETFARM_FORGE` |
+| `rig.<name>.repository` | GitHub `owner/name`; GitLab `group[/subgroup]/project`. `rig.<name>.repo` is read when `repository` is absent | `BULLETFARM_FORGE_REPO` |
+| `rig.<name>.host` | the forge's host name | `BULLETFARM_FORGE_HOST` |
+
+A value that is neither set nor in the environment comes from the rig's
+`origin` remote: its host, its path, and the forge the host implies
+(`github.com` is GitHub, a host containing `gitlab` is GitLab). A rig whose
+origin is a local path or another machine's bare repository shows none of
+them, so it needs `forge` and `repository` set.
+
+`lib/rig-dir.sh` reads them: `bf_resolve_rig` sets `BF_RIG_FORGE`,
+`BF_RIG_FORGE_REPO` and `BF_RIG_FORGE_HOST`, `bf_rig_forge` adds the origin's
+values, and `bf_rig_forge_check` prints which setting to fix when the result
+cannot be used. Dispatch records the result on the run (`bf.forge`,
+`bf.forge_repo`, `bf.forge_host`), and every later forge call for that run
+uses the recorded values first.
+
+`bulletfarm preflight` (run by every dispatch) fails its `forge` check when
+the forge kind is unknown and its `forge-repo` check when the repository is
+missing or malformed, so a run that could never open its draft is not
+started. The publication gate checks the same configuration again before it
+runs the project checks or pushes anything. A configuration error there is a
+hard failure: the gate exits 1, names the setting, and marks the attempt so
+gc fails the step once instead of retrying it. Fix the setting, then abort
+the run and dispatch the spec again. A forge or network error while pushing
+or opening the draft is still temporary (exit 75) and retried.
 
 Authentication is the CLI's own: `gh auth login` / `glab auth login`, or the
 tokens they read (`GH_TOKEN`, `GITLAB_TOKEN`, ...).
@@ -52,6 +93,7 @@ files, so text with quotes, backticks or newlines needs no escaping.
 | Function | Command | Prints |
 |---|---|---|
 | `bf_forge_list_prs` | `list-prs` | array of **PR** |
+| `bf_forge_config` | `config` | `{forge, repository, host}` after validation, without a request; exit 2 when unusable |
 | `bf_forge_get_repo` | `get-repo` | `{repository, default_branch}` from the repository metadata |
 | `bf_forge_get_pr N` | `get-pr N` | **PR** |
 | `bf_forge_changed_paths N` | `changed-paths N` | array of **File** |

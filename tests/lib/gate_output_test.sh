@@ -42,4 +42,21 @@ t_status 'replays failed attempt after store recovers' 1 capture "${command[@]}"
 t_eq 'delivery retry never re-executes the project command' ran "$(cat "$T_SCRATCH/calls")"
 t_status 'earlier attempt retained independently' 0 jq -e 'length==4 and (."demo-next-gate".metadata |
   .["bf.gate_stderr"]=="failure\n" and .["bf.gate_attempt"]==3)' "$BF_FIXTURE_DB"
+
+# A verifier that halts the step marks its attempt a hard failure. gc decides
+# from the attempt it read before the gate ran, so the wrapper asks for a
+# re-read (75); the evidence keeps the verifier's own exit code.
+export GC_BEAD_ID=demo-halt
+jq '.["demo-halt"]={"id":"demo-halt","metadata":{"gc.root_bead_id":"demo-workflow","gc.step_id":"integrate","gc.attempt":1}}' "$BF_FIXTURE_DB" > "$T_SCRATCH/next"
+mv -f "$T_SCRATCH/next" "$BF_FIXTURE_DB"
+halt=(/bin/bash -c '"$GC_BIN" --city c --rig demo bd update "$GC_BEAD_ID" --set-metadata gc.outcome=fail \
+  --set-metadata gc.failure_class=hard --set-metadata bf.gate_halted=true; echo "set rig.demo.repository" >&2; exit 1')
+t_status 'halted verifier requests a re-read' 75 capture "${halt[@]}"
+t_status 'evidence keeps the verifier exit' 0 jq -e '."demo-halt-gate".metadata |
+  .["bf.gate_exit"]==1 and (.["bf.gate_stderr"]|contains("rig.demo.repository"))' "$BF_FIXTURE_DB"
+export GC_BEAD_ID=demo-hard
+jq '.["demo-hard"]={"id":"demo-hard","metadata":{"gc.root_bead_id":"demo-workflow","gc.step_id":"integrate","gc.attempt":1,
+  "gc.outcome":"fail","gc.failure_class":"hard"}}' "$BF_FIXTURE_DB" > "$T_SCRATCH/next"
+mv -f "$T_SCRATCH/next" "$BF_FIXTURE_DB"
+t_status 'other hard marks keep the verdict' 1 capture /bin/bash -c 'exit 1'
 t_done
