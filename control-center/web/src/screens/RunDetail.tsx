@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { components } from "../api/schema";
 import { isLocalOrigin } from "../api/localOrigin";
 import {
-  Banner, Button, Freshness, Loader, Menu, Mono, PageHeader, Pill, Stack, TabPanel, Tabs, Text, Timestamp, useToast,
+  Banner, Button, Freshness, Loader, LogView, Menu, Mono, PageHeader, Pill, Stack, TabPanel, Tabs, Text, Timestamp, useToast,
   type MenuItem, type TabItem,
 } from "../design-system";
 import { AbortRunDialog } from "./AbortRun";
+import { GateActions } from "./GateActions";
 import { ManualQA, QAReworkDialog, StartManualQADialog } from "./ManualQA";
 import { ReviewFeedback } from "./ReviewFeedback";
 import { ReworkDialog } from "./ReworkRun";
@@ -22,7 +23,7 @@ import { runPath, runRequest } from "./runApi";
 import { runsListHref } from "./runPreferences";
 import { askerWord, hasQuestions, useRunQuestions } from "./runQuestionsData";
 import {
-  flowWord, kindWords, modeWord, nextStep, phaseWord, runPhase, runTitle, shortSha, type RunKind, type RunPhase,
+  failedGate, flowWord, kindWords, modeWord, nextStep, phaseWord, runPhase, runTitle, shortSha, type RunKind, type RunPhase,
 } from "./runWords";
 
 type Detail = components["schemas"]["RunDetail"];
@@ -126,6 +127,13 @@ function blockingTab(kind: RunKind): RunTab {
   return kind === "qa" ? "results" : kind === "review" ? "findings" : "verification";
 }
 
+/** A failed gate's own error first: its stderr, else what it printed. */
+function gateErrorLines(gate: NonNullable<Detail["gates"]>[number]): string[] {
+  const text = (gate.stderr || gate.stdout || "").trimEnd();
+  if (!text) return [];
+  return [...text.split("\n"), ...(gate.truncated ? ["[output truncated]"] : [])];
+}
+
 type Dialogs = "answer" | "rework" | "abort" | "start-qa" | "qa-rework" | undefined;
 
 /** One run: header with state and actions, the Next strip, and its tabs. */
@@ -201,15 +209,27 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     ...(detail.run.target ? [<span key="target">target {detail.run.target}{detail.baseCommit ? <> @ <Mono>{shortSha(detail.baseCommit)}</Mono></> : null}</span>] : []),
   ].flatMap((item, index) => index === 0 ? [item] : [<span key={`dot-${index}`} aria-hidden="true">·</span>, item]) : <Mono>{id}</Mono>;
 
-  const strip = detail && next ? <Banner tone={next.tone} title="Next"
+  // The Next line: what is happening or what failed, who acts, at most one action.
+  // The time shows only where it helps: how long a person has been waited on, or when a step failed.
+  const stripAction: ReactNode = (() => {
+    if (!detail || !phase) return null;
+    if (phase === "awaiting_answers") return <Button size="sm" onClick={() => setDialog("answer")}>Answer questions</Button>;
+    if (phase === "awaiting_approval" && current !== "design") return <Button size="sm" href={tabHref("design")}>Review design</Button>;
+    if (phase === "gate_decision" && current !== "verification") return <Button size="sm" href={tabHref("verification")}>Resolve gate</Button>;
+    if (phase === "step_failed" && open) return <Button size="sm" onClick={() => setDialog("abort")}>Abort run…</Button>;
+    return null;
+  })();
+  const failedAttempt = next?.failure ? failedGate(detail) : undefined;
+  const failureOutput = failedAttempt ? gateErrorLines(failedAttempt) : [];
+  const strip = detail && next ? <Banner density="compact" tone={next.tone} title={next.title}
     meta={<>Advances: {next.advancedBy}
-      {detail.nextAction?.lastTransitionAt || detail.run.nextAction?.lastTransitionAt ? <> · Last confirmed {state?.word.toLowerCase()}{" "}
-        <Timestamp value={(detail.nextAction?.lastTransitionAt || detail.run.nextAction?.lastTransitionAt) as string} /></> : null}</>}
-    action={next.yours && primary ? (phase === "awaiting_answers"
-      ? <Button size="sm" onClick={() => setDialog("answer")}>Answer questions</Button>
-      : phase === "awaiting_approval" && current !== "design" ? <Button size="sm" href={tabHref("design")}>Review design</Button>
-        : phase === "gate_decision" && current !== "verification" ? <Button size="sm" href={tabHref("verification")}>Resolve gate</Button>
-          : null) : undefined}>
+      {next.since ? <> · {next.failure ? "failed" : "recorded"} <Timestamp value={next.since} /></> : null}</>}
+    action={stripAction ?? undefined}
+    detailLabel={failedAttempt ? `Gate error, attempt ${failedAttempt.attempt}` : undefined}
+    detail={failedAttempt && failureOutput.length > 0 ? <Stack gap={2}>
+      <LogView label={`Gate output, attempt ${failedAttempt.attempt}`} wrap maxLines={12} lines={failureOutput} />
+      <GateActions run={id} gate={failedAttempt} onChange={refresh} />
+    </Stack> : undefined}>
     {next.sentence}
   </Banner> : null;
 

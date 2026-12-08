@@ -21,6 +21,8 @@ it("saves changes with the reviewed digest and approves the saved design after c
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
   renderWithToasts(<RunDesign run="bf-run" />);
+  // With no decision summary to read, the document itself starts open.
+  expect((await screen.findByText("Read the full design (1 line)")).closest("details")).toHaveAttribute("open");
   await user.click(await screen.findByRole("button", { name: "Edit design" }));
   const field = screen.getByRole("textbox", { name: "Design Markdown" });
   await user.clear(field);
@@ -57,7 +59,12 @@ Use the existing repository.
   })));
   const user = userEvent.setup();
   renderWithToasts(<RunDesign run="bf-run" />);
-  expect(await screen.findByRole("heading", { name: "Export design" })).toBeVisible();
+  // The decision summary is shown; the full document waits behind a closed disclosure.
+  const reader = (await screen.findByText("Read the full design (7 lines)")).closest("details") as HTMLElement;
+  expect(reader).not.toHaveAttribute("open");
+  expect(screen.getByRole("heading", { name: "Export design", hidden: true })).not.toBeVisible();
+  await user.click(screen.getByText("Read the full design (7 lines)"));
+  expect(screen.getByRole("heading", { name: "Export design" })).toBeVisible();
   expect(screen.getByText("Passed")).toHaveAttribute("data-tone", "ok");
   expect(screen.getByText("Covers this revision · reviewed")).toBeVisible();
   expect(screen.getByText("Unit ownership, dependencies and acceptance criteria passed.")).toBeVisible();

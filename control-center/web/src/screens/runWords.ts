@@ -22,7 +22,7 @@ export const kindWords: Record<RunKind, string> = {
 /** The lifecycle position of a run, as the panel names it. */
 export type RunPhase =
   | "preparing" | "awaiting_answers" | "planning" | "design_review" | "awaiting_approval" | "approved"
-  | "implementing" | "testing" | "integrating" | "gate_decision" | "blocked" | "queued"
+  | "implementing" | "testing" | "integrating" | "gate_decision" | "step_failed" | "blocked" | "queued"
   | "qa_running" | "reviewing_change" | "harvested" | "finished" | "aborted" | "failed" | "cancelled"
   | "skipped" | "open" | "unknown";
 
@@ -46,6 +46,7 @@ export const phaseWords: Record<RunPhase, PhaseWord> = {
   testing: { word: "Testing", tone: "wait" },
   integrating: { word: "Integrating", tone: "wait" },
   gate_decision: { word: "Gate decision", tone: "bad", needsYou: true },
+  step_failed: { word: "Step failed", tone: "bad", needsYou: true },
   blocked: { word: "Blocked", tone: "bad", needsYou: true },
   queued: { word: "Queued", tone: "idle" },
   qa_running: { word: "Testing", tone: "wait" },
@@ -102,6 +103,7 @@ export function runPhase(run: Run, detail?: Detail): RunPhase {
   const closed = run.status === "closed";
   const step = key(next?.currentStep);
   if (step === "run_aborted") return "aborted";
+  if (next?.failure && !closed && !step.startsWith("blocked_unit")) return "step_failed";
   if (step.startsWith("blocked_unit") || next?.state === "blocked" && !closed && kind === "feature") return "blocked";
   if (!closed && (detail?.gates ?? []).some((gate) => gate.controlId)) return "gate_decision";
   if (kind === "qa") {
@@ -145,7 +147,7 @@ export function needsYou(run: Run, detail?: Detail): boolean {
 
 /** Lower is more urgent: blocked, waiting on the operator, gate pending, active, queued. */
 export function attentionRank(phase: RunPhase): number {
-  if (phase === "blocked") return 0;
+  if (phase === "blocked" || phase === "step_failed") return 0;
   if (phase === "awaiting_answers" || phase === "awaiting_approval") return 1;
   if (phase === "gate_decision") return 2;
   if (phaseWords[phase].tone === "wait") return 3;
@@ -178,6 +180,7 @@ export function waitingOwner(run: Run, phase: RunPhase, flow?: string): string {
     case "awaiting_answers": return "You: answer questions";
     case "awaiting_approval": return "You: approve design";
     case "gate_decision": return "You: gate decision";
+    case "step_failed": return "You: fix the failed step";
     case "blocked": return "You: resolve the block";
     case "preparing": return run.kind === "qa" ? "Preview and QA setup" : "Worktree setup";
     case "planning": return "Architect";
@@ -193,13 +196,43 @@ export function waitingOwner(run: Run, phase: RunPhase, flow?: string): string {
   }
 }
 
-/** The sentence for the run's "Next" strip, the role that advances it, and whether the operator does. */
+/** The sentence for the run's "Next" line, the role that advances it, and whether the operator does. */
 export interface NextStep {
   sentence: string;
   advancedBy: string;
   yours: boolean;
   tone: "wait" | "idle" | "bad";
+  /** The line's word: "Next", or "Failed" for a failed step. */
+  title: string;
+  /** When the state the operator acts on began: only for a step waiting on a person or one that failed. */
+  since?: string;
+  /** The failed step, when one stopped the run. */
+  failure?: Failure;
 }
+
+type Failure = components["schemas"]["RunFailure"];
+
+/** "3 of 3 attempts", "1 attempt". */
+export function attemptsWord(failure: Failure): string {
+  if (failure.maxAttempts) return `${failure.attempts} of ${failure.maxAttempts} attempts`;
+  return failure.attempts === 1 ? "1 attempt" : `${failure.attempts} attempts`;
+}
+
+/** "Integrate", "Implement for unit api". */
+export function failedStepName(failure: Failure): string {
+  return `${humanize(failure.step) || "A step"}${failure.unit ? ` for unit ${failure.unit}` : ""}`;
+}
+
+/** The gate attempt a failed step last recorded, if its output is known. */
+export function failedGate(detail: Detail | undefined): Gate | undefined {
+  const failure = (detail?.nextAction ?? detail?.run.nextAction)?.failure;
+  if (!failure) return undefined;
+  const gates = detail?.gates ?? [];
+  return gates.find(gate => failure.gateId && gate.id === failure.gateId)
+    ?? [...gates].reverse().find(gate => gate.step === failure.step && (gate.unit ?? "") === (failure.unit ?? "") && gate.outcome !== "pass");
+}
+
+const agentPhases: readonly RunPhase[] = ["planning", "design_review", "implementing", "testing", "integrating"];
 
 export function pendingGate(detail?: Detail): Gate | undefined {
   return (detail?.gates ?? []).find((gate) => gate.controlId);
@@ -220,28 +253,50 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
   const units = run.progress.total > 0 ? ` (${run.progress.closed} of ${run.progress.total} units done)` : "";
   const gate = pendingGate(detail);
   const next = detail?.nextAction ?? run.nextAction;
-  const auto = (role: string, sentence: string): NextStep => ({ sentence, advancedBy: role, yours: false, tone: "idle" });
+  const since = next?.lastTransitionAt || undefined;
+  const auto = (role: string, sentence: string): NextStep => ({ sentence, advancedBy: role, yours: false, tone: "idle", title: "Next" });
+  const yours = (sentence: string, advancedBy: string, tone: NextStep["tone"]): NextStep =>
+    ({ sentence, advancedBy, yours: true, tone, title: "Next", ...(since ? { since } : {}) });
+  // A step of a feature that no agent session holds is not being worked on:
+  // say what it waits for instead of naming a role at work.
+  if (run.kind === "feature" && detail && next && !next.holder && agentPhases.includes(phase) && !gate) {
+    const current = (detail.stages ?? []).find(stage => stage.state === "current" || stage.state === "waiting");
+    const where = current?.label || cleanServerText(next.currentStep) || "The run";
+    const waiting = cleanServerText(next.waitingFor);
+    if (waiting && waiting !== "Gas City to advance the recorded workflow") {
+      const object = waiting.startsWith("Gas City") ? waiting : waiting.charAt(0).toLowerCase() + waiting.slice(1);
+      return auto(cleanServerText(next.advanceBy) || "Gas City", next.state === "waiting"
+        ? `${where}: ${waiting}.`
+        : `${where} waits for ${object}.`);
+    }
+  }
   switch (phase) {
-    case "awaiting_answers":
-      return { sentence: `The ${asker} asked clarifying questions and waits for your answers.`, advancedBy: "You: answer them or accept the proposed defaults", yours: true, tone: "wait" };
-    case "awaiting_approval":
-      return { sentence: "The reviewed design waits for your approval.", advancedBy: "You: approve it or send it back to the Architect", yours: true, tone: "wait" };
-    case "gate_decision":
+    case "step_failed": {
+      const failure = next?.failure as Failure;
       return {
-        sentence: gate
-          ? `The ${gate.step} gate${gate.unit ? ` for unit ${gate.unit}` : ""} stopped at attempt ${gate.attempt} and waits for you.`
-          : "A verification gate waits for your decision.",
-        advancedBy: "You: retry or skip the gate", yours: true, tone: "bad",
+        sentence: `${failedStepName(failure)} failed after ${attemptsWord(failure)}: ${failure.error}`,
+        advancedBy: "You: fix the cause, then abort the run and dispatch the spec again",
+        yours: true, tone: "bad", title: "Failed", failure,
+        ...(failure.failedAt || since ? { since: failure.failedAt || since } : {}),
       };
+    }
+    case "awaiting_answers":
+      return yours(`The ${asker} asked clarifying questions and waits for your answers.`, "You: answer them or accept the proposed defaults", "wait");
+    case "awaiting_approval":
+      return yours("The reviewed design waits for your approval.", "You: approve it or send it back to the Architect", "wait");
+    case "gate_decision":
+      return yours(gate
+        ? `The ${gate.step} gate${gate.unit ? ` for unit ${gate.unit}` : ""} stopped at attempt ${gate.attempt} and waits for you.`
+        : "A verification gate waits for your decision.", "You: retry or skip the gate", "bad");
     case "blocked": {
       const unit = key(next?.currentStep).startsWith("blocked_unit") ? (next?.currentStep ?? "").replace(/^Blocked unit\s*/i, "").trim() : "";
       const reason = run.kind === "qa" ? detail?.qa?.blockedReason : "";
       return {
-        sentence: run.kind === "qa"
+        ...yours(run.kind === "qa"
           ? `AI Manual QA is blocked${reason ? `: ${reason}` : "."}`
           : `${unit ? `Unit ${unit}` : "The run"} is blocked and waits for you.`,
-        advancedBy: run.kind === "qa" ? "You: inspect the evidence, then send failures to rework" : "You: inspect the unit and gate evidence, then request rework",
-        yours: true, tone: "bad",
+        run.kind === "qa" ? "You: inspect the evidence, then send failures to rework" : "You: inspect the unit and gate evidence, then request rework", "bad"),
+        ...(next?.failure ? { failure: next.failure } : {}),
       };
     }
     case "preparing":

@@ -9,12 +9,14 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
 
+const baseWaitingFor = "Gas City to advance the recorded workflow"
+
 func baseNextAction(run apigen.Run, meta beadFields, bead runBead) apigen.RunNextAction {
 	phase := firstNonempty(meta["bf.phase"], meta["bf.qa_state"], meta["bf.review_outcome"], run.Status)
 	next := apigen.RunNextAction{
 		State:       "active",
 		CurrentStep: humanPhase(phase),
-		WaitingFor:  "Gas City to advance the recorded workflow",
+		WaitingFor:  baseWaitingFor,
 		AdvanceBy:   "Gas City and the assigned agent",
 	}
 	if run.Kind == "legacy" {
@@ -40,7 +42,9 @@ func humanPhase(phase string) string {
 	return strings.ToUpper(phase[:1]) + strings.ReplaceAll(phase[1:], "_", " ")
 }
 
-func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead) {
+// setRunNextAction derives what the run waits for. failure is a failed step
+// of one of the run's current workflows, nil when none failed.
+func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead, failure *apigen.RunFailure) {
 	run := detail.Run
 	next := baseNextAction(run, root.Meta, root)
 	phase := root.Meta["bf.phase"]
@@ -76,6 +80,12 @@ func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead)
 	}
 	if run.Kind == "review" {
 		setReviewNextAction(&next, root.Meta)
+	}
+	if failure != nil && run.Status != "closed" && next.State != "completed" {
+		next.Failure = failure
+		if next.State != "blocked" {
+			applyFailure(&next, failure)
+		}
 	}
 	if run.Status != "closed" && next.State != "blocked" {
 		for _, gate := range detail.Gates {
@@ -146,19 +156,38 @@ func setReviewNextAction(next *apigen.RunNextAction, meta beadFields) {
 	next.AdvanceBy = "Gas City, assigned reviewers, and the publication gate"
 }
 
+// setActiveOrDependencyAction names the assignment an agent session holds,
+// or what the run waits for when none does. A step is held only by a claimed
+// bead with a session assignee; nothing claims agents are working otherwise.
 func setActiveOrDependencyAction(next *apigen.RunNextAction, related []runBead) {
 	units := map[string]runBead{}
-	for _, row := range related {
+	var held, claimed *runBead
+	for i, row := range related {
 		if id := row.Meta["bf.unit_id"]; id != "" {
 			units[id] = row
 		}
-		if row.Status == "in_progress" {
-			step := firstNonempty(row.Meta["gc.step_id"], row.Meta["bf.review_phase"], row.Meta["bf.role"], row.Title)
-			next.CurrentStep = humanPhase(step)
-			next.WaitingFor = "The active assignment's receipt and verification"
-			next.AdvanceBy = firstNonempty(row.Assignee, row.Meta["gc.run_target"], "Assigned agent") + "; Gas City confirms the transition"
-			return
+		if row.Status != "in_progress" {
+			continue
 		}
+		if row.Assignee != "" && held == nil {
+			held = &related[i]
+		}
+		if claimed == nil {
+			claimed = &related[i]
+		}
+	}
+	if row := firstRow(held, claimed); row != nil {
+		step := firstNonempty(row.Meta["gc.step_id"], row.Meta["bf.review_phase"], row.Meta["bf.role"], row.Title)
+		next.CurrentStep = humanPhase(step)
+		if row.Assignee != "" {
+			next.Holder = row.Assignee
+			next.WaitingFor = "The active assignment's receipt and verification"
+			next.AdvanceBy = row.Assignee + "; Gas City confirms the transition"
+		} else {
+			next.WaitingFor = "An agent session to take the step; none holds it yet"
+			next.AdvanceBy = "Gas City routes it to " + firstNonempty(row.Meta["gc.run_target"], "the assigned agent")
+		}
+		return
 	}
 	var waiting []string
 	for _, row := range related {
@@ -189,5 +218,19 @@ func setActiveOrDependencyAction(next *apigen.RunNextAction, related []runBead) 
 		next.CurrentStep = "Unit dependencies"
 		next.WaitingFor = strings.Join(waiting, "; ")
 		next.AdvanceBy = "Gas City advances each unit after its recorded dependencies settle"
+		return
 	}
+	if len(related) > 0 && next.WaitingFor == baseWaitingFor {
+		next.WaitingFor = "Gas City to start the next step; no agent session holds one"
+		next.AdvanceBy = "Gas City"
+	}
+}
+
+func firstRow(rows ...*runBead) *runBead {
+	for _, row := range rows {
+		if row != nil {
+			return row
+		}
+	}
+	return nil
 }

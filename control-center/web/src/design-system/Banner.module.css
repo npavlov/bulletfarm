@@ -57,3 +57,48 @@
   flex: 1 1 100%;
   min-width: 0;
 }
+
+/* Compact: one quiet line on the surface. The tone stays on the word, so the
+   message reads in the body colour above the content it introduces. */
+.banner[data-density="compact"][data-tone] {
+  padding: var(--bf-space-1) var(--bf-space-3) var(--bf-space-1) var(--bf-space-1);
+  border-color: var(--bf-border);
+  background: var(--bf-surface);
+  color: var(--bf-text);
+}
+
+.banner[data-density="compact"] .word {
+  align-self: flex-start;
+  padding: var(--bf-space-1) var(--bf-space-2);
+}
+
+.banner[data-density="compact"][data-tone="wait"] .word {
+  background: var(--bf-wait);
+  color: var(--bf-on-wait);
+}
+
+.banner[data-density="compact"][data-tone="bad"] .word {
+  background: var(--bf-bad);
+  color: var(--bf-on-bad);
+}
+
+.banner[data-density="compact"][data-tone="idle"] .word {
+  background: var(--bf-idle);
+  color: var(--bf-on-idle);
+}
+
+/* Who acts follows the sentence on the same line and wraps under it when narrow. */
+.banner[data-density="compact"] .body {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--bf-space-3);
+}
+
+.banner[data-density="compact"] .message {
+  flex: 0 1 auto;
+}
+
+.banner[data-density="compact"] .meta {
+  color: var(--bf-text-muted);
+}

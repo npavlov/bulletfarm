@@ -74,7 +74,7 @@ func TestRunNextActionCoversConfirmedStates(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			setRunNextAction(&test.detail, test.root, test.related)
+			setRunNextAction(&test.detail, test.root, test.related, nil)
 			next := test.detail.NextAction
 			if next.State != test.state || next.CurrentStep != test.step {
 				t.Fatalf("next action = %+v", next)

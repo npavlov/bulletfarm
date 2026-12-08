@@ -164,7 +164,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	})
 	bind(server, api, "get_agent", "Read an agent session and its current assignment.", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
 	bind(server, api, "stop_agent", "Suspend the selected active agent session.", "POST", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID) + "/stop", nil })
-	bind(server, api, "get_run", "Read a feature, QA or review run, its lifecycle stages, confirmed next action, units, gates and type-specific results.", "GET", func(in runView) (string, any) {
+	bind(server, api, "get_run", "Read a feature, QA or review run, its lifecycle stages, confirmed next action (with a failed step, its attempts and last gate error), units, gates and type-specific results.", "GET", func(in runView) (string, any) {
 		path := "/api/v1/runs/" + url.PathEscape(in.ID)
 		if in.ProgressOnly {
 			path += "?progressOnly=true"

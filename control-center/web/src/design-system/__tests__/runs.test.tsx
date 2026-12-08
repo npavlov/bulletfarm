@@ -4,7 +4,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "../../test/a11y";
 import {
-  Banner, Button, DataTable, Dialog, FilterBar, Freshness, PageHeader, Pill, RunCard, Select, TabPanel, Tabs, Text, Timestamp,
+  Banner, Button, DataTable, Dialog, FilterBar, Freshness, LogView, PageHeader, Pill, RunCard, Select, TabPanel, Tabs, Text, Timestamp,
   type DataTableColumn, type DataTableSort,
 } from "..";
 
@@ -221,6 +221,33 @@ describe("Banner next-step variant", () => {
     expect(banner).toHaveTextContent("Advances: You");
     expect(within(banner).getByRole("button", { name: "Review design" })).toBeVisible();
     await expectNoA11yViolations(document.body.firstElementChild as Element);
+  });
+
+  it("is one compact line whose detail can hold any content behind a closed inline disclosure", async () => {
+    const user = userEvent.setup();
+    render(<Banner density="compact" tone="bad" title="Failed" meta="Advances: You"
+      action={<Button size="sm">Abort run…</Button>} detailLabel="Gate error, attempt 3"
+      detail={<LogView label="Gate output, attempt 3" lines={["ok", "final gate unavailable"]} />}>
+      Integrate failed after 3 of 3 attempts.
+    </Banner>);
+    const banner = screen.getByRole("alert");
+    expect(banner).toHaveAttribute("data-density", "compact");
+    expect(banner).toHaveAttribute("data-tone", "bad");
+    expect(banner).toHaveTextContent("Failed");
+    expect(banner).not.toHaveTextContent("Problem");
+    const details = within(banner).getByText("Gate error, attempt 3").closest("details") as HTMLElement;
+    expect(details).toHaveAttribute("data-variant", "inline");
+    expect(details).not.toHaveAttribute("open");
+    await user.click(within(banner).getByText("Gate error, attempt 3"));
+    expect(within(banner).getByRole("log", { name: "Gate output, attempt 3" })).toHaveTextContent("final gate unavailable");
+    await expectNoA11yViolations(document.body.firstElementChild as Element);
+  });
+
+  it("stays a filled strip by default and shows a string detail as a copyable block", () => {
+    render(<Banner tone="wait" detail="gc: exit 1">Reload failed.</Banner>);
+    const banner = screen.getByText("Reload failed.").closest("[role=status]") as HTMLElement;
+    expect(banner).toHaveAttribute("data-density", "regular");
+    expect(within(banner).getByRole("region", { name: "Technical details", hidden: true })).toHaveTextContent("gc: exit 1");
   });
 });
 

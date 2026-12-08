@@ -19,4 +19,16 @@ t_contains 'last transition time' 'Last transition at: 2026-01-02T03:04:05Z' "$T
 t_contains 'gate could not run' 'could not run' "$T_OUT"
 t_contains 'gate output' 'runner unavailable' "$T_OUT"
 t_contains 'trim marker' '[output truncated]' "$T_OUT"
+t_not_contains 'no failure without one' 'Failed step' "$T_OUT"
+
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[],"phase":"implementing","nextAction":{"state":"blocked","currentStep":"Integrate failed","waitingFor":"The integrate step failed after 3 of 3 attempts: final gate unavailable: forge repository not set","advanceBy":"Operator: read the gate error and fix its cause; no attempt remains, so abort the run and dispatch the spec again","failure":{"step":"integrate","attempts":3,"maxAttempts":3,"error":"final gate unavailable: forge repository not set","gateId":"it-3-gate"}},"stages":[{"id":"test","label":"Test","state":"done"},{"id":"integrate","label":"Integrate","state":"failed","detail":"integrate failed after 3 of 3 attempts: final gate unavailable: forge repository not set"},{"id":"draft","label":"Draft","state":"pending"}]}'
+FAKE
+t_status 'show reports a failed step' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
+t_contains 'failed stage' 'Integrate ✗ failed (integrate failed after 3 of 3 attempts: final gate unavailable: forge repository not set)' "$T_OUT"
+t_contains 'failed step' 'Current step: Integrate failed' "$T_OUT"
+t_contains 'blocked state' 'Next action: blocked' "$T_OUT"
+t_contains 'operator actions' 'Can advance: Operator: read the gate error' "$T_OUT"
+t_contains 'failed step attempts' 'Failed step: integrate, attempt 3 of 3, gate it-3-gate' "$T_OUT"
 t_done
