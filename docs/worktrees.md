@@ -65,7 +65,7 @@ terminal, or run `bulletfarm --rig RIG agents attach SESSION` on the host.
 The viewer attaches read-only to the selected agent's existing tmux session.
 It verifies the city's socket, session ID and city path before attachment.
 
-The panel's **Health** workspace at `/#/health` lists stale
+The panel's **Health › Maintenance** tab at `/#/health/maintenance` lists stale
 worktrees for the service's configured rig and asks before cleanup.
 The MCP tools are `list_stale_worktrees` and `clean_stale_worktrees`.
 Both surfaces run the same pack commands and ownership checks as the CLI.

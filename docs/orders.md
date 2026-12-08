@@ -8,7 +8,7 @@ checks it.
 
 ## Manage orders
 
-Create a disabled watch, inspect it, then enable it:
+Create a disabled order, inspect it, then enable it:
 
 ```bash
 bulletfarm --city "$CITY" order create review-demo --forge github --repository demo/project
@@ -18,20 +18,32 @@ bulletfarm --city "$CITY" order enable review-demo
 
 For custom filters and caps, supply a complete order file with
 `order create NAME --file PATH` or `order edit NAME --file PATH`. An edit
-preserves the enabled state. Use `order disable NAME` to pause the watch
+preserves the enabled state. Use `order disable NAME` to pause the order
 and `order remove NAME` to delete it. Changes appear on gc's next scan.
 The command uses a directory lock and a same-filesystem rename
 so concurrent commands validate against the current order files.
 
-In the control center, open **Automatizations → New Automations → Code Review**.
-Choose a forge and repository, then enter filters, review limits and a schedule.
-Confirm the settings with **Create automation**. The new watch appears in the
-configured list disabled. Use the switch on the repository card
-to start reviewing. **Edit watch** preserves the switch setting. **Remove
-watch** asks for confirmation and keeps the repository's review history.
+In the control center the product word is **automation**: open
+**Automations** (`/#/automations/rules`), choose **New automation**, then
+**Code Review**. The wizard opens in a dialog: repository, what to review
+(filters), how to review (findings posted or report only, how often to check,
+and limits), then a review of every setting. **Create automation** saves the
+rule disabled; **Create and enable…** saves it and asks to enable it.
 
-The panel lists watches with `GET /api/v1/review-orders`. It creates,
-updates and removes a named watch with `POST`, `PUT` and `DELETE` on
+The **Rules** tab lists Code Review and AI Manual QA automations in one table,
+with filters for type, state and repository kept in the address. Turning a
+rule's switch on asks first and says what the rule will do (how often, how
+many changes, whether it posts to the forge, that it spends tokens); turning
+it off applies at once. The row menu holds **Review a change…**, **Edit…**
+(which keeps the switch setting, and names the change when an edit starts
+posting findings) and **Remove automation…**, which asks for confirmation and
+keeps the repository's review history. A rule paused after repeated failures
+shows one banner with **Resume…** and its CLI equivalent. **History** lists
+completed reviews; **Schedule** lists every gc order in the city, the
+automations first and the city's own maintenance orders on request.
+
+The panel lists rules with `GET /api/v1/review-orders`. It creates,
+updates and removes a named rule with `POST`, `PUT` and `DELETE` on
 `/api/v1/review-orders/{name}`. To change only the switch, send
 `{"enabled":true}` or `{"enabled":false}` to the same path with
 `/enabled` appended, using `PUT`. Create and edit pass the settings to
@@ -47,7 +59,7 @@ pinned published revision. A QA order and a Code Review order may watch the
 same repository; a duplicate QA order for the same forge, host and repository
 is rejected.
 
-Create a disabled watch, inspect it, then explicitly enable it:
+Create a disabled order, inspect it, then explicitly enable it:
 
 ```bash
 bulletfarm --city "$CITY" qa-order create qa-demo --forge github --repository acme/storefront
@@ -58,15 +70,15 @@ bulletfarm --city "$CITY" qa-order enable qa-demo
 Use `qa-order create NAME --settings JSON` or `--file PATH` to supply an
 optional `host`, `rig`, `description`, `interval` or `timeout`. `qa-order edit`
 accepts settings or a complete replacement file and preserves the enabled
-state. `qa-order disable NAME` pauses the watch; `qa-order remove NAME` deletes
+state. `qa-order disable NAME` pauses the order; `qa-order remove NAME` deletes
 it. Every write is validated with the other QA orders and atomically renamed
 into the city's `orders/` directory.
 
-In the control center, open **Automatizations → New Automations**, choose **AI
-Manual QA**, and complete the wizard. It explains the observed-draft-to-ready
-trigger before configuration. Saving returns to the automation list with the
-new watch disabled. The repository card's switch explicitly enables or pauses
-it; edit and remove behave like their CLI equivalents.
+In the control center, open **Automations → New automation**, choose **AI
+Manual QA**, and complete the wizard: repository, schedule, then a review that
+states the observed-draft-to-ready trigger. Saving returns to **Rules** with
+the new rule disabled. Its switch enables it after a confirmation or disables
+it at once; edit and remove behave like their CLI equivalents.
 
 The panel uses `GET /api/v1/qa-orders`, `POST`, `PUT` and `DELETE` on
 `/api/v1/qa-orders/{name}`, and `PUT /api/v1/qa-orders/{name}/enabled`. MCP
@@ -497,10 +509,11 @@ status. It follows `bf.workflow_id` to the workflow root's
 
 ## Run one review now
 
-Use **Runs → New run → Code Review** to choose an existing order and a PR/MR,
-**Review now** on a watch in the Code Review panel, the MCP tool
-`dispatch_review`, or the CLI. The New run flow creates no automation. A URL
-selects the watch by forge, host and repository. A change number needs the
+Use **Runs → New run → Code Review** to choose an existing automation and a
+PR/MR, **Review a change…** in a Code Review rule's menu under
+**Automations → Rules** (Preview is free; Start review spends tokens), the MCP
+tool `dispatch_review`, or the CLI. The New run flow creates no automation. A
+URL selects the automation by forge, host and repository. A change number needs the
 order name.
 
 ```bash

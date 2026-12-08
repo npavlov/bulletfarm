@@ -130,12 +130,12 @@ it("dispatches one-off Code Review through an existing order without creating an
   render(<NewRun onClose={() => undefined} onStarted={started} />);
 
   await chooseType("Code Review");
-  await user.selectOptions(await screen.findByRole("combobox", { name: /Review order/ }), "review-widgets");
+  await user.selectOptions(await screen.findByRole("combobox", { name: /Automation/ }), "review-widgets");
   await user.type(screen.getByRole("textbox", { name: /Pull or merge request/ }), "https://example.invalid/pull/7");
   expect(request.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
   await user.click(screen.getByRole("button", { name: "Review run" }));
   await user.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.getByRole("combobox", { name: /Review order/ })).toHaveValue("review-widgets");
+  expect(screen.getByRole("combobox", { name: /Automation/ })).toHaveValue("review-widgets");
   expect(screen.getByRole("textbox", { name: /Pull or merge request/ })).toHaveValue("https://example.invalid/pull/7");
   await user.click(screen.getByRole("button", { name: "Review run" }));
   await user.click(screen.getByRole("button", { name: "Start review" }));
@@ -147,14 +147,14 @@ it("dispatches one-off Code Review through an existing order without creating an
   expect(started).toHaveBeenCalledWith("review-new");
 });
 
-it("leads the operator to the first review order when none exists", async () => {
+it("leads the operator to the first Code Review automation when none exists", async () => {
   const closed = vi.fn();
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ orders: [] })));
   render(<NewRun onClose={closed} onStarted={() => undefined} />);
   await chooseType("Code Review");
-  await userEvent.click(await screen.findByRole("button", { name: "Configure Code Review" }));
+  await userEvent.click(await screen.findByRole("button", { name: "New Code Review automation" }));
   expect(closed).toHaveBeenCalledTimes(1);
-  expect(window.location.hash).toBe("#/automatizations/new/code-review");
+  expect(window.location.hash).toBe("#/automations/new/code-review");
 });
 
 it("keeps a skipped review in the dialog and explains why no run started", async () => {
@@ -166,7 +166,7 @@ it("keeps a skipped review in the dialog and explains why no run started", async
   render(<NewRun onClose={() => undefined} onStarted={started} />);
 
   await chooseType("Code Review");
-  await user.selectOptions(await screen.findByRole("combobox", { name: /Review order/ }), "review-widgets");
+  await user.selectOptions(await screen.findByRole("combobox", { name: /Automation/ }), "review-widgets");
   await user.type(screen.getByRole("textbox", { name: /Pull or merge request/ }), "7");
   await user.click(screen.getByRole("button", { name: "Review run" }));
   await user.click(screen.getByRole("button", { name: "Start review" }));

@@ -37,7 +37,7 @@ const runTypes = [
   },
   {
     kind: "review",
-    description: "Review one pull or merge request using an existing review order.",
+    description: "Review one pull or merge request using an existing Code Review automation.",
     result: "Verified findings recorded for the selected change.",
   },
 ] as const;
@@ -76,7 +76,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
       try {
         const response = await fetch(url, { signal: controller.signal });
         const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.message || `Could not read ${isQa ? "completed features" : "review orders"}.`);
+        if (!response.ok) throw new Error(body.message || `Could not read ${isQa ? "completed features" : "Code Review automations"}.`);
         if (controller.signal.aborted) return;
         if (isQa) {
           const list = body as components["schemas"]["RunList"];
@@ -120,7 +120,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
         url = `/api/v1/runs/${encodeURIComponent(selectedFeature.id)}/qa`;
         payload = {};
       } else if (kind === "review") {
-        if (!selectedOrder || !change.trim()) throw new Error("Choose a review order and a pull or merge request.");
+        if (!selectedOrder || !change.trim()) throw new Error("Choose a Code Review automation and a pull or merge request.");
         url = "/api/v1/reviews/dispatch";
         payload = { order: selectedOrder.name, change: change.trim(), dryRun: false };
       }
@@ -228,16 +228,16 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
         )}
         {stage === "details" && kind === "review" && (
           <>
-            {reading && <Loader label="Reading review orders" />}
+            {reading && <Loader label="Reading Code Review automations" />}
             {!reading && !readError && orders?.length === 0 && (
-              <EmptyState title="No review orders" action={<Button onClick={() => {
+              <EmptyState title="No automations" action={<Button onClick={() => {
                 onClose();
-                window.location.hash = "/automatizations/new/code-review";
-              }}>Configure Code Review</Button>}>Create a review order first, then use it for this one-off run without creating another automation.</EmptyState>
+                window.location.hash = "/automations/new/code-review";
+              }}>New Code Review automation</Button>}>Create a Code Review automation first; this one-off run uses its repository and reviewers without changing it.</EmptyState>
             )}
             {!!orders?.length && (
               <>
-                <Select label="Review order" placeholder="Choose an order" value={order} disabled={busy} onChange={setOrder}
+                <Select label="Automation" placeholder="Choose an automation" value={order} disabled={busy} onChange={setOrder}
                   options={orders.map(item => ({ value: item.name, label: `${item.name} — ${item.repository}` }))} required />
                 <TextField label="Pull or merge request" hint="Enter a positive change number or its full URL." value={change} onChange={setChange} disabled={busy} required />
               </>
@@ -260,7 +260,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
               { label: "Published revision", value: selectedFeature?.publishedHead, data: true },
             ] : [
               { label: "Run type", value: typeNames[kind] },
-              { label: "Review order", value: `${selectedOrder?.name} — ${selectedOrder?.repository}` },
+              { label: "Automation", value: `${selectedOrder?.name} — ${selectedOrder?.repository}` },
               { label: "Pull or merge request", value: change.trim(), data: true },
             ]} />
           </>

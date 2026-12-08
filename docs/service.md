@@ -82,7 +82,7 @@ installed is not an error. The log file is kept.
 ## Network access
 
 The control center listens on `127.0.0.1:7788` by default. To change the
-address for the next start, open **Network settings** at `/#/settings/network`
+address for the next start, open **Settings › Access** at `/#/settings/access`
 on the control center or run `bulletfarm network lan`. Both show the current
 and next address. LAN selects `0.0.0.0:7788`, which makes the listener
 reachable on every IPv4 interface. Requests from other devices require a paired-device token. To return to loopback, use `bulletfarm network
@@ -279,10 +279,11 @@ running during either operation. Reset preserves paired devices and the
 source records in gc, beads and harness transcripts. Only installed
 importers can recreate the corresponding derived rows.
 
-The panel's **Health** workspace at `/#/health` and MCP tools
-`back_up_database` and `reset_derived_history` use the same store. The former
-`/#/settings/maintenance` bookmark opens Health; there is no second Maintenance
-destination. Panel and MCP backups go into an owner-private `backups/`
+The panel's **Health** workspace (`/#/health/storage`, with **Back up
+database** in its header and **Reset derived history** on its Maintenance tab)
+and MCP tools `back_up_database` and `reset_derived_history` use the same
+store. The former `/#/settings/maintenance` bookmark opens
+`/#/health/maintenance`; there is no second Maintenance destination. Panel and MCP backups go into an owner-private `backups/`
 directory beside the active database. The response names the completed host
 file. Resetting history from the panel requires confirmation.
 

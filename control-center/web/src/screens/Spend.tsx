@@ -1,47 +1,99 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import type { components } from "../api/schema";
-import { Banner, Button, Chart, DataTable, Loader, Panel, Select, Stack } from "../design-system";
+import { freshnessOf, useResource } from "../api/resource";
+import {
+  Banner, Button, Chart, DataTable, FilterBar, Freshness, Grid, Link, PageHeader, Panel, Select, Stack, Stat, Text,
+  type DataTableColumn,
+} from "../design-system";
+import { replaceQuery } from "../routes";
+import { formatCost, formatTokens } from "./format";
+import { useReportFreshness } from "./pageFreshness";
 
 type Usage = components["schemas"]["UsageGroup"];
-const groups = [{value:"day", label:"Day (UTC)"}, {value:"track", label:"Track"}, {value:"role", label:"Role"}, {value:"model", label:"Model"}, {value:"run", label:"Runs and reviews"}];
-const money = new Intl.NumberFormat(undefined, {style:"currency", currency:"USD", maximumFractionDigits:6});
+type By = "day" | "track" | "role" | "model" | "run";
+const groups: readonly { value: By; label: string }[] = [
+  { value: "day", label: "Day (UTC)" }, { value: "track", label: "Track" }, { value: "role", label: "Role" },
+  { value: "model", label: "Model" }, { value: "run", label: "Run or review" },
+];
 
-export function Spend({ revision }: { revision: number }) {
-  const [group,setGroup] = useState("day");
-  const [run,setRun] = useState("");
-  const [rows,setRows] = useState<Usage[]>();
-  const [error,setError] = useState("");
-  const [reload,setReload] = useState(0);
-  const title = run ? `Units of ${run}` : (groups.find(g => g.value===group)?.label ?? group);
-  useEffect(() => {
-    const controller = new AbortController();
-    setRows(undefined); setError("");
-    const params = new URLSearchParams({group:run ? "unit" : group});
-    if (run) params.set("run",run);
-    async function load() {
-      const response = await fetch(`/api/v1/usage?${params}`,{signal:controller.signal});
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || "Could not read spend.");
-      if (!controller.signal.aborted) setRows(data);
-    }
-    load().catch((err: Error) => {if (!controller.signal.aborted) setError(err.message);});
-    return () => controller.abort();
-  },[group,run,revision,reload]);
-  return <Panel title="Recorded spend" actions={<Button size="sm" onClick={()=>setReload(n=>n+1)}>Refresh spend</Button>}><Stack>
-    <Select label="Break down by" options={groups} value={group} onChange={g=>{setGroup(g);setRun("");}} />
-    {run && <Button size="sm" onClick={()=>setRun("")}>Back to runs and reviews</Button>}
-    {error ? <Banner tone="bad">{error}</Banner> : rows ? <>
-      {group !== "run" && <Chart title={`Tokens by ${title}`} kind={group==="day" ? "line" : "stacked"} unit="tokens"
-        categories={rows.map(r=>r.label)} series={[
-          {name:"Input",values:rows.map(r=>r.input)}, {name:"Output",values:rows.map(r=>r.output)},
-          {name:"Cache read",values:rows.map(r=>r.cacheRead)}, {name:"Cache write",values:rows.map(r=>r.cacheWrite)}
-        ]} />}
-      <DataTable label={title} columns={[
-        {key:"label",label:title}, ...(group==="run" ? [{key:"track",label:"Track"}] : []),
-        {key:"tokens",label:"Tokens",numeric:true},{key:"cost",label:"Cost (USD)",numeric:true},
-        ...(group==="run" && !run ? [{key:"units",label:"Assignments"}] : []),
-      ]} rows={rows.map(r=>({...r,id:r.key||"unattributed", tokens:r.tokens.toLocaleString(),cost:r.costMicrousd==null ? "Unpriced" : money.format(r.costMicrousd/1_000_000),
-        units:r.key && <Button size="sm" onClick={()=>setRun(r.key)}>Units of {r.key}</Button>}))} empty="No measured usage." />
-    </> : <Loader label="Reading measured spend" />}
-  </Stack></Panel>;
+interface Row extends Usage {
+  id: string;
+}
+
+function percent(part: number, whole: number): string {
+  if (whole <= 0) return "0 %";
+  const value = (part / whole) * 100;
+  return `${value > 0 && value < 1 ? "<1" : Math.round(value)} %`;
+}
+
+function Totals({ rows }: { rows: readonly Usage[] }) {
+  const tokens = rows.reduce((sum, row) => sum + row.tokens, 0);
+  const priced = rows.filter(row => row.costMicrousd != null);
+  const cost = priced.reduce((sum, row) => sum + (row.costMicrousd ?? 0), 0);
+  const unpricedTokens = rows.filter(row => row.costMicrousd == null).reduce((sum, row) => sum + row.tokens, 0);
+  return <Stack gap={2}>
+    <Grid min="sm">
+      <Stat label="Tokens" value={formatTokens(tokens)} note="All recorded" />
+      <Stat label="Cost" value={priced.length > 0 ? formatCost(cost) : "Unpriced"} note="Priced responses only" />
+      <Stat label="Unpriced" value={percent(unpricedTokens, tokens)} note="Of recorded tokens" />
+    </Grid>
+    {unpricedTokens > 0 && <Text variant="small">Some tokens have no price. <Link href="#/guzzoline/prices">Add prices</Link> to cost them.</Text>}
+  </Stack>;
+}
+
+function chartFor(rows: readonly Usage[], title: string, by: By | "unit") {
+  return <Chart title={`Tokens by ${title}`} kind={by === "day" ? "line" : "stacked"} unit="tokens"
+    categories={rows.map(r => r.label)} series={[
+      { name: "Input", values: rows.map(r => r.input) }, { name: "Output", values: rows.map(r => r.output) },
+      { name: "Cache read", values: rows.map(r => r.cacheRead) }, { name: "Cache write", values: rows.map(r => r.cacheWrite) },
+    ]} />;
+}
+
+/** Guzzoline › Spend: totals, a chart and a table of recorded tokens and cost, broken down by the choice in the address. */
+export function Spend({ query = "" }: { query?: string }) {
+  const by = (groups.find(g => g.value === new URLSearchParams(query).get("by"))?.value ?? "day") as By;
+  const usage = useResource<Usage[]>(`/api/v1/usage?group=${by}`, { failure: "Could not read spend." });
+  useReportFreshness([usage], "spend could not be read");
+  const title = groups.find(g => g.value === by)?.label ?? by;
+  const rows = useMemo<Row[]>(() => (usage.data ?? []).map(r => ({ ...r, id: r.key || "unattributed" })), [usage.data]);
+  const columns: DataTableColumn<Row>[] = [
+    { key: "label", label: title, sortable: true, render: r => by === "run" && r.key
+      ? <Link href={`#/guzzoline/runs/${encodeURIComponent(r.key)}`}>{r.label}</Link> : r.label },
+    ...(by === "run" ? [{ key: "track", label: "Track", hideBelow: "narrow" as const }] : []),
+    { key: "tokens", label: "Tokens", numeric: true, sortable: true, render: r => formatTokens(r.tokens) },
+    { key: "cost", label: "Cost (USD)", numeric: true, sortable: true, sortValue: r => r.costMicrousd ?? -1, render: r => formatCost(r.costMicrousd) },
+  ];
+  return <Stack>
+    {usage.error && !usage.data && <Banner tone="bad" detail={usage.error.detail}
+      action={<Button size="sm" onClick={usage.refresh}>Retry</Button>}>{usage.error.message}</Banner>}
+    {usage.data && <Totals rows={usage.data} />}
+    {usage.data && by !== "run" && usage.data.length > 0 && <Panel>{chartFor(usage.data, title, by)}</Panel>}
+    {(usage.data || !usage.error) && <DataTable label={`Spend by ${title}`} density="compact" loading={!usage.data} rows={rows} columns={columns}
+      empty="No measured usage yet. Spend appears once an agent's responses are recorded."
+      toolbar={<FilterBar summary={usage.data ? `${rows.length} ${rows.length === 1 ? "row" : "rows"}` : undefined}>
+        <Select label="Break down by" options={groups} value={by} onChange={value => replaceQuery("guzzoline/spend", { by: value === "day" ? undefined : value })} />
+      </FilterBar>} />}
+  </Stack>;
+}
+
+/** One run's spend, unit by unit: reached from Spend › Run or review. */
+export function RunSpend({ id }: { id: string }) {
+  const usage = useResource<Usage[]>(`/api/v1/usage?group=unit&run=${encodeURIComponent(id)}`, { failure: "Could not read this run's spend." });
+  const fresh = freshnessOf([usage], "spend could not be read");
+  const rows = useMemo<Row[]>(() => (usage.data ?? []).map(r => ({ ...r, id: r.key || "unattributed" })), [usage.data]);
+  return <Stack gap={5}>
+    <PageHeader title={id} titleFace="text" back={{ label: "Guzzoline", href: "#/guzzoline/spend?by=run" }}
+      meta={<Text as="span" variant="small">Spend by unit · <Link href={`#/runs/${encodeURIComponent(id)}`}>Open run</Link></Text>}
+      freshness={fresh ? <Freshness {...fresh} /> : undefined} />
+    {usage.error && !usage.data && <Banner tone="bad" detail={usage.error.detail}
+      action={<Button size="sm" onClick={usage.refresh}>Retry</Button>}>{usage.error.message}</Banner>}
+    {usage.data && <Totals rows={usage.data} />}
+    {usage.data && usage.data.length > 0 && <Panel>{chartFor(usage.data, "unit", "unit")}</Panel>}
+    {(usage.data || !usage.error) && <DataTable label={`Units of ${id}`} density="compact" loading={!usage.data} rows={rows} columns={[
+      { key: "label", label: "Unit", sortable: true },
+      { key: "track", label: "Track", hideBelow: "narrow" },
+      { key: "tokens", label: "Tokens", numeric: true, sortable: true, render: r => formatTokens(r.tokens) },
+      { key: "cost", label: "Cost (USD)", numeric: true, sortable: true, sortValue: r => r.costMicrousd ?? -1, render: r => formatCost(r.costMicrousd) },
+    ]} empty="No measured usage for this run." />}
+  </Stack>;
 }

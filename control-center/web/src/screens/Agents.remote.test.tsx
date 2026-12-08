@@ -1,6 +1,7 @@
 // @vitest-environment-options {"url":"http://192.0.2.20:7788/"}
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { renderWithToasts as render } from "../test/render";
 import { AgentSession } from "./Agents";
 
 afterEach(() => vi.unstubAllGlobals());

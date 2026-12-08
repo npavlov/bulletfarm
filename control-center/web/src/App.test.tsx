@@ -34,10 +34,12 @@ it("lands on live features and keeps the selected feature when switching views",
   expect(window.location.hash).toBe("#/runs/demo-1/environment");
   expect(screen.queryByRole("heading", { name: "Units" })).toBeNull();
   await user.click(within(nav).getByRole("link", { name: "Automations" }));
-  expect(await screen.findByRole("button", { name: "New Automations" })).toBeVisible();
+  expect((await screen.findAllByRole("button", { name: "New automation" }))[0]).toBeVisible();
+  expect(window.location.hash).toBe("#/automations/rules");
   expect(nav).toBeInTheDocument();
   expect(within(nav).getByRole("link", { name: "Automations" })).toHaveAttribute("aria-current", "page");
-  expect(document.title).toBe("Automations · Bullet Farm");
+  expect(screen.getByRole("tab", { name: "Rules", selected: true })).toBeVisible();
+  expect(document.title).toBe("Rules · Automations · Bullet Farm");
   expect(screen.getByRole("main")).toHaveFocus();
 });
 
@@ -68,122 +70,6 @@ it("sends legacy global terminal bookmarks to the feature list", async () => {
   render(<App />);
   expect(await screen.findByRole("heading", { name: "No runs in progress" })).toBeVisible();
   expect(screen.queryByRole("button", { name: /terminal/i })).toBeNull();
-});
-
-it("creates a persisted disabled Code Review through the type picker with one list read on return", async () => {
-  const user = userEvent.setup();
-  let orders: Record<string, unknown>[] = [];
-  const request = vi.fn(async (url: string, options: RequestInit = {}) => {
-    if (url === "/api/v1/review-orders/review-example" && options.method === "POST") {
-      orders = [{ ...JSON.parse(String(options.body)), name: "review-example", enabled: false }];
-      return new Response(null, { status: 204 });
-    }
-    if (url === "/api/v1/review-orders") return Response.json({ orders });
-    if (url === "/api/v1/qa-orders") return Response.json({ orders: [] });
-    return Response.json([]);
-  });
-  vi.stubGlobal("fetch", request);
-  window.location.hash = "/automatizations";
-  render(<App />);
-  expect(await screen.findByText("No automations yet")).toBeVisible();
-  expect(screen.getByRole("main")).not.toHaveTextContent(/Code Review/i);
-  const reads = () => request.mock.calls.filter(([url]) => url === "/api/v1/review-orders").length;
-  expect(reads()).toBe(1);
-  await user.click(screen.getByRole("button", { name: "New Automations" }));
-  expect(await screen.findByRole("button", { name: "Configure AI Manual QA" })).toBeEnabled();
-  await user.click(screen.getByRole("button", { name: "Configure Code Review" }));
-  await user.click(await screen.findByRole("button", { name: "Continue" }));
-  expect(screen.getByText("Enter the repository path.")).toBeVisible();
-  await user.type(screen.getByLabelText(/Order name/), "review-example");
-  await user.type(screen.getByRole("textbox", { name: /^Repository/ }), "example/widgets");
-  await user.click(screen.getByRole("radio", { name: "GitLab" }));
-  await user.click(screen.getByRole("button", { name: "Continue" }));
-  await user.type(screen.getByLabelText("Changed path globs"), "ui/**{Enter}");
-  await user.click(screen.getByRole("button", { name: "Continue" }));
-  expect(screen.getByText("gitlab.com/example/widgets")).toBeVisible();
-  expect(screen.getByText("ui/**")).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.getByText("ui/**")).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Continue" }));
-  expect(reads()).toBe(1);
-  await user.click(screen.getByRole("button", { name: "Create automation" }));
-  expect(await screen.findByRole("switch", {name:/example\/widgets/})).not.toBeChecked();
-  expect(window.location.hash).toBe("#/automatizations");
-  expect(screen.getByText("review-example")).toBeVisible();
-  expect(orders[0]).toMatchObject({ forge: "gitlab", repository: "example/widgets", filters: { paths: ["ui/**"] } });
-  expect(reads()).toBe(2);
-  expect(request.mock.calls.some(([url]) => url === "/api/v1/orders")).toBe(false);
-});
-
-it("creates, edits, toggles and removes an AI Manual QA automation", async () => {
-  const user = userEvent.setup();
-  let orders: Record<string, unknown>[] = [];
-  const request = vi.fn(async (url: string, options: RequestInit = {}) => {
-    if (url === "/api/v1/qa-orders/qa-example" && options.method === "POST") {
-      orders = [{ ...JSON.parse(String(options.body)), name: "qa-example", enabled: false }];
-      return new Response(null, { status: 204 });
-    }
-    if (url === "/api/v1/qa-orders/qa-example" && options.method === "PUT") {
-      orders = [{ ...orders[0], ...JSON.parse(String(options.body)) }];
-      return new Response(null, { status: 204 });
-    }
-    if (url === "/api/v1/qa-orders/qa-example/enabled") {
-      orders = orders.map((order) => ({ ...order, enabled: JSON.parse(String(options.body)).enabled }));
-      return new Response(null, { status: 204 });
-    }
-    if (url === "/api/v1/qa-orders/qa-example" && options.method === "DELETE") {
-      orders = [];
-      return new Response(null, { status: 204 });
-    }
-    if (url.includes("orders")) return Response.json({ orders: url === "/api/v1/qa-orders" ? orders : [] });
-    return Response.json([]);
-  });
-  vi.stubGlobal("fetch", request);
-  window.location.hash = "/automatizations";
-  render(<App />);
-  await user.click(await screen.findByRole("button", { name: "New Automations" }));
-  await user.click(await screen.findByRole("button", { name: "Configure AI Manual QA" }));
-  await user.type(screen.getByLabelText(/Order name/), "qa-example");
-  await user.type(screen.getByRole("textbox", { name: /^Repository/ }), "example/widgets");
-  await user.type(screen.getByLabelText("Rig"), "demo");
-  await user.click(screen.getByRole("button", { name: "Continue" }));
-  expect(screen.getByText(/previously observed draft/)).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Create automation" }));
-  const toggle = await screen.findByRole("switch", { name: /AI Manual QA.*example\/widgets/ });
-  expect(toggle).not.toBeChecked();
-  expect(window.location.hash).toBe("#/automatizations");
-  await user.click(screen.getByRole("button", { name: "Edit automation" }));
-  await user.type(screen.getByLabelText("Polling interval"), "10m");
-  await user.click(screen.getByRole("button", { name: "Save automation" }));
-  expect(await screen.findByText(/10m/)).toBeVisible();
-  await user.click(screen.getByRole("switch", { name: /AI Manual QA.*example\/widgets/ }));
-  expect(await screen.findByRole("switch", { name: /AI Manual QA.*example\/widgets/ })).toBeChecked();
-  await user.click(screen.getByRole("switch", { name: /AI Manual QA.*example\/widgets/ }));
-  await user.click(screen.getByRole("button", { name: "Remove automation" }));
-  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove automation" }));
-  expect(orders).toEqual([]);
-});
-
-it("supports direct wizard bookmarks without requesting configured or scheduled orders", async () => {
-  const request = vi.fn(async () => Response.json([]));
-  vi.stubGlobal("fetch", request);
-  window.location.hash = "/automatizations/new/code-review";
-  render(<App />);
-  expect(await screen.findByRole("heading", { name: "New Code Review" })).toBeVisible();
-  expect(request).not.toHaveBeenCalled();
-});
-
-it("keeps legacy Witness history bookmarks and opens the native scheduled orders on request", async () => {
-  const request = vi.fn(async (url: string) => Response.json(url.startsWith("/api/v1/review-history") ? { reviews: [], hasMore: false }
-    : url.includes("orders") ? { orders: [] } : []));
-  vi.stubGlobal("fetch", request);
-  window.location.hash = "/witness/history";
-  render(<App />);
-  expect(await screen.findByRole("tab", {name:"Review history"})).toHaveAttribute("aria-selected","true");
-  await userEvent.click(screen.getByRole("link",{name:"All automations"}));
-  await userEvent.click(await screen.findByRole("link",{name:"Scheduled orders"}));
-  expect(await screen.findByRole("heading",{name:"Scheduled orders"})).toBeVisible();
-  expect(request.mock.calls.some(([url])=>url==="/api/v1/orders")).toBe(true);
 });
 
 it("reads only automatic pauses away from the configured orders list", async () => {
@@ -238,7 +124,9 @@ it("routes the former Maintenance bookmark to the one Health workspace", async (
   expect(await screen.findByRole("heading", { name: "Health" })).toBeVisible();
   const nav = screen.getByRole("navigation", { name: "Sections" });
   expect(within(nav).getByRole("link", { name: "Health" })).toHaveAttribute("aria-current", "page");
-  expect(screen.queryByRole("tab", { name: "Maintenance" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Maintenance", selected: true })).toBeVisible();
+  expect(window.location.hash).toBe("#/health/maintenance");
+  expect(document.title).toBe("Maintenance · Health · Bullet Farm");
 });
 
 

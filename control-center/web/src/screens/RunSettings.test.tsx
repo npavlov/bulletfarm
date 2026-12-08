@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
+import { renderWithToasts as render } from "../test/render";
 import { RunSettings } from "./RunSettings";
 import { readDefaultRunMode, RUN_MODE_STORAGE_KEY } from "./runPreferences";
 
@@ -11,6 +12,7 @@ it("remembers the default design approval mode on this device", async () => {
   await user.click(screen.getByRole("radio", { name: "Automatic" }));
   expect(readDefaultRunMode()).toBe("automatic");
   expect(window.localStorage.getItem(RUN_MODE_STORAGE_KEY)).toBe("automatic");
+  expect(screen.getByText(/default to automatic design approval/)).toBeVisible();
   first.unmount();
   render(<RunSettings />);
   expect(screen.getByRole("radio", { name: "Automatic" })).toBeChecked();

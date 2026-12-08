@@ -1,0 +1,179 @@
+import { useMemo, useState } from "react";
+import { qaOrdersUrl, reviewOrdersUrl, type AutomationKind, type QaOrder, type ReviewOrder } from "../api/automations";
+import { useResource } from "../api/resource";
+import {
+  Banner, Button, DataTable, EmptyState, FilterBar, Menu, Pill, Row, Select, Stack, Switch, Text, useToast,
+  type DataTableColumn, type MenuItem,
+} from "../design-system";
+import { replaceQuery } from "../routes";
+import { disableAutomation } from "./automationActions";
+import { EnableAutomationDialog, RemoveAutomationDialog } from "./AutomationConfirm";
+import {
+  automationKindWords, automationTitle, forgeWord, repositoryName, reviewModeWords, triggerWords, type AutomationTarget,
+} from "./automationWords";
+import { CodeReviewWizard } from "./CodeReviewWizard";
+import { ManualQAWizard } from "./ManualQAWizard";
+import { useReportFreshness } from "./pageFreshness";
+import { ReviewChangeDialog } from "./ReviewChangeDialog";
+import { automationWord } from "./vocabulary";
+
+type StateFilter = "enabled" | "disabled" | "paused";
+
+interface RuleRow extends AutomationTarget {
+  id: string;
+  repo: string;
+  state: StateFilter;
+}
+
+interface View {
+  type?: AutomationKind;
+  state?: StateFilter;
+  q?: string;
+}
+
+function parseView(query: string): View {
+  const params = new URLSearchParams(query);
+  const type = params.get("type");
+  const state = params.get("state");
+  return {
+    type: type === "review" || type === "qa" ? type : undefined,
+    state: state === "enabled" || state === "disabled" || state === "paused" ? state : undefined,
+    q: params.get("q") || undefined,
+  };
+}
+
+function toRow(kind: AutomationKind, order: ReviewOrder | QaOrder): RuleRow {
+  const paused = kind === "review" && !order.enabled && Boolean((order as ReviewOrder).pauseReason);
+  return {
+    id: `${kind}:${order.name}`, kind, order, repo: repositoryName(order),
+    state: paused ? "paused" : order.enabled ? "enabled" : "disabled",
+  };
+}
+
+/** What the page asks the Rules tab to open: a creation wizard from its address. */
+export type RulesDialog = "new-review" | "new-qa" | undefined;
+
+/**
+ * Automations › Rules: every Code Review and AI Manual QA rule in one table,
+ * with filters in the address, the enable switch (which confirms), and a row
+ * menu for Review a change, Edit and Remove.
+ */
+export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
+  query: string;
+  dialog?: RulesDialog;
+  onCloseDialog: () => void;
+  onNew: () => void;
+}) {
+  const toast = useToast();
+  const view = useMemo(() => parseView(query), [query]);
+  const review = useResource<{ orders: ReviewOrder[] }>(reviewOrdersUrl, { failure: "Could not read the Code Review automations." });
+  const qa = useResource<{ orders: QaOrder[] }>(qaOrdersUrl, { failure: "Could not read the AI Manual QA automations." });
+  useReportFreshness([review, qa], "automations could not be read");
+  const [editing, setEditing] = useState<AutomationTarget>();
+  const [enabling, setEnabling] = useState<AutomationTarget>();
+  const [removing, setRemoving] = useState<AutomationTarget>();
+  const [reviewing, setReviewing] = useState<AutomationTarget>();
+  const [pending, setPending] = useState<string>();
+
+  const loaded = review.data !== undefined || qa.data !== undefined;
+  const rows = useMemo(() => [
+    ...(review.data?.orders ?? []).map(order => toRow("review", order)),
+    ...(qa.data?.orders ?? []).map(order => toRow("qa", order)),
+  ], [review.data, qa.data]);
+  const filtered = useMemo(() => {
+    const needle = (view.q ?? "").trim().toLowerCase();
+    return rows.filter(row => (!view.type || row.kind === view.type) && (!view.state || row.state === view.state)
+      && (!needle || [row.repo, row.order.name, row.order.description ?? ""].some(value => value.toLowerCase().includes(needle))));
+  }, [rows, view]);
+  const paused = rows.filter(row => row.state === "paused");
+  const filtering = Boolean(view.type || view.state || view.q);
+  const update = (patch: View) => replaceQuery("automations/rules", { ...view, ...patch });
+  const clear = () => replaceQuery("automations/rules", {});
+  const refresh = () => { review.refresh(); qa.refresh(); };
+
+  async function toggle(row: RuleRow, on: boolean) {
+    if (on) { setEnabling(row); return; }
+    setPending(row.id);
+    if (await disableAutomation(row, toast)) refresh();
+    setPending(undefined);
+  }
+
+  function menu(row: RuleRow): MenuItem[] {
+    return [
+      ...(row.kind === "review" ? [{ id: "review", label: "Review a change…", onSelect: () => setReviewing(row) }] : []),
+      { id: "edit", label: "Edit…", onSelect: () => setEditing(row) },
+      { id: "remove", label: "Remove automation…", tone: "danger" as const, onSelect: () => setRemoving(row) },
+    ];
+  }
+
+  const columns: DataTableColumn<RuleRow>[] = [
+    { key: "kind", label: "Type", sortable: true, sortValue: row => automationKindWords[row.kind],
+      render: row => automationKindWords[row.kind] },
+    { key: "repo", label: "Repository", sortable: true, render: row => <Stack gap={1}>
+      <Text as="span">{row.repo}</Text>
+      <Text as="span" variant="small">
+        {[forgeWord(row.order.forge), row.order.name, ...(row.kind === "review" ? [reviewModeWords((row.order as ReviewOrder).mode)] : [])].join(" · ")}
+      </Text>
+    </Stack> },
+    { key: "trigger", label: "Trigger", hideBelow: "narrow", render: row => <Text as="span" variant="small">{triggerWords(row.kind, row.order)}</Text> },
+    { key: "state", label: "Enabled", sortable: true, render: row => {
+      const state = automationWord(row.order.enabled, (row.order as ReviewOrder).pauseReason);
+      return <Row gap={2} wrap={false}>
+        <Switch label="" accessibleLabel={`Enabled: ${automationTitle(row)}`} checked={row.order.enabled}
+          stateWords={{ on: "On", off: "Off" }} disabled={pending === row.id} onChange={on => void toggle(row, on)} />
+        {row.state === "paused" && <Pill tone={state.tone}>{state.word}</Pill>}
+      </Row>;
+    } },
+    { key: "actions", label: "Actions", render: row => <Menu label={`Actions for ${automationTitle(row)}`} items={menu(row)} size="sm" /> },
+  ];
+
+  const pauseBanner = paused.length === 1 && paused[0]
+    ? <Banner tone="bad" action={<Button size="sm" onClick={() => setEnabling(paused[0])}>Resume…</Button>}
+      detail={`bulletfarm order enable ${paused[0].order.name}`} detailLabel="CLI equivalent">
+      {automationTitle(paused[0])} is paused after {(paused[0].order as ReviewOrder).pauseReason}.
+    </Banner>
+    : paused.length > 1
+      ? <Banner tone="bad" action={view.state !== "paused" ? <Button size="sm" onClick={() => update({ state: "paused" })}>Show paused</Button> : undefined}>
+        {paused.length} Code Review automations are paused after repeated failures.
+      </Banner>
+      : null;
+
+  const failure = [review, qa].find(resource => resource.error && resource.data === undefined)?.error;
+
+  return <Stack>
+    {failure ? <Banner tone="bad" detail={failure.detail} action={<Button size="sm" onClick={refresh}>Retry</Button>}>{failure.message}</Banner> : pauseBanner}
+    {loaded && rows.length === 0 && !failure
+      ? <EmptyState title="No automations" icon="witness" action={<Button onClick={onNew}>New automation</Button>}>
+        Automations review pull and merge requests, or run AI Manual QA when a draft becomes ready for review.
+      </EmptyState>
+      : (loaded || !failure) && <DataTable label="Automation rules" density="compact" loading={!loaded} rows={filtered} columns={columns}
+        empty="No rules match these filters." emptyAction={filtering ? <Button size="sm" onClick={clear}>Clear filters</Button> : undefined}
+        toolbar={<FilterBar search={{ value: view.q ?? "", onChange: q => update({ q: q || undefined }), placeholder: "Repository or name", label: "Search automations" }}
+          summary={loaded ? (filtering ? `${filtered.length} of ${rows.length} rules` : `${rows.length} ${rows.length === 1 ? "rule" : "rules"}`) : undefined}
+          onClear={filtering ? clear : undefined}>
+          <Select label="Type" value={view.type ?? ""} onChange={type => update({ type: (type || undefined) as AutomationKind | undefined })}
+            options={[{ value: "", label: "All types" }, { value: "review", label: "Code Review" }, { value: "qa", label: "AI Manual QA" }]} />
+          <Select label="State" value={view.state ?? ""} onChange={state => update({ state: (state || undefined) as StateFilter | undefined })}
+            options={[{ value: "", label: "Any state" }, { value: "enabled", label: "Enabled" }, { value: "disabled", label: "Disabled" }, { value: "paused", label: "Paused" }]} />
+        </FilterBar>} />}
+    {dialog === "new-review" && <CodeReviewWizard onClose={onCloseDialog} onSaved={(name, settings, enable) => {
+      toast.show("ok", `Code Review automation ${name} created, disabled.`);
+      onCloseDialog();
+      refresh();
+      if (enable) setEnabling({ kind: "review", order: { ...settings, name, enabled: false } });
+    }} />}
+    {dialog === "new-qa" && <ManualQAWizard onClose={onCloseDialog} onSaved={(name, settings, enable) => {
+      toast.show("ok", `AI Manual QA automation ${name} created, disabled.`);
+      onCloseDialog();
+      refresh();
+      if (enable) setEnabling({ kind: "qa", order: { ...settings, name, enabled: false } });
+    }} />}
+    {editing?.kind === "review" && <CodeReviewWizard order={editing.order as ReviewOrder} onClose={() => setEditing(undefined)}
+      onSaved={() => { toast.show("ok", `${automationTitle(editing)} saved.`); setEditing(undefined); refresh(); }} />}
+    {editing?.kind === "qa" && <ManualQAWizard order={editing.order} onClose={() => setEditing(undefined)}
+      onSaved={() => { toast.show("ok", `${automationTitle(editing)} saved.`); setEditing(undefined); refresh(); }} />}
+    {enabling && <EnableAutomationDialog target={enabling} onClose={() => setEnabling(undefined)} onEnabled={refresh} />}
+    {removing && <RemoveAutomationDialog target={removing} onClose={() => setRemoving(undefined)} onRemoved={refresh} />}
+    {reviewing && <ReviewChangeDialog order={reviewing.order.name} repository={repositoryName(reviewing.order)} onClose={() => setReviewing(undefined)} />}
+  </Stack>;
+}

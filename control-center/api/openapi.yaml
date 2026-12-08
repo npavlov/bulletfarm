@@ -624,15 +624,15 @@ paths:
     get:
       operationId: listReviewOrders
       tags: [orders]
-      summary: Review watches, including disabled and automatically paused orders.
+      summary: Code Review automations (review orders), including disabled and automatically paused ones.
       parameters:
         - name: pausedOnly
           in: query
-          description: Limit the result to auto-paused watches.
+          description: Limit the result to automatically paused automations.
           schema: { type: boolean }
       responses:
         "200":
-          description: Watch status from the city's order files.
+          description: Automation status from the city's order files.
           content:
             application/json:
               schema:
@@ -663,7 +663,7 @@ paths:
         "204":
           description: Order created.
         "400":
-          description: The watch or requested change is invalid.
+          description: The automation or requested change is invalid.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -682,7 +682,7 @@ paths:
         "204":
           description: Order edited.
         "400":
-          description: The watch or requested change is invalid.
+          description: The automation or requested change is invalid.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -696,7 +696,7 @@ paths:
         "204":
           description: Order removed.
         "400":
-          description: The watch or requested change is invalid.
+          description: The automation or requested change is invalid.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -711,7 +711,7 @@ paths:
     put:
       operationId: setReviewOrderEnabled
       tags: [orders]
-      summary: Enable or disable the watch.
+      summary: Enable or disable the automation.
       requestBody:
         required: true
         content:
@@ -725,7 +725,7 @@ paths:
         "204":
           description: Order updated.
         "400":
-          description: The watch or requested change is invalid.
+          description: The automation or requested change is invalid.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -735,10 +735,10 @@ paths:
     get:
       operationId: listQaOrders
       tags: [orders]
-      summary: AI Manual QA watches, including disabled orders.
+      summary: AI Manual QA automations (QA orders), including disabled ones.
       responses:
         "200":
-          description: Watch status from the city's validated QA order files.
+          description: Automation status from the city's validated QA order files.
           content:
             application/json:
               schema:
@@ -766,7 +766,7 @@ paths:
       responses:
         "204": { description: Order created. }
         "400":
-          description: The watch or requested change is invalid.
+          description: The automation or requested change is invalid.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -783,7 +783,7 @@ paths:
       responses:
         "204": { description: Order edited. }
         "400":
-          description: The watch or requested change is invalid.
+          description: The automation or requested change is invalid.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -795,7 +795,7 @@ paths:
       responses:
         "204": { description: Order removed. }
         "400":
-          description: The watch or requested change is invalid.
+          description: The automation or requested change is invalid.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -822,7 +822,7 @@ paths:
       responses:
         "204": { description: Order updated. }
         "400":
-          description: The watch or requested change is invalid.
+          description: The automation or requested change is invalid.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1897,7 +1897,7 @@ components:
     ReviewDispatchRequest:
       type: object
       properties:
-        order: { type: string, description: "Watch name. Required for a change number or a whole-order preview." }
+        order: { type: string, description: "Automation (order) name. Required for a change number or a whole-order preview." }
         change: { type: string, description: "Pull/merge request URL or a positive change number." }
         force: { type: boolean, default: false }
         dryRun: { type: boolean, default: false }
