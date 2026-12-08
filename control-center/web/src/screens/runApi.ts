@@ -1,6 +1,6 @@
-import { ApiError } from "../api/client";
+import { ApiError, apiError } from "../api/client";
 
-/** One call to the run API. Throws an ApiError carrying the server's message and the HTTP status. */
+/** One call to the run API. Throws an ApiError carrying the server's message and detail. */
 export async function runRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, init);
   let body: unknown = undefined;
@@ -9,10 +9,7 @@ export async function runRequest<T>(path: string, init?: RequestInit): Promise<T
   } catch {
     // An empty body is fine for a successful action.
   }
-  if (!response.ok) {
-    const message = body && typeof body === "object" && "message" in body ? String((body as { message: unknown }).message) : "";
-    throw new ApiError(message || `Request failed (HTTP ${response.status}).`, response.status ?? 0);
-  }
+  if (!response.ok) throw apiError(response.status, body, "Request failed.");
   return body as T;
 }
 

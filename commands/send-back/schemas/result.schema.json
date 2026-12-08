@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "bulletfarm send-back --json",
+  "description": "Return a manual design to the Architect with a note. With --json the verb prints one JSON document on stdout, described in its help.md. This file declares that support to gc."
+}

@@ -29,7 +29,17 @@ begin
   raise OptionParser::InvalidArgument, '--no-tester is available only with --flow direct' if !tester && flow_kind != 'direct'
   raise OptionParser::InvalidArgument, 'invalid run id' if resume && !resume.match?(/\A[a-z0-9][a-z0-9-]*\z/)
   pack = File.expand_path('../..', __dir__)
-  checked(File.join(pack, 'bin/bulletfarm'), '--city', city, '--rig', name, 'preflight')
+  # Name only the failing checks: the passing ones are noise in a refusal.
+  report, preflight_err, = Open3.capture3(File.join(pack, 'bin/bulletfarm'), '--city', city, '--rig', name, 'preflight', '--json')
+  ready = begin
+    JSON.parse(report)
+  rescue JSON::ParserError
+    raise "preflight could not run: #{preflight_err.strip}"
+  end
+  unless ready['ready'] == true
+    failing = Array(ready['checks']).reject { |c| c['ok'] }.map { |c| "#{c['name']}: #{c['detail']}" }
+    raise "preflight failed: #{failing.empty? ? preflight_err.strip : failing.join('; ')}"
+  end
   gc = [ENV.fetch('GC_BIN', 'gc'), '--city', city, '--rig', name]
   bd = gc + ['bd']
   if resume
@@ -49,6 +59,9 @@ begin
     revision = checked('git', '-C', rig, 'rev-parse', "refs/remotes/origin/#{target}^{commit}")
     start = revision
     spec = RunSpec.new(rig, ARGV.first, revision)
+    # The run's worktree reads the profile committed at its pinned commit.
+    # Refuse before recording a run that could never prepare.
+    checked('/bin/bash', File.join(pack, 'lib/profile.sh'), 'confirmed-at', city, name, rig, revision)
     ref = spec.reference
     attrs = {'bf.rig' => name, 'bf.flow' => flow_kind, 'bf.mode' => mode,
              'bf.phase' => 'preparing', 'bf.plan_generation' => (flow_kind == 'full' ? '1' : '0'),
@@ -102,6 +115,9 @@ rescue OptionParser::ParseError => e
   exit 2
 rescue StandardError => e
   warn "dispatch: #{e.message}"
-  warn "Resume with bulletfarm dispatch --resume #{run}" if defined?(run) && run
+  if defined?(run) && run
+    warn "dispatch: run #{run} did not start. Resume with bulletfarm dispatch --resume #{run}, " \
+         "or abort it with bulletfarm abort #{run}"
+  end
   exit 1
 end

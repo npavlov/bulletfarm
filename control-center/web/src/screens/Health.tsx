@@ -219,6 +219,9 @@ function ReadinessTab({ health }: { health: Resource<HealthRead> }) {
     { id: "gc", check: "Gas City (gc)", status: read.gc.ok ? "ok" : "unavailable",
       detail: read.gc.version ? `gc ${read.gc.version}${read.gc.ok ? "" : ` · ${read.gc.detail ?? ""}`}` : read.gc.detail || "No version reported",
       fix: read.gc.ok ? "—" : "Install or upgrade gc to the version in pack.toml, then run gc bulletfarm preflight." },
+    { id: "city", check: "Gas City reads", status: read.city.ok ? "ok" : "unavailable",
+      detail: read.city.detail || (read.city.ok ? "The city answered a read" : "Not checked"),
+      fix: read.city.ok ? "—" : "Start the city with gc start, check that its controller and bead stores are running, then retry." },
     { id: "sqlite", check: "SQLite store", status: read.store.ok ? "ok" : "unavailable",
       detail: read.store.detail || "Connection is responding", fix: read.store.ok ? "—" : "Check the database file and restart the control center." },
     { id: "storage", check: "Storage read", status: read.storage.status, detail: read.storage.status === "ok" ? "All measurements read" : "Some measurements are unavailable; see Storage.",
@@ -256,7 +259,7 @@ export function Health({ tab = "storage" }: { tab?: HealthTab }) {
       setBackingUp(false);
     }
   }
-  const failing = health.data ? [health.data.gc.ok, health.data.store.ok, health.data.storage.status === "ok"].filter(ok => !ok).length : 0;
+  const failing = health.data ? [health.data.gc.ok, health.data.city.ok, health.data.store.ok, health.data.storage.status === "ok"].filter(ok => !ok).length : 0;
   const tabs: { id: HealthTab; label: string; count?: number }[] = [
     { id: "storage", label: "Storage" },
     { id: "maintenance", label: "Maintenance" },

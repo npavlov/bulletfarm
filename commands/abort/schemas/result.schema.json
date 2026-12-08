@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "bulletfarm abort --json",
+  "description": "Abort a feature run, Code Review review or Manual QA run. With --json the verb prints one JSON document on stdout, described in its help.md. This file declares that support to gc."
+}

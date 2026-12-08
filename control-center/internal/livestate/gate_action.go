@@ -3,7 +3,6 @@ package livestate
 import (
 	"context"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -19,7 +18,7 @@ func (c *Client) GateAction(ctx context.Context, run, gate, action, actor, reaso
 	var out apigen.GateActionResult
 	if !runName.MatchString(run) || !gateID.MatchString(gate) || actor == "" ||
 		(action != "retry" && action != "skip") || (action == "skip" && (strings.TrimSpace(reason) == "" || len(reason) > 2048)) {
-		return out, fmt.Errorf("%w: expected a run, gate and operator; skipping also requires a reason", ErrGateAction)
+		return out, rejected(ErrGateAction, "expected a run, gate and operator; skipping also requires a reason")
 	}
 	args := append(c.rigArgs(), "bulletfarm", action+"-gate", run, gate, "--operator", actor)
 	if action == "skip" {
@@ -29,7 +28,7 @@ func (c *Client) GateAction(ctx context.Context, run, gate, action, actor, reaso
 	err := c.runJSON(ctx, "gc bulletfarm "+action+"-gate", &out, append(args, "--json")...)
 	var failure *gcexec.ExitError
 	if errors.As(err, &failure) && failure.ExitCode == 1 && strings.Contains(failure.Stderr, "gate action:") {
-		return out, fmt.Errorf("%w: %s", ErrGateAction, strings.TrimSpace(failure.Stderr))
+		return out, refused(ErrGateAction, "Could not "+action+" the gate", "gc bulletfarm "+action+"-gate", failure)
 	}
 	if err == nil && (out.GateId != gate || out.RunId != run || out.Action != action || out.Attempt < 1 || out.Outcome == "" || out.Operator == "") {
 		err = asUpstream("gate action", errors.New("invalid gate action result"))

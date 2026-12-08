@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
 )
 
 func (a *api) environment(ctx context.Context, action, id, scope string) (apigen.RunEnvironment, error) {
@@ -27,6 +28,9 @@ func (a *api) GetRunEnvironment(ctx context.Context, req apigen.GetRunEnvironmen
 
 func (a *api) StartRunEnvironment(ctx context.Context, req apigen.StartRunEnvironmentRequestObject) (apigen.StartRunEnvironmentResponseObject, error) {
 	state, err := a.environment(ctx, "start", req.RunId, req.Params.Scope)
+	if errors.Is(err, livestate.ErrPreviewUnavailable) {
+		return apigen.StartRunEnvironment409JSONResponse(actionProblem("preview_unavailable", err)), nil
+	}
 	if up, ok := upstream(err); ok {
 		return apigen.StartRunEnvironment502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(up)}, nil
 	}

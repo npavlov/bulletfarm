@@ -228,12 +228,17 @@ it("explains a design that does not exist yet instead of leaving the tab blank",
 
 it("keeps the decision dialog open with the server's reason when approval fails", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/approve")
-    ? Response.json({ message: "The design changed since it was reviewed." }, { status: 409 })
+    ? Response.json({ error: "design_rejected", message: "The design changed since it was reviewed.",
+      detail: "gc bulletfarm approve: exit status 1\ndesign: digest mismatch" }, { status: 400 })
     : Response.json({ run_id: "bf-run", phase: "awaiting_approval", content: "# Design", sha256: "a", plan_generation: 1 })));
   const user = userEvent.setup();
   renderWithToasts(<RunDesign run="bf-run" />);
   await user.click(await screen.findByRole("button", { name: "Approve design" }));
   await user.click(screen.getByRole("button", { name: "Approve and start" }));
   const dialog = screen.getByRole("dialog", { name: "Approve the design?" });
-  expect(await within(dialog).findByRole("alert")).toHaveTextContent("The design changed since it was reviewed.");
+  const alert = await within(dialog).findByRole("alert");
+  expect(alert).toHaveTextContent("The design changed since it was reviewed.");
+  expect(within(alert).getByText(/digest mismatch/)).not.toBeVisible();
+  await user.click(within(alert).getByText("Technical details"));
+  expect(within(alert).getByText(/digest mismatch/)).toBeVisible();
 });

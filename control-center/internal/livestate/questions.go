@@ -3,7 +3,6 @@ package livestate
 import (
 	"context"
 	"errors"
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -20,19 +19,19 @@ var questionID = regexp.MustCompile(`^q[1-5]$`)
 func (c *Client) RunQuestions(ctx context.Context, id string, answers *apigen.QuestionAnswers, by string) (apigen.RunQuestions, error) {
 	var out apigen.RunQuestions
 	if !runName.MatchString(id) {
-		return out, fmt.Errorf("%w: invalid run ID", ErrDesignAction)
+		return out, rejected(ErrDesignAction, "invalid run ID")
 	}
 	args := c.rigArgs("bulletfarm", "questions", id)
-	label := "gc bulletfarm questions"
+	label, lead := "gc bulletfarm questions", "Could not read the questions"
 	if answers != nil {
 		if len(answers.Answers) == 0 && !answers.Defaults {
-			return out, fmt.Errorf("%w: give at least one answer or accept the defaults", ErrDesignAction)
+			return out, rejected(ErrDesignAction, "give at least one answer or accept the defaults")
 		}
 		args = c.rigArgs("bulletfarm", "answer", id)
 		ids := make([]string, 0, len(answers.Answers))
 		for key := range answers.Answers {
 			if !questionID.MatchString(key) {
-				return out, fmt.Errorf("%w: unknown question %q", ErrDesignAction, key)
+				return out, rejectedf(ErrDesignAction, "unknown question %q", key)
 			}
 			ids = append(ids, key)
 		}
@@ -46,13 +45,13 @@ func (c *Client) RunQuestions(ctx context.Context, id string, answers *apigen.Qu
 			args = append(args, "--defaults")
 		}
 		args = append(args, "--by", by)
-		label = "gc bulletfarm answer"
+		label, lead = "gc bulletfarm answer", "Could not record the answers"
 	}
 	err := c.runJSON(ctx, label, &out, append(args, "--json")...)
 	var exit *gcexec.ExitError
 	if errors.As(err, &exit) && (exit.ExitCode == 1 || exit.ExitCode == 2) &&
 		(strings.Contains(exit.Stderr, "design:") || strings.Contains(exit.Stderr, "answer:")) {
-		return out, fmt.Errorf("%w: %s", ErrDesignAction, strings.TrimSpace(exit.Stderr))
+		return out, refused(ErrDesignAction, lead, label, exit)
 	}
 	if err == nil && out.RunId != id {
 		return out, asUpstream("questions", errors.New("unexpected questions state"))

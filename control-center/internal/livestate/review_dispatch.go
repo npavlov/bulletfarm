@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
@@ -18,18 +17,18 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 	if in.Settings != nil {
 		// Unsaved settings are only ever previewed: nothing is started or saved.
 		if !in.DryRun || in.Change != "" || in.Force {
-			return result, fmt.Errorf("%w: settings can only be previewed, without a change or force", ErrReviewTarget)
+			return result, rejected(ErrReviewTarget, "settings can only be previewed, without a change or force")
 		}
 		if in.Settings.Repository == "" || !in.Settings.Forge.Valid() {
-			return result, fmt.Errorf("%w: choose a forge and repository", ErrReviewTarget)
+			return result, rejected(ErrReviewTarget, "choose a forge and repository")
 		}
 	} else if in.Change == "" && (!in.DryRun || in.Order == "" || in.Force) || strings.HasPrefix(in.Change, "-") {
-		return result, fmt.Errorf("%w: choose a change or preview a named order", ErrReviewTarget)
+		return result, rejected(ErrReviewTarget, "choose a change or preview a named order")
 	}
 	args := []string{"bulletfarm", "review"}
 	if in.Order != "" {
 		if !reviewName.MatchString(in.Order) {
-			return result, fmt.Errorf("%w: invalid order name", ErrReviewTarget)
+			return result, rejected(ErrReviewTarget, "invalid order name")
 		}
 		args = append(args, "--order", in.Order)
 	}
@@ -54,7 +53,11 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 	err := c.runJSON(ctx, op, &result, args...)
 	var exit *gcexec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode == 2 {
-		return result, fmt.Errorf("%w: %s", ErrReviewTarget, strings.TrimSpace(exit.Stderr))
+		lead := "Could not start the review"
+		if in.DryRun {
+			lead = "Could not preview the review"
+		}
+		return result, refused(ErrReviewTarget, lead, op, exit)
 	}
 	if err == nil && (!result.Status.Valid() || result.Changes == nil || result.Order == "") {
 		return result, asUpstream(op, errors.New("incomplete review dispatch result"))

@@ -29,3 +29,17 @@ it("starts the local build, and stops it only after confirming its isolated data
   expect(await screen.findByRole("button", { name: "Start local build" })).toBeVisible();
   expect(fetch.mock.calls.every(([url]) => url === "/api/v1/runs/bf-one/environment")).toBe(true);
 });
+
+it("names why a local build cannot start, with the command output behind Technical details", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PUT"
+    ? Response.json({ error: "preview_unavailable", message: "Could not start the local build: the confirmed profile has no preview configuration.",
+      detail: "gc bulletfarm env start: exit status 1\nbulletfarm: env: the confirmed profile has no preview configuration" }, { status: 409 })
+    : Response.json({ runId: "bf-one", state: "stopped", log: "", message: "", url: "" })));
+  const user = userEvent.setup();
+  renderWithToasts(<RunEnvironment run="bf-one" title="Export records" />);
+  await user.click(await screen.findByRole("button", { name: "Start local build" }));
+  expect(await screen.findByText("Could not start the local build: the confirmed profile has no preview configuration.")).toBeVisible();
+  expect(screen.queryByText(/Gas City did not complete/)).toBeNull();
+  await user.click(screen.getByText("Technical details"));
+  expect(screen.getByText(/exit status 1/)).toBeVisible();
+});

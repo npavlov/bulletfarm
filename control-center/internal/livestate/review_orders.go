@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 
@@ -49,13 +48,13 @@ var reviewName = regexp.MustCompile(`^review-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$
 // command used by the CLI. Arguments are passed directly to the process.
 func (c *Client) ChangeReviewOrder(ctx context.Context, action, name string, settings *apigen.ReviewOrderSettings) error {
 	if !reviewName.MatchString(name) {
-		return fmt.Errorf("%w: expected a review- name with lowercase letters, digits or hyphens", ErrInvalidReviewOrder)
+		return rejected(ErrInvalidReviewOrder, "expected a review- name with lowercase letters, digits or hyphens")
 	}
 	args := []string{"bulletfarm", "order", action, name}
 	switch action {
 	case "create", "edit":
 		if settings == nil || settings.Repository == "" || !settings.Forge.Valid() {
-			return fmt.Errorf("%w: choose a forge and repository", ErrInvalidReviewOrder)
+			return rejected(ErrInvalidReviewOrder, "choose a forge and repository")
 		}
 		data, err := json.Marshal(settings)
 		if err != nil {
@@ -64,14 +63,14 @@ func (c *Client) ChangeReviewOrder(ctx context.Context, action, name string, set
 		args = append(args, "--settings", string(data))
 	case "enable", "disable", "remove":
 	default:
-		return fmt.Errorf("%w: unknown action", ErrInvalidReviewOrder)
+		return rejected(ErrInvalidReviewOrder, "unknown action")
 	}
 	_, err := c.run(ctx, "gc bulletfarm order "+action, args...)
 	var exit *gcexec.ExitError
 	if errors.As(err, &exit) && (exit.ExitCode == 1 || exit.ExitCode == 2) {
 		message := strings.TrimSpace(exit.Stderr)
 		if strings.Contains(message, "order:") || strings.Contains(message, ".toml:") {
-			return fmt.Errorf("%w: %s", ErrInvalidReviewOrder, message)
+			return refused(ErrInvalidReviewOrder, "Could not "+action+" the automation", "gc bulletfarm order "+action, exit)
 		}
 	}
 	return err

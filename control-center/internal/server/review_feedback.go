@@ -20,7 +20,7 @@ func (a *api) ListReviewFeedback(ctx context.Context, req apigen.ListReviewFeedb
 	}
 	result, err := source.ListReviewFeedback(ctx, req.RunId)
 	if errors.Is(err, livestate.ErrReviewFeedback) {
-		return apigen.ListReviewFeedback409JSONResponse{Error: "feedback_unavailable", Message: err.Error()}, nil
+		return apigen.ListReviewFeedback409JSONResponse(actionProblem("feedback_unavailable", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.ListReviewFeedback502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -38,7 +38,7 @@ func (a *api) ApplyReviewFeedback(ctx context.Context, req apigen.ApplyReviewFee
 	}
 	result, err := source.ApplyReviewFeedback(ctx, req.RunId, *req.Body)
 	if errors.Is(err, livestate.ErrReviewFeedback) {
-		return apigen.ApplyReviewFeedback409JSONResponse{Error: "invalid_feedback", Message: err.Error()}, nil
+		return apigen.ApplyReviewFeedback409JSONResponse(actionProblem("invalid_feedback", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.ApplyReviewFeedback502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil

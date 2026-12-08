@@ -1353,6 +1353,10 @@ type Error struct {
 
 	// Message One short sentence for a person, such as "Gas City could not be read."
 	Message string `json:"message"`
+
+	// RunId A run the failed action left behind: dispatch recorded it but could
+	// not start it. Resume it with resumeRun or abort it with abortRun.
+	RunId string `json:"runId,omitempty"`
 }
 
 // ExecutionUsage defines model for ExecutionUsage.
@@ -1415,6 +1419,10 @@ type GateActionResult struct {
 
 // Health defines model for Health.
 type Health struct {
+	// City A read of the city's live state through gc (one bead from the
+	// rig's store). gc can answer its version while every read of the
+	// city fails; this is the check that notices.
+	City   DependencyStatus `json:"city"`
 	Gc     DependencyStatus `json:"gc"`
 	Status HealthStatus     `json:"status"`
 
@@ -2785,6 +2793,9 @@ type ServerInterface interface {
 	// Read the clarifying questions asked before the design or the code, with any answers.
 	// (GET /api/v1/runs/{runId}/questions)
 	GetRunQuestions(w http.ResponseWriter, r *http.Request, runId string)
+	// Finish starting a feature run that was recorded but did not start.
+	// (POST /api/v1/runs/{runId}/resume)
+	ResumeRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Read authored comments on the run's original published change.
 	// (GET /api/v1/runs/{runId}/review-feedback)
 	ListReviewFeedback(w http.ResponseWriter, r *http.Request, runId string)
@@ -4612,6 +4623,39 @@ func (siw *ServerInterfaceWrapper) GetRunQuestions(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ResumeRun operation middleware
+func (siw *ServerInterfaceWrapper) ResumeRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeRun(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListReviewFeedback operation middleware
 func (siw *ServerInterfaceWrapper) ListReviewFeedback(w http.ResponseWriter, r *http.Request) {
 
@@ -5114,6 +5158,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.ListManualQaReports)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/qa", wrapper.StartManualQa)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/questions", wrapper.GetRunQuestions)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/resume", wrapper.ResumeRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/review-feedback", wrapper.ListReviewFeedback)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/review-feedback", wrapper.ApplyReviewFeedback)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/rework", wrapper.ReworkRun)
@@ -6744,6 +6789,15 @@ func (response StartRunEnvironment200JSONResponse) VisitStartRunEnvironmentRespo
 	return json.NewEncoder(w).Encode(response)
 }
 
+type StartRunEnvironment409JSONResponse Error
+
+func (response StartRunEnvironment409JSONResponse) VisitStartRunEnvironmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type StartRunEnvironment502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response StartRunEnvironment502JSONResponse) VisitStartRunEnvironmentResponse(w http.ResponseWriter) error {
@@ -6916,6 +6970,41 @@ func (response GetRunQuestions400JSONResponse) VisitGetRunQuestionsResponse(w ht
 type GetRunQuestions502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response GetRunQuestions502JSONResponse) VisitGetRunQuestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ResumeRunRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type ResumeRunResponseObject interface {
+	VisitResumeRunResponse(w http.ResponseWriter) error
+}
+
+type ResumeRun200JSONResponse DesignActionResult
+
+func (response ResumeRun200JSONResponse) VisitResumeRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ResumeRun400JSONResponse Error
+
+func (response ResumeRun400JSONResponse) VisitResumeRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ResumeRun502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ResumeRun502JSONResponse) VisitResumeRunResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
 
@@ -7413,6 +7502,9 @@ type StrictServerInterface interface {
 	// Read the clarifying questions asked before the design or the code, with any answers.
 	// (GET /api/v1/runs/{runId}/questions)
 	GetRunQuestions(ctx context.Context, request GetRunQuestionsRequestObject) (GetRunQuestionsResponseObject, error)
+	// Finish starting a feature run that was recorded but did not start.
+	// (POST /api/v1/runs/{runId}/resume)
+	ResumeRun(ctx context.Context, request ResumeRunRequestObject) (ResumeRunResponseObject, error)
 	// Read authored comments on the run's original published change.
 	// (GET /api/v1/runs/{runId}/review-feedback)
 	ListReviewFeedback(ctx context.Context, request ListReviewFeedbackRequestObject) (ListReviewFeedbackResponseObject, error)
@@ -9030,6 +9122,32 @@ func (sh *strictHandler) GetRunQuestions(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRunQuestionsResponseObject); ok {
 		if err := validResponse.VisitGetRunQuestionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeRun operation middleware
+func (sh *strictHandler) ResumeRun(w http.ResponseWriter, r *http.Request, runId string) {
+	var request ResumeRunRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResumeRun(ctx, request.(ResumeRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeRunResponseObject); ok {
+		if err := validResponse.VisitResumeRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

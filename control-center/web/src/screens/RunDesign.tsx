@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { apiError, problem, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import {
   Banner, Button, Checkbox, ConfirmDialog, DesignDecision, Dialog, Disclosure, EmptyState, KeyValue, Loader, Markdown, Mono, Panel, Pill,
@@ -16,8 +17,8 @@ async function request(run: string, verb: string, method: string, body?: object,
     headers: { ...(body && { "Content-Type": "application/json" }), ...(digest && { "X-Design-SHA256": digest }) },
     ...(body && { body: JSON.stringify(body) }),
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.message || `Request failed (HTTP ${response.status}).`);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw apiError(response.status, result, "Request failed.");
   return result;
 }
 
@@ -97,10 +98,10 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
   const [design, setDesign] = useState<Design>();
   const [draft, setDraft] = useState<string>();
   const [note, setNote] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   const [pending, setPending] = useState(false);
   const [confirm, setConfirm] = useState<"approve" | "send-back" | "save">();
-  const [dialogError, setDialogError] = useState("");
+  const [dialogError, setDialogError] = useState<Problem>();
   const [acknowledged, setAcknowledged] = useState(false);
   const [acknowledgeError, setAcknowledgeError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -113,10 +114,10 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
         const result = await request(run, "design", "GET", undefined, controller.signal);
         if (controller.signal.aborted) return;
         setDesign(result);
-        setError("");
+        setError(undefined);
         if (writingPhases.includes(result.phase)) timer = setTimeout(() => void read(), 5000);
       } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not read the design.");
+        if (!controller.signal.aborted) setError(problem(err, "Could not read the design."));
       }
     }
     void read();
@@ -145,7 +146,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
 
   async function change(verb: "design" | "approve" | "send-back") {
     setPending(true);
-    if (verb === "design") setError(""); else setDialogError("");
+    if (verb === "design") setError(undefined); else setDialogError(undefined);
     try {
       const body = verb === "design" ? { content: draft, sha256: design?.sha256 } : verb === "send-back" ? { note } : undefined;
       const result = await request(run, verb, verb === "design" ? "PUT" : "POST", body, undefined, verb === "approve" ? design?.sha256 : undefined);
@@ -160,9 +161,9 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
       setRevision(v => v + 1);
       onChanged?.();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not update the design.";
+      const failure = problem(err, "Could not update the design.");
       // A failed save shows in the Decision panel, which offers to discard the edits and reload.
-      if (verb === "design") { setConfirm(undefined); setError(message); } else setDialogError(message);
+      if (verb === "design") { setConfirm(undefined); setError(failure); } else setDialogError(failure);
     } finally { setPending(false); }
   }
 
@@ -181,7 +182,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
   const lineCount = content ? content.trimEnd().split("\n").length : 0;
 
   function openApprove() {
-    setDialogError("");
+    setDialogError(undefined);
     setAcknowledged(false);
     setAcknowledgeError("");
     setConfirm("approve");
@@ -197,11 +198,11 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
 
   return <Stack gap={4}>
     <Panel title="Decision" actions={waiting && draft === undefined ? <>
-      <Button size="sm" disabled={pending} onClick={() => { setDialogError(""); setConfirm("send-back"); }}>Send back…</Button>
+      <Button size="sm" disabled={pending} onClick={() => { setDialogError(undefined); setConfirm("send-back"); }}>Send back…</Button>
       <Button size="sm" disabled={pending} onClick={() => setDraft(design?.content ?? "")}>Edit design</Button>
       <Button size="sm" tone="primary" disabled={pending || !design?.sha256} onClick={openApprove}>Approve design</Button>
     </> : undefined}>
-      {error && <Banner tone="bad" action={<Button size="sm" onClick={() => { setDraft(undefined); setError(""); setRevision(v => v + 1); }}>{draft === undefined ? "Reload design" : "Discard edits and reload"}</Button>}>{error}</Banner>}
+      {error && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={() => { setDraft(undefined); setError(undefined); setRevision(v => v + 1); }}>{draft === undefined ? "Reload design" : "Discard edits and reload"}</Button>}>{error.message}</Banner>}
       {!design && !error && <Loader label="Reading the design" />}
       {design && state && <>
         <Row gap={2}>
@@ -227,7 +228,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
         <TextField label="Design Markdown" type="multiline" data rows={20} value={draft} onChange={setDraft} disabled={pending} />
         <Row>
           <Button disabled={pending} onClick={() => setDraft(undefined)}>Cancel edits</Button>
-          <Button tone="primary" disabled={pending} onClick={() => { setDialogError(""); setConfirm("save"); }}>Save design…</Button>
+          <Button tone="primary" disabled={pending} onClick={() => { setDialogError(undefined); setConfirm("save"); }}>Save design…</Button>
         </Row>
       </> : <Disclosure summary={`Read the full design (${lineCount === 1 ? "1 line" : `${lineCount} lines`})`} defaultOpen={!hasDecision}>
         <Markdown source={documentSource} headingOffset={2} label="Technical design document" toc collapsible renderCode={renderCode} />
@@ -257,7 +258,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
             disabled={pending}
           />
         </>}
-        {dialogError && <Banner tone="bad" focusOnChange>{dialogError}</Banner>}
+        {dialogError && <Banner tone="bad" focusOnChange detail={dialogError.detail}>{dialogError.message}</Banner>}
       </Stack>
     </ConfirmDialog>}
     {confirm === "save" && <ConfirmDialog open title="Save the design?" confirmLabel="Save and start review" loading={pending}
@@ -278,7 +279,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
         <Text>Send the design for {title} back to the Architect? It writes a new revision, which is reviewed again before it returns to you.</Text>
         <TextField label="Revision note (optional)" type="multiline" rows={3} value={note} onChange={setNote} disabled={pending}
           hint="What to change. Left empty, the Architect revises the design as a whole." />
-        {dialogError && <Banner tone="bad" focusOnChange>{dialogError}</Banner>}
+        {dialogError && <Banner tone="bad" focusOnChange detail={dialogError.detail}>{dialogError.message}</Banner>}
       </Stack>
     </Dialog>}
   </Stack>;

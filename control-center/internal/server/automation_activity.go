@@ -38,7 +38,7 @@ func (a *api) runsByName(ctx context.Context, kind string) (map[string][]apigen.
 func (a *api) SweepReviewOrder(ctx context.Context, req apigen.SweepReviewOrderRequestObject) (apigen.SweepReviewOrderResponseObject, error) {
 	result, err := a.sweep(ctx, "review", req.Name)
 	if errors.Is(err, livestate.ErrInvalidReviewOrder) || errors.Is(err, livestate.ErrUnknownOrder) {
-		return apigen.SweepReviewOrder400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.SweepReviewOrder400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.SweepReviewOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
@@ -49,7 +49,7 @@ func (a *api) SweepReviewOrder(ctx context.Context, req apigen.SweepReviewOrderR
 func (a *api) SweepQaOrder(ctx context.Context, req apigen.SweepQaOrderRequestObject) (apigen.SweepQaOrderResponseObject, error) {
 	result, err := a.sweep(ctx, "qa", req.Name)
 	if errors.Is(err, livestate.ErrInvalidQaOrder) || errors.Is(err, livestate.ErrUnknownOrder) {
-		return apigen.SweepQaOrder400JSONResponse{Error: "invalid_order", Message: err.Error()}, nil
+		return apigen.SweepQaOrder400JSONResponse(actionProblem("invalid_order", err)), nil
 	}
 	if e, ok := upstream(err); ok {
 		return apigen.SweepQaOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil

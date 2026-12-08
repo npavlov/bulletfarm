@@ -74,6 +74,7 @@ func (a *api) GetHealth(ctx context.Context, _ apigen.GetHealthRequestObject) (a
 	} else {
 		h.Gc = apigen.DependencyStatus{Ok: true, Version: v}
 	}
+	h.City = a.cityHealth(ctx, h.Gc)
 
 	if a.store == nil {
 		h.Store = apigen.DependencyStatus{Ok: false, Detail: "store not open"}
@@ -93,10 +94,31 @@ func (a *api) GetHealth(ctx context.Context, _ apigen.GetHealthRequestObject) (a
 		h.Storage = unavailableStorage(detail)
 	}
 
-	if !h.Gc.Ok || !h.Store.Ok || h.Storage.Status != apigen.StorageOK {
+	if !h.Gc.Ok || !h.City.Ok || !h.Store.Ok || h.Storage.Status != apigen.StorageOK {
 		h.Status = apigen.Degraded
 	}
 	return apigen.GetHealth200JSONResponse(h), nil
+}
+
+// cityHealth reads the city's live state through gc. A gc that answers its
+// version can still fail every read (its controller or a store is down), and
+// then every live view fails while gc itself looks fine.
+func (a *api) cityHealth(ctx context.Context, gc apigen.DependencyStatus) apigen.DependencyStatus {
+	if gc.Version == "" {
+		return apigen.DependencyStatus{Ok: false, Detail: "Not checked: gc did not answer."}
+	}
+	reader, ok := a.source.(interface{ ReadCity(context.Context) error })
+	if !ok {
+		return apigen.DependencyStatus{Ok: true, Detail: "Not checked by this live-state source."}
+	}
+	if err := reader.ReadCity(ctx); err != nil {
+		var up *livestate.UpstreamError
+		if errors.As(err, &up) {
+			return apigen.DependencyStatus{Ok: false, Detail: "Gas City could not be read: " + upstreamDetail(up)}
+		}
+		return apigen.DependencyStatus{Ok: false, Detail: "Gas City could not be read: " + err.Error()}
+	}
+	return apigen.DependencyStatus{Ok: true, Detail: "The rig's bead store answered a read."}
 }
 
 func (a *api) ListRuns(ctx context.Context, req apigen.ListRunsRequestObject) (apigen.ListRunsResponseObject, error) {
@@ -188,6 +210,17 @@ func upstream(err error) (apigen.Error, bool) {
 		message = "Gas City could not be read."
 	}
 	return apigen.Error{Error: "gc_unavailable", Message: message, Detail: upstreamDetail(up)}, true
+}
+
+// actionProblem is the API body for an action that was refused: the
+// ActionError's one sentence and the verb's output kept apart, and the run a
+// failed dispatch left behind. Other errors keep their text as the message.
+func actionProblem(code string, err error) apigen.Error {
+	var action *livestate.ActionError
+	if errors.As(err, &action) {
+		return apigen.Error{Error: code, Message: action.Message, Detail: action.Detail, RunId: action.RunID}
+	}
+	return apigen.Error{Error: code, Message: err.Error()}
 }
 
 // readOp reports whether a gc operation only reads state ("gc bd list",

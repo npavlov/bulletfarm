@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { problem, type Problem } from "../api/client";
 import type { components } from "../api/schema";
 import {
   Banner, Button, ConfirmDialog, DataTable, EmptyState, KeyValue, Link, Loader, Mono, Panel, Pill, Stack, Text, useToast,
@@ -27,17 +28,17 @@ function failedCriteriaNote(report: Report): string {
 export function StartManualQADialog({ run, title = run, onClose, onStarted }: { run: string; title?: string; onClose(): void; onStarted?(report: Report): void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   async function start() {
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       const report = await runRequest<Report>(runPath(run, "qa"), { method: "POST" });
       toast.show("ok", `AI Manual QA of ${title} started${report?.qaRunId ? ` as run ${report.qaRunId}` : ""}.`);
       onStarted?.(report);
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(problem(e, "The Manual QA request failed."));
     } finally {
       setBusy(false);
     }
@@ -47,7 +48,7 @@ export function StartManualQADialog({ run, title = run, onClose, onStarted }: { 
     <Stack>
       <Text>Start AI Manual QA of {title}? A QA agent builds the published revision in an isolated environment and exercises it against the spec's acceptance criteria.</Text>
       <Text variant="muted">This spends tokens. The result is a QA report on this run.</Text>
-      {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
+      {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
     </Stack>
   </ConfirmDialog>;
 }
@@ -56,18 +57,18 @@ export function StartManualQADialog({ run, title = run, onClose, onStarted }: { 
 export function QAReworkDialog({ report, title, onClose, onDone }: { report: Report; title: string; onClose(): void; onDone?(): void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   const note = failedCriteriaNote(report);
   async function send() {
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       await runRequest(runPath(report.sourceRunId, "rework"), postJson({ note }));
       toast.show("ok", `Failed criteria sent to rework for ${title}.`);
       onDone?.();
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      setError(problem(e, "The Manual QA request failed."));
     } finally {
       setBusy(false);
     }
@@ -77,7 +78,7 @@ export function QAReworkDialog({ report, title, onClose, onDone }: { report: Rep
     <Stack>
       <Text>{title} returns to implementation with this note. Rework spends tokens.</Text>
       <Mono variant="block" label="Rework note">{note}</Mono>
-      {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
+      {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
     </Stack>
   </ConfirmDialog>;
 }
@@ -115,7 +116,7 @@ export function QAReportDetail({ report }: { report: Report }) {
 /** AI Manual QA of a finished feature: its reports, start and send failures to rework. The QA tab. */
 export function ManualQA({ run, title = run, onRework }: { run: string; title?: string; onRework?(): void }) {
   const [reports, setReports] = useState<Report[]>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   const [starting, setStarting] = useState(false);
   const [reworking, setReworking] = useState<Report>();
   const [selectedId, setSelectedId] = useState("");
@@ -125,8 +126,8 @@ export function ManualQA({ run, title = run, onRework }: { run: string; title?: 
   useEffect(() => {
     const controller = new AbortController();
     runRequest<History>(runPath(run, "qa"), { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) { setReports(data.reports); setError(""); } })
-      .catch((e: Error) => { if (!controller.signal.aborted && e.name !== "AbortError") setError(e.message); });
+      .then(data => { if (!controller.signal.aborted) { setReports(data.reports); setError(undefined); } })
+      .catch((e: Error) => { if (!controller.signal.aborted && e.name !== "AbortError") setError(problem(e, "Could not read the QA reports.")); });
     return () => controller.abort();
   }, [run, revision]);
 
@@ -141,7 +142,7 @@ export function ManualQA({ run, title = run, onRework }: { run: string; title?: 
   const failed = selected?.criteria?.some(c => c.result === "fail");
   return <Panel title="AI Manual QA" actions={<Button size="sm" disabled={!reports || active} onClick={() => setStarting(true)}>Start AI Manual QA…</Button>}>
     <Stack>
-      {error && <Banner tone="bad" action={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry</Button>}>{error}</Banner>}
+      {error && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry</Button>}>{error.message}</Banner>}
       {!reports && !error && <Loader label="Reading QA reports" />}
       {reports && reports.length === 0 && <EmptyState title="No QA reports" headingLevel={3}>
         Start AI Manual QA to have an agent exercise the published draft against the spec's acceptance criteria.

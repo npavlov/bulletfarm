@@ -188,6 +188,30 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/resume:
+    post:
+      operationId: resumeRun
+      tags: [runs]
+      summary: Finish starting a feature run that was recorded but did not start.
+      description: |
+        Runs `bulletfarm dispatch --resume`. The run keeps its recorded spec,
+        flow and starting commit. A failed dispatch names such a run in its
+        error's `runId`.
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The run started; its planning state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DesignActionResult" }
+        "400":
+          description: The run cannot be resumed, or starting it failed again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/budgets:
     get:
       operationId: getBudgets
@@ -1296,6 +1320,14 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RunEnvironment" }
+        "409":
+          description: |
+            The run cannot start a local build, for example because its
+            confirmed profile has no preview configuration. `message` names
+            the cause.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
     delete:
@@ -1955,9 +1987,14 @@ components:
             Technical detail for diagnosis, shown collapsed under the message:
             the failed gc command, its error code and its standard error.
             Left out when there is nothing beyond the message.
+        runId:
+          type: string
+          description: |
+            A run the failed action left behind: dispatch recorded it but could
+            not start it. Resume it with resumeRun or abort it with abortRun.
     Health:
       type: object
-      required: [status, version, gc, store, storage]
+      required: [status, version, gc, city, store, storage]
       properties:
         status:
           type: string
@@ -1967,6 +2004,12 @@ components:
           description: The control center's own version.
         gc:
           $ref: "#/components/schemas/DependencyStatus"
+        city:
+          allOf: [{ $ref: "#/components/schemas/DependencyStatus" }]
+          description: |
+            A read of the city's live state through gc (one bead from the
+            rig's store). gc can answer its version while every read of the
+            city fails; this is the check that notices.
         store:
           $ref: "#/components/schemas/DependencyStatus"
         storage:

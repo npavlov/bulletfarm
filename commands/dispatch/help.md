@@ -16,5 +16,8 @@ to five questions whose answers change the design (--questions ask, the
 default). With none the run continues at once; otherwise it waits for
 `bulletfarm answer`. --questions assume skips the step: the agent records its
 assumptions instead. Revisions and rework never ask again.
-A startup failure after run creation prints the ID to resume. Legacy runs
-without recorded starting provenance cannot be resumed.
+Dispatch records no run when preflight fails or the target branch does not
+carry the confirmed .bulletfarm/profile.toml; it names only the failing check.
+A startup failure after run creation names the run, to resume with --resume or
+discard with bulletfarm abort. Legacy runs without recorded starting
+provenance cannot be resumed.
