@@ -67,7 +67,9 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run) ([]apige
 			return nil, asUpstream("gc bd show", err)
 		}
 		for _, row := range details {
-			if row.Status == "closed" {
+			// gc creates input convoys for formula cooks it attaches; they are
+			// bookkeeping, never runs an operator started.
+			if row.Status == "closed" || row.Meta["gc.synthetic"] == "true" {
 				delete(byID, row.ID)
 				found[row.ID] = true
 				continue

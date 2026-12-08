@@ -156,6 +156,16 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	} else {
 		log.Info("gc found", "version", v)
 	}
+	if source.Rig == "" {
+		if rig, err := source.SoleRig(ctx); err != nil {
+			log.Warn("cannot list rigs; runs show without their metadata until -rig is set", "err", err)
+		} else if rig != "" {
+			source.Rig = rig
+			log.Info("rig selected", "rig", rig, "reason", "the city has one project rig")
+		} else {
+			log.Warn("no single project rig; pass -rig to show run types, sources and status")
+		}
+	}
 
 	budgetChanged := make(chan struct{}, 1)
 	var stopHistory func()

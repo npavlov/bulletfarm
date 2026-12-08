@@ -42,4 +42,8 @@ t_eq "no bash 4+ constructs" "" "$bash4"
 interactive="$(grep -nE '(^|[;&|[:space:]])(cp|mv|rm)[[:space:]]+-[a-zA-Z]*i' $scripts || true)"
 t_eq "no interactive cp/mv/rm" "" "$interactive"
 
+# gc runs a pack command's run.sh directly, so it must be executable in Git.
+modes="$(cd "$T_ROOT" && git ls-files -s 'commands/*/run.sh' 2>/dev/null | awk '$1 != "100755" {print $4}')"
+t_eq "every command run.sh is executable in Git" "" "$modes"
+
 t_done
