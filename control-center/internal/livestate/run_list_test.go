@@ -10,8 +10,8 @@ import (
 // gc's synthetic input convoys (formula cook --attach) are bookkeeping, not runs.
 func TestListRunsIdentifiesTypesSourcesAndLegacyMetadata(t *testing.T) {
 	f := gcexec.NewFake()
-	f.Set("convoy list --json --rig app", `{"ok":true,"convoys":[
-		{"id":"bf-feature","title":"Export records","status":"open","progress":{"closed":1,"total":3}},
+	f.Set("--rig app bd list --type convoy --include-ephemeral --brief --skip-labels --limit 0 --json", `{"issues":[
+		{"id":"bf-feature","title":"Export records","status":"open"},
 		{"id":"bf-qa","title":"Manual QA: Export records","status":"in_progress"},
 		{"id":"bf-legacy","title":"Older run","status":"open"},
 		{"id":"bf-synth","title":"input convoy for bf-feature-plan-1","status":"open"}

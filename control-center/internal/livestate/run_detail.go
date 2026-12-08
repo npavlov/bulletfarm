@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"sync"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
@@ -58,8 +61,8 @@ func (c *Client) runBeads(ctx context.Context, filters ...string) ([]runBead, er
 	if err != nil {
 		return nil, err
 	}
-	var rows []runBead
-	if err := json.Unmarshal(out, &rows); err != nil {
+	rows, err := decodeRows[runBead](out)
+	if err != nil {
 		return nil, asUpstream("gc bd list", err)
 	}
 	return rows, nil
@@ -105,14 +108,23 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 	if err != nil {
 		return err
 	}
-	if len(rows) == 0 || rows[0].ID != id {
+	var root *runBead
+	if len(rows) > 0 && rows[0].ID == id {
+		root = &rows[0]
+	}
+	return c.enrichFromRoot(ctx, detail, projection, root)
+}
+
+// prepareDetail sets what the run's root bead says by itself. It reports
+// whether that is all there is to read: no root, or a legacy run.
+func (c *Client) prepareDetail(detail *apigen.RunDetail, root *runBead) (bool, error) {
+	if root == nil {
 		applyRunType(&detail.Run, featureConvoy{})
 		setRunNextAction(detail, runBead{}, nil)
-		return nil
+		return true, nil
 	}
-	root := rows[0]
 	meta := root.Meta
-	applyRunType(&detail.Run, featureConvoy{runBead: root})
+	applyRunType(&detail.Run, featureConvoy{runBead: *root})
 	detail.Phase = meta["bf.phase"]
 	detail.Flow = meta["bf.flow"]
 	detail.Mode = meta["bf.mode"]
@@ -120,65 +132,118 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 	detail.BaseCommit = meta["bf.implementation_base"]
 	detail.PublishedHead = meta["bf.published_head"]
 	if detail.Run.Kind == "legacy" {
-		setRunNextAction(detail, root, nil)
-		return nil
+		setRunNextAction(detail, *root, nil)
+		return true, nil
 	}
-	if err := c.setTypeSpecificDetail(detail, root); err != nil {
+	return false, c.setTypeSpecificDetail(detail, *root)
+}
+
+// readParallelism bounds the gc processes one request starts at a time.
+const readParallelism = 6
+
+// enrichFromRoot reads what the run detail needs beyond its root bead. Reads
+// that do not depend on each other run concurrently, a few at a time.
+func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, projection runProjection, rootBead *runBead) error {
+	done, err := c.prepareDetail(detail, rootBead)
+	if done || err != nil {
 		return err
 	}
-	if projection == runWithDesign && meta["bf.flow"] == "full" {
-		design, err := c.RunDesign(ctx, "read", id, "", "", nil)
+	id, meta := detail.Run.Id, rootBead.Meta
+	filters := []string{"--metadata-field", "bf.run_id=" + id}
+	if projection == runUnitsOnly {
+		if detail.Run.Kind == "feature" {
+			filters = append(filters, "--has-metadata-key", "bf.unit_paths", "--brief", "--skip-labels")
+		}
+		related, err := c.runBeads(ctx, filters...)
 		if err != nil {
 			return err
 		}
-		if design.Content != nil {
-			detail.Design = *design.Content
-		}
-	}
-	filters := []string{"--metadata-field", "bf.run_id=" + id}
-	if projection == runUnitsOnly && detail.Run.Kind == "feature" {
-		filters = append(filters, "--has-metadata-key", "bf.unit_paths", "--brief", "--skip-labels")
-	}
-	related, err := c.runBeads(ctx, filters...)
-	if err != nil {
-		return err
-	}
-	setPlannedUnits(detail, related, meta["bf.rework_generation"])
-	if projection == runUnitsOnly {
+		setPlannedUnits(detail, related, meta["bf.rework_generation"])
 		setTrackUnits(detail, related)
 		return nil
+	}
+
+	reads, readCtx := errgroup.WithContext(ctx)
+	reads.SetLimit(readParallelism)
+	if projection == runWithDesign && meta["bf.flow"] == "full" {
+		reads.Go(func() error {
+			design, err := c.RunDesign(readCtx, "read", id, "", "", nil)
+			if err == nil && design.Content != nil {
+				detail.Design = *design.Content
+			}
+			return err
+		})
+	}
+	var mu sync.Mutex
+	stepsOf := map[string][]runBead{}
+	readSteps := func(workflow string) {
+		mu.Lock()
+		_, started := stepsOf[workflow]
+		stepsOf[workflow] = nil
+		mu.Unlock()
+		if started {
+			return
+		}
+		reads.Go(func() error {
+			rows, err := c.runBeads(readCtx, "--metadata-field", "gc.root_bead_id="+workflow)
+			mu.Lock()
+			stepsOf[workflow] = rows
+			mu.Unlock()
+			return err
+		})
 	}
 	roots := map[string]string{}
 	for _, key := range []string{"bf.plan_workflow", "bf.review_workflow", "bf.build_workflow", "bf.qa_workflow", "bf.workflow_id", "bf.lane_workflow_id"} {
 		if root := meta[key]; root != "" {
 			roots[root] = ""
+			readSteps(root)
 		}
 	}
+	related, err := c.runBeads(readCtx, filters...)
+	if err != nil {
+		_ = reads.Wait()
+		return err
+	}
+	setPlannedUnits(detail, related, meta["bf.rework_generation"])
+	// Each drained unit nests its own workflow; find them together.
+	nested := make([][]runBead, len(related))
+	drains, drainCtx := errgroup.WithContext(readCtx)
+	drains.SetLimit(readParallelism)
+	for i, row := range related {
+		if row.Meta["bf.unit_paths"] != "" && row.Meta["bf.unit_id"] != "" {
+			drains.Go(func() error {
+				rows, err := c.runBeads(drainCtx, "--metadata-field", "gc.drain_member_id="+row.ID)
+				nested[i] = rows
+				return err
+			})
+		}
+	}
+	if err := drains.Wait(); err != nil {
+		_ = reads.Wait()
+		return err
+	}
 	gates := map[string]apigen.RunGate{}
-	for _, row := range related {
+	for i, row := range related {
 		m := row.Meta
 		if root := m["gc.root_bead_id"]; root != "" {
 			if _, known := roots[root]; !known {
 				roots[root] = m["bf.unit_id"]
 			}
 		}
-		if m["bf.unit_paths"] != "" && m["bf.unit_id"] != "" {
-			nested, err := c.runBeads(ctx, "--metadata-field", "gc.drain_member_id="+row.ID)
-			if err != nil {
-				return err
-			}
-			for _, workflow := range nested {
-				if workflow.Meta["gc.kind"] == "workflow" {
-					roots[workflow.ID] = m["bf.unit_id"]
-				}
+		for _, workflow := range nested[i] {
+			if workflow.Meta["gc.kind"] == "workflow" {
+				roots[workflow.ID] = m["bf.unit_id"]
 			}
 		}
 	}
+	for root := range roots {
+		readSteps(root)
+	}
+	if err := reads.Wait(); err != nil {
+		return err
+	}
 	for root, unit := range roots {
-		steps, err := c.runBeads(ctx, "--metadata-field", "gc.root_bead_id="+root)
-		if err != nil {
-			return err
-		}
+		steps := stepsOf[root]
 		for _, row := range steps {
 			m := row.Meta
 			switch m["gc.kind"] {
@@ -211,7 +276,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 				}
 			}
 		}
-		if rows[0].Status != "closed" && meta["bf.abort_requested"] != "true" {
+		if rootBead.Status != "closed" && meta["bf.abort_requested"] != "true" {
 			addPendingGateControls(root, unit, steps, gates)
 		}
 	}
@@ -297,8 +362,8 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		return a.Id < b.Id
 	})
 	setTrackUnits(detail, related)
-	setRunNextAction(detail, root, related)
-	detail.Stages = runStages(detail, root, related)
+	setRunNextAction(detail, *rootBead, related)
+	detail.Stages = runStages(detail, *rootBead, related)
 	return nil
 }
 

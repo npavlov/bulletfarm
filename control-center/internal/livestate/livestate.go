@@ -150,7 +150,18 @@ func (c *Client) rigArgs(args ...string) []string {
 // accepted: every JSON value on stdout is read, and a value with a
 // "convoys" array contributes its items while any other object is taken to
 // be one convoy.
+//
+// With a rig selected, runs are read from its bead store instead (see
+// rigRuns): `gc convoy list` computes progress with per-convoy queries and
+// takes seconds per dozen runs.
 func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
+	if c.Rig != "" {
+		runs, _, err := c.rigRuns(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return finishRuns(runs), nil
+	}
 	const op = "gc convoy list"
 	out, err := c.run(ctx, op, c.rigArgs("convoy", "list", "--json")...)
 	if err != nil {
@@ -187,19 +198,17 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 	if err != nil {
 		return nil, asUpstream(op, err)
 	}
-	if c.Rig != "" {
-		runs, err = c.addRunMetadata(ctx, runs)
-		if err != nil {
-			return nil, err
-		}
-	}
+	return finishRuns(runs), nil
+}
+
+func finishRuns(runs []apigen.Run) []apigen.Run {
 	for i := range runs {
 		if runs[i].Kind == "" {
 			runs[i].Kind = "legacy"
 		}
 	}
 	sort.Slice(runs, func(i, j int) bool { return runs[i].Id < runs[j].Id })
-	return runs, nil
+	return runs
 }
 
 // GetRun returns one convoy and its children as units, from
@@ -240,6 +249,9 @@ func (c *Client) getRun(ctx context.Context, id string, projection runProjection
 	const op = "gc convoy status"
 	if id == "" || strings.HasPrefix(id, "-") {
 		return apigen.RunDetail{}, ErrNotFound
+	}
+	if c.Rig != "" {
+		return c.getRigRun(ctx, id, projection)
 	}
 	out, err := c.run(ctx, op, c.rigArgs("convoy", "status", id, "--json")...)
 	if err != nil {

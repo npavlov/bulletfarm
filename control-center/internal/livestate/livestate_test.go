@@ -52,10 +52,8 @@ func TestListRunsObject(t *testing.T) {
 
 func TestListRunsJSONLines(t *testing.T) {
 	f := gcexec.NewFake()
-	f.Set("convoy list --json --rig app", fixture(t, "convoy_list.jsonl"))
-	f.Set("--rig app bd list --has-metadata-key bf.review_watch --brief --limit 0 --json", "[]")
-	f.Set("--rig app bd show --include-dependents --json --id=bf-run-1 --id=bf-run-2", "[]")
-	runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
+	f.Set("convoy list --json", fixture(t, "convoy_list.jsonl"))
+	runs, err := (&Client{Runner: f}).ListRuns(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

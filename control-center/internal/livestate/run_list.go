@@ -12,9 +12,11 @@ import (
 )
 
 // addRunMetadata resolves the selected rig's convoys and adds active Witness
-// intake beads, which are runs even though they are not native convoys. The
-// batch show supplies both metadata and live membership for progress counts.
-func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run) ([]apigen.Run, error) {
+// intake beads (reviewList, the `bd list` output rigRuns reads), which are
+// runs even though they are not native convoys. The batch show supplies both
+// metadata and live membership for progress counts; its rows are returned
+// with the runs.
+func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewList []byte) ([]apigen.Run, []featureConvoy, error) {
 	var reviews []struct {
 		runBead
 		Dependencies []struct {
@@ -22,13 +24,8 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run) ([]apige
 			Target string `json:"depends_on_id"`
 		}
 	}
-	args := append(c.rigArgs(), "bd", "list", "--has-metadata-key", "bf.review_watch", "--brief", "--limit", "0", "--json")
-	out, err := c.run(ctx, "gc bd list", args...)
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(out, &reviews); err != nil {
-		return nil, asUpstream("gc bd list", err)
+	if err := json.Unmarshal(reviewList, &reviews); err != nil {
+		return nil, nil, asUpstream("gc bd list", err)
 	}
 
 	tracked := map[string][]string{}
@@ -53,32 +50,22 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run) ([]apige
 	sort.Strings(ids)
 	ids = slices.Compact(ids)
 	found := map[string]bool{}
-	for batch := range slices.Chunk(ids, 128) {
-		args := append(c.rigArgs(), "bd", "show", "--include-dependents", "--json")
-		for _, id := range batch {
-			args = append(args, "--id="+id)
-		}
-		data, err := c.run(ctx, "gc bd show", args...)
-		if err != nil {
-			return nil, err
-		}
-		var details []featureConvoy
-		if err := json.Unmarshal(data, &details); err != nil {
-			return nil, asUpstream("gc bd show", err)
-		}
-		for _, row := range details {
-			// gc creates input convoys for formula cooks it attaches; they are
-			// bookkeeping, never runs an operator started.
-			if row.Status == "closed" || row.Meta["gc.synthetic"] == "true" {
-				delete(byID, row.ID)
-				found[row.ID] = true
-				continue
-			}
-			run := row.summary(tracked[row.ID])
-			applyRunType(&run, row)
-			byID[row.ID] = run
+	shown, err := c.showRuns(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, row := range shown {
+		// gc creates input convoys for formula cooks it attaches; they are
+		// bookkeeping, never runs an operator started.
+		if row.Status == "closed" || row.Meta["gc.synthetic"] == "true" {
+			delete(byID, row.ID)
 			found[row.ID] = true
+			continue
 		}
+		run := row.summary(tracked[row.ID])
+		applyRunType(&run, row)
+		byID[row.ID] = run
+		found[row.ID] = true
 	}
 	outRuns := make([]apigen.Run, 0, len(byID))
 	for id, run := range byID {
@@ -87,7 +74,7 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run) ([]apige
 		}
 		outRuns = append(outRuns, run)
 	}
-	return outRuns, nil
+	return outRuns, shown, nil
 }
 
 func applyRunType(run *apigen.Run, row featureConvoy) {
