@@ -32,6 +32,7 @@ func TestImportClaudeReusedSession(t *testing.T) {
 	}
 	f := gcexec.NewFake()
 	f.Set("session list --state all --json", `{"ok":true,"sessions":[{"id":"s","rig":"demo","provider":"claude","template":"demo/bulletfarm.implementer"},{"id":"other","provider":"claude","template":"unrelated"}]}`)
+	f.Set(sessionBeadsCmd, `[]`)
 	log, _ := json.Marshal(map[string]any{"ok": true, "transcript_path": transcript})
 	f.Set("session logs s --tail 1 --json", string(log))
 	f.Set("--rig demo bd list --all --include-ephemeral --limit 0 --has-metadata-key gc.session_id --json", `[

@@ -6,6 +6,32 @@ Transcript text, prompts and tool output are not stored. SQLite retains derived
 response counters and claimed-attempt timing so re-imports are idempotent and a
 missing transcript does not erase earlier observations.
 
+## Sessions and transcripts
+
+The importer runs when the control center starts and then every minute. It
+covers every Bullet Farm session in the city, open or closed: `gc session list`
+names the open ones, and the session beads in the city store
+(`gc bd list --type session`) also keep the provider, session key and work
+directory of sessions that have ended. Pool sessions usually close as soon as
+their work is done, so closed sessions are the common case.
+
+A Claude session's transcript is `<key>.jsonl` in its project directory under
+`~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`). Claude names that
+directory after the work directory with every character other than a letter
+or digit replaced by `-`; gc 1.5.1 replaces only `/` and `.`, so
+`gc session logs` cannot find a transcript whose rig path contains a space.
+The collector therefore looks the key up itself, accepting a unique
+`<key>.jsonl` in another project directory, and asks `gc session logs` when
+there is no key or the lookup misses (Codex sessions always go through gc).
+
+Once a closed session has been imported with its claims, the transcript's
+size and modification time are recorded and an unchanged transcript is not
+read again. A later change is re-read; a transcript deleted afterwards keeps
+its recorded usage. Resetting derived history forgets these markers, so the
+next import reads every transcript still on disk again. To backfill usage
+that an older control center missed, restart it: the first import reads every
+session the city still records.
+
 ## Harness observations
 
 - **Claude Code** uses each assistant response's model and input, output,
