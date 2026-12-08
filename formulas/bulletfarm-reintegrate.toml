@@ -1,0 +1,36 @@
+formula = "bulletfarm-reintegrate"
+description = "Integrate the already verified units of a run again after a failed integration."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.integrator]
+required = true
+[vars.integrate_gate]
+required = true
+[vars.run_id]
+required = true
+[vars.worktree]
+required = true
+[vars.spec_dir]
+required = true
+[vars.receipt_dir]
+required = true
+[vars.unit_convoy]
+description = "The run's unit convoy, whose members all passed."
+required = true
+
+# `bulletfarm resume` cooks this when the integrate step failed before its
+# work was verified. Every unit already passed, so only the Integrator runs.
+[[steps]]
+id = "integrate"
+title = "Integrate the feature for {{run_id}}"
+description = "Read the run {{run_id}} and its approved unit convoy {{unit_convoy}}. Check every member passed before merging its verified head into the run branch. Write the PR description to {{receipt_dir}}/draft.md."
+metadata = { "gc.run_target" = "{{integrator}}", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.unit_convoy" = "{{unit_convoy}}", "bf.role" = "integrator" }
+
+[steps.check]
+max_attempts = 3
+[steps.check.check]
+mode = "exec"
+path = "{{integrate_gate}}"
+timeout = "30m"

@@ -1,0 +1,30 @@
+Continue a feature run from where it stopped, after fixing the cause.
+
+    bulletfarm [--city DIR] [--rig NAME] resume RUN [--json]
+
+A run that dispatch recorded but did not start is started from its recorded
+spec, flow and starting commit (the same as `dispatch --resume RUN`).
+
+A run whose current workflow ended with a failed step keeps its run branch,
+worktree, starting commit and finished work. Gas City cannot reopen a finished
+workflow, so resume starts a new one with only the work still to do and makes
+it the run's current workflow:
+
+- The agent work of the failed step already passed its gate and only
+  publication failed (a forge setting, the full checks, the push): the
+  publication gate runs again on that verified revision. No agent works and
+  no tokens are spent. If the run branch moved since, resume refuses and
+  names the verified revision to restore.
+- Integrate failed before its work was verified: the Integrator merges the
+  passed units again. Solo or clarify failed (direct): Solo implements the
+  spec again without asking questions. Test failed (direct): the Tester
+  checks the passing Solo revision again.
+- Planning failed: the Architect writes a new design revision. Design review
+  failed: an independent reviewer reviews the same design again.
+
+These start agent work and spend tokens. A draft is opened only by the
+publication gate, and never a second one for the same branch. Abort the run
+instead to discard it.
+
+With --json: `run_id`, `phase`, `resumed` (start, publish, integrate, solo,
+test, replan or review), `resumed_step`, `spends_tokens` and `summary`.

@@ -1,9 +1,12 @@
 module PipelineDirect
-  def queue_direct
+  # resume: the operator's resume round after a failed Solo step, which gets a
+  # fresh assignment and asks no clarifying questions again.
+  def queue_direct(resume: nil)
     receipt_dir = File.join(@city, '.gc/bulletfarm/receipts', @run)
     FileUtils.mkdir_p(receipt_dir)
     id = "#{@run}-direct"
     id += "-rw-#{field('rework_generation')}" if @meta['bf.rework_generation']
+    id += "-resume-#{resume}" if resume
     rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
     if rows.empty?
       command(*@bd, 'create', "Implement #{@run}", '--id', id, '--silent',
@@ -21,7 +24,7 @@ module PipelineDirect
         'install', @city, @name, @rig, @base, @run, role).strip
     end
     # Clarifying questions are asked once, before the first build.
-    vars.merge!(clarify_vars(!@meta['bf.rework_generation']))
+    vars.merge!(clarify_vars(!@meta['bf.rework_generation'] && !resume))
     edges = record(id).fetch('dependencies', []).select { |d| d['dependency_type'] == 'blocks' }
     raise 'unexpected direct workflow dependencies' if edges.length > 1
     if edges.empty?

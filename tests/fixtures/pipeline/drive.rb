@@ -44,6 +44,7 @@ def clarify(step, role)
 end
 
 def work(step, role)
+  raise "resuming the publication started #{role} work" if @resumed
   return clarify(step, role) if step.fetch('metadata')['bf.action'] == 'clarify'
   case role
   when 'architect'
@@ -127,6 +128,16 @@ settings = JSON.parse(cmd(*CLI,'dispatch','specs/report','--mode','manual','--js
 @spec = File.dirname(settings.fetch('design_path'))
 @receipts = File.join(CITY,'.gc/bulletfarm/receipts',@run)
 @tips, @tested = {}, []
+# BF_DRIVE_RESUME_PUBLICATION=1: the forge repository is missing when the
+# integrate gate publishes, so the step fails without a retry. The driver
+# then fixes the setting and resumes the run, which must publish the verified
+# run branch through the publication gate alone.
+RESUME = ENV['BF_DRIVE_RESUME_PUBLICATION'] == '1'
+SETTINGS = File.join(CITY, '.gc/bulletfarm.conf')
+if RESUME
+  ENV.delete('BULLETFARM_FORGE_REPO')
+  cmd(*BD, 'update', @run, '--set-metadata', 'bf.forge_repo=')
+end
 deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 480
 loop do
   raise 'timed out driving the native workflow' if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
@@ -145,6 +156,27 @@ loop do
   end
   if (workflow = run.fetch('metadata')['bf.build_workflow'])
     outcome = rows('show', workflow).first.fetch('metadata')['gc.outcome']
+    if outcome == 'fail' && RESUME && !@resumed
+      steps = rows('list', '--all', '--limit', '0', '--include-ephemeral', '--metadata-field', "gc.root_bead_id=#{workflow}")
+      failed = steps.find { |r| r.fetch('metadata')['gc.kind'] == 'ralph' && r.fetch('metadata')['gc.outcome'] == 'fail' }
+      halted = steps.select { |r| r.fetch('metadata')['gc.kind'].to_s.empty? && r.fetch('metadata')['gc.step_id'] == 'integrate' }
+      raise "integrate did not fail on the forge setting: #{halted}" unless failed && failed.fetch('metadata')['gc.step_id'] == 'integrate' &&
+        halted.size == 1 && halted.first.fetch('metadata')['gc.failure_reason'].to_s.include?('rig.fixture.repository')
+      raise "a halted publication was retried: #{failed.fetch('metadata')['gc.attempt_log']}" unless
+        failed.fetch('metadata')['gc.failed_attempt'].to_s == '1'
+      verified = run.fetch('metadata')['bf.verified_head']
+      raise 'the integrate gate recorded no verified revision' unless verified == cmd('git', '-C', @tree, 'rev-parse', 'HEAD')
+      shown = JSON.parse(cmd(*CLI, 'show', @run, '--progress-only', '--json')).fetch('nextAction')
+      raise "the run does not offer publication: #{shown}" unless shown.dig('resume', 'resumeStep') == 'publish' &&
+        shown.dig('resume', 'spendsTokens') == false && shown.dig('failure', 'step') == 'integrate'
+      cmd('git', 'config', '--file', SETTINGS, 'rig.fixture.repository', 'example-org/widgets')
+      result = JSON.parse(cmd(*CLI, 'resume', @run, '--json'))
+      raise "unexpected resume: #{result}" unless result['resumed'] == 'publish' && result['spends_tokens'] == false
+      again = Open3.capture3(*CLI, 'resume', @run, '--json')
+      raise 'a second resume started another workflow' if again[2].success?
+      @resumed = true
+      next
+    end
     if outcome == 'fail'
       verdicts = rows('list', '--all', '--limit', '0', '--include-ephemeral',
                       '--metadata-field', "gc.root_bead_id=#{workflow}", '--metadata-field', 'gc.kind=ralph')
@@ -155,6 +187,11 @@ loop do
     remote = cmd('git','-C',RIG,'ls-remote','origin',"refs/heads/bulletfarm/run-#{@run}").split.first
     raise 'published a different revision' unless remote == cmd('git','-C',@tree,'rev-parse','HEAD')
     raise 'missing draft link' unless run.fetch('metadata').fetch('bf.pr_url').end_with?('/pull/10')
+    if RESUME
+      raise 'the draft was not published by the resumed publication' unless @resumed &&
+        rows('show', workflow).first.fetch('metadata')['gc.formula_name'] == 'bulletfarm-publish'
+      break
+    end
     break if @rework
     @rework = true
     @tested = []

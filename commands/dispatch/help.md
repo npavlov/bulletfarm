@@ -18,6 +18,6 @@ default). With none the run continues at once; otherwise it waits for
 assumptions instead. Revisions and rework never ask again.
 Dispatch records no run when preflight fails or the target branch does not
 carry the confirmed .bulletfarm/profile.toml; it names only the failing check.
-A startup failure after run creation names the run, to resume with --resume or
+A startup failure after run creation names the run, to resume with `bulletfarm resume RUN` (or --resume) or
 discard with bulletfarm abort. Legacy runs without recorded starting
 provenance cannot be resumed.

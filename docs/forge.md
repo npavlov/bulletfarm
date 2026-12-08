@@ -58,8 +58,9 @@ missing or malformed, so a run that could never open its draft is not
 started. The publication gate checks the same configuration again before it
 runs the project checks or pushes anything. A configuration error there is a
 hard failure: the gate exits 1, names the setting, and marks the attempt so
-gc fails the step once instead of retrying it. Fix the setting, then abort
-the run and dispatch the spec again. A forge or network error while pushing
+gc fails the step once instead of retrying it. Fix the setting, then resume
+the run (`bulletfarm resume RUN`): the publication gate runs again on the
+verified run branch, with no agent work and at most one draft. A forge or network error while pushing
 or opening the draft is still temporary (exit 75) and retried.
 
 Authentication is the CLI's own: `gh auth login` / `glab auth login`, or the

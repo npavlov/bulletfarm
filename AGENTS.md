@@ -321,8 +321,14 @@ scratch city before building on it):
 - `bd list` hides type `gate` unless `--type gate` is given.
 - An exec check's path must be under the city.
 - bd refuses to close an issue that has an open blocker.
-- A gate's hard-failure mark is ignored unless the gate is halted
-  (`bf.gate_halted`, `lib/gate-output.rb`).
+- A step's control starts another attempt after any check that did not
+  pass, until `gc.max_attempts`, whatever the failure class. A gate stops a
+  step for a person through `lib/gate-halt.rb`: it marks the attempt halted
+  (`bf.gate_halted`, `lib/gate-output.rb`), lowers the control's
+  `gc.max_attempts` to that attempt and advances its `gc.control_epoch`.
+- A workflow that finished cannot be reopened. `bulletfarm resume` cooks a
+  new workflow with the failed step's remaining work and makes it the run's
+  current one; a step no agent claims is closed by the verb itself.
 
 ## Pack: Build & Test
 

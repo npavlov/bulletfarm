@@ -86,6 +86,6 @@ git -C "$rig" add .bulletfarm && git -C "$rig" commit -qm profile && git -C "$ri
 t_status "failure after the run is recorded" 1 dispatch --json
 t_eq "one run recorded" 1 "$(created)"
 t_contains "names the run" "dispatch: run widget-r1 did not start." "$T_OUT"
-t_contains "how to resume" "Resume with bulletfarm dispatch --resume widget-r1" "$T_OUT"
+t_contains "how to resume" "Resume with bulletfarm resume widget-r1" "$T_OUT"
 t_contains "how to abort" "abort it with bulletfarm abort widget-r1" "$T_OUT"
 t_done

@@ -342,10 +342,38 @@ fails, dispatch reports only the failing check and records nothing.
 
 A later failure can leave a recorded run that has not started.
 Dispatch then names the run: `run RUN did not start. Resume with
-bulletfarm dispatch --resume RUN, or abort it with bulletfarm abort RUN`.
+bulletfarm resume RUN, or abort it with bulletfarm abort RUN`.
 The panel's New run dialog shows the same run, with Resume run and Abort
-run. The API returns its id as the error's `runId`. The MCP tools are
-`resume_run` and `abort_run`.
+run, and the run's Next line offers Resume afterwards. The API returns its
+id as the error's `runId`. The MCP tools are `resume_run` and `abort_run`.
+
+### Resume a failed step
+
+When a step of a feature run fails after its last attempt, fix the cause
+the gate error names, then continue with `bulletfarm resume RUN [--json]`
+instead of aborting and dispatching again. Gas City cannot reopen a finished
+workflow, so resume cooks a new one holding only the failed step's
+remaining work, attaches it to a resume record of the run
+(`RUN-resume-N`) and makes it the run's current workflow. The run keeps its
+branch, worktree, starting commit and finished work.
+
+| Failed step | What resume runs | Tokens |
+|---|---|---|
+| Any role gate whose agent work passed, then publication failed (forge setting, full checks, push) | The publication gate on the verified revision (`bf.verified_head`) | none |
+| `integrate`, work not verified | The Integrator, over the passed units | yes |
+| `solo` or `clarify` (direct) | Solo, without asking questions again | yes |
+| `test` (direct) | The Tester, on the passing Solo revision | yes |
+| `plan` or `clarify` (full) | A new Architect design revision | yes |
+| `review` | An independent review of the same design | yes |
+
+Publication resume refuses when the run branch moved from the verified
+revision and names the revision to restore: anything else would reach the
+forge unverified. Only the publication gate pushes or opens the draft, and
+it reuses an open draft for the run branch instead of opening a second one.
+A failed unit is not resumed; neither is a run that predates specialist
+crews. `bulletfarm show RUN`, MCP `get_run` and the panel say whether
+Resume applies (`nextAction.resume`) and whether it spends tokens; the
+panel's Next line offers **Resume…** with a confirmation.
 
 ### Abort an active run
 

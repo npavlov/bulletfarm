@@ -49,13 +49,16 @@ module PipelinePlan
     state
   end
 
-  def queue_design_review
+  # resume: the operator's resume round after a failed review workflow, which
+  # gets a fresh assignment for the same revision.
+  def queue_design_review(resume: nil)
     generation = field('plan_generation').to_s
     snapshot = inspect_design
     digest = snapshot.fetch('sha256')
     # The full digest makes retries idempotent and gives every edited revision
     # its own assignment, even when a person edits without a new Architect run.
     id = "#{@run}-review-#{generation}-#{digest}"
+    id += "-resume-#{resume}" if resume
     attrs = {'bf.run_id' => @run, 'bf.mode' => field('mode'), 'bf.worktree' => @tree,
              'bf.spec_dir' => @spec, 'bf.receipt_dir' => File.join(@city, '.gc/bulletfarm/receipts', @run),
              'bf.city' => @city, 'bf.rig' => @name, 'bf.rig_dir' => @rig, 'bf.worktree_base' => @base,

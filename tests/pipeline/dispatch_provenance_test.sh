@@ -68,7 +68,7 @@ for flow in full direct; do
     spec=specs/report
     [ "$kind" = folder ] || spec=https://example.invalid/specs/report
     t_status "$flow $kind startup interrupted after run creation" 1 bf dispatch "$spec" --flow "$flow" --mode automatic --json
-    run="$(printf '%s\n' "$T_OUT" | sed -n 's/.*Resume with bulletfarm dispatch --resume \([a-z0-9][a-z0-9-]*\).*/\1/p')"
+    run="$(printf '%s\n' "$T_OUT" | sed -n 's/.*Resume with bulletfarm resume \([a-z0-9][a-z0-9-]*\).*/\1/p')"
     t_eq "$flow $kind failure returned a run" yes "$([ -n "$run" ] && echo yes || echo no)"
     [ -n "$run" ] || continue
     t_eq "$flow $kind start persisted before checkout" "$a" "$(field "$run" '.metadata["bf.start_commit"]')"

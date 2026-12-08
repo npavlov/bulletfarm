@@ -1,0 +1,236 @@
+require 'open3'
+require 'optparse'
+require_relative '../../lib/design-flow'
+
+# Continue a feature run from where it stopped, keeping its provenance and the
+# work already done. Two cases:
+#
+#   - dispatch recorded the run but did not start it: finish starting it
+#     (`bulletfarm dispatch --resume`);
+#   - a step of the run's current workflow finished failed: re-create that
+#     step's work.
+#
+# gc 1.5.1 cannot reopen a graph workflow that finished failed. Resume cooks a
+# new workflow holding only the steps still to do, attached to a fresh resume
+# record of the run, and makes it the run's current workflow; the failed one
+# stays as history. When the failed step's agent work was already verified
+# (the role gate recorded bf.verified_head) only publication failed, and the
+# new workflow is a parked publication step that this verb closes itself, so
+# Gas City runs the publication gate on that revision and no agent works.
+class RunResume < DesignFlow
+  # The workflow the run is in, by its recorded phase. The control center
+  # reads failures the same way (run_failure.go).
+  CURRENT = [['plan_workflow', %w[preparing queuing planning replanning awaiting_answers]],
+             ['review_workflow', %w[reviewing]],
+             ['build_workflow', %w[approved implementing testing integrating]]].freeze
+  # What each resume does, and whether it starts agent work.
+  ACTIONS = {
+    'publish' => [false, 'the publication gate runs again on the verified run branch; no agent works'],
+    'integrate' => [true, 'the Integrator merges the passed units again'],
+    'solo' => [true, 'Solo implements the spec again, then the Tester checks it when the run has one'],
+    'test' => [true, 'the Tester checks the passing Solo revision again'],
+    'replan' => [true, 'the Architect writes a new design revision'],
+    'review' => [true, 'an independent reviewer reviews the design again'],
+  }.freeze
+
+  def self.not_started?(meta)
+    %w[preparing queuing].include?(meta['bf.phase']) &&
+      meta['bf.plan_workflow'].to_s.empty? && meta['bf.build_workflow'].to_s.empty?
+  end
+
+  def rows(*filters)
+    JSON.parse(command(*@bd, 'list', '--all', '--include-ephemeral', '--limit', '0', *filters, '--json'))
+  end
+
+  # The failed step of the current workflow: [workflow key, root id, step, reason].
+  def failed_step
+    key, = CURRENT.find { |_, phases| phases.include?(field('phase')) }
+    root = key && @meta["bf.#{key}"].to_s
+    raise "nothing to resume: run #{@run} is #{field('phase').tr('_', ' ')} and no step failed" if root.to_s.empty?
+    failed = rows('--metadata-field', "gc.root_bead_id=#{root}").select do |row|
+      m = row.fetch('metadata', {}) || {}
+      %w[ralph retry].include?(m['gc.kind']) && row['status'] == 'closed' && m['gc.outcome'] == 'fail'
+    end
+    raise "nothing to resume: no step of run #{@run}'s current workflow failed" if failed.empty?
+    raise 'Gas City is still closing the failed workflow; resume once it has closed' unless record(root)['status'] == 'closed'
+    last = failed.max_by { |row| row['closed_at'].to_s }.fetch('metadata')
+    reason = last['gc.failure_reason'].to_s
+    if reason.empty?
+      log = JSON.parse(last['gc.attempt_log'] || '[]') rescue []
+      reason = log.last.is_a?(Hash) ? log.last['reason'].to_s : ''
+    end
+    reason = reason.lines.map(&:strip).reject { |l| l.empty? || l.start_with?('gc bd:') }.last.to_s
+    [key, root, last.fetch('gc.step_id').split('.').last, reason]
+  end
+
+  # Which work the failed step needs again, read from recorded facts only.
+  def choose(key, step)
+    case key
+    when 'plan_workflow'
+      raise 'a direct run has no design to plan' unless field('flow') == 'full'
+      'replan'
+    when 'review_workflow' then 'review'
+    else
+      return 'publish' if %w[integrate solo test publish].include?(step) && !@meta['bf.verified_head'].to_s.empty?
+      return 'integrate' if step == 'integrate' && field('flow') == 'full'
+      return 'solo' if %w[clarify solo].include?(step) && field('flow') == 'direct'
+      return 'test' if step == 'test' && field('flow') == 'direct'
+      raise "the #{step} step cannot be resumed; abort the run and dispatch the spec again"
+    end
+  end
+
+  # One durable record per resume round. It is also the attach point of the
+  # workflow the round cooks, so a retry after an interruption reuses both.
+  def resume_record(round, action, step, from)
+    id = "#{@run}-resume-#{round}"
+    attrs = {'bf.run_id' => @run, 'bf.kind' => 'resume_request', 'bf.resume_action' => action,
+             'bf.resume_step' => step, 'bf.resume_from' => from}
+    old = rows('--id', id)
+    if old.empty?
+      # Only a round that cooks its own workflow attaches it here; the record
+      # of any other round is history from the start.
+      status = %w[publish integrate test].include?(action) ? 'open' : 'closed'
+      command(*@bd, 'create', "Resume #{@run}, round #{round}: #{step}", '--id', id, '--silent', '--status', status,
+              '--metadata', JSON.generate(attrs))
+    elsif attrs.any? { |k, v| old.first.fetch('metadata', {})[k] != v }
+      raise 'an interrupted resume of this run recorded a different step; resume again once its workflow ends'
+    end
+    id
+  end
+
+  def cook(source, formula, vars)
+    edges = record(source).fetch('dependencies', []).select { |d| d['dependency_type'] == 'blocks' }
+    raise 'unexpected resume workflow dependencies' if edges.length > 1
+    return JSON.parse(command(*@gc, 'formula', 'cook', formula, '--attach', source,
+      *vars.flat_map { |k, v| ['--var', "#{k}=#{v}"] }, '--json')).fetch('root_id') if edges.empty?
+    root = edges.first.fetch('id')
+    raise 'unexpected resume workflow' unless record(root).fetch('metadata')['gc.formula_name'] == formula
+    root
+  end
+
+  def receipts
+    File.join(@city, '.gc/bulletfarm/receipts', @run).tap { |dir| FileUtils.mkdir_p(dir) }
+  end
+
+  def install_gate(role)
+    command('/bin/bash', File.join(__dir__, '../../lib/final-gate.sh'), 'install', @city, @name, @rig, @base, @run, role).strip
+  end
+
+  # Refuse before anything is written, naming what must be redone.
+  def check(action)
+    case action
+    when 'publish'
+      # The verified revision is what the publication gate publishes.
+      # Anything else on the run branch would reach the forge unverified.
+      verified = field('verified_head')
+      head = command('git', '-C', @tree, 'rev-parse', 'HEAD').strip
+      unless head == verified
+        raise "the run branch moved from its verified revision #{verified} to #{head}, so its work must be verified " \
+          "again. Restore the branch to #{verified} (git -C #{@tree} reset --hard #{verified}) and resume, " \
+          'or abort the run and dispatch the spec again'
+      end
+      unless command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
+        raise "the run worktree #{@tree} has uncommitted changes; remove them and resume"
+      end
+      unless File.file?(field('publish_body'))
+        raise 'the verified draft description is missing; abort the run and dispatch the spec again'
+      end
+    when 'integrate'
+      raise 'this run predates specialist crews; abort it and dispatch the spec again' unless crew_policy == 'specialists'
+      JSON.parse(field('crew_workflows')).each do |lane|
+        unless record(lane).fetch('metadata')['gc.outcome'] == 'pass'
+          raise 'not every unit passed, so integration cannot run again; abort the run and dispatch the spec again'
+        end
+      end
+    when 'test'
+      raise 'Solo has not passed, so there is nothing to test' if @meta['bf.solo_head'].to_s.empty?
+    end
+  end
+
+  def resume_publish(source)
+    root = cook(source, 'bulletfarm-publish', 'parking' => "#{@name}/bulletfarm.unit-root", 'run_id' => @run,
+                'publish_gate' => install_gate('publisher'))
+    # The gate publishes only for the run's current workflow: record it first.
+    update('build_workflow' => root)
+    step = rows('--metadata-field', "gc.root_bead_id=#{root}").find do |row|
+      m = row.fetch('metadata', {}) || {}
+      m['gc.kind'].to_s.empty? && m['bf.role'] == 'publisher' && m['gc.attempt'].to_s == '1'
+    end
+    raise 'the publication workflow has no publication step' unless step
+    command(*@bd, 'close', step.fetch('id'), '--reason', 'Resumed: publish the verified run branch') unless step['status'] == 'closed'
+  end
+
+  def resume_integrate(source)
+    root = cook(source, 'bulletfarm-reintegrate', 'integrator' => "#{@name}/bulletfarm.integrator",
+                'integrate_gate' => install_gate('integrator'), 'run_id' => @run, 'worktree' => @tree,
+                'spec_dir' => @spec, 'receipt_dir' => receipts, 'unit_convoy' => field('unit_convoy'))
+    update('build_workflow' => root)
+  end
+
+  def resume_test(source)
+    root = cook(source, 'bulletfarm-retest', 'tester' => "#{@name}/bulletfarm.tester",
+                'tester_gate' => install_gate('tester'), 'run_id' => @run, 'worktree' => @tree,
+                'spec_dir' => @spec, 'receipt_dir' => receipts)
+    update('build_workflow' => root, 'phase' => 'testing')
+  end
+
+  def resume
+    key, root, step, reason = failed_step
+    action = choose(key, step)
+    check(action)
+    round = @meta.fetch('bf.resume_generation', '0').to_i + 1
+    source = resume_record(round, action, step, root)
+    case action
+    when 'publish' then resume_publish(source)
+    when 'integrate' then resume_integrate(source)
+    when 'test' then resume_test(source)
+    when 'solo' then queue_direct(resume: round)
+    when 'review' then queue_design_review(resume: round)
+    when 'replan'
+      note = "Resume after the failed #{step} step of the previous design revision."
+      note += " #{reason}" unless reason.empty?
+      update('replan_note' => note, 'plan_generation' => Integer(field('plan_generation')) + 1,
+             'design_reviewed_sha256' => '', 'phase' => 'replanning')
+      queue_architect
+    end
+    update('resume_generation' => round)
+    tokens, summary = ACTIONS.fetch(action)
+    state.merge('resumed' => action, 'resumed_step' => step, 'spends_tokens' => tokens, 'summary' => summary)
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  begin
+    city, name, rig, base, json = ARGV.shift(5)
+    OptionParser.new.parse!(ARGV)
+    raise OptionParser::InvalidArgument, 'expected one run' unless ARGV.size == 1
+    run = ARGV.first
+    raise OptionParser::InvalidArgument, 'invalid run id' unless run.match?(/\A[a-z0-9][a-z0-9-]*\z/)
+    flow = RunResume.new(city, name, rig, base, run)
+    item = flow.record(run)
+    meta = item.fetch('metadata', {}) || {}
+    raise "expected a feature run on rig #{name}" unless item['issue_type'] == 'convoy' && meta['bf.rig'] == name &&
+      %w[full direct].include?(meta['bf.flow'])
+    raise "run #{run} is finished; rework reopens a published run" if item['status'] == 'closed'
+    raise "run #{run} was aborted" if meta['bf.abort_requested'].to_s == 'true'
+    if RunResume.not_started?(meta)
+      # Dispatch recorded the run but did not start it: finish starting it
+      # from its recorded spec, flow and starting commit.
+      out, err, status = Open3.capture3(File.expand_path('../../bin/bulletfarm', __dir__), '--city', city, '--rig', name,
+                                        'dispatch', '--resume', run, '--json')
+      STDERR.write(err)
+      exit(status.exitstatus || 1) unless status.success?
+      result = JSON.parse(out).merge('resumed' => 'start', 'resumed_step' => 'dispatch', 'spends_tokens' => true,
+                                     'summary' => 'the run started from its recorded settings')
+    else
+      result = flow.with_run(flows: %w[full direct]) { flow.resume }
+    end
+    puts(json == '1' ? JSON.generate(result) : "Run #{run} resumed (#{result.fetch('resumed_step')}): #{result.fetch('summary')}.")
+  rescue OptionParser::ParseError => e
+    warn "resume: #{e.message}"
+    exit 2
+  rescue StandardError => e
+    warn "resume: #{e.message}"
+    exit 1
+  end
+end

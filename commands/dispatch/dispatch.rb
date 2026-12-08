@@ -116,7 +116,7 @@ rescue OptionParser::ParseError => e
 rescue StandardError => e
   warn "dispatch: #{e.message}"
   if defined?(run) && run
-    warn "dispatch: run #{run} did not start. Resume with bulletfarm dispatch --resume #{run}, " \
+    warn "dispatch: run #{run} did not start. Resume with bulletfarm resume #{run}, " \
          "or abort it with bulletfarm abort #{run}"
   end
   exit 1

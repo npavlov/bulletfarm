@@ -5,7 +5,8 @@ stages on one line (✓ done, ▶ now, ◆ waiting for you, ✗ blocked or faile
 · pending), the confirmed current step, what it waits for, who can advance it,
 the agent session holding the step, and the last transition. A step that
 finished failed is named with its attempts and last gate, and its stage shows
-the gate's error.
+the gate's error. When `bulletfarm resume` can continue the run, a Resume
+line says what it runs and whether that spends tokens.
 Include type-specific plans, evidence and verified findings, plus units,
 recorded gate attempts, token total and published PR or MR when applicable.
 The control center service can be stopped. Use --progress-only to skip reading

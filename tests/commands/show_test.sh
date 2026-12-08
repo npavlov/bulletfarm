@@ -32,4 +32,12 @@ t_contains 'failed step' 'Current step: Integrate failed' "$T_OUT"
 t_contains 'blocked state' 'Next action: blocked' "$T_OUT"
 t_contains 'operator actions' 'Can advance: Operator: read the gate error' "$T_OUT"
 t_contains 'failed step attempts' 'Failed step: integrate, attempt 3 of 3, gate it-3-gate' "$T_OUT"
+t_not_contains 'no resume without an offer' 'Resume:' "$T_OUT"
+
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[],"phase":"implementing","nextAction":{"state":"blocked","currentStep":"Integrate failed","waitingFor":"The integrate step failed","advanceBy":"Operator: read the gate error and fix its cause, then resume the run","failure":{"step":"integrate","attempts":1,"error":"forge configuration"},"resume":{"resumeStep":"publish","spendsTokens":false,"summary":"Resume runs the publication gate again on the verified run branch. No agent works."}}}'
+FAKE
+t_status 'show offers resume' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
+t_contains 'resume line names the verb and its cost' 'Resume: bulletfarm resume demo-run  (publish; no tokens) Resume runs the publication gate again' "$T_OUT"
 t_done

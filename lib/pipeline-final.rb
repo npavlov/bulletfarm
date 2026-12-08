@@ -1,4 +1,5 @@
 require_relative 'design-flow'
+require_relative 'gate-halt'
 
 class GateRejected < StandardError; end
 
@@ -80,6 +81,9 @@ class RunGate < DesignFlow
   end
 
   def finish(role, file)
+    # Only an attempt whose agent work passes the checks below leaves a
+    # verified revision; an earlier attempt's no longer counts.
+    update('verified_head' => '') unless @meta['bf.verified_head'].to_s.empty?
     receipt = JSON.parse(File.read(file))
     if @meta['bf.rework_generation']
       root = record(receipt.fetch('bead_id')).fetch('metadata').fetch('gc.root_bead_id')
@@ -145,6 +149,10 @@ class RunGate < DesignFlow
       require 'tempfile'
       Tempfile.create('draft', report_dir) { |t| t.write(lines.join("\n") + "\n"); t.close; File.rename(t.path, body) }
     end
+    # The agent work on this revision is verified. A publication that fails
+    # from here on (a forge setting, the checks, the push) resumes with
+    # `bulletfarm resume` on this revision without repeating that work.
+    update('verified_head' => head, 'publish_title' => title, 'publish_body' => body)
     # Nothing is checked or pushed until the forge that receives the draft is
     # known to be usable: a setting is not repaired by running again.
     forge('bf_forge_config')
@@ -152,12 +160,28 @@ class RunGate < DesignFlow
     publish(title, body, head)
   end
 
+  # The publication step `bulletfarm resume` cooks: publish the revision the
+  # last role gate verified, through the same checks and push. Nothing an
+  # agent did is repeated, and a moved branch is not that revision.
+  def republish
+    step = record(ENV.fetch('GC_BEAD_ID')).fetch('metadata')
+    raise 'publication attempt belongs to another workflow' unless
+      step['bf.run_id'] == @run && step['gc.root_bead_id'] == field('build_workflow')
+    verified = @meta['bf.verified_head'].to_s
+    reject('no verified revision is recorded for this run') if verified.empty?
+    head = command('git', '-C', @tree, 'rev-parse', 'HEAD').strip
+    reject("the run branch moved from its verified revision #{verified} to #{head}") unless head == verified
+    body = field('publish_body')
+    reject('the verified draft description is missing') unless File.file?(body) && !File.symlink?(body)
+    forge('bf_forge_config')
+    full_checks(head)
+    publish(field('publish_title'), body, head)
+  end
+
   # Stop this step for a person. gc reads the hard failure from the attempt
   # and fails the step once, with no further attempt (see GateOutput#run).
   def halt(reason)
-    attempt = ENV.fetch('GC_BEAD_ID')
-    command(*@bd, 'update', attempt, '--set-metadata', 'gc.outcome=fail', '--set-metadata', 'gc.failure_class=hard',
-      '--set-metadata', "gc.failure_reason=#{reason}", '--set-metadata', 'bf.gate_halted=true')
+    GateHalt.stop(@bd, ENV.fetch('GC_BEAD_ID'), reason)
   end
 
   # The gate's exit code: 0 published, 1 rejected or halted, 75 unavailable.
@@ -166,7 +190,7 @@ class RunGate < DesignFlow
     gate = new(city, name, rig, base, run)
     row = gate.record(run)
     return 0 if row['status'] == 'closed' && row.fetch('metadata')['bf.phase'] == 'draft'
-    gate.with_run(flows: %w[full direct]) { gate.finish(role, receipt) }
+    gate.with_run(flows: %w[full direct]) { role == 'publisher' ? gate.republish : gate.finish(role, receipt) }
     0
   rescue GateRejected => e
     warn "final gate: #{e.message}"
@@ -181,7 +205,7 @@ class RunGate < DesignFlow
     end
     warn "final gate: #{reason}"
     warn 'final gate: no draft was opened and this step will not be retried. ' \
-      'Fix the setting, then abort the run and dispatch the spec again.'
+      "Fix the setting, then continue the run with bulletfarm resume #{run}."
     1
   rescue StandardError => e
     warn "final gate unavailable: #{e.message}"
