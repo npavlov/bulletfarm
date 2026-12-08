@@ -1376,6 +1376,26 @@ export interface components {
             nextAction?: components["schemas"]["RunNextAction"];
             qa?: components["schemas"]["ManualQAReport"];
             review?: components["schemas"]["ReviewRun"];
+            /** @description Lifecycle stages in order, derived from the recorded run metadata. The panel, `bulletfarm show` and MCP `get_run` print the same list. Omitted when the run type is unknown. */
+            stages?: components["schemas"]["RunStage"][];
+        };
+        /** @description One lifecycle stage of a run, derived from recorded gc and beads state; never inferred from inactivity. */
+        RunStage: {
+            /** @description Stable stage key, such as questions, design, implement or draft. */
+            id: string;
+            /** @description Operator-facing stage name. */
+            label: string;
+            /**
+             * @description waiting means the stage waits for the operator; skipped stages do not apply to this run.
+             * @enum {string}
+             */
+            state: "done" | "current" | "waiting" | "blocked" | "failed" | "pending" | "skipped";
+            /** @description Short qualifier such as "revision 2" or "3/5 units". */
+            detail?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
         };
         RunChanges: {
             runId: string;

@@ -20,6 +20,9 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
   jq -r '"\(.run.id)  \(.run.title)  [\(.phase // .run.status)]",
     (if .flow then "Flow: \(.flow)" else empty end),
     (if .mode then "Dispatch mode: \(.mode)" else empty end),
+    (if (.stages // []) | length > 0 then "Stages: " + ([.stages[] | .label + " " +
+      ({done: "✓", current: "▶ now", waiting: "◆ you", blocked: "✗ blocked", failed: "✗ failed", pending: "·", skipped: "– skipped"}[.state] // .state) +
+      (if .detail then " (\(.detail))" else "" end)] | join(" › ")) else empty end),
     (if .nextAction then "Current step: \(.nextAction.currentStep)", "Next action: \(.nextAction.state)",
       "Waiting for: \(.nextAction.waitingFor)", "Can advance: \(.nextAction.advanceBy)",
       (if .nextAction.lastTransition then "Last transition: \(.nextAction.lastTransition)" else empty end),

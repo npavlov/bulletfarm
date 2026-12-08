@@ -365,19 +365,19 @@ func (e QaOrderSettingsForge) Valid() bool {
 
 // Defines values for ReviewDispatchResultStatus.
 const (
-	Preview ReviewDispatchResultStatus = "preview"
-	Skipped ReviewDispatchResultStatus = "skipped"
-	Started ReviewDispatchResultStatus = "started"
+	ReviewDispatchResultStatusPreview ReviewDispatchResultStatus = "preview"
+	ReviewDispatchResultStatusSkipped ReviewDispatchResultStatus = "skipped"
+	ReviewDispatchResultStatusStarted ReviewDispatchResultStatus = "started"
 )
 
 // Valid indicates whether the value is a known member of the ReviewDispatchResultStatus enum.
 func (e ReviewDispatchResultStatus) Valid() bool {
 	switch e {
-	case Preview:
+	case ReviewDispatchResultStatusPreview:
 		return true
-	case Skipped:
+	case ReviewDispatchResultStatusSkipped:
 		return true
-	case Started:
+	case ReviewDispatchResultStatusStarted:
 		return true
 	default:
 		return false
@@ -687,6 +687,39 @@ func (e RunQuestionsState) Valid() bool {
 	case RunQuestionsStateNone:
 		return true
 	case RunQuestionsStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunStageState.
+const (
+	RunStageStateBlocked RunStageState = "blocked"
+	RunStageStateCurrent RunStageState = "current"
+	RunStageStateDone    RunStageState = "done"
+	RunStageStateFailed  RunStageState = "failed"
+	RunStageStatePending RunStageState = "pending"
+	RunStageStateSkipped RunStageState = "skipped"
+	RunStageStateWaiting RunStageState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the RunStageState enum.
+func (e RunStageState) Valid() bool {
+	switch e {
+	case RunStageStateBlocked:
+		return true
+	case RunStageStateCurrent:
+		return true
+	case RunStageStateDone:
+		return true
+	case RunStageStateFailed:
+		return true
+	case RunStageStatePending:
+		return true
+	case RunStageStateSkipped:
+		return true
+	case RunStageStateWaiting:
 		return true
 	default:
 		return false
@@ -1621,6 +1654,9 @@ type RunDetail struct {
 	// Run A run is a Gas City convoy; `id` is the convoy bead id.
 	Run Run `json:"run"`
 
+	// Stages Lifecycle stages in order, derived from the recorded run metadata. The panel, `bulletfarm show` and MCP `get_run` print the same list. Omitted when the run type is unknown.
+	Stages []RunStage `json:"stages,omitempty"`
+
 	// Tokens Recorded tokens including cache reads and writes.
 	Tokens *int64 `json:"tokens,omitempty"`
 	Units  []Unit `json:"units"`
@@ -1736,6 +1772,26 @@ type RunQuestions struct {
 
 // RunQuestionsState none: no questions or the step was skipped; waiting: the run holds for answers.
 type RunQuestionsState string
+
+// RunStage One lifecycle stage of a run, derived from recorded gc and beads state; never inferred from inactivity.
+type RunStage struct {
+	// Detail Short qualifier such as "revision 2" or "3/5 units".
+	Detail     string `json:"detail,omitempty"`
+	FinishedAt string `json:"finishedAt,omitempty"`
+
+	// Id Stable stage key, such as questions, design, implement or draft.
+	Id string `json:"id"`
+
+	// Label Operator-facing stage name.
+	Label     string `json:"label"`
+	StartedAt string `json:"startedAt,omitempty"`
+
+	// State waiting means the stage waits for the operator; skipped stages do not apply to this run.
+	State RunStageState `json:"state"`
+}
+
+// RunStageState waiting means the stage waits for the operator; skipped stages do not apply to this run.
+type RunStageState string
 
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {

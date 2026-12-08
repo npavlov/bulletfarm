@@ -74,3 +74,23 @@ it("sequences polls, pauses in a hidden tab, and marks retained data stale", asy
   expect(screen.queryByText(/Showing data last read/)).toBeNull();
   expect(screen.getByText("API")).toBeVisible();
 });
+
+it("shows the server's lifecycle stages with the current one marked", async () => {
+  const detail = {
+    run: { id: "feature-one", kind: "feature", title: "Export", status: "open", progress: { closed: 0, total: 0 } },
+    units: [],
+    stages: [
+      { id: "design", label: "Design", state: "done", detail: "revision 2" },
+      { id: "approval", label: "Approval", state: "waiting" },
+      { id: "implement", label: "Implement", state: "pending" },
+    ],
+  };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(detail)));
+  render(<RunProgress run="feature-one" />);
+  const stages = await screen.findByRole("list", { name: "Run stages" });
+  const items = within(stages).getAllByRole("listitem");
+  expect(items).toHaveLength(3);
+  expect(items[0]).toHaveTextContent("revision 2");
+  expect(items[1]).toHaveAttribute("aria-current", "step");
+  expect(items[1]).toHaveTextContent("needs you");
+});

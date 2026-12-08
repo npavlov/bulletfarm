@@ -1,0 +1,230 @@
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-3) var(--bf-space-2);
+  min-width: 0;
+}
+
+/* Regular: one column per stage; the bar on top of each reads as one segmented progress line. */
+.steps[data-density="regular"] .step {
+  flex: 1 1 0;
+  min-width: calc(var(--bf-space-7) * 2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--bf-space-2);
+  padding-top: var(--bf-space-2);
+  border-top: calc(var(--bf-border-width) * 2) solid var(--bf-idle-mark);
+}
+
+.step[data-state="done"] {
+  border-color: var(--bf-ok);
+}
+
+.step[data-state="current"],
+.step[data-state="waiting"] {
+  border-color: var(--bf-wait);
+}
+
+.step[data-state="blocked"],
+.step[data-state="failed"] {
+  border-color: var(--bf-bad);
+}
+
+.steps[data-density="regular"] .step[data-state="skipped"] {
+  border-top-style: dashed;
+}
+
+.marker {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--bf-icon-md);
+  height: var(--bf-icon-md);
+  border: var(--bf-border-width) solid var(--bf-idle-mark);
+  background: transparent;
+  color: var(--bf-text-muted);
+}
+
+.step[data-state="done"] .marker {
+  background: var(--bf-ok);
+  border-color: var(--bf-ok);
+  color: var(--bf-on-ok);
+}
+
+.step[data-state="current"] .marker {
+  border-color: var(--bf-wait);
+}
+
+.step[data-state="waiting"] .marker {
+  background: var(--bf-wait);
+  border-color: var(--bf-wait);
+  color: var(--bf-on-wait);
+}
+
+.step[data-state="blocked"] .marker,
+.step[data-state="failed"] .marker {
+  background: var(--bf-bad);
+  border-color: var(--bf-bad);
+  color: var(--bf-on-bad);
+}
+
+.step[data-state="skipped"] .marker {
+  border-style: dashed;
+}
+
+/* The pip: a square that blinks in steps while a stage is in progress, a dash when it is skipped. */
+.pip {
+  display: none;
+  width: var(--bf-space-2);
+  height: var(--bf-space-2);
+  background: var(--bf-wait);
+}
+
+.step[data-state="current"] .pip {
+  display: block;
+  animation: blink var(--bf-duration-loop) steps(2, end) infinite;
+}
+
+.step[data-state="skipped"] .pip {
+  display: block;
+  height: var(--bf-border-width);
+  background: var(--bf-idle-mark);
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step[data-state="current"] .pip {
+    animation: none;
+  }
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+}
+
+.label {
+  color: var(--bf-text);
+  font: 600 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+  overflow-wrap: anywhere;
+}
+
+.step[data-state="pending"] .label,
+.step[data-state="skipped"] .label {
+  color: var(--bf-text-muted);
+  font-weight: 400;
+}
+
+.word,
+.detail {
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-xs) / var(--bf-leading) var(--bf-font-data);
+  overflow-wrap: anywhere;
+}
+
+.step[data-state="waiting"] .word,
+.step[data-state="current"] .word {
+  color: var(--bf-accent-text);
+}
+
+.step[data-state="blocked"] .word,
+.step[data-state="failed"] .word {
+  color: var(--bf-bad-text);
+}
+
+/* Narrow screens: the stages stack, the bar runs down the side. */
+@media (max-width: 40rem) {
+  .steps[data-density="regular"] {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .steps[data-density="regular"] .step {
+    flex: none;
+    min-width: 0;
+    padding: var(--bf-space-1) 0 var(--bf-space-1) var(--bf-space-2);
+    border-top: none;
+    border-left: calc(var(--bf-border-width) * 2) solid var(--bf-idle-mark);
+  }
+
+  .steps[data-density="regular"] .step[data-state="done"] {
+    border-left-color: var(--bf-ok);
+  }
+
+  .steps[data-density="regular"] .step[data-state="current"],
+  .steps[data-density="regular"] .step[data-state="waiting"] {
+    border-left-color: var(--bf-wait);
+  }
+
+  .steps[data-density="regular"] .step[data-state="blocked"],
+  .steps[data-density="regular"] .step[data-state="failed"] {
+    border-left-color: var(--bf-bad);
+  }
+
+  .steps[data-density="regular"] .step[data-state="skipped"] {
+    border-left-style: dashed;
+  }
+}
+
+/* Compact: one cell per stage and the current stage in words, for a table row. */
+.compact {
+  display: grid;
+  gap: var(--bf-space-1);
+  min-width: 0;
+}
+
+.steps[data-density="compact"] {
+  flex-wrap: nowrap;
+  gap: var(--bf-border-width);
+}
+
+.steps[data-density="compact"] .step {
+  display: block;
+  border: none;
+}
+
+.steps[data-density="compact"] .marker {
+  width: var(--bf-icon-sm);
+  height: var(--bf-icon-sm);
+}
+
+/* Cells are too small for a whole-number icon scale: shape, fill and the summary carry the state. */
+.steps[data-density="compact"] .marker svg {
+  display: none;
+}
+
+.steps[data-density="compact"] .pip {
+  width: var(--bf-space-1);
+  height: var(--bf-space-1);
+}
+
+.steps[data-density="compact"] .step[data-state="skipped"] .pip {
+  height: var(--bf-border-width);
+}
+
+.summary {
+  color: var(--bf-text);
+  font: 400 var(--bf-text-xs) / var(--bf-leading) var(--bf-font-data);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.summary[data-state="waiting"] {
+  color: var(--bf-accent-text);
+}
+
+.summary[data-state="blocked"],
+.summary[data-state="failed"] {
+  color: var(--bf-bad-text);
+}

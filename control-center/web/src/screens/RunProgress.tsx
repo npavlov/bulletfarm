@@ -6,6 +6,7 @@ import { AbortRun } from "./AbortRun";
 import { ReworkRun } from "./ReworkRun";
 import { GateActions } from "./GateActions";
 import { ManualQA } from "./ManualQA";
+import { Stepper } from "../design-system";
 
 type Detail = components["schemas"]["RunDetail"];
 
@@ -69,6 +70,7 @@ export function RunProgress({ run, onRead }: { run: string; onRead?: (summary: D
       </Banner>}
       {!error && !detail && <Loader label="Reading run progress" />}
       {detail && <>
+        {!!detail.stages?.length && <Stepper label="Run stages" steps={detail.stages} />}
         <KeyValue items={[
           { label: "Phase", value: detail.phase || detail.run.status },
           ...(next ? [

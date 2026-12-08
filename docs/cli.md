@@ -155,8 +155,12 @@ reset`, `worktree list-stale` and `worktree clean-stale`; their MCP tools are
 `--features-only` to show only pipeline roots. Add `--include-completed` to
 include finished features and their recorded `publishedHead` revisions for QA.
 `bulletfarm show RUN --rig RIG` reads the selected Feature, AI Manual QA or
-Code Review detail. It shows the confirmed current step, waiting reason, who
-can advance it and last transition, plus assigned units and gate attempts.
+Code Review detail. Its `Stages:` line lists the run's lifecycle stages in
+order (✓ done, ▶ now, ◆ waiting for you, ✗ blocked or failed, · pending,
+– skipped), computed by the server from recorded run metadata: the panel's
+Progress view and `get_run` (`stages`) show the same list. It also shows the
+confirmed current step, waiting reason, who can advance it and last
+transition, plus assigned units and gate attempts.
 Feature detail includes its design, token total and draft link; QA includes
 its pinned revision, plan, criteria and evidence; Code Review includes its
 target, reviewed revision and publication-verified findings. Both commands

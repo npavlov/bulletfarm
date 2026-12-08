@@ -49,6 +49,7 @@ import { chartSpecimens } from "./specimens-chart";
 import { contentSpecimens } from "./specimens-content";
 import { feedbackMoreSpecimens } from "./specimens-feedback-more";
 import { productSpecimens } from "./specimens-product";
+import { stepperSpecimens } from "./specimens-stepper";
 
 export interface Specimen {
   name: string;
@@ -672,6 +673,7 @@ const added: Specimen[] = [
   ...contentSpecimens,
   ...chartSpecimens,
   ...productSpecimens,
+  ...stepperSpecimens,
 ];
 
 /** Where each added specimen sits: after the named one, so the page reads by group. */
@@ -688,6 +690,7 @@ const placeAfter: Record<string, string> = {
   PlanView: "RunCard",
   PairDevice: "OrderCard",
   DeviceRow: "PairDevice",
+  Stepper: "SegmentBar",
 };
 
 function arrange(base: Specimen[], extra: Specimen[]): Specimen[] {
