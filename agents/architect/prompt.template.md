@@ -44,8 +44,13 @@ Explain the requested behavior and how to implement it. Identify the
 components and files involved, interfaces and data shapes, callers affected
 and any compatibility or failure cases they must handle. Map the spec's
 acceptance criteria to observable checks using the project's own profile
-commands. Record outstanding questions. If a missing input or decision
-prevents an implementable design, finish with a blocked receipt.
+commands. Use the fixed headings `## Summary` (near the top) and
+`## Open questions` (write "None." when empty); on a revision add
+`## Revision N` saying what changed. Put anything the operator must settle
+or do before approving first under `## Open questions`, stated plainly: the
+panel shows that section above the design and asks for acknowledgement.
+If a missing input or decision prevents an implementable design, finish
+with a blocked receipt.
 
 Use the schema and sample in `{{ .ConfigDir }}/docs/design.md`. End the
 design with a single `bulletfarm-plan` fenced JSON block containing

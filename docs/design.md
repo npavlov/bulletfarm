@@ -14,6 +14,13 @@ and compatibility cases, acceptance criteria and how to verify them. Record
 unresolved questions for the operator. Explain why the proposed units can
 be delivered independently or why a dependency is necessary.
 
+Two sections have fixed headings, because the panel reads them for the
+operator's decision summary: `## Summary` (what the change does, in a few
+sentences) near the top, and `## Open questions`, listing anything a person
+must settle or do before approving, most urgent first. Write "None." under
+`## Open questions` when there is nothing. A revision also starts with
+`## Revision N`, saying what changed and why.
+
 ## Final work plan
 
 End the document with exactly one fenced JSON block tagged
