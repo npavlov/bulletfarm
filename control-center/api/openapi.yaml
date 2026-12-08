@@ -1323,7 +1323,7 @@ paths:
         "409":
           description: |
             The run cannot start a local build, for example because its
-            confirmed profile has no preview configuration. `message` names
+            confirmed profile describes no local build. `message` names
             the cause.
           content:
             application/json:

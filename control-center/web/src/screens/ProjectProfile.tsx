@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { components } from "../api/schema";
 import { json, problem, requestJSON } from "../api/client";
 import { useResource } from "../api/resource";
@@ -9,7 +9,8 @@ import {
 import { plural } from "./format";
 import { useReportFreshness } from "./pageFreshness";
 import {
-  commandRows, formOf, operationHints, profileOperations, profileToml, type ParsedProfile, type ProfileForm,
+  checkOperations, commandRows, formOf, operationHints, profileToml, readProfileToml, sameProfile,
+  type ParsedProfile, type ProfileForm, type ProfileOperation,
 } from "./profileToml";
 import { profileOutcomeWord, profileStateWord } from "./vocabulary";
 
@@ -52,20 +53,54 @@ function nextStep(profile: Profile, running: boolean): { tone: "wait" | "bad" | 
   return { tone: "wait", text: "Verification passed on the rig's current commit. Approve the profile so gates run its commands." };
 }
 
-/** Edit as a form (languages, areas, commands) or as the profile.toml text. */
+/** Edit as a form (languages, areas, commands, local build) or as the profile.toml text; both show the same edits. */
 function ProfileEditor({ profile, onSaved, onClose }: { profile: Profile; onSaved: (next: Profile) => void; onClose: () => void }) {
-  const parsed = profile.parsed ?? undefined;
-  const [mode, setMode] = useState<"form" | "toml">(parsed ? "form" : "toml");
-  const [form, setForm] = useState<ProfileForm | undefined>(parsed ? formOf(parsed) : undefined);
+  const [start] = useState(() => {
+    const read = readProfileToml(profile.profile).parsed ?? profile.parsed ?? undefined;
+    return read ? formOf(read) : undefined;
+  });
+  const [mode, setMode] = useState<"form" | "toml">(start ? "form" : "toml");
+  const [form, setForm] = useState<ProfileForm | undefined>(start);
+  // The form as last read from `text`: while the form still matches it, the text (with its comments) is kept.
+  const [formBase, setFormBase] = useState<ProfileForm | undefined>(start);
   const [text, setText] = useState(profile.profile);
   const [busy, setBusy] = useState(false);
+  const [checked, setChecked] = useState(false);
   const [error, setError] = useState<{ message: string; detail?: string }>();
+  const reading = useMemo(() => mode === "toml" ? readProfileToml(text) : undefined, [mode, text]);
+  const fieldErrors: LocalBuildErrors = form && mode === "form" ? localBuildErrors(form) : {};
+  const shownErrors: LocalBuildErrors = checked ? fieldErrors : {};
+
+  /** profile.toml as the operator has it now, whichever view is open. */
+  function content(): string {
+    if (mode === "toml" || !form) return text;
+    return formBase && sameProfile(form, formBase) ? text : profileToml(form);
+  }
+  function switchTo(next: "form" | "toml") {
+    if (next === mode) return;
+    if (next === "toml") {
+      setText(content());
+      setMode("toml");
+      return;
+    }
+    const read = readProfileToml(text).parsed;
+    if (!read) return;
+    const fresh = formOf(read);
+    setForm(fresh);
+    setFormBase(fresh);
+    setChecked(false);
+    setMode("form");
+  }
   async function save() {
-    const content = mode === "form" && form && parsed ? profileToml(form, parsed) : text;
+    if (Object.keys(fieldErrors).length > 0) {
+      setChecked(true);
+      setError({ message: "A local build needs a start command, a stop command, a ready check and an address. Fill them in, or clear the ready check and the address." });
+      return;
+    }
     setBusy(true);
     setError(undefined);
     try {
-      onSaved(await requestJSON<Profile>(profilePath, json("PUT", { content, sha256: profile.profile_sha256 }), "Could not save the draft."));
+      onSaved(await requestJSON<Profile>(profilePath, json("PUT", { content: content(), sha256: profile.profile_sha256 }), "Could not save the draft."));
     } catch (e) {
       setError(problem(e, "Could not save the draft."));
       setBusy(false);
@@ -73,6 +108,13 @@ function ProfileEditor({ profile, onSaved, onClose }: { profile: Profile; onSave
   }
   const setCommand = (operation: keyof ProfileForm["commands"], value: string) =>
     setForm(current => current && { ...current, commands: { ...current.commands, [operation]: value } });
+  const setEnvironment = (name: keyof ProfileForm["environment"], value: string) =>
+    setForm(current => current && { ...current, environment: { ...current.environment, [name]: value } });
+  const commandField = (operation: ProfileOperation, current: ProfileForm) =>
+    <TextField key={operation} data label={`Command: ${operation}`} hint={`${operationHints[operation]} Leave empty if the project has none.`}
+      error={shownErrors[operation]} value={current.commands[operation] ?? ""} onChange={value => setCommand(operation, value)} />;
+  const formReadable = mode === "form" || Boolean(reading?.parsed);
+  const hasLocalBuild = Boolean(form && (form.commands.start || form.commands.stop || form.environment.health || form.environment.url));
   return <Dialog open size="lg" title="Edit project profile" dismissible={!busy} onClose={onClose}
     actions={<>
       <Button disabled={busy} onClick={onClose}>Cancel</Button>
@@ -81,22 +123,53 @@ function ProfileEditor({ profile, onSaved, onClose }: { profile: Profile; onSave
     <Stack>
       {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
       <Text variant="muted">Saving keeps a draft. Gates run the confirmed profile until you verify and approve the draft.</Text>
-      <SegmentedControl label="Edit as" value={mode} onChange={setMode} disabled={busy}
-        options={[{ value: "form", label: "Form", disabled: !parsed }, { value: "toml", label: "TOML" }]} />
+      <SegmentedControl label="Edit as" value={mode} onChange={switchTo} disabled={busy}
+        options={[{ value: "form", label: "Form", disabled: !formReadable }, { value: "toml", label: "TOML" }]} />
       {mode === "form" && form && <Stack>
-        <Text variant="small">The form rewrites profile.toml without its comments. Per-area commands and the local build check are kept as they are; edit them as TOML.</Text>
+        <Text variant="small">Both views show the same edits. Once you change something here, profile.toml is rewritten without its comments. Per-area commands are kept as they are; edit them as TOML.</Text>
         <TagInput label="Languages" data value={form.languages} hint="Leave empty for a project without source languages."
           onChange={languages => setForm({ ...form, languages })} />
         {Object.entries(form.surfaces).map(([area, paths]) => <TagInput key={area} data label={`Area ${area}: paths`} value={paths}
           hint="Paths or globs relative to the repository root, such as service/**. Add or rename areas as TOML."
           onChange={next => setForm({ ...form, surfaces: { ...form.surfaces, [area]: next } })} />)}
-        {profileOperations.map(operation => <TextField key={operation} data label={`Command: ${operation}`} hint={`${operationHints[operation]} Leave empty if the project has none.`}
-          value={form.commands[operation] ?? ""} onChange={value => setCommand(operation, value)} />)}
+        {checkOperations.map(operation => commandField(operation, form))}
+        <Disclosure summary="Local build: start, stop, ready check and address" defaultOpen={hasLocalBuild}>
+          <Stack>
+            <Text variant="small">Runs the feature's build on this machine, in its own port and data directory, from the run's Local build tab. It needs all four; leave them empty if the project has no local build.</Text>
+            {commandField("start", form)}
+            {commandField("stop", form)}
+            <TextField data label="Ready check" error={shownErrors.health} value={form.environment.health}
+              hint={'A command that exits 0 once the local build answers. It gets BF_ENV_URL as well, for example ./scripts/check-ready "$BF_ENV_URL".'}
+              onChange={value => setEnvironment("health", value)} />
+            <TextField data label="Address" error={shownErrors.url} value={form.environment.url}
+              hint="Where the local build serves: http://127.0.0.1:{port}/ with the literal {port}, and an optional path."
+              onChange={value => setEnvironment("url", value)} />
+          </Stack>
+        </Disclosure>
       </Stack>}
-      {mode === "toml" && <TextField type="multiline" rows={18} data label="profile.toml" value={text} onChange={setText}
-        hint="The complete file. The schema is described in docs/profile.md." />}
+      {mode === "toml" && <Stack gap={2}>
+        <TextField type="multiline" rows={18} data label="profile.toml" value={text} onChange={setText}
+          hint="The complete file. The schema is described in docs/profile.md." />
+        {reading?.error && <Text variant="small">The form cannot show this text ({reading.error}). Fix it here, or save it as TOML for the pack to check.</Text>}
+      </Stack>}
     </Stack>
   </Dialog>;
+}
+
+type LocalBuildErrors = Partial<Record<ProfileOperation | "health" | "url", string>>;
+
+/** The local build's fields that are missing or malformed, by field; none when the form leaves the local build out. */
+function localBuildErrors(form: ProfileForm): LocalBuildErrors {
+  const health = form.environment.health.trim();
+  const url = form.environment.url.trim();
+  if (!health && !url) return {};
+  const errors: LocalBuildErrors = {};
+  if (!form.commands.start?.trim()) errors.start = "A local build needs a start command.";
+  if (!form.commands.stop?.trim()) errors.stop = "A local build needs a stop command.";
+  if (!health) errors.health = "A local build needs a ready check.";
+  if (!url) errors.url = "A local build needs an address.";
+  else if (!/^https?:\/\/127\.0\.0\.1:\{port\}(\/\S*)?$/.test(url)) errors.url = "Write http://127.0.0.1:{port}/, with the literal {port} and an optional path.";
+  return errors;
 }
 
 function VerificationPanel({ profile, running }: { profile: Profile; running: boolean }) {

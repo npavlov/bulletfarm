@@ -79,13 +79,13 @@ func TestResumeRun(t *testing.T) {
 func TestLocalBuildRefusalNamesItsCause(t *testing.T) {
 	f := gcexec.NewFake()
 	f.SetResponse("bulletfarm env --host-runtime start demo-fkw --json",
-		fail(1, rollout+"bulletfarm: env: the confirmed profile has no preview configuration\n"))
+		fail(1, rollout+"bulletfarm: env: the confirmed profile describes no local build; add an [environment] table to it\n"))
 	_, err := (&Client{Runner: f}).RunEnvironment(context.Background(), "start", "demo-fkw", "")
 	var action *ActionError
 	if !errors.Is(err, ErrPreviewUnavailable) || !errors.As(err, &action) {
 		t.Fatalf("err = %v", err)
 	}
-	if action.Message != "Could not start the local build: the confirmed profile has no preview configuration." {
+	if action.Message != "Could not start the local build: the confirmed profile describes no local build; add an [environment] table to it." {
 		t.Fatalf("message %q", action.Message)
 	}
 

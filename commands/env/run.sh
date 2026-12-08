@@ -46,7 +46,7 @@ if [ "$action" = start ]; then
   tree="$(_bf_worktree_path "$BF_RIG_DIR" "$BF_WORKTREE_BASE" "$run/run")" || exit 1
   _bf_worktree_owned "$BF_RIG_DIR" "$tree" "bulletfarm/run-$run" || { bf_err "env: no assigned run worktree"; exit 1; }
   profile="$(bf_profile_confirmed_json "$city" "$BF_RIG_NAME" "$tree")" || exit 1
-  printf '%s' "$profile" | jq -e '.environment != null' >/dev/null || { bf_err 'env: the confirmed profile has no preview configuration'; exit 1; }
+  printf '%s' "$profile" | jq -e '.environment != null' >/dev/null || { bf_err 'env: the confirmed profile describes no local build; add an [environment] table to it'; exit 1; }
   convoy="$("${GC_BIN:-gc}" --city "$city" --rig "$BF_RIG_NAME" bd show "$run" --json)" || exit 1
   printf '%s' "$convoy" | jq -e --arg run "$run" 'if type=="array" then .[0] else . end |
     .id==$run and .issue_type=="convoy" and (.status=="open" or .status=="in_progress" or .status=="blocked")' >/dev/null || { bf_err "env: expected an active convoy"; exit 1; }

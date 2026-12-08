@@ -184,17 +184,76 @@ it("saves a draft from the form or as TOML with the digest of the profile on scr
   expect(saved[1]?.content).toBe("schema = 1");
 });
 
+it("keeps edits when switching between Form and TOML, and saves what is on screen", async () => {
+  const user = userEvent.setup();
+  const saved: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "PUT") saved.push(JSON.parse(String(init.body)).content);
+    return Response.json(profile({ profile: "# kept while the form is untouched\n" + profile().profile }));
+  }));
+  render(<ProjectProfile />);
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  const dialog = await screen.findByRole("dialog", { name: "Edit project profile" });
+
+  // Untouched form: the TOML keeps the file as it was, comments included.
+  await user.click(within(dialog).getByRole("radio", { name: "TOML" }));
+  expect(within(dialog).getByRole("textbox", { name: "profile.toml" })).toHaveValue("# kept while the form is untouched\n" + profile().profile);
+  await user.click(within(dialog).getByRole("radio", { name: "Form" }));
+
+  // Form edits show in the TOML.
+  await user.type(within(dialog).getByRole("textbox", { name: "Languages" }), "Markdown{Enter}");
+  await user.click(within(dialog).getByText("Local build: start, stop, ready check and address"));
+  await user.type(within(dialog).getByRole("textbox", { name: "Command: start" }), "./scripts/start");
+  await user.click(within(dialog).getByRole("radio", { name: "TOML" }));
+  const text = within(dialog).getByRole("textbox", { name: "profile.toml" });
+  expect((text as HTMLTextAreaElement).value).toContain('languages = ["Go", "Markdown"]');
+  expect((text as HTMLTextAreaElement).value).toContain('start = "./scripts/start"');
+
+  // TOML edits show in the form.
+  await user.click(text);
+  await user.keyboard("{Control>}{End}{/Control}");
+  await user.paste('stop = "./scripts/stop"\n\n[environment]\nhealth = "./scripts/ready"\nurl = "http://127.0.0.1:{port}/"\n');
+  await user.click(within(dialog).getByRole("radio", { name: "Form" }));
+  expect(within(dialog).getByRole("textbox", { name: "Command: start" })).toHaveValue("./scripts/start");
+  expect(within(dialog).getByRole("textbox", { name: "Command: stop" })).toHaveValue("./scripts/stop");
+  expect(within(dialog).getByRole("textbox", { name: "Ready check" })).toHaveValue("./scripts/ready");
+  expect(within(dialog).getByRole("textbox", { name: "Address" })).toHaveValue("http://127.0.0.1:{port}/");
+
+  await user.click(within(dialog).getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect(saved[0]).toContain('languages = ["Go", "Markdown"]');
+  expect(saved[0]).toContain('start = "./scripts/start"\nstop = "./scripts/stop"');
+  expect(saved[0]).toContain('[environment]\nhealth = "./scripts/ready"\nurl = "http://127.0.0.1:{port}/"');
+});
+
+it("asks for every local build field once a ready check or address is given", async () => {
+  const user = userEvent.setup();
+  const request = vi.fn(async () => Response.json(profile()));
+  vi.stubGlobal("fetch", request);
+  render(<ProjectProfile />);
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  const dialog = await screen.findByRole("dialog", { name: "Edit project profile" });
+  await user.click(within(dialog).getByText("Local build: start, stop, ready check and address"));
+  await user.type(within(dialog).getByRole("textbox", { name: "Ready check" }), "./scripts/ready");
+  await user.click(within(dialog).getByRole("button", { name: "Save draft" }));
+  expect(await within(dialog).findByText(/A local build needs a start command, a stop command/)).toBeVisible();
+  expect(within(dialog).getByRole("textbox", { name: "Command: start" })).toHaveAccessibleDescription("A local build needs a start command.");
+  expect(within(dialog).getByRole("textbox", { name: "Address" })).toHaveAccessibleDescription("A local build needs an address.");
+  expect(request.mock.calls.some(call => ((call as unknown[])[1] as RequestInit | undefined)?.method === "PUT")).toBe(false);
+});
+
 it("keeps the editor open with the pack's reason when a draft is refused", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PUT"
     ? Response.json({ error: "profile_rejected", message: "Invalid profile: line 2: unknown key foo." }, { status: 400 })
-    : Response.json(profile({ parsed: null, invalid: "line 2: unknown key foo" }))));
+    : Response.json(profile({ profile: "schema = 1\nfoo = 1\n", parsed: null, invalid: "line 2: unknown key foo" }))));
   render(<ProjectProfile />);
   expect(await screen.findByText("The profile is invalid: line 2: unknown key foo. Edit it to fix it.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Verify" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Edit" }));
   const dialog = await screen.findByRole("dialog", { name: "Edit project profile" });
   expect(within(dialog).getByRole("radio", { name: "Form" })).toBeDisabled();
+  expect(within(dialog).getByText(/The form cannot show this text \(line 2: unknown key foo\)/)).toBeVisible();
   await user.click(within(dialog).getByRole("button", { name: "Save draft" }));
   expect(await within(dialog).findByText("Invalid profile: line 2: unknown key foo.")).toBeVisible();
 });
