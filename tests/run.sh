@@ -38,12 +38,35 @@ $(find "$ROOT/tests/$arg" -name '*_test.sh' | sort)"
   done
 fi
 
+# Tests write only to scratch directories. A test that changes this repository
+# (a commit, a tracked file, the index, or a new untracked file) fails, even if its own
+# assertions passed: a scratch city once bound this checkout as its rig, and gc
+# rewrote the tracked .beads/config.yaml. Outside a git work tree: no check.
+repo_state() {
+  git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  { git -C "$ROOT" rev-parse HEAD
+    git -C "$ROOT" status --porcelain=v1 --untracked-files=all
+    git -C "$ROOT" diff HEAD --binary
+    git -C "$ROOT" diff --cached --binary
+  } 2>&1 | cksum
+}
+
 pass=0 fail=0 failed=""
 for f in $files; do
   [ -n "$f" ] || continue
   rel="${f#"$ROOT"/}"
   printf '%s\n' "$rel"
+  before="$(repo_state)"
   if "$TEST_BASH" "$f"; then
+    ok=1
+  else
+    ok=0
+  fi
+  if [ "$(repo_state)" != "$before" ]; then
+    printf '  not ok: %s changed the repository (git -C %s status); tests must write only to scratch directories\n' "$rel" "$ROOT"
+    ok=0
+  fi
+  if [ "$ok" -eq 1 ]; then
     pass=$((pass + 1))
   else
     fail=$((fail + 1))

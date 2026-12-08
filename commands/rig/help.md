@@ -6,6 +6,7 @@ Manage the city's registered repositories.
 
 Add uses the same rig settings, prompts and environment variables as init.
 Existing cities already have a default harness. Add adopts a detached rig's
-existing bead store. Remove accepts the rig name or an explicit --rig
+existing bead store. Like init, add refuses a repository that tracks .beads/
+in git. Remove accepts the rig name or an explicit --rig
 selector and detaches the binding. The checkout, bead store and worktrees
 stay on disk. Only list supports --json.

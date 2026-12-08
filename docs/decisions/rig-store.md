@@ -1,0 +1,74 @@
+# The rig's bead store and the rig's git repository
+
+Status: accepted. Verified against gc 1.5.1 and bd 1.3.4 (their source at
+those tags and a scratch city).
+
+## Context
+
+- **gc keeps a rig's bead store inside the rig**, at `<rig>/.beads`. In gc
+  1.5.1 the store directory is the rig path; there is no setting to put it
+  elsewhere.
+- **gc rewrites that store's files.** When it creates or adopts a store, and
+  when it reconciles stores later, gc puts `.beads/config.yaml` into its
+  canonical form (`issue_prefix`, `dolt.auto-start`, `export.auto`,
+  `backup.enabled`, `gc.endpoint_origin`, `gc.endpoint_status`,
+  `types.custom`; comments are dropped), rewrites `metadata.json`, and removes
+  `.beads/issues.jsonl`. Bullet Farm adds its own pin, `dolt.auto-commit: on`
+  (`lib/beads.sh`).
+- **gc creates a declared rig's store on first use.** A city rendered with
+  `create.sh --render-only` has no stores, but the first gc command that needs
+  the rig store creates it in the rig.
+- **`bd init` commits to the rig.** `gc rig add` runs `bd init` in the rig
+  without `--stealth`. bd 1.3.4 then stages `.beads/` and `.gitignore` (and
+  agent files such as `CLAUDE.md` when present) and commits them as
+  "bd init: initialize beads issue tracking" on the rig's current branch,
+  unless `git add` fails. gc writes its own `.gitignore` block (`.beads/*`,
+  `/.gc/`, `/.claude/`, `/.agents/`) only after that commit.
+
+## What went wrong (bf-upa)
+
+On 2026-12-05 a control-center preview city was rendered with this
+repository as its rig (`create.sh --render-only --rig-name demo --rig-path`
+pointing at this checkout). When the control center ran gc against that
+city, gc created the rig store in this checkout's `.beads/` and rewrote the
+tracked `.beads/config.yaml` with the prefix `demo`. The change was committed
+with unrelated work and broke `bd create`. Reproduced later on another rig
+that tracks its own `.beads/`: `gc rig add` and the auto-commit pin modified
+its tracked `config.yaml`. A rig that did not use Beads got the `bd init`
+commit instead.
+
+## Decision
+
+1. **Refuse a rig that tracks `.beads/`.** `city/create.sh` (also with
+   `--render-only`), `bulletfarm init` and `bulletfarm rig add` check the
+   rig's index before they write anything and exit 2 with the reason and the
+   way forward: stop tracking `.beads/` in that repository
+   (`git rm -r --cached .beads`, then commit) or bind another repository.
+   Isolating the store is not possible in gc 1.5.1, because there is no
+   untracked place for it. Hiding the changes from git (`skip-worktree`)
+   would still let gc adopt or reinitialize the project's own Beads store.
+2. **Refuse the pack's own repository** as a rig: any worktree or
+   subdirectory of the repository the running pack was loaded from (same git
+   common directory). Use a scratch repository to try the pack.
+3. **Ignore the store locally.** Before `gc rig add`, and also with
+   `--render-only`, setup adds `/.beads/` to the rig clone's
+   `.git/info/exclude`, which git never tracks and which every linked
+   worktree shares. `bd init`'s `git add` then fails and it makes no commit.
+   Setup unstages whatever `bd init` staged, keeps what the operator had
+   staged, and fails if the rig's `HEAD` moved anyway.
+4. **What setup may change in the rig.** The store under `<rig>/.beads` is
+   untracked and ignored, so gc and the pin may write it freely. The rig's
+   `.gitignore` gains bd's and gc's ignore blocks and `/.gc/`, `/.claude/`,
+   `/.agents/`; these are left as an unstaged working-tree change for the
+   operator to commit or keep. Nothing else in the rig changes, and setup
+   makes no commit.
+5. **Preflight reports it.** The `rig-beads` check fails while the bound rig
+   tracks anything under `.beads/`. Rigs set up before this decision carry
+   `bd init`'s commit; untrack `.beads/` there to pass.
+6. **Tests keep to scratch directories.** `tests/run.sh` fails any test file
+   that changes this repository (`HEAD`, status, tracked or staged content).
+   `tests/city/rig_store_test.sh` covers the rules above with gc and bd stand-ins,
+   and with the real ones under `BF_TEST_PIPELINE_LIVE=1`.
+
+A city rendered with `--render-only` is for checking configuration. Bind it
+to a scratch repository, not to a checkout you work in.

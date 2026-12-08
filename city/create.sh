@@ -14,6 +14,11 @@
 #   4. stops the store servers it caused to start (`gc stop`), leaving
 #      nothing running.
 #
+# It refuses a rig that tracks .beads/ in git and the pack's own repository,
+# and ignores <rig>/.beads/ in the rig's .git/info/exclude, so nothing it or gc
+# does changes or commits the rig's tracked files (docs/decisions/rig-store.md).
+# The rig's .gitignore gains gc's runtime entries, left uncommitted.
+#
 # It does not register or start the city. Afterwards:
 #   gc start <city>                   # registers it with the supervisor
 #   gc --city <city> bulletfarm preflight
@@ -45,7 +50,7 @@ PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$PACK_DIR/lib/common.sh"
 # shellcheck source=lib/tiers.sh
 . "$PACK_DIR/lib/tiers.sh"
-# shellcheck source=lib/beads.sh
+# shellcheck source=lib/rig-setup.sh
 . "$PACK_DIR/lib/rig-setup.sh"
 
 CITY_DIR="" RIG_NAME="" RIG_PATH="" HARNESS="claude" CITY_NAME=""
@@ -98,6 +103,9 @@ valid_prefix "$RIG_PREFIX" || { bf_err "bad --rig-prefix '$RIG_PREFIX' (a-z then
 RIG_PATH="$(cd "$RIG_PATH" && pwd)"
 git -C "$RIG_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
   || { bf_err "--rig-path is not a git work tree: $RIG_PATH"; exit 2; }
+# Also with --render-only: any later gc command on the city creates the rig
+# store in <rig>/.beads.
+bf_rig_guard "$RIG_PATH" || exit 2
 
 if [ "$RENDER_ONLY" -eq 0 ] && [ -L "$RIG_PATH/.gitignore" ]; then
   bf_err "rig .gitignore is a symbolic link: $RIG_PATH/.gitignore"
@@ -173,6 +181,8 @@ EOF
 name = "$RIG_NAME"
 path = "$RIG_PATH"
 EOF
+  # gc creates the rig store on first use; its bd init must not commit it.
+  bf_rig_exclude_store "$RIG_PATH" || { bf_err "could not ignore $RIG_PATH/.beads/ in the rig's info/exclude"; exit 1; }
   say "rendered only (--render-only): no stores were created"
   exit 0
 fi

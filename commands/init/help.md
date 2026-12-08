@@ -4,6 +4,12 @@ to select the repository. Review the summary and enter yes to create the
 city, bind the rig and run preflight. If preflight fails, the city stays in
 place so you can correct the reported checks and rerun preflight. Entering no or ending input cancels setup.
 
+The rig must not track .beads/ in git and must not be the Bullet Farm
+repository itself: gc keeps the rig's bead store in <rig>/.beads and rewrites
+it. Setup ignores that directory in the rig's .git/info/exclude and makes no
+commit; the rig's .gitignore gains gc's entries, uncommitted. See
+docs/decisions/rig-store.md.
+
 The worktree base must be outside the rig. The default branch, worktree
 base, forge, host, repository and run mode are saved per rig in the city's
 .gc/bulletfarm.conf. The default harness is in city.toml.

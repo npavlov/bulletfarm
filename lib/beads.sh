@@ -9,6 +9,11 @@
 #
 #   bf_store_pin    DIR    write the pin into DIR/.beads/config.yaml
 #   bf_store_pinned DIR    true when the pin is present and "on"
+#   bf_rig_tracked_beads DIR   list files under DIR/.beads/ that git tracks
+#
+# A rig's store lives in <rig>/.beads, where gc 1.5.1 rewrites config.yaml and
+# metadata.json. That is only acceptable while git does not track them (see
+# docs/decisions/rig-store.md).
 
 [ -n "${BF_BEADS_SH:-}" ] && return 0
 BF_BEADS_SH=1
@@ -43,4 +48,11 @@ bf_store_pin() {
     printf 'dolt.auto-commit: on\n' >> "$cfg"
   fi
   bf_store_pinned "$1"
+}
+
+# bf_rig_tracked_beads DIR — print the paths under DIR/.beads/ in the index of
+# DIR's git repository, one per line. Prints nothing when none are tracked or
+# DIR is not a git work tree.
+bf_rig_tracked_beads() {
+  git -C "$1" ls-files -- .beads 2>/dev/null || true
 }
