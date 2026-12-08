@@ -55,6 +55,7 @@ import { productSpecimens } from "./specimens-product";
 import { runsSpecimens } from "./specimens-runs";
 import { stepperSpecimens } from "./specimens-stepper";
 import { terminalSpecimens } from "./specimens-terminal";
+import { shellSpecimens } from "./specimens-shell";
 
 export interface Specimen {
   name: string;
@@ -722,13 +723,19 @@ const core: Specimen[] = [
   },
   {
     name: "RunTypeCard",
-    note: "Illustrated Feature, AI Manual QA, and Code Review choices, with selected and disabled states.",
+    note: "Illustrated Feature, AI Manual QA, and Code Review choices, with selected and disabled states; automation choices add their trigger.",
     render: () => (
-      <Grid min="sm">
-        <RunTypeCard kind="feature" description="Plan and implement one specification." result="A draft pull or merge request." selected />
-        <RunTypeCard kind="qa" description="Exercise a finished feature against its acceptance criteria." result="A hands-on QA report." />
-        <RunTypeCard kind="review" description="Review one pull or merge request through an existing watch." result="Verified review findings." disabled />
-      </Grid>
+      <Stack>
+        <Grid min="sm">
+          <RunTypeCard kind="feature" description="Plan and implement one specification." result="A draft pull or merge request." selected />
+          <RunTypeCard kind="qa" description="Exercise a finished feature against its acceptance criteria." result="A hands-on QA report." />
+          <RunTypeCard kind="review" description="Review one pull or merge request through an existing automation." result="Verified review findings." disabled />
+        </Grid>
+        <Grid min="sm">
+          <RunTypeCard kind="review" description="Reviews eligible pull and merge requests." trigger="A new or updated PR/MR matches the filters." result="Findings, posted or recorded." />
+          <RunTypeCard kind="qa" description="Tests the finished feature hands-on." trigger="A draft PR/MR becomes ready for review." result="A QA report on the run." />
+        </Grid>
+      </Stack>
     ),
   },
   {
@@ -784,6 +791,7 @@ const added: Specimen[] = [
   ...runsSpecimens,
   ...stepperSpecimens,
   ...terminalSpecimens,
+  ...shellSpecimens,
 ];
 
 /** Where each added specimen sits: after the named one, so the page reads by group. */
@@ -807,6 +815,8 @@ const placeAfter: Record<string, string> = {
   Timestamp: "Skeleton",
   Freshness: "Timestamp",
   Stepper: "SegmentBar",
+  Disclosure: "Freshness",
+  ErrorBoundary: "Disclosure",
 };
 
 function arrange(base: Specimen[], extra: Specimen[]): Specimen[] {

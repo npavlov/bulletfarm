@@ -1,7 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { operations } from "../api/schema";
+import { renderWithToasts as render } from "../test/render";
 import { Health } from "./Health";
 
 type HealthRead = operations["getHealth"]["responses"][200]["content"]["application/json"];
@@ -47,12 +48,31 @@ function okWorktrees(stale: { path: string; branch: string; run_id: string; unit
   return Response.json({ worktrees: stale });
 }
 
-it("shows measured storage and preserves confirmed backup, reset and cleanup actions", async () => {
+it("shows measured storage and backs up the database from the header", async () => {
+  const user = userEvent.setup();
+  const fetch = vi.fn(async (url: string) => {
+    if (url === "/api/v1/health") return Response.json(fixture());
+    if (url.endsWith("/backups")) return Response.json({ filename: "snapshot.db" });
+    return okWorktrees([]);
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(<Health tab="storage" />);
+  expect((await screen.findAllByText("4.0 KiB")).length).toBeGreaterThan(0);
+  expect(screen.getByText("token_usage_run")).toBeVisible();
+  expect(screen.getByText("Runtime artifacts")).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Health" }).parentElement).toHaveTextContent("OK");
+  expect(screen.getByText(/^Live/)).toBeVisible();
+  expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/stale-worktrees"))).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Back up database" }));
+  expect(await screen.findByText("Backup saved: snapshot.db.")).toBeVisible();
+  expect(fetch).toHaveBeenCalledWith("/api/v1/maintenance/backups", { method: "POST" });
+});
+
+it("keeps retention, worktree cleanup and history reset on the Maintenance tab, each confirmed", async () => {
   const user = userEvent.setup();
   let stale = [{ path: "/rig/run", branch: "bulletfarm/run-abc", run_id: "abc", unit_id: "" }];
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === "/api/v1/health") return Response.json(fixture());
-    if (url.endsWith("/backups")) return Response.json({ filename: "snapshot.db" });
     if (init?.method === "DELETE") {
       if (url.endsWith("/stale-worktrees")) stale = [];
       return new Response(null, { status: 204 });
@@ -60,15 +80,10 @@ it("shows measured storage and preserves confirmed backup, reset and cleanup act
     return okWorktrees(stale);
   });
   vi.stubGlobal("fetch", fetch);
-  render(<Health />);
+  render(<Health tab="maintenance" />);
   expect(await screen.findByText("/rig/run")).toBeVisible();
-  expect(screen.getByText("4.0 KiB")).toBeVisible();
-  expect(screen.getByText("token_usage_run")).toBeVisible();
-  expect(screen.getByText("Runtime artifacts")).toBeVisible();
-  expect(screen.getByText("Hourly storage samples are retained for 30 days.")).toBeVisible();
+  expect(await screen.findByText("Hourly storage samples are retained for 30 days.")).toBeVisible();
 
-  await user.click(screen.getByRole("button", { name: "Back up database" }));
-  expect(await screen.findByText(/Saved snapshot.db/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Reset derived history" }));
   const reset = await screen.findByRole("dialog");
   expect(fetch.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
@@ -84,6 +99,7 @@ it("shows measured storage and preserves confirmed backup, reset and cleanup act
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Clean worktrees" }));
   expect(await screen.findByText("No stale worktrees in this rig.")).toBeVisible();
   expect(fetch).toHaveBeenCalledWith("/api/v1/maintenance/stale-worktrees", { method: "DELETE" });
+  expect(screen.getByText("Stale worktrees cleaned.")).toBeVisible();
 });
 
 it("names degraded database statistics and unavailable artifact reads", async () => {
@@ -107,30 +123,39 @@ it("names degraded database statistics and unavailable artifact reads", async ()
   health.storage.maintenance.backupsBytes = 0;
   health.storage.maintenance.lastBackupAt = undefined;
   vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/health" ? Response.json(health) : okWorktrees([])));
-  render(<Health />);
+  const view = render(<Health tab="storage" />);
   expect(await screen.findByText("dbstat is not compiled into this SQLite driver")).toBeVisible();
   expect(screen.getByText(/session artifact permission denied/)).toBeVisible();
-  expect(screen.getAllByText("Unavailable")).toHaveLength(2);
   expect(screen.queryByText(/0 files · 0 B/)).toBeNull();
-  expect(screen.getAllByText("degraded").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Degraded").length).toBeGreaterThan(0);
   expect(screen.getByRole("region", { name: "Runtime, session, service log and backup artifact storage" })).toBeVisible();
+  view.rerender(<Health tab="maintenance" />);
+  expect(await screen.findAllByText("Unavailable")).toHaveLength(2);
+  view.rerender(<Health tab="readiness" />);
+  const table = await screen.findByRole("table", { name: "Readiness checks" });
+  expect(within(table).getByText("Storage read")).toBeVisible();
+  expect(screen.getByText(/1 check needs attention/)).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Readiness 1" })).toBeVisible();
 });
 
-it("keeps safe actions available when the first Health read fails", async () => {
+it("keeps the backup available and shows the detail when the first Health read fails", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    if (url === "/api/v1/health") return Response.json({ message: "storage reader stopped" }, { status: 503 });
+    if (url === "/api/v1/health") return Response.json({ error: "internal", message: "Storage reader stopped.", detail: "sqlite: disk I/O error" }, { status: 503 });
     if (url.endsWith("/backups")) return Response.json({ filename: "offline-snapshot.db" });
     return okWorktrees([]);
   }));
-  render(<Health />);
-  expect(await screen.findByText(/Health data is unavailable: storage reader stopped/)).toBeVisible();
-  expect(screen.getByText("No successful storage read is available. Retry Health to reconnect.")).toBeVisible();
+  render(<Health tab="storage" />);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Storage reader stopped. Backup and cleanup stay available.");
+  await user.click(within(alert).getByText("Technical details"));
+  expect(within(alert).getByText("sqlite: disk I/O error")).toBeVisible();
+  expect(screen.getByText(/^Offline/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Back up database" }));
-  expect(await screen.findByText(/Saved offline-snapshot.db/)).toBeVisible();
+  expect(await screen.findByText("Backup saved: offline-snapshot.db.")).toBeVisible();
 });
 
-it("labels a failed refresh as the last successful read", async () => {
+it("keeps the last read on screen and turns Stale when a refresh fails", async () => {
   const user = userEvent.setup();
   let fail = false;
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
@@ -139,17 +164,18 @@ it("labels a failed refresh as the last successful read", async () => {
     }
     return okWorktrees([]);
   }));
-  render(<Health />);
-  expect(await screen.findByText("4.0 KiB")).toBeVisible();
+  render(<Health tab="storage" />);
+  expect((await screen.findAllByText("4.0 KiB")).length).toBeGreaterThan(0);
   fail = true;
-  await user.click(screen.getByRole("button", { name: "Refresh health" }));
-  expect(await screen.findByText(/Showing the last successful read/)).toBeVisible();
-  expect(screen.getByText("4.0 KiB")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Refresh now" }));
+  expect(await screen.findByText(/^Stale since/)).toBeVisible();
+  expect(screen.getAllByText("4.0 KiB").length).toBeGreaterThan(0);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("announces the initial loading state", () => {
   vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
-  render(<Health />);
-  expect(screen.getByText("Loading service and storage health")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Refresh health" })).toHaveAttribute("aria-busy", "true");
+  render(<Health tab="storage" />);
+  expect(screen.getByText("Loading service and storage health")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Refresh now" })).toBeNull();
 });

@@ -303,7 +303,7 @@ accounting log.
 `bulletfarm abort RUN [--json]` cancels the run's native assignments, including
 steps held at their token budget. Use the feature convoy, the Manual QA run
 ID, or the Code Review intake or workflow ID. The panel asks for confirmation
-under Features, Manual QA, Review now, or an exhausted run's Guzzoline budget.
+under Runs, Manual QA, Review a change, or an exhausted run's Guzzoline budget.
 The MCP tool is `abort_run`.
 
 Abort suspends active Bullet Farm sessions assigned exclusively to the run,

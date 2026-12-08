@@ -98,3 +98,5 @@ export type { MarkdownCodeBlock } from "./Markdown";
 export { ChangeTree, type ChangeTreeProps } from "./ChangeTree";
 export { orderChangeFiles, type ChangeTreeFile, type ChangeTreeGrouping, type ChangeTreePin } from "./changeTreeModel";
 export type { DiffHandle, DiffLineRef, DiffScope, DiffTarget } from "./Diff";
+// Shell: technical details and per-view containment
+export { ErrorBoundary, type ErrorBoundaryProps } from "./ErrorBoundary";

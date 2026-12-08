@@ -1,78 +1,80 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { components } from "../api/schema";
-import { Banner, Button, DataTable, KeyValue, Link, Loader, Panel, Select, Stack } from "../design-system";
+import { useResource } from "../api/resource";
+import { Banner, Button, DataTable, FilterBar, KeyValue, Link, Panel, Select, Stack, Text } from "../design-system";
+import { formatCost, formatSeconds, formatTokens } from "./format";
+import { useReportFreshness } from "./pageFreshness";
 
 type Report = components["schemas"]["UsageReport"];
 type Summary = components["schemas"]["UsageSummary"];
-const money = new Intl.NumberFormat(undefined, {style:"currency", currency:"USD", maximumFractionDigits:6});
 
-function cost(usage: Summary) {
-  return usage.costMicrousd == null ? (usage.unpriced ? "Unpriced" : money.format(0)) : money.format(usage.costMicrousd / 1_000_000);
-}
-function seconds(value: number | null) {
-  return value == null ? "Unknown" : `${value.toLocaleString()} s`;
+function cost(usage: Summary): string {
+  return usage.costMicrousd == null ? (usage.unpriced ? "Unpriced" : formatCost(0)) : formatCost(usage.costMicrousd);
 }
 
+/**
+ * Guzzoline › Formulas: spend by formula, then one execution's agent attempts
+ * with their execution time and handoff wait.
+ */
 export function FormulaUsage() {
-  const [report,setReport] = useState<Report>();
-  const [selected,setSelected] = useState("");
-  const [error,setError] = useState("");
-  const [reload,setReload] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setError("");
-    async function load() {
-      const params = new URLSearchParams();
-      if (selected) params.set("run",selected);
-      const response = await fetch(`/api/v1/usage/report${params.size ? `?${params}` : ""}`,{signal:controller.signal});
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.message || "Could not read formula usage.");
-      if (!controller.signal.aborted) setReport(body);
-    }
-    load().catch((err: Error) => {if (!controller.signal.aborted) setError(err.message);});
-    return () => controller.abort();
-  },[selected,reload]);
-  const executions = useMemo(() => (report?.formulas ?? []).flatMap(formula => formula.executions.map(execution => ({
-    value:execution.runId, label:`${execution.runId} — ${execution.title || execution.runId} (${formula.formula || "Unknown formula"})`,
-  }))),[report?.formulas]);
-  const execution = selected && report?.execution?.runId === selected ? report.execution : undefined;
-  return <Panel title="Formula usage" actions={<Button size="sm" onClick={()=>setReload(n=>n+1)}>Refresh formulas</Button>}><Stack>
-    {error && <Banner tone="bad">{error}</Banner>}
-    {report ? <>
-      <Select label="Formula execution" options={executions} value={selected} placeholder="Choose an execution" onChange={setSelected} />
-      {selected && <Button size="sm" onClick={()=>setSelected("")}>Back to formula overview</Button>}
-      {!selected && <DataTable label="Usage by formula" columns={[
-        {key:"formula",label:"Formula"},{key:"runs",label:"Runs",numeric:true},{key:"measured",label:"Measured",numeric:true},
-        {key:"tokens",label:"Tokens",numeric:true},{key:"elapsed",label:"Elapsed",numeric:true},
-        {key:"handoff",label:"Handoff wait",numeric:true},{key:"cost",label:"Cost (USD)",numeric:true},
-        {key:"missing",label:"Missing telemetry",numeric:true},
-      ]} rows={report.formulas.map(formula=>({id:formula.formula || "unknown",formula:formula.formula || "Unknown formula",
-        runs:formula.runs,measured:formula.measuredRuns,tokens:formula.usage.tokens.toLocaleString(),elapsed:seconds(formula.elapsedSeconds),
-        handoff:`${formula.handoffWaitSeconds.toLocaleString()} s (${formula.unmeasuredHandoffs} unknown)`,cost:cost(formula.usage),
-        missing:`${formula.missingTelemetryRuns} runs`}))} empty="No imported formula executions." />}
-      {execution && <Stack>
+  const [selected, setSelected] = useState("");
+  const report = useResource<Report>(`/api/v1/usage/report${selected ? `?run=${encodeURIComponent(selected)}` : ""}`,
+    { failure: "Could not read formula usage." });
+  useReportFreshness([report], "formula usage could not be read");
+  // The overview's executions stay listed while one execution is read.
+  const [overview, setOverview] = useState<Report>();
+  if (report.data && !selected && report.data !== overview) setOverview(report.data);
+  const known = overview ?? report.data;
+  const executions = useMemo(() => (known?.formulas ?? []).flatMap(formula => formula.executions.map(execution => ({
+    value: execution.runId, label: `${execution.title || execution.runId} · ${formula.formula || "Unknown formula"}`,
+  }))), [known?.formulas]);
+  const data = report.data;
+  const execution = selected && data?.execution?.runId === selected ? data.execution : undefined;
+  return <Stack>
+    {report.error && !data && <Banner tone="bad" detail={report.error.detail}
+      action={<Button size="sm" onClick={report.refresh}>Retry</Button>}>{report.error.message}</Banner>}
+    <FilterBar onClear={selected ? () => setSelected("") : undefined}>
+      <Select label="Formula execution" options={[{ value: "", label: "All formulas" }, ...executions]} value={selected} onChange={setSelected} />
+    </FilterBar>
+    {!selected && (data || !report.error) && <DataTable label="Usage by formula" density="compact" loading={!data} columns={[
+      { key: "formula", label: "Formula" }, { key: "runs", label: "Runs", numeric: true }, { key: "measured", label: "Measured", numeric: true },
+      { key: "tokens", label: "Tokens", numeric: true }, { key: "elapsed", label: "Elapsed", numeric: true },
+      { key: "handoff", label: "Handoff wait", numeric: true }, { key: "cost", label: "Cost (USD)", numeric: true },
+      { key: "missing", label: "Missing telemetry", numeric: true, hideBelow: "narrow" },
+    ]} rows={(data?.formulas ?? []).map(formula => ({
+      id: formula.formula || "unknown", formula: formula.formula || "Unknown formula",
+      runs: formula.runs, measured: formula.measuredRuns, tokens: formatTokens(formula.usage.tokens), elapsed: formatSeconds(formula.elapsedSeconds),
+      handoff: `${formatSeconds(formula.handoffWaitSeconds)} (${formula.unmeasuredHandoffs} unknown)`, cost: cost(formula.usage),
+      missing: `${formula.missingTelemetryRuns} runs`,
+    }))} empty="No imported formula executions." />}
+    {execution && <Panel title="Execution">
+      <Stack>
         <KeyValue items={[
-          {label:"Run",value:<Link href={`#/runs/${encodeURIComponent(execution.runId)}`}>{execution.runId}</Link>,data:true},{label:"Formula",value:execution.formula || "Unknown formula"},
-          {label:"Tokens",value:execution.usage.tokens.toLocaleString(),data:true},{label:"Cost",value:cost(execution.usage),data:true},
-          {label:"Run elapsed",value:seconds(execution.elapsedSeconds),data:true},
-          {label:"Execution",value:`${execution.executionSeconds.toLocaleString()} s (${execution.unmeasuredExecutions} unknown)`,data:true},
-          {label:"Handoff wait",value:`${execution.handoffWaitSeconds.toLocaleString()} s (${execution.unmeasuredHandoffs} unknown)`,data:true},
+          { label: "Run", value: <Link href={`#/runs/${encodeURIComponent(execution.runId)}`}>{execution.runId}</Link>, data: true },
+          { label: "Formula", value: execution.formula || "Unknown formula" },
+          { label: "Tokens", value: formatTokens(execution.usage.tokens), data: true }, { label: "Cost", value: cost(execution.usage), data: true },
+          { label: "Run elapsed", value: formatSeconds(execution.elapsedSeconds), data: true },
+          { label: "Execution", value: `${formatSeconds(execution.executionSeconds)} (${execution.unmeasuredExecutions} unknown)`, data: true },
+          { label: "Handoff wait", value: `${formatSeconds(execution.handoffWaitSeconds)} (${execution.unmeasuredHandoffs} unknown)`, data: true },
         ]} />
-        <DataTable label={`Agent attempts in ${execution.runId}`} columns={[
-          {key:"attempt",label:"Attempt"},{key:"session",label:"Agent session"},{key:"role",label:"Role"},{key:"model",label:"Model"},{key:"unit",label:"Unit"},
-          {key:"telemetry",label:"Telemetry"},{key:"tokens",label:"Tokens",numeric:true},
-          {key:"handoff",label:"Handoff wait",numeric:true},{key:"execution",label:"Execution",numeric:true},
-          {key:"cost",label:"Cost (USD)",numeric:true},
-        ]} rows={execution.agents.map((agent,index)=>({id:`${agent.attemptId || "unattributed"}-${agent.model}-${index}`,
-          attempt:agent.attemptId || "Unattributed",
-          session:agent.sessionId ? <Link href={`#/agents/${encodeURIComponent(agent.sessionId)}`}>{agent.sessionId}</Link> : "Unattributed",
-          role:agent.role || "Unknown role",model:agent.model || "Unknown model",
-          unit:agent.unitId || "Unattributed",telemetry:agent.telemetryStatus === "missing" ? "Missing" : `${agent.usage.observations} responses`,
-          tokens:agent.usage.tokens.toLocaleString(),handoff:seconds(agent.handoffWaitSeconds),execution:seconds(agent.executionSeconds),cost:cost(agent.usage)}))}
-          empty="No claims or measured usage for this execution." />
-      </Stack>}
-      {report.unattributed.observations > 0 && <Banner tone="idle">Unattributed usage: {report.unattributed.observations} responses, {report.unattributed.tokens.toLocaleString()} tokens, {cost(report.unattributed)}.</Banner>}
-      <Banner tone="idle">{report.handoffMethod}</Banner>
-    </> : !error && <Loader label="Reading formula usage" />}
-  </Stack></Panel>;
+        <DataTable label={`Agent attempts in ${execution.runId}`} density="compact" columns={[
+          { key: "attempt", label: "Attempt" }, { key: "session", label: "Agent session" }, { key: "role", label: "Role" }, { key: "model", label: "Model" },
+          { key: "unit", label: "Unit" }, { key: "telemetry", label: "Telemetry" }, { key: "tokens", label: "Tokens", numeric: true },
+          { key: "handoff", label: "Handoff wait", numeric: true }, { key: "execution", label: "Execution", numeric: true },
+          { key: "cost", label: "Cost (USD)", numeric: true },
+        ]} rows={execution.agents.map((agent, index) => ({
+          id: `${agent.attemptId || "unattributed"}-${agent.model}-${index}`,
+          attempt: agent.attemptId || "Unattributed",
+          session: agent.sessionId ? <Link href={`#/agents/${encodeURIComponent(agent.sessionId)}`}>{agent.sessionId}</Link> : "Unattributed",
+          role: agent.role || "Unknown role", model: agent.model || "Unknown model",
+          unit: agent.unitId || "Unattributed", telemetry: agent.telemetryStatus === "missing" ? "Missing" : `${agent.usage.observations} responses`,
+          tokens: formatTokens(agent.usage.tokens), handoff: formatSeconds(agent.handoffWaitSeconds), execution: formatSeconds(agent.executionSeconds), cost: cost(agent.usage),
+        }))} empty="No claims or measured usage for this execution." />
+      </Stack>
+    </Panel>}
+    {data && data.unattributed.observations > 0 && <Text variant="small">
+      Unattributed usage: {data.unattributed.observations} responses, {formatTokens(data.unattributed.tokens)} tokens, {cost(data.unattributed)}.
+    </Text>}
+    {data && <Text variant="small">{data.handoffMethod}</Text>}
+  </Stack>;
 }

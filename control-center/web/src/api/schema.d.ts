@@ -441,7 +441,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Review watches, including disabled and automatically paused orders. */
+        /** Code Review automations (review orders), including disabled and automatically paused ones. */
         get: operations["listReviewOrders"];
         put?: never;
         post?: never;
@@ -482,7 +482,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Enable or disable the watch. */
+        /** Enable or disable the automation. */
         put: operations["setReviewOrderEnabled"];
         post?: never;
         delete?: never;
@@ -498,7 +498,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** AI Manual QA watches, including disabled orders. */
+        /** AI Manual QA automations (QA orders), including disabled ones. */
         get: operations["listQaOrders"];
         put?: never;
         post?: never;
@@ -1204,8 +1204,14 @@ export interface components {
         Error: {
             /** @description A stable, machine-readable code. */
             error: string;
-            /** @description A sentence for a person. */
+            /** @description One short sentence for a person, such as "Gas City could not be read." */
             message: string;
+            /**
+             * @description Technical detail for diagnosis, shown collapsed under the message:
+             *     the failed gc command, its error code and its standard error.
+             *     Left out when there is nothing beyond the message.
+             */
+            detail?: string;
         };
         Health: {
             /** @enum {string} */
@@ -1637,7 +1643,7 @@ export interface components {
             pause_after_failures?: number;
         };
         ReviewDispatchRequest: {
-            /** @description Watch name. Required for a change number or a whole-order preview. */
+            /** @description Automation (order) name. Required for a change number or a whole-order preview. */
             order?: string;
             /** @description Pull/merge request URL or a positive change number. */
             change?: string;
@@ -1774,7 +1780,11 @@ export interface components {
                 "application/json": components["schemas"]["NetworkSettings"];
             };
         };
-        /** @description Gas City could not be read (gc failed or returned something unreadable). */
+        /**
+         * @description Gas City could not be read or did not complete the request (gc failed
+         *     or returned something unreadable). `message` is one sentence; gc's
+         *     output is in `detail`.
+         */
         UpstreamError: {
             headers: {
                 [name: string]: unknown;
@@ -2707,7 +2717,7 @@ export interface operations {
     listReviewOrders: {
         parameters: {
             query?: {
-                /** @description Limit the result to auto-paused watches. */
+                /** @description Limit the result to automatically paused automations. */
                 pausedOnly?: boolean;
             };
             header?: never;
@@ -2716,7 +2726,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Watch status from the city's order files. */
+            /** @description Automation status from the city's order files. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2752,7 +2762,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The watch or requested change is invalid. */
+            /** @description The automation or requested change is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2786,7 +2796,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The watch or requested change is invalid. */
+            /** @description The automation or requested change is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2816,7 +2826,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The watch or requested change is invalid. */
+            /** @description The automation or requested change is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2852,7 +2862,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The watch or requested change is invalid. */
+            /** @description The automation or requested change is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2873,7 +2883,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Watch status from the city's validated QA order files. */
+            /** @description Automation status from the city's validated QA order files. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2909,7 +2919,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The watch or requested change is invalid. */
+            /** @description The automation or requested change is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2943,7 +2953,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The watch or requested change is invalid. */
+            /** @description The automation or requested change is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2973,7 +2983,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The watch or requested change is invalid. */
+            /** @description The automation or requested change is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3009,7 +3019,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The watch or requested change is invalid. */
+            /** @description The automation or requested change is invalid. */
             400: {
                 headers: {
                     [name: string]: unknown;

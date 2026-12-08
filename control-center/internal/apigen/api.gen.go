@@ -1195,10 +1195,15 @@ type DesignRevision struct {
 
 // Error defines model for Error.
 type Error struct {
+	// Detail Technical detail for diagnosis, shown collapsed under the message:
+	// the failed gc command, its error code and its standard error.
+	// Left out when there is nothing beyond the message.
+	Detail string `json:"detail,omitempty"`
+
 	// Error A stable, machine-readable code.
 	Error string `json:"error"`
 
-	// Message A sentence for a person.
+	// Message One short sentence for a person, such as "Gas City could not be read."
 	Message string `json:"message"`
 }
 
@@ -1451,7 +1456,7 @@ type ReviewDispatchRequest struct {
 	DryRun bool   `json:"dryRun,omitempty"`
 	Force  bool   `json:"force,omitempty"`
 
-	// Order Watch name. Required for a change number or a whole-order preview.
+	// Order Automation (order) name. Required for a change number or a whole-order preview.
 	Order string `json:"order,omitempty"`
 }
 
@@ -2105,7 +2110,7 @@ type ListReviewHistoryParams struct {
 
 // ListReviewOrdersParams defines parameters for ListReviewOrders.
 type ListReviewOrdersParams struct {
-	// PausedOnly Limit the result to auto-paused watches.
+	// PausedOnly Limit the result to automatically paused automations.
 	PausedOnly bool `form:"pausedOnly,omitempty" json:"pausedOnly,omitempty"`
 }
 
@@ -2302,7 +2307,7 @@ type ServerInterface interface {
 	// Set rates for one model, including historical observations.
 	// (PUT /api/v1/prices)
 	SetModelPrice(w http.ResponseWriter, r *http.Request)
-	// AI Manual QA watches, including disabled orders.
+	// AI Manual QA automations (QA orders), including disabled ones.
 	// (GET /api/v1/qa-orders)
 	ListQaOrders(w http.ResponseWriter, r *http.Request)
 	// Remove an AI Manual QA order.
@@ -2320,7 +2325,7 @@ type ServerInterface interface {
 	// Completed Code Review reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams)
-	// Review watches, including disabled and automatically paused orders.
+	// Code Review automations (review orders), including disabled and automatically paused ones.
 	// (GET /api/v1/review-orders)
 	ListReviewOrders(w http.ResponseWriter, r *http.Request, params ListReviewOrdersParams)
 	// Remove a Code Review order.
@@ -2332,7 +2337,7 @@ type ServerInterface interface {
 	// Replace settings and preserve the enabled state.
 	// (PUT /api/v1/review-orders/{name})
 	EditReviewOrder(w http.ResponseWriter, r *http.Request, name string)
-	// Enable or disable the watch.
+	// Enable or disable the automation.
 	// (PUT /api/v1/review-orders/{name}/enabled)
 	SetReviewOrderEnabled(w http.ResponseWriter, r *http.Request, name string)
 	// Start one Code Review review or preview an order's eligible changes.
@@ -6371,7 +6376,7 @@ type StrictServerInterface interface {
 	// Set rates for one model, including historical observations.
 	// (PUT /api/v1/prices)
 	SetModelPrice(ctx context.Context, request SetModelPriceRequestObject) (SetModelPriceResponseObject, error)
-	// AI Manual QA watches, including disabled orders.
+	// AI Manual QA automations (QA orders), including disabled ones.
 	// (GET /api/v1/qa-orders)
 	ListQaOrders(ctx context.Context, request ListQaOrdersRequestObject) (ListQaOrdersResponseObject, error)
 	// Remove an AI Manual QA order.
@@ -6389,7 +6394,7 @@ type StrictServerInterface interface {
 	// Completed Code Review reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(ctx context.Context, request ListReviewHistoryRequestObject) (ListReviewHistoryResponseObject, error)
-	// Review watches, including disabled and automatically paused orders.
+	// Code Review automations (review orders), including disabled and automatically paused ones.
 	// (GET /api/v1/review-orders)
 	ListReviewOrders(ctx context.Context, request ListReviewOrdersRequestObject) (ListReviewOrdersResponseObject, error)
 	// Remove a Code Review order.
@@ -6401,7 +6406,7 @@ type StrictServerInterface interface {
 	// Replace settings and preserve the enabled state.
 	// (PUT /api/v1/review-orders/{name})
 	EditReviewOrder(ctx context.Context, request EditReviewOrderRequestObject) (EditReviewOrderResponseObject, error)
-	// Enable or disable the watch.
+	// Enable or disable the automation.
 	// (PUT /api/v1/review-orders/{name}/enabled)
 	SetReviewOrderEnabled(ctx context.Context, request SetReviewOrderEnabledRequestObject) (SetReviewOrderEnabledResponseObject, error)
 	// Start one Code Review review or preview an order's eligible changes.

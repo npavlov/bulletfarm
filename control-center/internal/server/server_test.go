@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -192,11 +193,36 @@ func TestUpstreamFailureIs502(t *testing.T) {
 	})
 	f.SetResponse("order list --json", gcexec.Response{Err: errors.New("gc: executable not found")})
 	srv, _ := newServer(t, f, pinger{})
-	for _, p := range []string{"/api/v1/runs", "/api/v1/orders"} {
+	for _, c := range []struct{ path, detail string }{
+		{"/api/v1/runs", "store unavailable"},
+		{"/api/v1/orders", "executable not found"},
+	} {
 		var e apigen.Error
-		if code := getJSON(t, srv.URL+p, &e); code != 502 || e.Error != "gc_unavailable" || e.Message == "" {
-			t.Fatalf("%s: %d %+v", p, code, e)
+		if code := getJSON(t, srv.URL+c.path, &e); code != 502 || e.Error != "gc_unavailable" {
+			t.Fatalf("%s: %d %+v", c.path, code, e)
 		}
+		// The message is one sentence for a person; gc's output goes to detail.
+		if e.Message != "Gas City could not be read." {
+			t.Fatalf("%s: message %q", c.path, e.Message)
+		}
+		if !strings.Contains(e.Detail, c.detail) {
+			t.Fatalf("%s: detail %q lacks %q", c.path, e.Detail, c.detail)
+		}
+	}
+}
+
+func TestUpstreamWriteFailureSaysNotCompleted(t *testing.T) {
+	up := &livestate.UpstreamError{Op: "gc bulletfarm order enable", Code: "conflict",
+		Detail: "order is locked\nsecond line", Err: errors.New("order is locked")}
+	e, ok := upstream(fmt.Errorf("wrapped: %w", up))
+	if !ok || e.Message != "Gas City did not complete the request." {
+		t.Fatalf("upstream: %v %+v", ok, e)
+	}
+	if !strings.Contains(e.Detail, "gc bulletfarm order enable: conflict: order is locked") || !strings.Contains(e.Detail, "second line") {
+		t.Fatalf("detail %q", e.Detail)
+	}
+	if _, ok := upstream(errors.New("plain")); ok {
+		t.Fatal("a non-gc error must be left for the 500 handler")
 	}
 }
 

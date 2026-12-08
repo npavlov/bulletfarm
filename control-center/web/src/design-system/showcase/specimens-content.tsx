@@ -16,6 +16,7 @@ import { Row } from "../Row";
 import { Stack } from "../Stack";
 import { Switch } from "../Switch";
 import type { Specimen } from "./specimens";
+import { inlineDisclosureExamples } from "./specimens-shell";
 
 const spec = `# Gift cards at checkout
 
@@ -239,7 +240,7 @@ export const contentSpecimens: Specimen[] = [
   },
   {
     name: "Disclosure",
-    note: "Secondary detail behind a summary line: closed, and open from the start. Never what a decision depends on.",
+    note: "Secondary detail behind a summary line. Box: closed, and open from the start. Inline: technical details, limits and the CLI equivalent, also under a Banner and a Toast. Never what a decision depends on.",
     render: () => (
       <Stack>
         <Disclosure summary="The plan as written (JSON)">
@@ -248,6 +249,7 @@ export const contentSpecimens: Specimen[] = [
         <Disclosure summary="What sent revision 1 back" defaultOpen>
           <Markdown source="Acceptance 3 needs a database the unit cannot start. Make it checkable in the unit worktree." />
         </Disclosure>
+        {inlineDisclosureExamples()}
       </Stack>
     ),
   },

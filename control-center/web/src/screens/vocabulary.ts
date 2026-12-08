@@ -1,0 +1,90 @@
+/*
+ * State words for the areas outside Runs, mapped into the four tones of the
+ * design system's state vocabulary. Screens show these words, never the raw
+ * enum the API returns. Run words live in runWords.ts.
+ */
+import type { StateTone } from "../design-system";
+import { humanize } from "./runWords";
+
+export interface StateWord {
+  word: string;
+  tone: StateTone;
+}
+
+/** Gas City session states. */
+const sessionWords: Record<string, StateWord> = {
+  active: { word: "Running", tone: "wait" },
+  awake: { word: "Running", tone: "wait" },
+  creating: { word: "Starting", tone: "wait" },
+  "start-pending": { word: "Starting", tone: "wait" },
+  draining: { word: "Finishing", tone: "wait" },
+  asleep: { word: "Asleep", tone: "idle" },
+  suspended: { word: "Suspended", tone: "idle" },
+  archived: { word: "Archived", tone: "idle" },
+  closed: { word: "Closed", tone: "idle" },
+  "failed-create": { word: "Failed to start", tone: "bad" },
+  failed: { word: "Failed", tone: "bad" },
+  quarantined: { word: "Quarantined", tone: "bad" },
+};
+
+export function sessionWord(state: string): StateWord {
+  return sessionWords[state] ?? { word: humanize(state) || "Unknown", tone: "idle" };
+}
+
+/** A session that needs a person: failed to start, quarantined, or running but quiet for long. */
+export const quietAfterMinutes = 15;
+
+export function sessionNeedsAttention(state: string, lastActiveAt: string | undefined, now = Date.now()): boolean {
+  if (sessionWord(state).tone === "bad") return true;
+  if (state !== "active" || !lastActiveAt) return false;
+  const at = Date.parse(lastActiveAt);
+  return !Number.isNaN(at) && now - at > quietAfterMinutes * 60_000;
+}
+
+/** Health reads and dependency checks. */
+export function healthWord(status: "ok" | "degraded" | "unavailable" | string): StateWord {
+  if (status === "ok") return { word: "OK", tone: "ok" };
+  if (status === "degraded") return { word: "Degraded", tone: "wait" };
+  return { word: "Unavailable", tone: "bad" };
+}
+
+/** Token budgets. */
+export function budgetWord(status: string): StateWord {
+  switch (status) {
+    case "ok": return { word: "Within budget", tone: "ok" };
+    case "warning": return { word: "Close to limit", tone: "wait" };
+    case "exhausted": return { word: "Over budget", tone: "bad" };
+    case "unlimited": return { word: "Unlimited", tone: "idle" };
+    default: return { word: humanize(status) || "Unknown", tone: "idle" };
+  }
+}
+
+/** A Code Review verdict in the review history. */
+export function reviewVerdictWord(verdict: string): StateWord {
+  switch (verdict) {
+    case "pass": case "approve": case "approved": return { word: "Approved", tone: "ok" };
+    case "changes_requested": return { word: "Changes requested", tone: "wait" };
+    case "comment": return { word: "Comments only", tone: "idle" };
+    case "fail": return { word: "Failed", tone: "bad" };
+    case "cancel": return { word: "Cancelled", tone: "idle" };
+    default: return { word: humanize(verdict) || "Unknown", tone: "idle" };
+  }
+}
+
+/** An automation rule: enabled, disabled, or paused by repeated failures. */
+export function automationWord(enabled: boolean, pauseReason?: string): StateWord {
+  if (pauseReason && !enabled) return { word: "Paused", tone: "bad" };
+  return enabled ? { word: "Enabled", tone: "ok" } : { word: "Disabled", tone: "idle" };
+}
+
+/** gc order triggers, for the Schedule tab. */
+export function triggerWord(trigger: string): string {
+  switch (trigger) {
+    case "cooldown": return "Every interval";
+    case "cron": return "On a schedule";
+    case "condition": return "When a condition holds";
+    case "event": return "On an event";
+    case "manual": return "Manual";
+    default: return humanize(trigger) || "Unknown";
+  }
+}

@@ -35,6 +35,6 @@ it("drills into attempts and shows missing telemetry and the handoff proxy", asy
   expect(screen.getAllByRole("link",{name:"worker"})[0]).toHaveAttribute("href","#/agents/worker");
   expect(screen.getByText("Claim to first response; input tokens do not measure rereading.")).toBeVisible();
   expect(fetch).toHaveBeenLastCalledWith("/api/v1/usage/report?run=run-1",expect.objectContaining({signal:expect.any(AbortSignal)}));
-  await user.click(screen.getByRole("button",{name:"Back to formula overview"}));
+  await user.click(screen.getByRole("button",{name:"Clear filters"}));
   expect(fetch).toHaveBeenLastCalledWith("/api/v1/usage/report",expect.objectContaining({signal:expect.any(AbortSignal)}));
 });

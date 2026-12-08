@@ -1,59 +1,104 @@
+import { useState } from "react";
+import type { components } from "../api/schema";
+import { json, problem, requestJSON } from "../api/client";
+import { useResource } from "../api/resource";
+import {
+  Banner, Button, DataTable, Dialog, ErrorBoundary, PageHeader, Stack, TabPanel, Tabs, Text, TextField, useToast,
+} from "../design-system";
+import { navigate } from "../routes";
+import { guzzolineTabLabels, type GuzzolineTab } from "./areaTabs";
 import { Budgets } from "./Budgets";
 import { FormulaUsage } from "./FormulaUsage";
+import { usePageFreshness, useReportFreshness } from "./pageFreshness";
 import { Spend } from "./Spend";
-import { useEffect, useState } from "react";
-import type { components } from "../api/schema";
-import { Banner, Button, DataTable, Loader, Panel, Stack, TextField } from "../design-system";
 
 type Price = components["schemas"]["ModelPrice"];
-const blank: Price = {model: "", input: "", output: "", cacheRead: "", cacheWrite: ""};
-const columns = [
-  {key: "model", label: "Model"}, {key: "input", label: "Input"}, {key: "output", label: "Output"},
-  {key: "cacheRead", label: "Cache read"}, {key: "cacheWrite", label: "Cache write"},
+
+const blank: Price = { model: "", input: "", output: "", cacheRead: "", cacheWrite: "" };
+const rates = [
+  { key: "input", label: "Input" }, { key: "output", label: "Output" },
+  { key: "cacheRead", label: "Cache read" }, { key: "cacheWrite", label: "Cache write" },
 ] as const;
 
-export function Guzzoline({ view }: { view: string }) {
-  if (view === "guzzoline/budgets") return <Budgets />;
-  if (view === "guzzoline/prices") return <ModelPrices />;
-  return <Stack><FormulaUsage /><Spend revision={0} /></Stack>;
+/** Adds or edits one model's rates. Saving re-costs recorded usage, and the primary button says so. */
+function PriceDialog({ price, onClose, onSaved }: { price?: Price; onClose: () => void; onSaved: (price: Price) => void }) {
+  const toast = useToast();
+  const [edit, setEdit] = useState<Price>(price ?? blank);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ message: string; detail?: string }>();
+  const complete = Object.values(edit).every(value => value.trim());
+  async function save() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const saved = await requestJSON<Price>("/api/v1/prices", json("PUT", edit), "Could not save the price.");
+      toast.show("ok", `Price for ${saved.model} saved; recorded usage is re-costed.`);
+      onSaved(saved);
+    } catch (e) {
+      setError(problem(e, "Could not save the price."));
+      setBusy(false);
+    }
+  }
+  return <Dialog open title={price ? "Edit price" : "Add price"} onClose={onClose} dismissible={!busy}
+    actions={<>
+      <Button disabled={busy} onClick={onClose}>Cancel</Button>
+      <Button tone="primary" loading={busy} disabled={!complete} onClick={() => void save()}>Save price and re-cost history</Button>
+    </>}>
+    <Stack>
+      <Text variant="muted">USD per million tokens, as decimals with up to six places.</Text>
+      <TextField label="Model" value={edit.model} readOnly={Boolean(price)} data disabled={busy}
+        onChange={model => setEdit(p => ({ ...p, model }))} placeholder="provider/model-name" />
+      {rates.map(rate => <TextField key={rate.key} label={rate.label} value={edit[rate.key]} data disabled={busy}
+        onChange={value => setEdit(p => ({ ...p, [rate.key]: value }))} placeholder="0.00" />)}
+      {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
+    </Stack>
+  </Dialog>;
 }
 
-function ModelPrices() {
-  const [prices, setPrices] = useState<Price[]>();
-  const [edit, setEdit] = useState<Price>(blank);
-  const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/v1/prices", {signal: controller.signal}).then(async r => {
-      const body = await r.json();
-      if (!r.ok) throw new Error(body.message || "Could not read prices.");
-      if (!controller.signal.aborted) setPrices(body);
-    }).catch((err: Error) => { if (!controller.signal.aborted) setError(err.message); });
-    return () => controller.abort();
-  }, []);
-  async function save() {
-    setBusy(true); setError(""); setSaved("");
-    try {
-      const r = await fetch("/api/v1/prices", {method: "PUT", headers: {"Content-Type":"application/json"}, body:JSON.stringify(edit)});
-      const body = await r.json();
-      if (!r.ok) throw new Error(body.message || "Could not save the price.");
-      setPrices(current => [...(current || []).filter(p => p.model !== body.model), body].sort((a,b) => a.model.localeCompare(b.model)));
-      setSaved(`Saved rates for ${body.model}.`);
-    } catch (err) { setError(err instanceof Error ? err.message : "Could not save the price."); }
-    finally { setBusy(false); }
-  }
+/** Guzzoline › Prices: each model's rates; Add price in the header, Edit per row. */
+function Prices({ adding, onAddClose }: { adding: boolean; onAddClose: () => void }) {
+  const prices = useResource<Price[]>("/api/v1/prices", { interval: 0, failure: "Could not read prices." });
+  useReportFreshness([prices], "prices could not be read");
+  const [editing, setEditing] = useState<Price>();
+  const saved = (price: Price) => {
+    prices.setData(current => [...(current ?? []).filter(p => p.model !== price.model), price].sort((a, b) => a.model.localeCompare(b.model)));
+    setEditing(undefined);
+    onAddClose();
+  };
   return <Stack>
-    <Panel title="Model prices · USD per million tokens"><Stack>
-      {error && <Banner tone="bad">{error}</Banner>}
-      {saved && <Banner tone="idle">{saved}</Banner>}
-      {prices ? <DataTable label="Model prices" columns={[...columns, {key:"edit", label:"Actions"}]}
-        rows={prices.map(p => ({...p, id:p.model, edit:<Button size="sm" disabled={busy} onClick={() => {setEdit(p); setSaved("");}}>Edit {p.model}</Button>}))}
-        empty="No prices configured." /> : !error && <Loader label="Reading model prices" />}
-      {columns.map(c => <TextField key={c.key} label={c.label} value={edit[c.key]} disabled={busy}
-        onChange={value => setEdit(p => ({...p, [c.key]:value}))} />)}
-      <Button tone="primary" loading={busy} disabled={Object.values(edit).some(value => !value.trim())} onClick={() => void save()}>Save model price</Button>
-    </Stack></Panel>
+    {prices.error && !prices.data && <Banner tone="bad" detail={prices.error.detail}
+      action={<Button size="sm" onClick={prices.refresh}>Retry</Button>}>{prices.error.message}</Banner>}
+    {(prices.data || !prices.error) && <DataTable label="Model prices, USD per million tokens" density="compact" loading={!prices.data}
+      columns={[
+        { key: "model", label: "Model", sortable: true }, ...rates.map(rate => ({ key: rate.key, label: rate.label, numeric: true })),
+        { key: "edit", label: "Actions", render: (p: Price & { id: string }) => <Button size="sm" onClick={() => setEditing(p)}>Edit</Button> },
+      ]}
+      rows={(prices.data ?? []).map(p => ({ ...p, id: p.model }))}
+      empty="No prices yet. Add a model's rates to cost its recorded tokens." />}
+    {(adding || editing) && <PriceDialog price={editing} onClose={() => { setEditing(undefined); onAddClose(); }} onSaved={saved} />}
+  </Stack>;
+}
+
+/** Guzzoline: Spend, Formulas, Budgets and Prices, each at its own address. */
+export function Guzzoline({ tab, query }: { tab: GuzzolineTab; query: string }) {
+  const { freshness, Provider, report } = usePageFreshness();
+  const [dialog, setDialog] = useState<"limits" | "price">();
+  const panelId = (id: GuzzolineTab) => `guzzoline-${id}-panel`;
+  const action = tab === "budgets" ? <Button tone="primary" onClick={() => setDialog("limits")}>Edit limits</Button>
+    : tab === "prices" ? <Button tone="primary" icon="plus" onClick={() => setDialog("price")}>Add price</Button> : undefined;
+  return <Stack gap={5}>
+    <PageHeader title="Guzzoline" freshness={freshness} actions={action} />
+    <Tabs label="Guzzoline views" value={tab} panelId={panelId} onChange={next => { setDialog(undefined); navigate("guzzoline/" + next); }}
+      items={(Object.keys(guzzolineTabLabels) as GuzzolineTab[]).map(id => ({ id, label: guzzolineTabLabels[id] }))} />
+    <TabPanel id={panelId(tab)}>
+      <Provider value={report}>
+        <ErrorBoundary view={guzzolineTabLabels[tab]} resetKey={tab}>
+          {tab === "spend" && <Spend query={query} />}
+          {tab === "formulas" && <FormulaUsage />}
+          {tab === "budgets" && <Budgets editing={dialog === "limits"} onEditClose={() => setDialog(undefined)} />}
+          {tab === "prices" && <Prices adding={dialog === "price"} onAddClose={() => setDialog(undefined)} />}
+        </ErrorBoundary>
+      </Provider>
+    </TabPanel>
   </Stack>;
 }

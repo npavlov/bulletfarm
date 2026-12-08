@@ -82,7 +82,7 @@ bulletfarm --city "$CITY" order create review-my-rig --forge github --repository
 
 The installer prints its bin directory; ensure `$HOME/.local/bin` is on `PATH`. City creation validates the host and discovers the rig's project profile without leaving store servers running. `gc start` starts supervision, and dispatch pins the target branch's current origin commit. Automatic mode runs implementation after independent design review passes; omit `--mode automatic` to approve the reviewed plan manually. The review watch starts in report-only mode by default, so it records findings without posting them.
 
-Open the control center in a separate terminal with `bulletfarm-cc -city "$CITY"`, then visit `http://127.0.0.1:7788`. **Runs** shows the spec, current step and next action. Use **Automatizations** to manage review and QA watches and **Guzzoline** to inspect recorded development cost.
+Open the control center in a separate terminal with `bulletfarm-cc -city "$CITY"`, then visit `http://127.0.0.1:7788`. **Runs** shows the spec, current step and next action. Use **Automations** to manage Code Review and AI Manual QA rules and **Guzzoline** to inspect recorded development cost.
 
 ### Preview the control center with sample data
 

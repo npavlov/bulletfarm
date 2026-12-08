@@ -68,3 +68,47 @@
     min-height: var(--bf-control-lg);
   }
 }
+
+/* Inline: secondary detail inside a Banner, Toast or form. It takes its
+   colour from where it sits and reads as an underlined line, not a section. */
+.disclosure[data-variant="inline"] {
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.disclosure[data-variant="inline"] > .summary {
+  display: inline-flex;
+  min-height: var(--bf-control-sm);
+  padding: 0 var(--bf-space-1);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: var(--bf-border-width);
+  text-underline-offset: var(--bf-space-1);
+}
+
+.disclosure[data-variant="inline"] > .summary:hover {
+  background: none;
+}
+
+.disclosure[data-variant="inline"] .chevron {
+  color: inherit;
+}
+
+.disclosure[data-variant="inline"] > .body {
+  gap: var(--bf-space-2);
+  padding: var(--bf-space-2) 0 0;
+  border-top: 0;
+}
+
+@media (max-width: 40rem), (pointer: coarse) {
+  .disclosure[data-variant="inline"] > .summary {
+    min-height: var(--bf-control-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

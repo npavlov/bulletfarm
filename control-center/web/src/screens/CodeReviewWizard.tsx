@@ -1,0 +1,146 @@
+import { useState } from "react";
+import { createAutomation, editAutomation, type ReviewOrder, type ReviewSettings } from "../api/automations";
+import { problem } from "../api/client";
+import {
+  Banner, Button, Checkbox, Dialog, Disclosure, KeyValue, SegmentedControl, Stack, TagInput, Text, TextField,
+} from "../design-system";
+import {
+  defaultInterval, everyWords, forgeWord, orderName, repositoryName, reviewModeWords, validOrderName,
+} from "./automationWords";
+
+interface Props {
+  /** Edit this rule; left out, the wizard creates a new one. */
+  order?: ReviewOrder;
+  onClose: () => void;
+  /** After a save. `enable` asks the caller to confirm turning the new rule on. */
+  onSaved: (name: string, settings: ReviewSettings, enable: boolean) => void;
+}
+
+const tags = [
+  ["authors", "Authors"], ["labels_include", "Include labels"], ["labels_exclude", "Exclude labels"],
+  ["target_branches", "Target branch globs"], ["paths", "Changed path globs"],
+] as const;
+const limits = [
+  ["max_reviews_per_sweep", "Reviews per check", "5"], ["max_parallel_reviews", "Parallel reviews", "2"],
+  ["max_inline_comments", "Inline comments per review", "20"], ["pause_after_failures", "Failures before pausing", "3"],
+] as const;
+const steps = ["Repository", "What to review", "How to review", "Review and save"] as const;
+
+function initialSettings(order?: ReviewOrder): ReviewSettings {
+  return {
+    forge: order?.forge ?? "github", repository: order?.repository ?? "", mode: order?.mode ?? "report",
+    host: order?.host, rig: order?.rig, interval: order?.interval, timeout: order?.timeout,
+    description: order?.description, reviewed_label: order?.reviewed_label, filters: order?.filters, caps: order?.caps,
+  };
+}
+
+/** Creates or edits a Code Review automation in a dialog, one step at a time, ending in a review of every setting. */
+export function CodeReviewWizard({ order, onClose, onSaved }: Props) {
+  const [typed, setTyped] = useState(order?.name ?? "");
+  const [draft, setDraft] = useState(() => initialSettings(order));
+  const [step, setStep] = useState(0);
+  const [attempted, setAttempted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ message: string; detail?: string }>();
+  const name = order?.name ?? orderName("review", typed);
+  const validName = validOrderName("review", name);
+  const validRepo = draft.repository.trim().length > 0;
+  const startsPosting = Boolean(order) && order?.mode !== "post" && draft.mode === "post";
+  const set = (values: Partial<ReviewSettings>) => setDraft(old => ({ ...old, ...values }));
+  const setFilters = (values: Partial<NonNullable<ReviewSettings["filters"]>>) => setDraft(old => ({ ...old, filters: { ...old.filters, ...values } }));
+
+  function next() {
+    setAttempted(true);
+    if (step === 0 && (!validName || !validRepo)) return;
+    setStep(step + 1);
+  }
+
+  async function save(enable: boolean) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const settings = { ...draft, repository: draft.repository.trim() };
+      if (order) await editAutomation("review", name, settings);
+      else await createAutomation("review", name, settings);
+      onSaved(name, settings, enable);
+    } catch (e) {
+      setError(problem(e, "Could not save the automation."));
+      setBusy(false);
+    }
+  }
+
+  const last = step === steps.length - 1;
+  const repo = repositoryName({ host: draft.host || (draft.forge + ".com"), repository: draft.repository.trim() });
+  const actions = <>
+    <Button disabled={busy} onClick={onClose}>Cancel</Button>
+    {step > 0 && <Button disabled={busy} onClick={() => setStep(step - 1)}>Back</Button>}
+    {!last && <Button tone="primary" onClick={next}>Continue</Button>}
+    {last && !order && <Button disabled={busy} onClick={() => void save(true)}>Create and enable…</Button>}
+    {last && <Button tone="primary" loading={busy} onClick={() => void save(false)}>
+      {order ? (startsPosting ? "Save and post findings" : "Save changes") : "Create automation"}
+    </Button>}
+  </>;
+
+  return <Dialog open size="lg" title={order ? "Edit automation" : "New Code Review"} onClose={onClose} dismissible={!busy} actions={actions}>
+    <Stack>
+      <Text variant="small">Step {step + 1} of {steps.length} · {steps[step]}</Text>
+      {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
+      {step === 0 && <Stack>
+        <TextField label="Name" value={order ? order.name : typed} onChange={setTyped} readOnly={!!order} required data
+          placeholder="widgets" hint={`Saved as ${name || "review-<name>"} in the city's orders/.`}
+          error={attempted && !validName ? "Use lowercase letters, numbers or hyphens, such as widgets." : undefined} />
+        <SegmentedControl label="Forge" value={draft.forge}
+          options={[{ value: "github", label: "GitHub" }, { value: "gitlab", label: "GitLab" }]}
+          onChange={forge => set({ forge, host: draft.host === draft.forge + ".com" ? undefined : draft.host })} />
+        <TextField label="Repository" value={draft.repository} onChange={repository => set({ repository })} required data
+          placeholder="group/project" error={attempted && !validRepo ? "Enter the repository path." : undefined} />
+        <TextField label="Host" value={draft.host ?? ""} onChange={host => set({ host })} placeholder={draft.forge + ".com"} data />
+        <TextField label="Rig" value={draft.rig ?? ""} onChange={rig => set({ rig })} hint="Required in a city with more than one rig." data />
+        <TextField label="Description" value={draft.description ?? ""} onChange={description => set({ description })} />
+      </Stack>}
+      {step === 1 && <Stack>
+        <Text variant="muted">Every new or updated {draft.forge === "gitlab" ? "merge request" : "pull request"} that matches all of these is reviewed. Leave a list empty to accept any value.</Text>
+        {tags.map(([key, label]) => <TagInput key={key} label={label} data value={draft.filters?.[key] ?? []}
+          onChange={value => setFilters({ [key]: value })} />)}
+        <Checkbox label="Skip drafts" checked={draft.filters?.skip_drafts ?? true} onChange={skip_drafts => setFilters({ skip_drafts })} />
+        <TextField label="Maximum changed lines" type="number" hint="Zero permits any size." placeholder="0"
+          value={String(draft.filters?.max_changed_lines ?? "")}
+          onChange={v => setFilters({ max_changed_lines: v === "" ? undefined : Number(v) })} />
+      </Stack>}
+      {step === 2 && <Stack>
+        <SegmentedControl label="Findings" value={draft.mode ?? "report"}
+          options={[{ value: "report", label: "Report only" }, { value: "post", label: "Post findings" }]}
+          onChange={mode => set({ mode })} />
+        <Text variant="muted">{draft.mode === "post"
+          ? `Verified findings are posted to ${forgeWord(draft.forge)} as review comments.`
+          : "Findings are recorded in the review history; nothing is posted."}</Text>
+        <TextField label="Check every" value={draft.interval ?? ""} placeholder={defaultInterval} onChange={interval => set({ interval })} data
+          hint="How often the rule looks for eligible changes, such as 5m or 1h." />
+        <TextField label="Reviewed label" value={draft.reviewed_label ?? ""} placeholder="ai-reviewed" onChange={reviewed_label => set({ reviewed_label })} />
+        <Disclosure variant="inline" summary="Limits">
+          {limits.map(([key, label, placeholder]) => <TextField key={key} label={label} type="number" placeholder={placeholder}
+            value={String(draft.caps?.[key] ?? "")}
+            onChange={v => setDraft(old => ({ ...old, caps: { ...old.caps, [key]: v === "" ? undefined : Number(v) } }))} />)}
+          <TextField label="Check timeout" value={draft.timeout ?? ""} placeholder={defaultInterval} onChange={timeout => set({ timeout })} data />
+        </Disclosure>
+      </Stack>}
+      {last && <Stack>
+        {startsPosting && <Banner tone="wait">Saving starts posting findings to {forgeWord(draft.forge)} for {repo}.</Banner>}
+        <KeyValue items={[
+          { label: "Name", value: name, data: true },
+          { label: "Repository", value: repo, data: true },
+          ...(draft.rig ? [{ label: "Rig", value: draft.rig }] : []),
+          { label: "Findings", value: reviewModeWords(draft.mode) },
+          { label: "Check", value: everyWords(draft.interval) },
+          ...tags.filter(([key]) => draft.filters?.[key]?.length).map(([key, label]) => ({ label, value: draft.filters?.[key]?.join(", ") })),
+          { label: "Drafts", value: (draft.filters?.skip_drafts ?? true) ? "Skip" : "Include" },
+          ...(draft.filters?.max_changed_lines ? [{ label: "Maximum changed lines", value: draft.filters.max_changed_lines }] : []),
+          ...limits.filter(([key]) => draft.caps?.[key] != null).map(([key, label]) => ({ label, value: draft.caps?.[key] })),
+          ...(draft.timeout ? [{ label: "Check timeout", value: draft.timeout }] : []),
+          ...(draft.reviewed_label ? [{ label: "Reviewed label", value: draft.reviewed_label }] : []),
+          ...(order ? [] : [{ label: "Initial state", value: "Disabled until you enable it." }]),
+        ]} />
+      </Stack>}
+    </Stack>
+  </Dialog>;
+}
