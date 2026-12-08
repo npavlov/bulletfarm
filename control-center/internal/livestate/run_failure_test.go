@@ -311,6 +311,7 @@ func TestListAndDetailAgreeOnResume(t *testing.T) {
 		"bf.flow":"full","bf.mode":"manual","bf.phase":"implementing","bf.plan_workflow":"plan-2","bf.review_workflow":"review-2","bf.build_workflow":"build","bf.verified_head":"abc"}}]`)
 	f.Set("bd list --all --include-ephemeral --status closed --metadata-field gc.outcome=fail --brief --limit 0 --json",
 		`[{"id":"integrate-step","status":"closed","closed_at":"2026-01-02T14:31:40Z","metadata":{"gc.kind":"ralph","gc.root_bead_id":"build","gc.step_id":"integrate","gc.outcome":"fail","gc.failed_attempt":"3","gc.max_attempts":"3"}}]`)
+	f.Set(pendingChecksQuery, "[]")
 	runs, _, err := (&Client{Runner: f}).addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}}, []byte("[]"))
 	if err != nil {
 		t.Fatal(err)

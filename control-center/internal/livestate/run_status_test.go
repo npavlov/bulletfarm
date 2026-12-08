@@ -34,13 +34,13 @@ func TestRunNextActionCoversConfirmedStates(t *testing.T) {
 			name:   "blocked unit",
 			detail: apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "open"}},
 			root:   runBead{ID: "feature", Meta: beadFields{"bf.phase": "blocked", "bf.blocked_unit": "storage"}},
-			state:  "blocked", step: "Blocked unit storage", waiting: "blocked receipt", advance: "request rework",
+			state:  "blocked", step: "Blocked unit storage", waiting: "blocked receipt", advance: "abort the run and dispatch the spec again",
 		},
 		{
 			name:   "pending gate",
 			detail: apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "open"}, Gates: []apigen.RunGate{{Step: "test", Unit: "storage", Attempt: 2, ControlId: "iteration-2"}}},
 			root:   runBead{ID: "feature", Meta: beadFields{"bf.phase": "implementing"}},
-			state:  "waiting", step: "Gate test", waiting: "attempt 2", advance: "retry or skip",
+			state:  "waiting", step: "Gate decision", waiting: "test gate for unit storage, which stopped at attempt 2", advance: "retry or skip the gate",
 		},
 		{
 			name:    "active execution",
@@ -91,4 +91,65 @@ func TestRunNextActionCoversConfirmedStates(t *testing.T) {
 
 func contains(text, part string) bool {
 	return len(part) == 0 || len(text) >= len(part) && strings.Contains(text, part)
+}
+
+// A blocked run is advised what can continue it now: the resume it allows,
+// else retrying or skipping its pending gate, else abort. Rework reopens only
+// a finished, published feature, so it is never the advice for an open run.
+func TestBlockedRunAdvice(t *testing.T) {
+	feature := apigen.Run{Id: "feature", Kind: "feature", Status: "open"}
+	blocked := beadFields{"bf.flow": "full", "bf.phase": "blocked", "bf.blocked_unit": "storage", "bf.build_workflow": "build"}
+	pending := []apigen.RunGate{{Id: "it-2", Step: "test", Unit: "search", Attempt: 2, Status: "closed", ControlId: "it-2"}}
+	tests := []struct {
+		name     string
+		meta     beadFields
+		gates    []apigen.RunGate
+		failure  *apigen.RunFailure
+		advance  string
+		resume   apigen.RunResumeResumeStep
+		gateStep string
+	}{
+		{name: "failed unit, nothing to retry", meta: blocked,
+			failure: &apigen.RunFailure{Step: "implement", Unit: "storage", Attempts: 3, Error: "tests failed"},
+			advance: "resume and rework cannot continue a blocked unit, so abort the run and dispatch the spec again"},
+		{name: "blocked receipt, no failure recorded", meta: blocked,
+			advance: "abort the run and dispatch the spec again"},
+		{name: "a gate of the open workflow waits", meta: blocked, gates: pending,
+			advance: "retry or skip the pending test gate for unit search", gateStep: "test"},
+		{name: "a resumable failure is resumed",
+			meta:    beadFields{"bf.flow": "full", "bf.phase": "implementing", "bf.blocked_unit": "storage", "bf.build_workflow": "build", "bf.verified_head": "abc"},
+			failure: &apigen.RunFailure{Step: "integrate", Attempts: 3, MaxAttempts: 3, Error: "forge 502"}, gates: pending,
+			advance: "then resume the run", resume: apigen.RunResumeResumeStepPublish, gateStep: "test"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			detail := apigen.RunDetail{Run: feature, Gates: test.gates}
+			setRunNextAction(&detail, runBead{ID: "feature", Status: "open", Meta: test.meta}, nil, test.failure)
+			next := detail.NextAction
+			if next.State != "blocked" || next.CurrentStep != "Blocked unit storage" {
+				t.Fatalf("next action = %+v", next)
+			}
+			if !strings.Contains(next.AdvanceBy, test.advance) || strings.Contains(next.AdvanceBy, "request rework") {
+				t.Fatalf("advance by %q, want %q", next.AdvanceBy, test.advance)
+			}
+			var resume apigen.RunResumeResumeStep
+			if next.Resume != nil {
+				resume = next.Resume.ResumeStep
+			}
+			gate := ""
+			if next.PendingGate != nil {
+				gate = next.PendingGate.Step
+			}
+			if resume != test.resume || gate != test.gateStep {
+				t.Fatalf("resume %q, pending gate %q; want %q, %q", resume, gate, test.resume, test.gateStep)
+			}
+			// The runs list derives the same advice from the same facts.
+			list := recordedNextAction(feature, runBead{ID: "feature", Status: "open", Meta: test.meta})
+			addRunFailure(&list, feature, test.meta, test.failure)
+			addPendingGate(&list, feature, test.meta, firstPendingGate(test.gates))
+			if list.AdvanceBy != next.AdvanceBy || list.State != next.State {
+				t.Fatalf("list %+v\ndetail %+v", list, next)
+			}
+		})
+	}
 }

@@ -383,3 +383,53 @@ it("names a run being read once, by its id, until its detail arrives", async () 
   expect(screen.getAllByText("expens-a91")).toHaveLength(1);
   expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
 });
+
+// Rework reopens only a finished, published feature: a blocked run is told,
+// and offered, what continues it now.
+const blockedUnit = {
+  ...approval, phase: "blocked", mode: "automatic",
+  nextAction: { state: "blocked", currentStep: "Blocked unit theme-toggle", waitingFor: "Resolution of the blocked receipt or failed unit",
+    advanceBy: "Operator: inspect the unit and gate evidence and resolve the cause; resume and rework cannot continue a blocked unit, so abort the run and dispatch the spec again" },
+};
+
+it("advises abort for a blocked unit with nothing to resume or retry, and never offers rework", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub(blockedUnit);
+  renderWithToasts(<Harness />);
+  const sentence = await screen.findByText("Unit theme-toggle is blocked and waits for you.");
+  const banner = sentence.closest("[role=alert]") as HTMLElement;
+  expect(banner).toHaveTextContent("Advances: You: fix the cause, then abort the run and dispatch the spec again");
+  expect(banner).not.toHaveTextContent(/request rework/);
+  expect(screen.queryByRole("button", { name: "Rework…" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Inspect" })).toHaveAttribute("href", "#/runs/expens-a91/verification");
+  await user.click(within(banner).getByRole("button", { name: "Abort run…" }));
+  expect(screen.getByRole("dialog", { name: /Abort/ })).toBeVisible();
+});
+
+it("advises the pending gate for a blocked run whose workflow still has one", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const gate = { id: "it-2", step: "test", unit: "search", attempt: 2, status: "closed", controlId: "it-2" };
+  stub({ ...blockedUnit, gates: [gate], nextAction: { ...blockedUnit.nextAction, pendingGate: gate,
+    advanceBy: "Operator: inspect the unit and gate evidence, then retry or skip the pending test gate for unit search" } });
+  renderWithToasts(<Harness />);
+  const sentence = await screen.findByText("Unit theme-toggle is blocked and waits for you.");
+  const banner = sentence.closest("[role=alert]") as HTMLElement;
+  expect(banner).toHaveTextContent("Advances: You: inspect the evidence, then retry or skip the test gate for unit search");
+  expect(within(banner).getByRole("link", { name: "Resolve gate" })).toHaveAttribute("href", "#/runs/expens-a91/verification");
+  expect(within(banner).queryByRole("button", { name: "Abort run…" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Rework…" })).toBeNull();
+});
+
+it("offers resume for a blocked run the resume verb can continue", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const resume = { resumeStep: "publish", spendsTokens: false, summary: "Resume runs the publication gate again on the verified run branch. No agent works." };
+  stub({ ...blockedUnit, nextAction: { ...blockedUnit.nextAction, resume,
+    advanceBy: "Operator: read the gate error and fix its cause, then resume the run; resuming publishes the verified work with no agent" } });
+  renderWithToasts(<Harness />);
+  const sentence = await screen.findByText("Unit theme-toggle is blocked and waits for you.");
+  const banner = sentence.closest("[role=alert]") as HTMLElement;
+  expect(banner).toHaveTextContent("Advances: You: fix the cause, then resume the run to publish the verified work");
+  expect(within(banner).getByRole("button", { name: "Resume…" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Rework…" })).toBeNull();
+});

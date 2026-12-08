@@ -33,6 +33,7 @@ func openRuns(f *gcexec.Fake, n int) []string {
 	f.Set(convoyQuery, `{"issues":[`+strings.Join(list, ",")+`]}`)
 	f.Set(reviewQuery, "[]")
 	f.Set(failedQuery, "[]")
+	f.Set("--rig app "+pendingChecksQuery, "[]")
 	size := min(max(showChunk, (n+showChunks-1)/showChunks), showMax)
 	for batch := range slices.Chunk(ids, size) {
 		args := []string{"--rig app bd show --include-dependents --json"}
@@ -52,9 +53,10 @@ func openRuns(f *gcexec.Fake, n int) []string {
 
 // The runs list costs the same few gc calls however many runs are open, and
 // never asks gc for convoy progress (one `gc convoy list` takes seconds).
-// Failed steps of every run's current workflow are one query.
+// Failed steps of every run's current workflow are one query, and the
+// gates that wait for the operator one more.
 func TestListRunsCallsDoNotGrowWithRuns(t *testing.T) {
-	for _, tc := range []struct{ runs, calls int }{{1, 4}, {16, 4}, {50, 7}, {200, 7}} {
+	for _, tc := range []struct{ runs, calls int }{{1, 5}, {16, 5}, {50, 8}, {200, 8}} {
 		f := gcexec.NewFake()
 		openRuns(f, tc.runs)
 		runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
@@ -95,9 +97,9 @@ func TestRunsAndUnitsCallsDoNotGrowWithRuns(t *testing.T) {
 		if len(runs) != n || len(units) != 2*n || units[0].Id != "app-000-api" || units[0].RunId != "app-000" {
 			t.Fatalf("%d runs: %d runs, %d units %+v", n, len(runs), len(units), units[:1])
 		}
-		listCalls := 4 // with the failed-step read
+		listCalls := 5 // with the failed-step and pending-gate reads
 		if n > showChunk {
-			listCalls = 7
+			listCalls = 8
 		}
 		if calls := f.Calls(); len(calls) != listCalls+1 {
 			t.Fatalf("%d runs: %d gc calls: %v", n, len(calls), calls)

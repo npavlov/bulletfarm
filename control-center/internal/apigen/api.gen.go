@@ -2257,6 +2257,9 @@ type RunNextAction struct {
 	LastTransition   string `json:"lastTransition,omitempty"`
 	LastTransitionAt string `json:"lastTransitionAt,omitempty"`
 
+	// PendingGate Present when a verification gate of an open run stopped and waits for the operator to retry or skip it (retryGate or skipGate with its controlId). The runs list and the run detail derive it from the same recorded workflow steps.
+	PendingGate *RunGate `json:"pendingGate,omitempty"`
+
 	// Resume Present when resumeRun can continue the run now, from recorded facts.
 	Resume     *RunResume         `json:"resume,omitempty"`
 	State      RunNextActionState `json:"state"`

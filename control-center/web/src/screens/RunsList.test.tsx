@@ -260,3 +260,21 @@ it("names Solo for a direct run and a failed step for a run whose workflow step 
   expect(within(byName("failed-one")).getByText("You: fix the failed step")).toBeVisible();
   expect(within(byName("failed-one")).queryByText("Implementing")).toBeNull();
 });
+
+it("counts a run whose gate waits for the operator under Needs you, as its detail does", async () => {
+  const pendingGate = { id: "it-1", step: "test", unit: "search-index", attempt: 1, status: "closed", controlId: "it-1" };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ runs: [
+    run("claim-filter", { nextAction: step("Awaiting answers", 2) }),
+    run("search", { flow: "full", progress: { closed: 0, total: 1 }, nextAction: { ...step("Gate decision", 3), state: "waiting",
+      waitingFor: "Operator decision on the test gate for unit search-index, which stopped at attempt 1", advanceBy: "Operator: retry or skip the gate", pendingGate } }),
+    run("receipt-retry", { nextAction: step("Implementing", 1), progress: { closed: 3, total: 5 } }),
+  ] })));
+  renderWithToasts(<Harness />);
+  const table = await screen.findByRole("table", { name: "Runs that need you" });
+  expect(screen.getByRole("tab", { name: "Needs you 2", selected: true })).toBeVisible();
+  const row = within(table).getAllByRole("row").slice(1).find(r => within(r).queryByRole("link", { name: "search" })) as HTMLElement;
+  expect(within(row).getByText("Gate decision")).toHaveAttribute("data-tone", "bad");
+  expect(within(row).getByText("You: gate decision")).toBeVisible();
+  expect(within(row).getByRole("link", { name: "Resolve gate" })).toHaveAttribute("href", "#/runs/search/verification");
+  expect(within(row).queryByText("Implementing")).toBeNull();
+});

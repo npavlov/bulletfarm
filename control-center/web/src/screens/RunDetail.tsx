@@ -206,7 +206,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     return null;
   })();
   const secondary: ReactNode[] = [];
-  if (detail && feature && (phase === "blocked" || (detail.proposalUrl && !open))) {
+  // Rework reopens only a finished feature with a published change; an open run refuses it.
+  if (detail && feature && detail.proposalUrl && !open) {
     secondary.push(<Button key="rework" onClick={() => setDialog("rework")}>Rework…</Button>);
   }
   if (detail && feature && detail.proposalUrl && !open) {
@@ -240,7 +241,11 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     // Resume continues a failed step, or finishes starting a run dispatch recorded; otherwise a failed run is aborted.
     const offer = next?.resume;
     if (offer && open) return <Button size="sm" onClick={() => { setResumeOffer(offer); setDialog("resume"); }}>Resume…</Button>;
-    if (phase === "step_failed" && open) return <Button size="sm" onClick={() => setDialog("abort")}>Abort run…</Button>;
+    // A blocked feature continues by its pending gate when one waits; otherwise only abort ends it.
+    if (phase === "blocked" && feature && open && next?.gate) {
+      return current !== "verification" ? <Button size="sm" href={tabHref("verification")}>Resolve gate</Button> : null;
+    }
+    if ((phase === "step_failed" || (phase === "blocked" && feature)) && open) return <Button size="sm" onClick={() => setDialog("abort")}>Abort run…</Button>;
     return null;
   })();
   const failedAttempt = next?.failure ? failedGate(detail) : undefined;

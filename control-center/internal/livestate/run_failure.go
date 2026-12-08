@@ -245,7 +245,7 @@ func resumeOffer(step apigen.RunResumeResumeStep) *apigen.RunResume {
 // verified revision (bf.verified_head, recorded by the role gate once the
 // step's agent work passed) means only publication is left. nil: no resume.
 func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
-	if f == nil || f.Unit != "" {
+	if f == nil || f.Unit != "" || meta["bf.abort_requested"] == "true" {
 		return nil
 	}
 	step := f.Step
@@ -279,6 +279,14 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 // over: gc schedules no further attempt and a finished workflow cannot be
 // reopened, so the operator fixes the cause and resumes the run, which starts
 // a new workflow with the remaining work, or aborts it when resume cannot.
+// resumeAdvance is the advice for a run `bulletfarm resume` can continue.
+func resumeAdvance(resume *apigen.RunResume) string {
+	if resume.SpendsTokens {
+		return "Operator: read the gate error and fix its cause, then resume the run; resuming runs the step's agent again"
+	}
+	return "Operator: read the gate error and fix its cause, then resume the run; resuming publishes the verified work with no agent"
+}
+
 func applyFailure(next *apigen.RunNextAction, f *apigen.RunFailure) {
 	next.State = "blocked"
 	next.CurrentStep = humanPhase(f.Step) + " failed"
@@ -286,13 +294,9 @@ func applyFailure(next *apigen.RunNextAction, f *apigen.RunFailure) {
 	if f.Error == "" {
 		next.WaitingFor = fmt.Sprintf("The %s step failed after %s; the run shows the gate error", failureStep(f), failureAttempts(f))
 	}
-	switch {
-	case next.Resume == nil:
-		next.AdvanceBy = "Operator: read the gate error and fix its cause; no attempt remains, so abort the run and dispatch the spec again"
-	case next.Resume.SpendsTokens:
-		next.AdvanceBy = "Operator: read the gate error and fix its cause, then resume the run; resuming runs the step's agent again"
-	default:
-		next.AdvanceBy = "Operator: read the gate error and fix its cause, then resume the run; resuming publishes the verified work with no agent"
+	next.AdvanceBy = "Operator: read the gate error and fix its cause; no attempt remains, so abort the run and dispatch the spec again"
+	if next.Resume != nil {
+		next.AdvanceBy = resumeAdvance(next.Resume)
 	}
 	next.Holder = ""
 	next.LastTransition = "Step " + failureStep(f) + " failed"

@@ -52,17 +52,7 @@ func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead,
 	run := detail.Run
 	next := recordedNextAction(run, root)
 	addRunFailure(&next, run, root.Meta, failure)
-	if run.Status != "closed" && next.State != "blocked" {
-		for _, gate := range detail.Gates {
-			if gate.ControlId == "" {
-				continue
-			}
-			next.State = "waiting"
-			next.CurrentStep = "Gate " + gate.Step
-			next.WaitingFor = fmt.Sprintf("Verification of %s, attempt %d", gate.Unit, gate.Attempt)
-			next.AdvanceBy = "Operator can retry or skip the pending gate; Gas City owns the next transition"
-		}
-	}
+	addPendingGate(&next, run, root.Meta, firstPendingGate(detail.Gates))
 	if run.Status != "closed" && next.State == "active" {
 		setActiveOrDependencyAction(&next, related)
 	}
@@ -78,11 +68,80 @@ func addRunFailure(next *apigen.RunNextAction, run apigen.Run, meta beadFields, 
 		return
 	}
 	next.Failure = failure
+	if run.Kind == "feature" {
+		next.Resume = failureResume(meta, failure)
+	}
 	if next.State != "blocked" {
-		if run.Kind == "feature" {
-			next.Resume = failureResume(meta, failure)
-		}
 		applyFailure(next, failure)
+	} else if blockedUnit(run, meta) {
+		next.AdvanceBy = blockedAdvance(next)
+	}
+}
+
+// firstPendingGate is the first gate attempt, in recorded order, that waits
+// for the operator to retry or skip it.
+func firstPendingGate(gates []apigen.RunGate) *apigen.RunGate {
+	for i := range gates {
+		if gates[i].ControlId != "" {
+			gate := gates[i]
+			return &gate
+		}
+	}
+	return nil
+}
+
+// addPendingGate reports a gate that stopped for the operator's decision:
+// the run waits for the operator to retry or skip it. The runs list and the
+// run detail both call it, with the gate addPendingGateControls found in the
+// same recorded workflow steps. A run that already stopped keeps its state;
+// a blocked unit's advice then names the gate, since retrying or skipping it
+// is what can still continue the workflow.
+func addPendingGate(next *apigen.RunNextAction, run apigen.Run, meta beadFields, gate *apigen.RunGate) {
+	if gate == nil || run.Status == "closed" || next.State == "completed" || meta["bf.abort_requested"] == "true" {
+		return
+	}
+	next.PendingGate = gate
+	if next.State == "blocked" {
+		if blockedUnit(run, meta) {
+			next.AdvanceBy = blockedAdvance(next)
+		}
+		return
+	}
+	next.State = "waiting"
+	next.CurrentStep = "Gate decision"
+	next.WaitingFor = fmt.Sprintf("Operator decision on the %s, which stopped at attempt %d", gateName(gate), gate.Attempt)
+	next.AdvanceBy = "Operator: retry or skip the gate; Gas City owns the next transition"
+	next.Holder = ""
+}
+
+// gateName is "test gate for unit api", or "integrate gate".
+func gateName(gate *apigen.RunGate) string {
+	name := gate.Step + " gate"
+	if gate.Unit != "" {
+		name += " for unit " + gate.Unit
+	}
+	return name
+}
+
+// blockedUnit reports a feature run stopped by a failed unit or a blocked
+// receipt (lib/unit-failure.rb records it).
+func blockedUnit(run apigen.Run, meta beadFields) bool {
+	return run.Kind == "feature" && meta["bf.abort_requested"] != "true" && meta["bf.phase"] != "aborted" &&
+		(meta["bf.phase"] == "blocked" || meta["bf.blocked_unit"] != "")
+}
+
+// blockedAdvance names what can continue a blocked run, from what works
+// now: the resume the run allows, else the pending gate, else abort. Rework
+// reopens only a finished, published feature, so it is never the advice for
+// an open run.
+func blockedAdvance(next *apigen.RunNextAction) string {
+	switch {
+	case next.Resume != nil:
+		return resumeAdvance(next.Resume)
+	case next.PendingGate != nil:
+		return "Operator: inspect the unit and gate evidence, then retry or skip the pending " + gateName(next.PendingGate)
+	default:
+		return "Operator: inspect the unit and gate evidence and resolve the cause; resume and rework cannot continue a blocked unit, so abort the run and dispatch the spec again"
 	}
 }
 
@@ -112,7 +171,7 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		next.State = "blocked"
 		next.CurrentStep = "Blocked unit " + unit
 		next.WaitingFor = "Resolution of the blocked receipt or failed unit"
-		next.AdvanceBy = "Operator: inspect the unit and gate evidence, then request rework"
+		next.AdvanceBy = blockedAdvance(&next)
 	case phase == "aborted" || root.Meta["bf.abort_requested"] == "true":
 		next.State = "blocked"
 		next.CurrentStep = "Run aborted"
@@ -158,7 +217,7 @@ func setQANextAction(next *apigen.RunNextAction, meta beadFields) {
 	case "blocked":
 		next.State = "blocked"
 		next.WaitingFor = firstNonempty(meta["bf.qa_message"], "Recorded QA blockage")
-		next.AdvanceBy = "Operator: inspect the QA evidence and request feature rework"
+		next.AdvanceBy = "Operator: read the blocking reason and fix it, then start AI Manual QA of the feature again"
 	case "done":
 		next.State = "completed"
 		next.WaitingFor = "Nothing; the QA report is recorded"

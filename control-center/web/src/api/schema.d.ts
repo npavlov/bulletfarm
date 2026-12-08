@@ -1873,6 +1873,8 @@ export interface components {
             failure?: components["schemas"]["RunFailure"];
             /** @description Present when resumeRun can continue the run now, from recorded facts. */
             resume?: components["schemas"]["RunResume"];
+            /** @description Present when a verification gate of an open run stopped and waits for the operator to retry or skip it (retryGate or skipGate with its controlId). The runs list and the run detail derive it from the same recorded workflow steps. */
+            pendingGate?: components["schemas"]["RunGate"];
         };
         /** @description What resumeRun does for this run now. */
         RunResume: {
