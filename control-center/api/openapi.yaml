@@ -2100,6 +2100,24 @@ components:
         advanceBy: { type: string, description: Who or what can advance the run. }
         lastTransition: { type: string }
         lastTransitionAt: { type: string, format: date-time, x-go-type: string }
+        holder: { type: string, description: "The agent session that holds the current step; empty when no session holds it." }
+        failure:
+          description: Present when a step of one of the run's current workflows finished with a failed outcome.
+          allOf:
+            - $ref: "#/components/schemas/RunFailure"
+          x-go-type-skip-optional-pointer: false
+    RunFailure:
+      type: object
+      description: A workflow step that finished failed (gc.outcome=fail), with the last gate error.
+      required: [step, attempts, error]
+      properties:
+        step: { type: string, description: "The workflow step, such as integrate." }
+        unit: { type: string }
+        attempts: { type: integer, description: Attempts spent on the step. }
+        maxAttempts: { type: integer, description: Attempts the workflow allowed; 0 when not recorded. }
+        error: { type: string, description: The line of the last gate error that says what failed. }
+        gateId: { type: string, description: "The last attempt's entry in the run's gates, when one is recorded." }
+        failedAt: { type: string, format: date-time, x-go-type: string }
     ReviewRun:
       type: object
       required: [orderName, forge, repository, changeNumber, headSha, lanes, findings]

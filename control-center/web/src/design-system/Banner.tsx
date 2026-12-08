@@ -16,12 +16,22 @@ export interface BannerProps {
   focusOnChange?: boolean;
   /** Replaces the tone's word: "Next" for a run's next step. */
   title?: string;
-  /** A second, quieter line under the message: who it waits for and the last confirmed change. */
+  /** Who it waits for and, when useful, since when. Under the message, or after it on the same line when compact. */
   meta?: ReactNode;
-  /** Technical detail behind the one-sentence message (gc's output), under a collapsed "Technical details". */
-  detail?: string;
+  /**
+   * Detail behind the one-sentence message, under a collapsed `detailLabel`. A string
+   * (gc's output) is shown as a `Mono` block; anything else is shown as given, such as
+   * a `LogView` with the actions that resolve it.
+   */
+  detail?: ReactNode;
   /** Names the detail when it is not technical: "CLI equivalent". Default "Technical details". */
   detailLabel?: string;
+  /**
+   * regular: a filled strip for a standing condition of the app.
+   * compact: one quiet line on the page's surface, the tone only on its word, for a
+   * run's Next line that sits above content the person reads.
+   */
+  density?: "regular" | "compact";
 }
 
 const words: Record<BannerTone, string> = {
@@ -31,7 +41,9 @@ const words: Record<BannerTone, string> = {
 };
 
 /** A standing condition of the whole app, under the top bar until it ends. */
-export function Banner({ tone, children, action, focusOnChange = false, title, meta, detail, detailLabel = "Technical details" }: BannerProps) {
+export function Banner({
+  tone, children, action, focusOnChange = false, title, meta, detail, detailLabel = "Technical details", density = "regular",
+}: BannerProps) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focusOnChange || !ref.current) return;
@@ -39,7 +51,8 @@ export function Banner({ tone, children, action, focusOnChange = false, title, m
     ref.current.scrollIntoView?.({ block: "nearest" });
   }, [focusOnChange, children]);
   return (
-    <div ref={ref} className={styles.banner} data-tone={tone} role={tone === "bad" ? "alert" : "status"} tabIndex={focusOnChange ? -1 : undefined}>
+    <div ref={ref} className={styles.banner} data-tone={tone} data-density={density} role={tone === "bad" ? "alert" : "status"}
+      tabIndex={focusOnChange ? -1 : undefined}>
       <span className={styles.word}>
         {tone === "bad" ? <PixelIcon name="alert" size="sm" color="inherit" /> : null}
         {title ?? words[tone]}
@@ -56,9 +69,11 @@ export function Banner({ tone, children, action, focusOnChange = false, title, m
       {detail ? (
         <div className={styles.detail}>
           <Disclosure variant="inline" summary={detailLabel}>
-            <Mono variant="block" label={detailLabel}>
-              {detail}
-            </Mono>
+            {typeof detail === "string" ? (
+              <Mono variant="block" label={detailLabel}>
+                {detail}
+              </Mono>
+            ) : detail}
           </Disclosure>
         </div>
       ) : null}

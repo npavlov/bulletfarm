@@ -20,6 +20,7 @@ import {
   IconButton,
   KeyValue,
   Loader,
+  LogView,
   Logo,
   Menu,
   Meter,
@@ -627,7 +628,7 @@ const core: Specimen[] = [
   },
   {
     name: "Banner",
-    note: "A standing condition: wait, bad, idle. Events that pass are toasts. With a title and meta line it is a run's Next strip.",
+    note: "A standing condition: wait, bad, idle. Events that pass are toasts. Compact, with a title and meta, it is a run's one-line Next: what happens or what failed, who acts, one action, and a failed gate's output behind an inline disclosure.",
     render: () => (
       <Stack>
         <Banner tone="idle">Connected from another device. The terminal is available on the host only.</Banner>
@@ -635,11 +636,16 @@ const core: Specimen[] = [
         <Banner tone="bad" action={<Button size="sm">Retry</Button>}>
           The supervisor is not running. Start it with gc start.
         </Banner>
-        <Banner tone="wait" title="Next" meta="Advances: You: approve it or send it back · Last confirmed 4 min ago" action={<Button size="sm">Review design</Button>}>
+        <Banner density="compact" tone="wait" title="Next" meta="Advances: You: approve it or send it back · recorded 4 min ago" action={<Button size="sm">Review design</Button>}>
           The reviewed design waits for your approval.
         </Banner>
-        <Banner tone="idle" title="Next" meta="Advances: Architect">
+        <Banner density="compact" tone="idle" title="Next" meta="Advances: Architect">
           The Architect is writing the design.
+        </Banner>
+        <Banner density="compact" tone="bad" title="Failed" meta="Advances: You: fix the cause, then abort the run and dispatch the spec again · failed 1 h ago"
+          action={<Button size="sm">Abort run…</Button>} detailLabel="Gate error, attempt 3"
+          detail={<LogView label="Gate output, attempt 3" wrap maxLines={6} lines={["== services/api", "ok  example.invalid/api 1.2s", "final gate unavailable: forge repository is not set"]} />}>
+          Integrate failed after 3 of 3 attempts: final gate unavailable: forge repository is not set
         </Banner>
       </Stack>
     ),

@@ -107,7 +107,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 	}
 	if len(rows) == 0 || rows[0].ID != id {
 		applyRunType(&detail.Run, featureConvoy{})
-		setRunNextAction(detail, runBead{}, nil)
+		setRunNextAction(detail, runBead{}, nil, nil)
 		return nil
 	}
 	root := rows[0]
@@ -120,7 +120,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 	detail.BaseCommit = meta["bf.implementation_base"]
 	detail.PublishedHead = meta["bf.published_head"]
 	if detail.Run.Kind == "legacy" {
-		setRunNextAction(detail, root, nil)
+		setRunNextAction(detail, root, nil, nil)
 		return nil
 	}
 	if err := c.setTypeSpecificDetail(detail, root); err != nil {
@@ -155,6 +155,8 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		}
 	}
 	gates := map[string]apigen.RunGate{}
+	current := currentWorkflowRoots(string(detail.Run.Kind), root)
+	var failed *failedStep
 	for _, row := range related {
 		m := row.Meta
 		if root := m["gc.root_bead_id"]; root != "" {
@@ -181,6 +183,11 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		}
 		for _, row := range steps {
 			m := row.Meta
+			if current[root] && failedControl(row) {
+				if step := (failedStep{root: root, unit: unit, row: row}); step.later(failed) {
+					failed = &step
+				}
+			}
 			switch m["gc.kind"] {
 			case "check":
 				attempt, _ := strconv.Atoi(m["gc.attempt"])
@@ -280,6 +287,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		}
 		gates[key] = g
 	}
+	failure := runFailure(failed, gates)
 	for _, g := range gates {
 		detail.Gates = append(detail.Gates, g)
 	}
@@ -297,7 +305,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		return a.Id < b.Id
 	})
 	setTrackUnits(detail, related)
-	setRunNextAction(detail, root, related)
+	setRunNextAction(detail, root, related, failure)
 	detail.Stages = runStages(detail, root, related)
 	return nil
 }

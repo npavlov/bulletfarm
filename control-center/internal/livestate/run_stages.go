@@ -79,6 +79,9 @@ func runStages(detail *apigen.RunDetail, root runBead, related []runBead) []apig
 	default:
 		return nil
 	}
+	if failure := detail.NextAction.Failure; failure != nil && detail.Run.Status != "closed" {
+		failStage(stages, failure)
+	}
 	for i := range stages {
 		if stages[i].State == stageSkipped {
 			continue

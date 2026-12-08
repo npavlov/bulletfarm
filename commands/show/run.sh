@@ -25,6 +25,8 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       (if .detail then " (\(.detail))" else "" end)] | join(" › ")) else empty end),
     (if .nextAction then "Current step: \(.nextAction.currentStep)", "Next action: \(.nextAction.state)",
       "Waiting for: \(.nextAction.waitingFor)", "Can advance: \(.nextAction.advanceBy)",
+      (if .nextAction.holder then "Held by: \(.nextAction.holder)" else empty end),
+      (.nextAction.failure // empty | "Failed step: \(.step)\(if .unit then " (unit \(.unit))" else "" end), attempt \(.attempts)\(if .maxAttempts then " of \(.maxAttempts)" else "" end)\(if .gateId then ", gate \(.gateId)" else "" end)"),
       (if .nextAction.lastTransition then "Last transition: \(.nextAction.lastTransition)" else empty end),
       (if .nextAction.lastTransitionAt then "Last transition at: \(.nextAction.lastTransitionAt)" else empty end) else empty end),
     "Tokens: \(.tokens // "unrecorded")", (.proposalUrl // empty),

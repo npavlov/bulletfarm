@@ -1923,6 +1923,26 @@ type RunEnvironment struct {
 // RunEnvironmentState defines model for RunEnvironment.State.
 type RunEnvironmentState string
 
+// RunFailure A workflow step that finished failed (gc.outcome=fail), with the last gate error.
+type RunFailure struct {
+	// Attempts Attempts spent on the step.
+	Attempts int `json:"attempts"`
+
+	// Error The line of the last gate error that says what failed.
+	Error    string `json:"error"`
+	FailedAt string `json:"failedAt,omitempty"`
+
+	// GateId The last attempt's entry in the run's gates, when one is recorded.
+	GateId string `json:"gateId,omitempty"`
+
+	// MaxAttempts Attempts the workflow allowed; 0 when not recorded.
+	MaxAttempts int `json:"maxAttempts,omitempty"`
+
+	// Step The workflow step, such as integrate.
+	Step string `json:"step"`
+	Unit string `json:"unit,omitempty"`
+}
+
 // RunGate defines model for RunGate.
 type RunGate struct {
 	Attempt int `json:"attempt"`
@@ -1957,8 +1977,14 @@ type RunList struct {
 // RunNextAction Confirmed gc/beads state; never inferred from inactivity.
 type RunNextAction struct {
 	// AdvanceBy Who or what can advance the run.
-	AdvanceBy        string             `json:"advanceBy"`
-	CurrentStep      string             `json:"currentStep"`
+	AdvanceBy   string `json:"advanceBy"`
+	CurrentStep string `json:"currentStep"`
+
+	// Failure Present when a step of one of the run's current workflows finished with a failed outcome.
+	Failure *RunFailure `json:"failure,omitempty"`
+
+	// Holder The agent session that holds the current step; empty when no session holds it.
+	Holder           string             `json:"holder,omitempty"`
 	LastTransition   string             `json:"lastTransition,omitempty"`
 	LastTransitionAt string             `json:"lastTransitionAt,omitempty"`
 	State            RunNextActionState `json:"state"`

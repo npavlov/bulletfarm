@@ -166,6 +166,11 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
   const state = design ? phaseWord(design.phase) : undefined;
   const questions = outline?.openQuestions?.items ?? [];
   const crew = plan ? `${plan.units.length === 1 ? "1 unit" : `${plan.units.length} units`}` : "";
+  const review = design ? reviewParts(design, outline?.revision?.body) : {};
+  // The decision summary is what a person reads first; the whole document waits behind
+  // a disclosure unless there is no summary to read instead.
+  const hasDecision = Boolean(outline?.summary || questions.length > 0 || review.review || review.returned || review.revision || plan);
+  const lineCount = content ? content.trimEnd().split("\n").length : 0;
 
   function openApprove() {
     setDialogError("");
@@ -200,7 +205,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
           summary={outline?.summary}
           openQuestions={outline?.openQuestions?.body}
           openQuestionCount={questions.length}
-          {...reviewParts(design, outline?.revision?.body)}
+          {...review}
           plan={plan}
           planProblem={parsed?.planError ? <Banner tone="bad">{parsed.planError} The raw design remains available below.</Banner> : undefined}
         />}
@@ -215,7 +220,9 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
           <Button disabled={pending} onClick={() => setDraft(undefined)}>Cancel edits</Button>
           <Button tone="primary" loading={pending} onClick={() => void change("design")}>Save design</Button>
         </Row>
-      </> : <Markdown source={documentSource} headingOffset={2} label="Technical design document" toc collapsible renderCode={renderCode} />}
+      </> : <Disclosure summary={`Read the full design (${lineCount === 1 ? "1 line" : `${lineCount} lines`})`} defaultOpen={!hasDecision}>
+        <Markdown source={documentSource} headingOffset={2} label="Technical design document" toc collapsible renderCode={renderCode} />
+      </Disclosure>}
     </Panel>}
 
     {confirm === "approve" && <ConfirmDialog open title="Approve the design?" confirmLabel="Approve and start" loading={pending}

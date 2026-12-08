@@ -68,13 +68,93 @@ it("states what happens next and offers the operator's step in the header and th
   const strip = await screen.findByText("The reviewed design waits for your approval.");
   const banner = strip.closest("[role=status]") as HTMLElement;
   expect(banner).toHaveTextContent("Next");
+  expect(banner).toHaveAttribute("data-density", "compact");
   expect(banner).toHaveTextContent("Advances: You: approve it or send it back to the Architect");
-  expect(banner).toHaveTextContent(/Last confirmed awaiting approval 4 min ago/);
+  expect(banner).toHaveTextContent(/recorded 4 min ago/);
+  expect(banner).not.toHaveTextContent(/Last confirmed/);
+  expect(within(banner).getAllByRole("link")).toHaveLength(1);
   expect(within(banner).getByRole("link", { name: "Review design" })).toHaveAttribute("href", "#/runs/expens-a91/design");
   const reviews = screen.getAllByRole("link", { name: "Review design" });
   expect(reviews).toHaveLength(2);
   expect(reviews[0]).toHaveAttribute("data-tone", "primary");
   expect(screen.queryByText(/Gas City confirms/)).toBeNull();
+});
+
+const forgeError = "final gate unavailable: bulletfarm: forge: BULLETFARM_FORGE_REPO must be owner/name (GitHub) or group[/subgroup]/project (GitLab), got ''";
+const failedIntegrate = {
+  ...approval, phase: "implementing", run: { ...feature, progress: { closed: 0, total: 0 } },
+  units: [{ id: "expens-a91-unit-filter", runId: "expens-a91", status: "closed", title: "Filter by status", type: "task", implementationRole: "security", tester: true }],
+  stages: [
+    { id: "implement", label: "Implement", state: "done", detail: "1/1 units" },
+    { id: "test", label: "Test", state: "done", detail: "1/1 units" },
+    { id: "integrate", label: "Integrate", state: "failed", detail: `integrate failed after 3 of 3 attempts: ${forgeError}` },
+    { id: "draft", label: "Draft", state: "pending" },
+  ],
+  gates: [1, 2, 3].map(attempt => ({ id: `it-${attempt}-gate`, step: "integrate", attempt, status: "closed", outcome: "error",
+    stdout: "[]", stderr: `gc bd: answering from the rig "demo" store\n== services/api\nok  example.invalid/api 1.2s\n${forgeError}\n` })),
+  nextAction: {
+    state: "blocked", currentStep: "Integrate failed",
+    waitingFor: `The integrate step failed after 3 of 3 attempts: ${forgeError}`,
+    advanceBy: "Operator: read the gate error and fix its cause; no attempt remains, so abort the run and dispatch the spec again",
+    lastTransition: "Step integrate failed", lastTransitionAt: new Date(Date.now() - 60 * 60_000).toISOString(),
+    failure: { step: "integrate", attempts: 3, maxAttempts: 3, error: forgeError, gateId: "it-3-gate", failedAt: new Date(Date.now() - 60 * 60_000).toISOString() },
+  },
+};
+
+it("reports a failed step in one line with its gate error behind a disclosure and one action", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub(failedIntegrate);
+  renderWithToasts(<Harness />);
+  const line = await screen.findByText(`Integrate failed after 3 of 3 attempts: ${forgeError}`);
+  const banner = line.closest("[role=alert]") as HTMLElement;
+  expect(banner).toHaveAttribute("data-density", "compact");
+  expect(banner).toHaveTextContent("Failed");
+  expect(banner).toHaveTextContent("Advances: You: fix the cause, then abort the run and dispatch the spec again");
+  expect(banner).toHaveTextContent(/failed 1 h ago/);
+  expect(banner).not.toHaveTextContent(/implementing/i);
+  expect(screen.getAllByText("Step failed")[0]).toHaveAttribute("data-tone", "bad");
+  expect(within(banner).getAllByRole("button").map(button => button.textContent)).toEqual(["Abort run…"]);
+  // The gate's error is behind a closed inline disclosure; no retry is offered for a finished workflow.
+  const disclosure = within(banner).getByText("Gate error, attempt 3").closest("details") as HTMLElement;
+  expect(disclosure).not.toHaveAttribute("open");
+  await user.click(within(banner).getByText("Gate error, attempt 3"));
+  expect(disclosure).toHaveAttribute("open");
+  expect(within(disclosure).getByRole("log", { name: "Gate output, attempt 3" })).toHaveTextContent("BULLETFARM_FORGE_REPO");
+  expect(within(disclosure).queryByRole("button", { name: "Retry gate…" })).toBeNull();
+  await user.click(within(banner).getByRole("button", { name: "Abort run…" }));
+  expect(screen.getByRole("dialog", { name: "Abort this run?" })).toBeVisible();
+});
+
+it("offers retry and skip with the gate error while the failed attempt still has a control", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const gates = failedIntegrate.gates.map(gate => gate.attempt === 3 ? { ...gate, controlId: "it-3" } : gate);
+  stub({ ...failedIntegrate, gates });
+  renderWithToasts(<Harness />);
+  const banner = (await screen.findByText(/Integrate failed after 3 of 3 attempts/)).closest("[role=alert]") as HTMLElement;
+  expect(within(banner).getByRole("button", { name: "Retry gate…" })).toBeInTheDocument();
+  expect(within(banner).getByRole("button", { name: "Skip gate…" })).toBeInTheDocument();
+});
+
+it("does not say an agent is working when no session holds the step", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub({ ...approval, phase: "implementing", stages: [{ id: "integrate", label: "Integrate", state: "current" }],
+    nextAction: { state: "active", currentStep: "Implementing", waitingFor: "Gas City to start the next step; no agent session holds one", advanceBy: "Gas City",
+      lastTransitionAt: new Date(Date.now() - 60 * 60_000).toISOString() } });
+  renderWithToasts(<Harness />);
+  const line = await screen.findByText("Integrate waits for Gas City to start the next step; no agent session holds one.");
+  const banner = line.closest("[role=status]") as HTMLElement;
+  expect(banner).toHaveTextContent("Advances: Gas City");
+  expect(banner).not.toHaveTextContent(/ago/);
+  expect(screen.queryByText(/hands are implementing/i)).toBeNull();
+});
+
+it("names the role at work when an agent session holds the step", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub({ ...approval, phase: "implementing", nextAction: { state: "active", currentStep: "Implement", holder: "session-4",
+    waitingFor: "The active assignment's receipt and verification", advanceBy: "session-4; Gas City confirms the transition" } });
+  renderWithToasts(<Harness />);
+  expect(await screen.findByText("The hands are implementing the design's units.")).toBeVisible();
 });
 
 it("shows only the tabs whose data exists for a feature, in a fixed order", async () => {

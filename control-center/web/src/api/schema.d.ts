@@ -1629,6 +1629,26 @@ export interface components {
             lastTransition?: string;
             /** Format: date-time */
             lastTransitionAt?: string;
+            /** @description The agent session that holds the current step; empty when no session holds it. */
+            holder?: string;
+            /** @description Present when a step of one of the run's current workflows finished with a failed outcome. */
+            failure?: components["schemas"]["RunFailure"];
+        };
+        /** @description A workflow step that finished failed (gc.outcome=fail), with the last gate error. */
+        RunFailure: {
+            /** @description The workflow step, such as integrate. */
+            step: string;
+            unit?: string;
+            /** @description Attempts spent on the step. */
+            attempts: number;
+            /** @description Attempts the workflow allowed; 0 when not recorded. */
+            maxAttempts?: number;
+            /** @description The line of the last gate error that says what failed. */
+            error: string;
+            /** @description The last attempt's entry in the run's gates, when one is recorded. */
+            gateId?: string;
+            /** Format: date-time */
+            failedAt?: string;
         };
         ReviewRun: {
             orderName: string;
