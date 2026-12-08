@@ -365,6 +365,53 @@ make generate   # regenerate internal/apigen from api/openapi.yaml
 - **Decisions here are the owner's.** When a new one is made, add it to this
   file in the same change.
 
+## Lessons from live runs
+
+Practices learned the hard way. They save hours; follow them.
+
+- **Spike gc behaviour before designing on it.** Build the smallest formula
+  in a scratch city under `/tmp` with the live supervisor and check what gc
+  1.5.1 actually does. Known facts: a step cannot have both `check` and
+  `[steps.gate]`; a blocker added after cooking does not hold a graph
+  workflow step (only cooked edges do); a plain step stores its full
+  reference in `gc.step_id`; `bd list` hides type `gate` unless asked;
+  exec check paths must live under the city; bd refuses to close an issue
+  with an open blocker; a hard-failure mark written by a gate is ignored
+  unless the gate is halted (`bf.gate_halted`, see `lib/gate-output.rb`).
+- **Fakes must model the real constraint.** When a live run finds what a
+  fake allowed, fix the fake in the same change (e.g. the fake gc refuses
+  blocked closes). After changing formulas, gates or dispatch, also run the
+  opt-in live tests: `BF_TEST_PIPELINE_LIVE=1 tests/run.sh pipeline`.
+- **Gates fail for the right reason.** Exit 75 is only for transient
+  infrastructure; a configuration or contract error is a hard failure with
+  a message naming the setting to fix, checked before any push.
+- **Status never guesses.** Panel, CLI and MCP derive state from recorded
+  facts (failed steps, holding sessions), never from a phase string alone.
+  Never say agents are working when no session holds the step.
+- **Profiles leave the tree clean.** Every profile command must leave
+  `git status --porcelain --untracked-files=all` empty, as the gates
+  require; `profile verify` enforces it.
+- **Generated code is regenerated, not merged.** After touching or merging
+  `api/openapi.yaml`, run `make generate` and the web
+  `openapi-typescript` step. Do not reuse an enum field name across schemas
+  (it renames existing Go constants), and make optional objects pointers
+  (`x-go-type-skip-optional-pointer: false`) so absent data is omitted.
+- **Check the production build, not only dev.** The embedded UI is a
+  minified bundle; a dev server and jsdom tests can pass while it breaks
+  (keep `build.target` at ES2022). Rebuild and restart the control center
+  after merging UI or server changes before asking anyone to look.
+- **Parallel agents work in worktrees.** Give each a narrow file scope, keep
+  shared design-system files append-only, merge one branch at a time and run
+  the full suites after each merge. Resolve conflicts hunk by hunk: never
+  take a whole file from one side when main changed it independently.
+  Remove merged worktrees; the layout test skips `.claude/`.
+- **Flaky under load is not a regression.** The LogView and Showcase tests
+  time out when many suites run at once; rerun them alone (or with
+  `--testTimeout=20000`) before treating a failure as real.
+- **Long documents hide decisions.** Anything a person must act on goes
+  first, in a fixed, machine-readable place (a design's `## Open questions`),
+  and the panel shows it above the document.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
 ## Beads Issue Tracker
 
