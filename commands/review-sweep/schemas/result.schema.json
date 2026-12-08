@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "bulletfarm review-sweep --json",
+  "description": "Run one Code Review order sweep over open pull or merge requests. With --json the verb prints one JSON document on stdout, described in its help.md. This file declares that support to gc."
+}

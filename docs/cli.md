@@ -54,6 +54,7 @@ A verb is a directory `commands/<verb>/` holding:
 | `command.toml` | `description = "..."`: the line shown by `bulletfarm --help` and `gc bulletfarm --help`. An optional `[bulletfarm]` table with `json = true` marks a read verb that supports `--json`. gc ignores this table. |
 | `run.sh` | The verb itself. |
 | `help.md` | What `bulletfarm <verb> --help` and `gc bulletfarm <verb> --help` print. If `command.toml` has no description, the first line of `help.md` is used instead. |
+| `schemas/result.schema.json` | Required with `json = true`: how gc learns that the verb supports `--json`. Without it, gc 1.5.1 prints a schema-rollout warning on every `gc bulletfarm <verb> --json`, and that warning reaches every error message built from the verb's standard error. `tests/pack/json_schema_test.sh` checks both stay in step. |
 
 To add a verb, add the directory. `bulletfarm` discovers it and needs no
 change, and gc discovers it too.
