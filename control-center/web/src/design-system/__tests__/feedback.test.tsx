@@ -109,6 +109,65 @@ describe("Dialog", () => {
     expect(dialog).toHaveAttribute("open");
   });
 
+  it("returns focus to the button that opened it after Escape, Close or an action", async () => {
+    const user = userEvent.setup();
+    render(<DialogHarness />);
+    const opener = screen.getByRole("button", { name: "Open" });
+    opener.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("dialog")).toHaveAttribute("open");
+    screen.getByRole("button", { name: "Save order" }).focus();
+    act(() => {
+      screen.getByRole("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+    expect(opener).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(opener).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("button", { name: "Save order" }));
+    expect(opener).toHaveFocus();
+  });
+
+  it("returns focus to its opener when a screen removes it while open", async () => {
+    function Mounted() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>New run</Button>
+          {open && (
+            <Dialog open title="NEW RUN" onClose={() => setOpen(false)}>
+              <Button>Start</Button>
+            </Dialog>
+          )}
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(<Mounted />);
+    const opener = screen.getByRole("button", { name: "New run" });
+    opener.focus();
+    await user.keyboard("{Enter}");
+    screen.getByRole("button", { name: "Start" }).focus();
+    act(() => {
+      screen.getByRole("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
+  it("leaves focus alone when the person moved it elsewhere before the dialog closed", async () => {
+    const user = userEvent.setup();
+    render(<><DialogHarness /><Button>Elsewhere</Button></>);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere", hidden: true });
+    elsewhere.focus();
+    act(() => {
+      screen.getByRole("dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+    });
+    expect(elsewhere).toHaveFocus();
+  });
+
   it("has no accessibility violations when open", async () => {
     const { container } = render(<DialogHarness />);
     await userEvent.click(screen.getByRole("button", { name: "Open" }));

@@ -17,17 +17,45 @@ export interface DialogProps {
   size?: "md" | "lg";
 }
 
-/** A modal window over the page. Focus stays inside it until it closes, then returns. */
+/**
+ * Puts focus back on the control that opened a dialog, once it closes or is
+ * removed, unless the person has already moved focus somewhere else on the page.
+ */
+function returnFocus(opener: HTMLElement | null, dialog: HTMLDialogElement | null) {
+  if (!opener || !opener.isConnected) return;
+  const active = document.activeElement;
+  const lost = !active || active === document.body || (dialog !== null && dialog.contains(active));
+  if (lost) opener.focus();
+}
+
+/** A modal window over the page. Focus stays inside it until it closes, then returns to the control that opened it. */
 export function Dialog({ open, onClose, title, children, actions, dismissible = true, size = "md" }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    if (open && !dialog.open) {
+      const active = document.activeElement;
+      opener.current = active instanceof HTMLElement && active !== document.body && !dialog.contains(active) ? active : null;
+      dialog.showModal();
+    }
+    if (!open && dialog.open) {
+      dialog.close();
+      returnFocus(opener.current, dialog);
+      opener.current = null;
+    }
   }, [open]);
+
+  // A screen that removes an open dialog (rather than closing it) gets focus back too.
+  useEffect(() => {
+    const dialog = ref.current;
+    return () => {
+      if (opener.current) returnFocus(opener.current, dialog);
+    };
+  }, []);
 
   return (
     // The dialog element handles Escape (cancel) itself; a click on its backdrop lands on the dialog.

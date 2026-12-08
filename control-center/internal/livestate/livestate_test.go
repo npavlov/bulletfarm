@@ -3,10 +3,12 @@ package livestate
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
@@ -170,6 +172,41 @@ func TestGetRunIncludesDurableGateOutputAfterCleanup(t *testing.T) {
 	}
 	if d.Flow != "direct" || d.Mode != "automatic" {
 		t.Fatalf("missing dispatch settings: %+v", d)
+	}
+}
+
+// Attempts known only from a step's attempt log carry no time. They follow
+// the attempt before them, with gc's reason as their output, instead of
+// taking the step's creation time and sorting ahead of attempt 1.
+func TestGetRunOrdersAttemptLogRetriesAfterTheirFirstAttempt(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))
+	f.Set("bulletfarm design bf-run-1 --json", `{"run_id":"bf-run-1","phase":"blocked","plan_generation":1}`)
+	const prefix = "bd list --all --include-ephemeral --include-gates --limit 0 --json "
+	f.Set(prefix+"--id bf-run-1", `[{"id":"bf-run-1","metadata":{"bf.flow":"full","bf.mode":"automatic","bf.phase":"blocked","bf.review_workflow":"review-1"}}]`)
+	f.Set(prefix+"--metadata-field bf.run_id=bf-run-1", `[{"id":"review-1-gate","status":"closed","created_at":"2026-12-08T13:10:18Z","metadata":{"bf.kind":"gate_attempt","bf.gate_root":"review-1","bf.gate_step":"review","bf.gate_attempt":1,"bf.gate_exit":1,"bf.gate_stderr":"design: revision requested"}}]`)
+	f.Set(prefix+"--metadata-field gc.root_bead_id=review-1", `[
+		{"id":"design-check","status":"closed","created_at":"2026-12-08T13:05:00Z","metadata":{"gc.kind":"check","gc.step_id":"design","gc.attempt":1,"gc.outcome":"pass"}},
+		{"id":"review-step","status":"closed","created_at":"2026-12-08T12:59:14Z","closed_at":"2026-12-08T13:20:00Z","metadata":{"gc.kind":"ralph","gc.step_id":"review","gc.attempt_log":"[{\"attempt\":\"1\",\"outcome\":\"fail\"},{\"attempt\":\"2\",\"outcome\":\"fail\",\"reason\":\"attempt subject bf-x already failed\"},{\"attempt\":\"3\",\"outcome\":\"fail\",\"reason\":\"attempt subject bf-y already failed\"}]"}},
+		{"id":"plan-check","status":"closed","created_at":"2026-12-08T13:30:00Z","metadata":{"gc.kind":"check","gc.step_id":"plan","gc.attempt":1,"gc.outcome":"pass"}}
+	]`)
+	d, err := (&Client{Runner: f}).GetRun(context.Background(), "bf-run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, g := range d.Gates {
+		got = append(got, fmt.Sprintf("%s/%d@%s:%s", g.Step, g.Attempt, g.RecordedAt, g.Stderr))
+	}
+	want := []string{
+		"design/1@2026-12-08T13:05:00Z:",
+		"review/1@2026-12-08T13:10:18Z:design: revision requested",
+		"review/2@:attempt subject bf-x already failed",
+		"review/3@2026-12-08T13:20:00Z:attempt subject bf-y already failed",
+		"plan/1@2026-12-08T13:30:00Z:",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("gates out of order:\n got %q\nwant %q", got, want)
 	}
 }
 

@@ -3,9 +3,9 @@ import {
   automationEvents, automationKindOf, automationListUrl, qaRunsUrl,
   type AutomationKind, type AutomationRun, type QaOrder, type ReviewOrder,
 } from "../api/automations";
-import { useResource } from "../api/resource";
+import { freshnessOf, useResource } from "../api/resource";
 import {
-  Banner, Button, DataTable, EmptyState, ErrorBoundary, KeyValue, Link, Menu, Mono, PageHeader, Panel, Pill, Stack,
+  Banner, Button, DataTable, EmptyState, ErrorBoundary, Freshness, KeyValue, Link, Menu, Mono, PageHeader, Panel, Pill, Stack,
   TabPanel, Tabs, Text, Timestamp, useToast, type DataTableColumn, type MenuItem,
 } from "../design-system";
 import { navigate, replaceRoute } from "../routes";
@@ -115,8 +115,10 @@ export function AutomationDetail({ name, view }: { name: string; view: View }) {
     </EmptyState>;
   }
   if (list.error && !list.data) {
+    // Nothing was read: Offline, as on every page whose data could not be read.
+    const offline = freshnessOf([list], "the automation could not be read");
     return <Stack gap={5}>
-      <PageHeader title={name} titleFace="text" back={back} />
+      <PageHeader title={name} titleFace="text" back={back} freshness={offline ? <Freshness {...offline} /> : undefined} />
       <Banner tone="bad" detail={list.error.detail} action={<Button size="sm" onClick={list.refresh}>Retry</Button>}>{list.error.message}</Banner>
     </Stack>;
   }

@@ -35,7 +35,9 @@ export function ReviewFindings({ detail }: { detail: Detail }) {
       ...(review.lanes.length ? [{ label: "Review lanes", value: review.lanes.map(humanize).join(", ") }] : []),
     ]} />
     {rows.length === 0
-      ? <Text variant="muted">No verified findings on this revision.</Text>
+      ? <Text variant="muted">{!review.verdict && detail.run.status !== "closed"
+        ? "The reviewers are still working. Verified findings appear here once the final reviewer has checked them."
+        : "No verified findings on this revision."}</Text>
       : <DataTable label="Verified findings" rows={rows} columns={[
         { key: "location", label: "Location" },
         { key: "severity", label: "Severity", render: f => <Pill tone={severityTone[f.severity.toLowerCase()] ?? "idle"}>{humanize(f.severity)}</Pill> },

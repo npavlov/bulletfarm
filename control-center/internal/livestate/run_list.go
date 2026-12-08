@@ -99,7 +99,7 @@ func applyRunType(run *apigen.Run, row featureConvoy) {
 	case "qa":
 		run.Kind = "qa"
 		run.SourceRunId = meta["bf.qa_source"]
-		run.Source = "Feature " + run.SourceRunId
+		run.Source = "Feature " + firstNonempty(qaFeatureTitle(row.Title), run.SourceRunId)
 	case "review":
 		run.Kind = "review"
 		run.OrderName = meta["bf.order_name"]
@@ -112,6 +112,32 @@ func applyRunType(run *apigen.Run, row featureConvoy) {
 		}
 	}
 	run.NextAction = recordedNextAction(*run, row.runBead)
+}
+
+// qaFeatureTitle is the tested feature's title in a QA run's title, which the
+// pack writes as "Manual QA: <the feature's title>": "csv-export" from
+// "Manual QA: Feature: csv-export". Empty when the title has no QA prefix.
+func qaFeatureTitle(title string) string {
+	rest, found := strings.TrimSpace(title), false
+	for {
+		lower := strings.ToLower(rest)
+		cut := ""
+		for _, prefix := range []string{"ai manual qa:", "manual qa:", "feature:"} {
+			if strings.HasPrefix(lower, prefix) {
+				cut = prefix
+				break
+			}
+		}
+		if cut == "" {
+			break
+		}
+		found = found || cut != "feature:"
+		rest = strings.TrimSpace(rest[len(cut):])
+	}
+	if !found {
+		return ""
+	}
+	return rest
 }
 
 func firstNonempty(values ...string) string {

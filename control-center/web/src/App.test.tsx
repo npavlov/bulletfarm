@@ -43,6 +43,28 @@ it("lands on live features and keeps the selected feature when switching views",
   expect(screen.getByRole("main")).toHaveFocus();
 });
 
+it("keeps focus on a route tab list while arrow keys move through its views", async () => {
+  const run = { id: "demo-1", kind: "feature", title: "Export records", status: "open", progress: { closed: 0, total: 1 } };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
+    url.startsWith("/api/v1/runs/demo-1") ? { run, units: [] }
+      : url.startsWith("/api/v1/runs") ? { runs: [run] }
+        : url.includes("orders") ? { orders: [] } : [])));
+  window.location.hash = "/runs/demo-1";
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("tab", { name: "Local build" });
+  const [first, second, third] = screen.getAllByRole("tab");
+  if (!first || !second || !third) throw new Error("expected three run views");
+  first.focus();
+  await user.keyboard("{ArrowRight}");
+  await vi.waitFor(() => expect(screen.getByRole("tab", { selected: true })).toBe(second));
+  expect(second).toHaveFocus();
+  await user.keyboard("{ArrowRight}");
+  await vi.waitFor(() => expect(screen.getByRole("tab", { selected: true })).toBe(third));
+  expect(third).toHaveFocus();
+  expect(screen.getByRole("main")).not.toHaveFocus();
+});
+
 it("opens the terminal only for the feature in a bookmarked route", async () => {
   const runs = [
     { id: "demo-first", kind: "feature", title: "First", progress: { closed: 0, total: 1 } },

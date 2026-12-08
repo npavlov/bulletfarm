@@ -219,6 +219,13 @@ export function RunChanges({ run }: { run: string }) {
     if (first) navigate({ ...query, file: first, line: undefined }, "replace");
   }, [wide, list, query, order, byPath, viewedOf, navigate, detailSettled]);
 
+  // A filter that hides the open file moves to the first file it shows (unviewed first), or to none.
+  useEffect(() => {
+    if (!list || list.state !== "ready" || !selectedPath || order.includes(selectedPath)) return;
+    const first = order.find((path) => { const file = byPath.get(path); return file && viewedOf(file) !== "viewed"; }) ?? order[0];
+    navigate({ ...query, file: first, line: undefined }, "replace");
+  }, [list, query, selectedPath, order, byPath, viewedOf, navigate]);
+
   const fetchPatch = useCallback(async (path: string, sig: string, context?: "all") => {
     const key = `${path}\0${sig}\0${context ?? ""}`;
     if (requested.current.has(key)) return;
@@ -506,9 +513,9 @@ export function RunChanges({ run }: { run: string }) {
     <Row gap={2} justify="between">
       <Button size="sm" disabled={!previousFile} aria-keyshortcuts="k" onClick={() => previousFile && select(previousFile)}>‹ Previous file</Button>
       <Row gap={2}>
-        <Button size="sm" tone="ghost" disabled={count === 0} aria-keyshortcuts="p" onClick={() => moveChange(-1)}>Previous change</Button>
+        <Button size="sm" disabled={!(count > 0 && changeIndex > 0) && !previousFile} aria-keyshortcuts="p" onClick={() => moveChange(-1)}>Previous change</Button>
         <span>{count === 0 ? "No changes to step through" : `Change ${Math.max(changeIndex + 1, 1)} of ${count}`}</span>
-        <Button size="sm" tone="ghost" disabled={count === 0} aria-keyshortcuts="n" onClick={() => moveChange(1)}>Next change</Button>
+        <Button size="sm" disabled={!(count > 0 && changeIndex < count - 1) && !nextFile} aria-keyshortcuts="n" onClick={() => moveChange(1)}>Next change</Button>
       </Row>
       <Button size="sm" disabled={!nextFile} aria-keyshortcuts="j" onClick={() => nextFile && select(nextFile)}>Next file ›</Button>
     </Row>

@@ -267,24 +267,32 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 				gates[fmt.Sprintf("%s/%s/%d", root, g.Step, attempt)] = g
 			case "ralph":
 				// gc may reap individual check beads after workflow finalization.
-				// Its logical step retains the per-attempt verdict log.
+				// Its logical step retains the per-attempt verdict log, with
+				// gc's reason but no time: only the last attempt of a closed
+				// step is known to end when the step closed. orderGates places
+				// the others after the attempt before them.
 				var log []struct {
 					Attempt string
 					Outcome string
+					Reason  string
 				}
 				if raw := m["gc.attempt_log"]; raw != "" {
 					if err := json.Unmarshal([]byte(raw), &log); err != nil {
 						return asUpstream("gc.attempt_log", err)
 					}
 				}
-				for _, entry := range log {
+				for i, entry := range log {
 					n, err := strconv.Atoi(entry.Attempt)
 					if err != nil {
 						return asUpstream("gc.attempt_log", err)
 					}
 					key := fmt.Sprintf("%s/%s/%d", root, m["gc.step_id"], n)
 					if _, exists := gates[key]; !exists {
-						gates[key] = apigen.RunGate{Id: row.ID, Step: m["gc.step_id"], Unit: unit, Attempt: n, Status: "closed", Outcome: entry.Outcome, RecordedAt: row.Created}
+						at := ""
+						if i == len(log)-1 && row.Status == "closed" {
+							at = row.Closed
+						}
+						gates[key] = apigen.RunGate{Id: row.ID, Step: m["gc.step_id"], Unit: unit, Attempt: n, Status: "closed", Outcome: entry.Outcome, Stderr: entry.Reason, RecordedAt: at}
 					}
 				}
 			}
@@ -451,6 +459,33 @@ func orderGates(gates map[string]apigen.RunGate) []apigen.RunGate {
 		root, _, _ := strings.Cut(key, "/")
 		at, _ := time.Parse(time.RFC3339Nano, gate.RecordedAt)
 		entries = append(entries, entry{root, at, gate})
+	}
+	// An attempt known only from its step's attempt log has no time of its
+	// own. Attempts of one step in one workflow happen in order, so it sorts
+	// just after the attempt before it, or else just before the one after it.
+	attempts := map[string][]int{}
+	for i, e := range entries {
+		group := e.root + "\x00" + e.gate.Unit + "\x00" + e.gate.Step
+		attempts[group] = append(attempts[group], i)
+	}
+	for _, list := range attempts {
+		sort.Slice(list, func(i, j int) bool { return entries[list[i]].gate.Attempt < entries[list[j]].gate.Attempt })
+		var floor time.Time
+		for _, i := range list {
+			if entries[i].at.IsZero() {
+				entries[i].at = floor
+			} else if entries[i].at.After(floor) {
+				floor = entries[i].at
+			}
+		}
+		var ceiling time.Time
+		for k := len(list) - 1; k >= 0; k-- {
+			if i := list[k]; entries[i].at.IsZero() {
+				entries[i].at = ceiling
+			} else {
+				ceiling = entries[i].at
+			}
+		}
 	}
 	stepOf := func(g apigen.RunGate) string { return g.Unit + "\x00" + g.Step }
 	// A step's rounds follow the order its workflows first recorded an attempt.

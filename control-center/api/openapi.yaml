@@ -1323,7 +1323,7 @@ paths:
         "409":
           description: |
             The run cannot start a local build, for example because its
-            confirmed profile has no preview configuration. `message` names
+            confirmed profile describes no local build. `message` names
             the cause.
           content:
             application/json:
@@ -2435,7 +2435,7 @@ components:
           description: >-
             Which run of this step's workflow the attempt belongs to, counted from 1. A step runs
             again in a new workflow after a design revision or rework; attempts restart there.
-        recordedAt: { type: string, format: date-time, x-go-type: string, description: When the attempt was recorded. Gates are listed in this order. }
+        recordedAt: { type: string, format: date-time, x-go-type: string, description: "When the attempt was recorded. Left out for an attempt known only from its step's attempt log, which records no time. Gates are listed in the order their attempts happened." }
         operator: { type: string, description: Operator who last intervened in this attempt. }
         operatorAction: { type: string }
         operatorReason: { type: string }

@@ -144,7 +144,12 @@ print the `show --json` document with a `message`.
 The control center's Settings › Project tab shows the profile as tables of
 languages, areas and commands, the verification results with each command's
 outcome, duration and left-over paths, and the log while it runs. It edits
-the draft as a form or as TOML and confirms before approval and discovery.
+the draft as a form or as TOML; switching between them keeps the edits. The
+form includes the local build: start and stop commands, the ready check
+(`environment.health`) and the address (`environment.url`). It confirms
+before approval and discovery. A run's Local build tab offers Start only
+when the confirmed profile describes a local build, and otherwise links to
+Settings › Project.
 The MCP tools are `get_project_profile`, `edit_project_profile`,
 `verify_project_profile`, `approve_project_profile` and
 `discover_project_profile`.

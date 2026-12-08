@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiError, problem, requestJSON, type Problem } from "../api/client";
+import { useResource } from "../api/resource";
 import type { components } from "../api/schema";
 import {
   Banner,
@@ -18,12 +19,22 @@ import {
   TextField,
   type RunTypeCardKind,
 } from "../design-system";
+import { profilePath } from "./ProjectProfile";
 import { readDefaultRunMode } from "./runPreferences";
 
 type Run = components["schemas"]["Run"];
 type ReviewOrder = components["schemas"]["ReviewOrder"];
 type ReviewResult = components["schemas"]["ReviewDispatchResult"];
 type Stage = "type" | "details" | "confirm";
+type Profile = components["schemas"]["ProjectProfile"];
+
+/** A change to review: a positive number (#12 or 12) or the change's full http(s) URL. */
+function validChange(value: string): boolean {
+  const text = value.trim();
+  return /^#?[1-9][0-9]*$/.test(text) || /^https?:\/\/\S+$/i.test(text);
+}
+
+const unconfirmedProfile = "The rig's project profile is not confirmed, so a feature cannot start yet. Review, verify and approve it in Settings › Project first.";
 
 const runTypes = [
   {
@@ -69,6 +80,9 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   const [notice, setNotice] = useState("");
   // A feature cannot start until the rig's project profile is confirmed.
   const [profileBlocked, setProfileBlocked] = useState(false);
+  // Read when a feature is chosen, so an unconfirmed profile is said before Start rather than after.
+  const profile = useResource<Profile>(kind === "feature" ? profilePath : "", { failure: "Could not read the project profile.", interval: 0 });
+  const unconfirmed = kind === "feature" && typeof profile.data?.state === "string" && profile.data.state !== "confirmed" && !profile.data.confirmed;
 
   useEffect(() => {
     if (stage !== "details" || (kind !== "qa" && kind !== "review")) return;
@@ -102,9 +116,16 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   const selectedFeature = eligibleFeatures.find(run => run.id === sourceFeature);
   const selectedOrder = orders?.find(item => item.name === order);
   const reading = stage === "details" && ((kind === "qa" && !features) || (kind === "review" && !orders)) && !readError;
-  const canReview = kind === "feature" ? Boolean(spec.trim())
+  const changeError = change.trim() && !validChange(change) ? "Enter a positive change number, such as 12, or the change's full URL." : undefined;
+  const canReview = kind === "feature" ? Boolean(spec.trim()) && !unconfirmed
     : kind === "qa" ? Boolean(selectedFeature)
-      : kind === "review" ? Boolean(selectedOrder && change.trim()) : false;
+      : kind === "review" ? Boolean(selectedOrder && change.trim()) && !changeError : false;
+
+  // One automation is the only choice: choose it.
+  const onlyOrder = orders?.length === 1 ? orders[0]?.name : undefined;
+  useEffect(() => {
+    if (onlyOrder && !order) setOrder(onlyOrder);
+  }, [onlyOrder, order]);
 
   function reviewDetails() {
     if (!canReview || busy) return;
@@ -162,7 +183,13 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        if (kind === "feature" && /rig profile/i.test(`${body.message ?? ""} ${body.detail ?? ""}`)) setProfileBlocked(true);
+        if (kind === "feature" && /rig profile/i.test(`${body.message ?? ""} ${body.detail ?? ""}`)) {
+          // The pack's message names its CLI; the panel says where to act here and keeps the pack's words as detail.
+          setProfileBlocked(true);
+          profile.refresh();
+          const detail = [body.message, body.detail].filter(Boolean).join("\n");
+          throw apiError(response.status, { ...body, message: "The feature did not start: the rig's project profile is not confirmed, or the rig no longer has the confirmed version. Review, verify and approve it in Settings › Project.", detail }, "Could not start the run.");
+        }
         throw apiError(response.status, body, "Could not start the run.");
       }
       let id = "";
@@ -217,6 +244,9 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
           </Banner>
         )}
         {notice && <Banner tone="idle" focusOnChange>{notice}</Banner>}
+        {unconfirmed && stage !== "type" && !profileBlocked && (
+          <Banner tone="wait" action={<Button size="sm" href="#/settings/project" onClick={onClose}>Review project profile</Button>}>{unconfirmedProfile}</Banner>
+        )}
         {stage === "type" && (
           <>
             <p>Choose the work to start. You can review every setting before anything is dispatched.</p>
@@ -279,7 +309,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
               <>
                 <Select label="Automation" placeholder="Choose an automation" value={order} disabled={busy} onChange={setOrder}
                   options={orders.map(item => ({ value: item.name, label: `${item.name} — ${item.repository}` }))} required />
-                <TextField label="Pull or merge request" hint="Enter a positive change number or its full URL." value={change} onChange={setChange} disabled={busy} required />
+                <TextField label="Pull or merge request" hint="Enter a positive change number or its full URL." error={changeError} value={change} onChange={setChange} disabled={busy} required />
               </>
             )}
           </>

@@ -237,7 +237,7 @@ func TestListFinishedRunsIsTheHarvest(t *testing.T) {
 	}
 	want := []string{
 		"demo-sdo=review/example/widgets #7/Code Review Pass@2026-01-06T09:00:00Z",
-		"demo-slr=qa/Feature demo-xsr/Manual QA Done@2026-01-04T10:00:00Z",
+		"demo-slr=qa/Feature csv/Manual QA Done@2026-01-04T10:00:00Z",
 		"demo-xsr=feature/specs/csv/Draft@2026-01-03T10:00:00Z",
 		"demo-d7w=feature/specs/export/Run aborted@2026-01-02T10:00:00Z",
 	}

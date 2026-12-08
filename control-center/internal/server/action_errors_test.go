@@ -36,7 +36,7 @@ func TestRefusedActionsKeepMessageAndDetailApart(t *testing.T) {
 	f.SetResponse("bulletfarm dispatch specs/report --mode manual --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1,
 		Stderr: "dispatch: store unavailable\ndispatch: run demo-hwe did not start. Resume with bulletfarm dispatch --resume demo-hwe, or abort it with bulletfarm abort demo-hwe\n"}})
 	f.SetResponse("bulletfarm env --host-runtime start demo-fkw --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1,
-		Stderr: "bulletfarm: env: the confirmed profile has no preview configuration\n"}})
+		Stderr: "bulletfarm: env: the confirmed profile describes no local build; add an [environment] table to it\n"}})
 	f.Set("bulletfarm dispatch --resume demo-hwe --json", `{"run_id":"demo-hwe","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1}`)
 	srv, _ := newServer(t, f, pinger{})
 
@@ -49,7 +49,7 @@ func TestRefusedActionsKeepMessageAndDetailApart(t *testing.T) {
 
 	code, problem = send(t, http.MethodPut, srv.URL+"/api/v1/runs/demo-fkw/environment", "")
 	if code != http.StatusConflict || problem.Error != "preview_unavailable" ||
-		problem.Message != "Could not start the local build: the confirmed profile has no preview configuration." {
+		problem.Message != "Could not start the local build: the confirmed profile describes no local build; add an [environment] table to it." {
 		t.Fatalf("environment: %d %+v", code, problem)
 	}
 
