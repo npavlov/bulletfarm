@@ -78,3 +78,7 @@ export { OrderCard, type OrderCardProps } from "./OrderCard";
 export { PlanView, type PlanCrew, type PlanSkip, type PlanUnit, type PlanViewProps } from "./PlanView";
 export { PairDevice, type PairDeviceProps } from "./PairDevice";
 export { DeviceRow, type DeviceRowProps } from "./DeviceRow";
+
+// Shell: technical details and per-view containment
+export { Disclosure, type DisclosureProps } from "./Disclosure";
+export { ErrorBoundary, type ErrorBoundaryProps } from "./ErrorBoundary";

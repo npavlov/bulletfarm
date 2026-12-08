@@ -51,3 +51,9 @@
   font-size: var(--bf-text-xs);
   line-height: var(--bf-leading-tight);
 }
+
+/* Technical details take a row of their own under the message. */
+.detail {
+  flex: 1 1 100%;
+  min-width: 0;
+}

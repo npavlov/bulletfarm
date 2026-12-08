@@ -132,13 +132,15 @@ row when it lands or changes.
 |---|---|---|---|
 | `Dialog` | dismissible · size: md, lg | Escape, backdrop and Close can be locked while an action cannot be interrupted safely. `lg` for long forms such as the clarifying questions. A dialog whose primary button states the consequence is the confirmation; do not stack a `ConfirmDialog` on it. | done |
 | `ConfirmDialog` | regular, danger | Names the thing and the consequence; loading locks dismissal. | done |
-| `Toast` | tone: ok, bad, idle | Says what happened. Shown through `ToastProvider` and `useToast()`; failures stay until dismissed. | done |
-| `Banner` | tone: wait, bad, idle · focusOnChange · next step: `title`, `meta` | Persistent conditions; submission errors can receive focus and scroll into view when their message appears or changes. With `title="Next"` and a `meta` line it is a run's "what happens next" strip: the sentence, who advances it and the last confirmed change. | done |
+| `Toast` | tone: ok, bad, idle · `detail` | Says what happened. Shown through `ToastProvider` and `useToast()`; failures stay until dismissed. `show(tone, message, { detail })` adds a collapsed "Technical details" under the message. | done |
+| `Banner` | tone: wait, bad, idle · focusOnChange · next step: `title`, `meta` · `detail` | Persistent conditions; submission errors can receive focus and scroll into view when their message appears or changes. With `title="Next"` and a `meta` line it is a run's "what happens next" strip: the sentence, who advances it and the last confirmed change. The message is one sentence; `detail` (gc's output) goes under a collapsed "Technical details" `Disclosure` on a row of its own; `detailLabel` renames it ("CLI equivalent"). | done |
 | `Tooltip` | placement: top, bottom | Never the only place information lives. Describes its trigger through aria-describedby; shows on hover after a delay and on focus at once; Escape, blur and leaving hide it. | done |
 | `Loader` | inline, block | Pixel animation, stepped. | done |
 | `Skeleton` | line, card, table | For lists that load. A busy status named by its label; the shapes are hidden from screen readers and pulse in steps, still under reduced motion. | done |
 | `Timestamp` | — | A moment as relative words ("4 min ago") in a `<time>`, with the absolute time in a `Tooltip`. Focusable so the absolute time can be read from the keyboard. | done |
 | `Freshness` | live, refreshing, stale, offline · refresh | How fresh a page's data is ("Live · updated 14:02:31", "Stale since 14:01"), with the page's one "Refresh now". Sits in the `PageHeader`; stale data stays on screen. | done |
+| `Disclosure` | closed, open | A summary line that opens rarely needed content: "Technical details" under an error, a wizard's "Limits", the CLI equivalent of an action. Native `<details>`: Enter and Space toggle it. Takes its colour from where it sits, so it reads inside a `Banner` or a `Toast`. | done |
+| `ErrorBoundary` | — | Contains a view that crashed while rendering: an `EmptyState` "View failed" with "Reload view" and the error under Technical details, while the shell keeps working. Wrap each tab panel; `resetKey` retries when the tab changes. | done |
 
 ### Brand and product pieces
 
@@ -147,7 +149,7 @@ row when it lands or changes.
 | `Logo` | mark, lockup, favicon | From `brand/`, parsed from the generated SVGs. The lockup's first word takes `--bf-text`, which reproduces both brand lockups. Never redrawn in a screen. | done |
 | `PixelIcon` | size: sm, md, lg | Named icons from `brand/` (track icons and interface icons). The legacy `witness` asset key has the generated accessible name Code Review. Colour from tokens. New icons are drawn on the 8 px grid in `brand/generate.py`. | done |
 | `RunCard` | — | One run in a list: type, title, id, source, crew, tokens, progress in words, current step, waiting owner, advance guidance, `Pill`, `SegmentBar`. Empty next-action fields are left out, never shown blank. The runs list now uses `DataTable`; kept for the showcase screen. | done |
-| `RunTypeCard` | feature, AI Manual QA, Code Review · selected, disabled | An illustrated run-type choice with its purpose and result. Native button keyboard behavior; selection uses `aria-pressed` and a visible word. | done |
+| `RunTypeCard` | feature, AI Manual QA, Code Review · selected, disabled · `trigger` | An illustrated run-type choice with its purpose and result. Native button keyboard behavior; selection uses `aria-pressed` and a visible word. With `trigger` it is an automation choice (New automation): what starts it, then its result. | done |
 | `PlanView` | hands, single agent, running, empty | The architect's plan: crew ("Architect + 3 hands" or "1 hand, whole spec"), budget, units in order with specialist, Tester, writable surface, dependencies, acceptance and security criteria and state, and what was not needed and why. | done |
 | `OrderCard` | review, QA | A configured automation: forge, repository, review filters or draft-to-ready QA trigger, `Switch`. | done |
 | `PairDevice` | live, last minute, expired, renewing | The QR code (matrix from the server, drawn `--bf-qr-dark` on `--bf-qr-light` with a quiet zone in both themes), the link with copy, the one-time code grouped for typing, and a countdown. Expired: a message and "New code". | done |

@@ -1,5 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import styles from "./Banner.module.css";
+import { Disclosure } from "./Disclosure";
+import { Mono } from "./Mono";
 import { PixelIcon } from "./PixelIcon";
 import type { BannerTone } from "./types";
 
@@ -16,6 +18,10 @@ export interface BannerProps {
   title?: string;
   /** A second, quieter line under the message: who it waits for and the last confirmed change. */
   meta?: ReactNode;
+  /** Technical detail behind the one-sentence message (gc's output), under a collapsed "Technical details". */
+  detail?: string;
+  /** Names the detail when it is not technical: "CLI equivalent". Default "Technical details". */
+  detailLabel?: string;
 }
 
 const words: Record<BannerTone, string> = {
@@ -25,7 +31,7 @@ const words: Record<BannerTone, string> = {
 };
 
 /** A standing condition of the whole app, under the top bar until it ends. */
-export function Banner({ tone, children, action, focusOnChange = false, title, meta }: BannerProps) {
+export function Banner({ tone, children, action, focusOnChange = false, title, meta, detail, detailLabel = "Technical details" }: BannerProps) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focusOnChange || !ref.current) return;
@@ -47,6 +53,15 @@ export function Banner({ tone, children, action, focusOnChange = false, title, m
         <span className={styles.message}>{children}</span>
       )}
       {action ?? null}
+      {detail ? (
+        <div className={styles.detail}>
+          <Disclosure summary={detailLabel}>
+            <Mono variant="block" label={detailLabel}>
+              {detail}
+            </Mono>
+          </Disclosure>
+        </div>
+      ) : null}
     </div>
   );
 }

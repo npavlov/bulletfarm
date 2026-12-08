@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Disclosure } from "./Disclosure";
 import { IconButton } from "./IconButton";
+import { Mono } from "./Mono";
 import styles from "./Toast.module.css";
 import type { ToastTone } from "./types";
 
@@ -13,15 +15,28 @@ export interface ToastProps {
   tone: ToastTone;
   /** What happened, in one sentence: "Review order for acme/storefront enabled." */
   children: ReactNode;
+  /** Technical detail behind a failure, under a collapsed "Technical details". */
+  detail?: string;
   onDismiss?: () => void;
 }
 
 /** One notice of something that just happened. Usually shown through useToast(). */
-export function Toast({ tone, children, onDismiss }: ToastProps) {
+export function Toast({ tone, children, detail, onDismiss }: ToastProps) {
   return (
     <div className={styles.toast} data-tone={tone} role={tone === "bad" ? "alert" : "status"}>
       <span className={styles.word}>{words[tone]}</span>
-      <span className={styles.message}>{children}</span>
+      {detail ? (
+        <div className={styles.message}>
+          {children}
+          <Disclosure summary="Technical details">
+            <Mono variant="block" label="Technical details">
+              {detail}
+            </Mono>
+          </Disclosure>
+        </div>
+      ) : (
+        <span className={styles.message}>{children}</span>
+      )}
       {onDismiss ? <IconButton label="Dismiss" icon="close" tone="ghost" size="sm" onClick={onDismiss} /> : null}
     </div>
   );
@@ -31,11 +46,15 @@ interface ToastEntry {
   id: number;
   tone: ToastTone;
   message: string;
+  detail?: string;
 }
 
 export interface ToastApi {
-  /** Shows a toast. Failures stay until dismissed; others leave after `durationMs` (default 6 s). */
-  show: (tone: ToastTone, message: string, options?: { durationMs?: number }) => void;
+  /**
+   * Shows a toast. Failures stay until dismissed; others leave after `durationMs` (default 6 s).
+   * `detail` is technical detail behind the message, shown collapsed.
+   */
+  show: (tone: ToastTone, message: string, options?: { durationMs?: number; detail?: string }) => void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -56,7 +75,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback<ToastApi["show"]>(
     (tone, message, options) => {
       const id = nextId.current++;
-      setToasts((list) => [...list, { id, tone, message }]);
+      setToasts((list) => [...list, { id, tone, message, detail: options?.detail }]);
       if (tone !== "bad") {
         timers.current.set(
           id,
@@ -80,7 +99,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <ol className={styles.region} aria-label="Notifications" aria-live="polite">
         {toasts.map((t) => (
           <li key={t.id}>
-            <Toast tone={t.tone} onDismiss={() => dismiss(t.id)}>
+            <Toast tone={t.tone} detail={t.detail} onDismiss={() => dismiss(t.id)}>
               {t.message}
             </Toast>
           </li>
