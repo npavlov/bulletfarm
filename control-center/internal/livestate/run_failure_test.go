@@ -18,14 +18,14 @@ const gateStderr = `gc bd: answering from the rig \"demo\" store\n== services/ap
 // failedIntegrateFake records a full-flow run whose units passed and whose
 // integrate step finished failed after three attempts, while bf.phase still
 // says implementing. A superseded design review also failed on purpose.
-func failedIntegrateFake(phase string) *gcexec.Fake {
+func failedIntegrateFake(phase string, extraMeta ...string) *gcexec.Fake {
 	f := gcexec.NewFake()
 	f.Set("convoy status demo-run --json", `{"schema_version":"1","ok":true,"convoy":{"id":"demo-run","title":"Feature: status filter","status":"open","owned":true},"progress":{"closed":0,"total":0},"children":[]}`)
 	const prefix = "bd list --all --include-ephemeral --include-gates --limit 0 --json "
 	f.Set(prefix+"--id demo-run", `[{"id":"demo-run","status":"open","issue_type":"convoy","updated_at":"2026-01-02T13:48:14Z","metadata":{
 		"bf.flow":"full","bf.mode":"manual","bf.phase":"`+phase+`","bf.questions":"ask","bf.questions_state":"none","bf.questions_count":"0",
 		"bf.plan_generation":"2","bf.plan_workflow":"plan-2","bf.review_workflow":"review-2","bf.build_workflow":"build",
-		"bf.unit_convoy":"units","bf.design_sha256":"abc","bf.approval_id":"approval"}}]`)
+		"bf.unit_convoy":"units","bf.design_sha256":"abc","bf.approval_id":"approval"`+strings.Join(extraMeta, "")+`}}]`)
 	gate := func(id, attempt string) string {
 		return `{"id":"` + id + `-gate","status":"closed","created_at":"2026-01-02T14:0` + attempt + `:00Z","metadata":{"bf.kind":"gate_attempt","bf.run_id":"demo-run","bf.gate_root":"build","bf.gate_step":"integrate","bf.gate_attempt":` + attempt + `,"bf.gate_exit":75,"bf.gate_stdout":"[]","bf.gate_stderr":"` + gateStderr + `"}}`
 	}
@@ -201,6 +201,123 @@ func TestFailedStepNextActionAndStages(t *testing.T) {
 				t.Fatalf("stages\n got: %s\nwant: %s", got, test.stages)
 			}
 		})
+	}
+}
+
+// A failed step offers the resume the pack verb performs, from the same
+// recorded facts; a step it cannot resume keeps the abort advice.
+func TestFailedStepOffersResume(t *testing.T) {
+	feature := apigen.Run{Id: "r", Kind: "feature", Status: "open"}
+	fail := func(step string) *apigen.RunFailure {
+		return &apigen.RunFailure{Step: step, Attempts: 3, MaxAttempts: 3, Error: "a gate error"}
+	}
+	tests := []struct {
+		name    string
+		run     apigen.Run
+		meta    beadFields
+		failure *apigen.RunFailure
+		want    apigen.RunResumeResumeStep // "" for no offer
+		tokens  bool
+		advance string
+	}{
+		{"verified integration publishes again", feature,
+			beadFields{"bf.flow": "full", "bf.phase": "implementing", "bf.build_workflow": "b", "bf.crew_policy": "specialists", "bf.verified_head": "abc"},
+			fail("integrate"), apigen.RunResumeResumeStepPublish, false, "no agent"},
+		{"verified Solo publishes again", feature,
+			beadFields{"bf.flow": "direct", "bf.phase": "implementing", "bf.build_workflow": "b", "bf.verified_head": "abc"},
+			fail("solo"), apigen.RunResumeResumeStepPublish, false, "no agent"},
+		{"a failed publication round publishes again", feature,
+			beadFields{"bf.flow": "full", "bf.phase": "implementing", "bf.build_workflow": "p", "bf.verified_head": "abc"},
+			fail("publish"), apigen.RunResumeResumeStepPublish, false, "resume the run"},
+		{"unverified integration runs the Integrator", feature,
+			beadFields{"bf.flow": "full", "bf.phase": "implementing", "bf.build_workflow": "b", "bf.crew_policy": "specialists"},
+			fail("integrate"), apigen.RunResumeResumeStepIntegrate, true, "agent again"},
+		{"Solo runs again", feature,
+			beadFields{"bf.flow": "direct", "bf.phase": "implementing", "bf.build_workflow": "b"},
+			fail("bulletfarm-direct.solo"), apigen.RunResumeResumeStepSolo, true, "resume the run"},
+		{"the Tester runs again on a passing Solo", feature,
+			beadFields{"bf.flow": "direct", "bf.phase": "testing", "bf.build_workflow": "b", "bf.solo_head": "abc"},
+			fail("test"), apigen.RunResumeResumeStepTest, true, "resume the run"},
+		{"planning gets a new revision", feature,
+			beadFields{"bf.flow": "full", "bf.phase": "planning", "bf.plan_workflow": "p"},
+			fail("plan"), apigen.RunResumeResumeStepReplan, true, "resume the run"},
+		{"design review runs again", feature,
+			beadFields{"bf.flow": "full", "bf.phase": "reviewing", "bf.review_workflow": "r"},
+			fail("review"), apigen.RunResumeResumeStepReview, true, "resume the run"},
+		{"a crew-cap run cannot integrate again", feature,
+			beadFields{"bf.flow": "full", "bf.phase": "implementing", "bf.build_workflow": "b", "bf.max_hands": "2"},
+			fail("integrate"), "", false, "abort the run"},
+		{"a unit failure is not resumed", feature,
+			beadFields{"bf.flow": "full", "bf.phase": "implementing", "bf.build_workflow": "b", "bf.verified_head": "abc"},
+			&apigen.RunFailure{Step: "implement", Unit: "api", Attempts: 3, Error: "e"}, "", false, "abort the run"},
+		{"Code Review is not resumed", apigen.Run{Id: "r", Kind: "review", Status: "open"},
+			beadFields{"bf.workflow_id": "w"}, fail("triage"), "", false, ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			detail := apigen.RunDetail{Run: test.run}
+			setRunNextAction(&detail, runBead{ID: "r", Status: "open", Meta: test.meta}, nil, test.failure)
+			next := detail.NextAction
+			if test.want == "" {
+				if next.Resume != nil {
+					t.Fatalf("unexpected resume %+v", next.Resume)
+				}
+			} else if next.Resume == nil || next.Resume.ResumeStep != test.want || next.Resume.SpendsTokens != test.tokens || next.Resume.Summary == "" {
+				t.Fatalf("resume = %+v, want %s tokens=%v", next.Resume, test.want, test.tokens)
+			}
+			if !strings.Contains(next.AdvanceBy, test.advance) {
+				t.Fatalf("advance by %q lacks %q", next.AdvanceBy, test.advance)
+			}
+			if detail.Run.NextAction.Resume != next.Resume {
+				t.Fatalf("summary and detail differ")
+			}
+		})
+	}
+}
+
+// A feature run dispatch recorded but did not start offers Resume; one whose
+// first workflow exists, or a finished one, does not.
+func TestNotStartedRunOffersResume(t *testing.T) {
+	feature := apigen.Run{Id: "r", Kind: "feature", Status: "open"}
+	for _, phase := range []string{"preparing", "queuing"} {
+		next := recordedNextAction(feature, runBead{ID: "r", Meta: beadFields{"bf.flow": "full", "bf.phase": phase}})
+		if next.Resume == nil || next.Resume.ResumeStep != apigen.RunResumeResumeStepStart || !next.Resume.SpendsTokens ||
+			next.State != "waiting" || !strings.Contains(next.AdvanceBy, "resume the run") {
+			t.Fatalf("%s: %+v", phase, next)
+		}
+	}
+	started := recordedNextAction(feature, runBead{ID: "r", Meta: beadFields{"bf.flow": "full", "bf.phase": "queuing", "bf.plan_workflow": "p"}})
+	closed := recordedNextAction(apigen.Run{Id: "r", Kind: "feature", Status: "closed"}, runBead{ID: "r", Meta: beadFields{"bf.phase": "preparing"}})
+	aborted := recordedNextAction(feature, runBead{ID: "r", Meta: beadFields{"bf.phase": "preparing", "bf.abort_requested": "true"}})
+	for _, next := range []apigen.RunNextAction{started, closed, aborted} {
+		if next.Resume != nil {
+			t.Fatalf("unexpected resume: %+v", next)
+		}
+	}
+}
+
+// The runs list and the run detail offer the same resume for a failed step.
+func TestListAndDetailAgreeOnResume(t *testing.T) {
+	f := failedIntegrateFake("implementing", `,"bf.verified_head":"abc"`)
+	detail, err := (&Client{Runner: f}).GetRunProgress(context.Background(), "demo-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := detail.NextAction.Resume; r == nil || r.ResumeStep != apigen.RunResumeResumeStepPublish || r.SpendsTokens {
+		t.Fatalf("detail resume = %+v", r)
+	}
+	f.Set("convoy list --json", `{"ok":true,"convoys":[{"id":"demo-run","status":"open"}]}`)
+	f.Set("bd show --include-dependents --json --id=demo-run", `[{"id":"demo-run","status":"open","issue_type":"convoy","metadata":{
+		"bf.flow":"full","bf.mode":"manual","bf.phase":"implementing","bf.plan_workflow":"plan-2","bf.review_workflow":"review-2","bf.build_workflow":"build","bf.verified_head":"abc"}}]`)
+	f.Set("bd list --all --include-ephemeral --status closed --metadata-field gc.outcome=fail --brief --limit 0 --json",
+		`[{"id":"integrate-step","status":"closed","closed_at":"2026-01-02T14:31:40Z","metadata":{"gc.kind":"ralph","gc.root_bead_id":"build","gc.step_id":"integrate","gc.outcome":"fail","gc.failed_attempt":"3","gc.max_attempts":"3"}}]`)
+	runs, _, err := (&Client{Runner: f}).addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}}, []byte("[]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := runs[0].NextAction
+	if list.Resume == nil || *list.Resume != *detail.NextAction.Resume || list.AdvanceBy != detail.NextAction.AdvanceBy {
+		t.Fatalf("list %+v\ndetail %+v", list, detail.NextAction)
 	}
 }
 

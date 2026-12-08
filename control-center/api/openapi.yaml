@@ -192,11 +192,15 @@ paths:
     post:
       operationId: resumeRun
       tags: [runs]
-      summary: Finish starting a feature run that was recorded but did not start.
+      summary: Continue a feature run from where it stopped, keeping its finished work.
       description: |
-        Runs `bulletfarm dispatch --resume`. The run keeps its recorded spec,
-        flow and starting commit. A failed dispatch names such a run in its
-        error's `runId`.
+        Runs `bulletfarm resume`. A run that dispatch recorded but did not
+        start is started from its recorded spec, flow and starting commit; a
+        failed dispatch names such a run in its error's `runId`. A run whose
+        current workflow ended with a failed step gets a new workflow with
+        only that step's remaining work: publication alone when the step's
+        agent work was already verified (no tokens), otherwise the step's
+        agent again. `nextAction.resume` says which applies.
       parameters:
         - { name: runId, in: path, required: true, schema: { type: string } }
       responses:
@@ -2167,6 +2171,10 @@ components:
         design_review_verdict: { type: string, nullable: true, description: Independent design review verdict for the current planning generation. }
         design_review_reason: { type: string, nullable: true, description: Material findings or operator feedback returned to the Architect. }
         design_review_summary: { type: string, nullable: true, description: Independent reviewer and plan-checker result summary. }
+        resumed: { type: string, description: "After resumeRun: what was resumed (start, publish, integrate, solo, test, replan or review)." }
+        resumed_step: { type: string, description: After resumeRun, the workflow step that was resumed. }
+        spends_tokens: { type: boolean, x-go-type-skip-optional-pointer: false, description: After resumeRun, whether the resumed work starts an agent. }
+        summary: { type: string, description: After resumeRun, what happens next, in a sentence fragment. }
     DesignEdit:
       type: object
       required: [content, sha256]
@@ -2365,6 +2373,22 @@ components:
           allOf:
             - $ref: "#/components/schemas/RunFailure"
           x-go-type-skip-optional-pointer: false
+        resume:
+          description: Present when resumeRun can continue the run now, from recorded facts.
+          allOf:
+            - $ref: "#/components/schemas/RunResume"
+          x-go-type-skip-optional-pointer: false
+    RunResume:
+      type: object
+      description: What resumeRun does for this run now.
+      required: [resumeStep, spendsTokens, summary]
+      properties:
+        resumeStep:
+          type: string
+          enum: [start, publish, integrate, solo, test, replan, review]
+          description: "start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; the others run that step's agent again."
+        spendsTokens: { type: boolean, description: Whether resuming starts agent work. }
+        summary: { type: string, description: "What resuming does, as a sentence." }
     RunFailure:
       type: object
       description: A workflow step that finished failed (gc.outcome=fail), with the last gate error.

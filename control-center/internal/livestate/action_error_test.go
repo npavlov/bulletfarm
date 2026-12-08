@@ -66,7 +66,7 @@ func TestDispatchNamesTheRunItLeftBehind(t *testing.T) {
 
 func TestResumeRun(t *testing.T) {
 	f := gcexec.NewFake()
-	f.Set("bulletfarm dispatch --resume demo-hwe --json", `{"run_id":"demo-hwe","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1}`)
+	f.Set("bulletfarm resume demo-hwe --json", `{"run_id":"demo-hwe","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1}`)
 	state, err := (&Client{Runner: f}).ResumeRun(context.Background(), "demo-hwe")
 	if err != nil || state.RunId != "demo-hwe" || state.Phase != "planning" {
 		t.Fatalf("state %+v err %v", state, err)

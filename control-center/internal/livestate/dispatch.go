@@ -51,18 +51,21 @@ func (c *Client) DispatchRun(ctx context.Context, params apigen.RunDispatch) (ap
 	return result, err
 }
 
-// ResumeRun finishes starting a run that dispatch recorded but could not
-// start, from its recorded spec, flow and starting commit.
+// ResumeRun continues a feature run from where it stopped: a run dispatch
+// recorded but could not start starts from its recorded spec, flow and
+// starting commit; a run whose current workflow ended with a failed step gets
+// a new workflow with that step's remaining work (`bulletfarm resume`).
 func (c *Client) ResumeRun(ctx context.Context, id string) (apigen.DesignActionResult, error) {
 	var result apigen.DesignActionResult
 	if !runName.MatchString(id) {
 		return result, rejected(ErrDesignAction, "invalid run ID")
 	}
 	ctx = gcexec.WithTimeout(ctx, 2*time.Minute)
-	err := c.runJSON(ctx, "gc bulletfarm dispatch --resume", &result, c.rigArgs("bulletfarm", "dispatch", "--resume", id, "--json")...)
+	err := c.runJSON(ctx, "gc bulletfarm resume", &result, c.rigArgs("bulletfarm", "resume", id, "--json")...)
 	var exit *gcexec.ExitError
-	if errors.As(err, &exit) && (exit.ExitCode == 1 || exit.ExitCode == 2) && strings.Contains(exit.Stderr, "dispatch:") {
-		return result, refused(ErrDesignAction, "Could not resume run "+id, "gc bulletfarm dispatch --resume", exit)
+	if errors.As(err, &exit) && (exit.ExitCode == 1 || exit.ExitCode == 2) &&
+		(strings.Contains(exit.Stderr, "resume:") || strings.Contains(exit.Stderr, "dispatch:")) {
+		return result, refused(ErrDesignAction, "Could not resume run "+id, "gc bulletfarm resume", exit)
 	}
 	if err == nil && (result.RunId != id || result.Phase == "") {
 		return result, asUpstream("dispatch", errors.New("unexpected run state"))

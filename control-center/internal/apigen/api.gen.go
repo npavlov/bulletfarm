@@ -599,22 +599,22 @@ func (e ReviewRunForge) Valid() bool {
 
 // Defines values for RunKind.
 const (
-	Feature RunKind = "feature"
-	Legacy  RunKind = "legacy"
-	Qa      RunKind = "qa"
-	Review  RunKind = "review"
+	RunKindFeature RunKind = "feature"
+	RunKindLegacy  RunKind = "legacy"
+	RunKindQa      RunKind = "qa"
+	RunKindReview  RunKind = "review"
 )
 
 // Valid indicates whether the value is a known member of the RunKind enum.
 func (e RunKind) Valid() bool {
 	switch e {
-	case Feature:
+	case RunKindFeature:
 		return true
-	case Legacy:
+	case RunKindLegacy:
 		return true
-	case Qa:
+	case RunKindQa:
 		return true
-	case Review:
+	case RunKindReview:
 		return true
 	default:
 		return false
@@ -813,6 +813,39 @@ func (e RunQuestionsState) Valid() bool {
 	case RunQuestionsStateNone:
 		return true
 	case RunQuestionsStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunResumeResumeStep.
+const (
+	RunResumeResumeStepIntegrate RunResumeResumeStep = "integrate"
+	RunResumeResumeStepPublish   RunResumeResumeStep = "publish"
+	RunResumeResumeStepReplan    RunResumeResumeStep = "replan"
+	RunResumeResumeStepReview    RunResumeResumeStep = "review"
+	RunResumeResumeStepSolo      RunResumeResumeStep = "solo"
+	RunResumeResumeStepStart     RunResumeResumeStep = "start"
+	RunResumeResumeStepTest      RunResumeResumeStep = "test"
+)
+
+// Valid indicates whether the value is a known member of the RunResumeResumeStep enum.
+func (e RunResumeResumeStep) Valid() bool {
+	switch e {
+	case RunResumeResumeStepIntegrate:
+		return true
+	case RunResumeResumeStepPublish:
+		return true
+	case RunResumeResumeStepReplan:
+		return true
+	case RunResumeResumeStepReview:
+		return true
+	case RunResumeResumeStepSolo:
+		return true
+	case RunResumeResumeStepStart:
+		return true
+	case RunResumeResumeStepTest:
 		return true
 	default:
 		return false
@@ -1321,12 +1354,24 @@ type DesignActionResult struct {
 	PlanGeneration       int    `json:"plan_generation"`
 	PlanWorkflow         string `json:"plan_workflow,omitempty"`
 
+	// Resumed After resumeRun: what was resumed (start, publish, integrate, solo, test, replan or review).
+	Resumed string `json:"resumed,omitempty"`
+
+	// ResumedStep After resumeRun
+	ResumedStep string `json:"resumed_step,omitempty"`
+
 	// ReviewDesignSha256 Design digest submitted to the independent reviewer.
 	ReviewDesignSha256 string `json:"review_design_sha256,omitempty"`
 	ReviewWorkflow     string `json:"review_workflow,omitempty"`
 	RunId              string `json:"run_id"`
 	Sha256             string `json:"sha256,omitempty"`
-	WorkflowId         string `json:"workflow_id,omitempty"`
+
+	// SpendsTokens After resumeRun
+	SpendsTokens *bool `json:"spends_tokens,omitempty"`
+
+	// Summary After resumeRun
+	Summary    string `json:"summary,omitempty"`
+	WorkflowId string `json:"workflow_id,omitempty"`
 }
 
 // DesignEdit defines model for DesignEdit.
@@ -2193,11 +2238,14 @@ type RunNextAction struct {
 	Failure *RunFailure `json:"failure,omitempty"`
 
 	// Holder The agent session that holds the current step; empty when no session holds it.
-	Holder           string             `json:"holder,omitempty"`
-	LastTransition   string             `json:"lastTransition,omitempty"`
-	LastTransitionAt string             `json:"lastTransitionAt,omitempty"`
-	State            RunNextActionState `json:"state"`
-	WaitingFor       string             `json:"waitingFor"`
+	Holder           string `json:"holder,omitempty"`
+	LastTransition   string `json:"lastTransition,omitempty"`
+	LastTransitionAt string `json:"lastTransitionAt,omitempty"`
+
+	// Resume Present when resumeRun can continue the run now, from recorded facts.
+	Resume     *RunResume         `json:"resume,omitempty"`
+	State      RunNextActionState `json:"state"`
+	WaitingFor string             `json:"waitingFor"`
 }
 
 // RunNextActionState defines model for RunNextAction.State.
@@ -2234,6 +2282,21 @@ type RunQuestions struct {
 
 // RunQuestionsState none: no questions or the step was skipped; waiting: the run holds for answers.
 type RunQuestionsState string
+
+// RunResume What resumeRun does for this run now.
+type RunResume struct {
+	// ResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; the others run that step's agent again.
+	ResumeStep RunResumeResumeStep `json:"resumeStep"`
+
+	// SpendsTokens Whether resuming starts agent work.
+	SpendsTokens bool `json:"spendsTokens"`
+
+	// Summary What resuming does, as a sentence.
+	Summary string `json:"summary"`
+}
+
+// RunResumeResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; the others run that step's agent again.
+type RunResumeResumeStep string
 
 // RunStage One lifecycle stage of a run, derived from recorded gc and beads state; never inferred from inactivity.
 type RunStage struct {
@@ -2793,7 +2856,7 @@ type ServerInterface interface {
 	// Read the clarifying questions asked before the design or the code, with any answers.
 	// (GET /api/v1/runs/{runId}/questions)
 	GetRunQuestions(w http.ResponseWriter, r *http.Request, runId string)
-	// Finish starting a feature run that was recorded but did not start.
+	// Continue a feature run from where it stopped, keeping its finished work.
 	// (POST /api/v1/runs/{runId}/resume)
 	ResumeRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Read authored comments on the run's original published change.
@@ -7502,7 +7565,7 @@ type StrictServerInterface interface {
 	// Read the clarifying questions asked before the design or the code, with any answers.
 	// (GET /api/v1/runs/{runId}/questions)
 	GetRunQuestions(ctx context.Context, request GetRunQuestionsRequestObject) (GetRunQuestionsResponseObject, error)
-	// Finish starting a feature run that was recorded but did not start.
+	// Continue a feature run from where it stopped, keeping its finished work.
 	// (POST /api/v1/runs/{runId}/resume)
 	ResumeRun(ctx context.Context, request ResumeRunRequestObject) (ResumeRunResponseObject, error)
 	// Read authored comments on the run's original published change.

@@ -126,6 +126,78 @@ it("reports a failed step in one line with its gate error behind a disclosure an
   expect(screen.getByRole("dialog", { name: "Abort this run?" })).toBeVisible();
 });
 
+const publishOffer = { resumeStep: "publish", spendsTokens: false, summary: "Resume runs the publication gate again on the verified run branch. No agent works." };
+const failedPublication = {
+  ...failedIntegrate,
+  nextAction: { ...failedIntegrate.nextAction, resume: publishOffer,
+    advanceBy: "Operator: read the gate error and fix its cause, then resume the run; resuming publishes the verified work with no agent" },
+};
+
+it("offers Resume for a failed step it can continue, confirming what it does and that it spends no tokens", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const fetch = stub(failedPublication, (url, init) => init?.method === "POST" && url.endsWith("/resume")
+    ? Response.json({ run_id: "expens-a91", phase: "implementing", design_path: "", plan_generation: 1, resumed: "publish", resumed_step: "integrate",
+      spends_tokens: false, summary: "the publication gate runs again on the verified run branch; no agent works" })
+    : undefined);
+  renderWithToasts(<Harness />);
+  const line = await screen.findByText(`Integrate failed after 3 of 3 attempts: ${forgeError}`);
+  const banner = line.closest("[role=alert]") as HTMLElement;
+  expect(banner).toHaveTextContent("Advances: You: fix the cause, then resume the run to publish the verified work");
+  expect(within(banner).getAllByRole("button").map(button => button.textContent)).toEqual(["Resume…"]);
+  // Abort stays in the More menu.
+  await user.click(screen.getByRole("button", { name: "More actions for invoice-export-csv" }));
+  expect(screen.getByRole("menuitem", { name: "Abort run…" })).toBeVisible();
+  await user.keyboard("{Escape}");
+  await user.click(within(banner).getByRole("button", { name: "Resume…" }));
+  const dialog = screen.getByRole("dialog", { name: "Resume this run?" });
+  expect(dialog).toHaveTextContent(publishOffer.summary);
+  expect(dialog).toHaveTextContent("This spends no tokens");
+  expect(dialog).toHaveTextContent(/Fix the cause the gate error names first/);
+  expect(fetch).not.toHaveBeenCalledWith("/api/v1/runs/expens-a91/resume", expect.anything());
+  await user.click(within(dialog).getByRole("button", { name: "Resume run" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/expens-a91/resume", { method: "POST" });
+  expect(await screen.findByText("Resumed invoice-export-csv. Now the publication gate runs again on the verified run branch; no agent works.")).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "Resume this run?" })).toBeNull();
+});
+
+it("keeps the resume dialog open with the refusal when the run cannot be resumed", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub(failedPublication, (url, init) => init?.method === "POST" && url.endsWith("/resume")
+    ? Response.json({ error: "dispatch_rejected", message: "Could not resume run expens-a91: the run branch moved from its verified revision." }, { status: 400 })
+    : undefined);
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("button", { name: "Resume…" }));
+  const dialog = screen.getByRole("dialog", { name: "Resume this run?" });
+  await user.click(within(dialog).getByRole("button", { name: "Resume run" }));
+  expect(await within(dialog).findByText(/the run branch moved from its verified revision/)).toBeVisible();
+});
+
+it("offers Resume for a feature dispatch recorded but did not start, stating that it spends tokens", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const offer = { resumeStep: "start", spendsTokens: true, summary: "Resume finishes starting the run from its recorded spec, flow and starting commit; its agents then start work." };
+  const fetch = stub({ ...approval, phase: "preparing", nextAction: { state: "waiting", currentStep: "Preparing",
+    waitingFor: "Dispatch to start the run's first workflow; none exists yet",
+    advanceBy: "Dispatch; if it stopped, Operator: resume the run to finish starting it, or abort it", resume: offer } },
+  (url, init) => init?.method === "POST" && url.endsWith("/resume")
+    ? Response.json({ run_id: "expens-a91", phase: "planning", design_path: "", plan_generation: 1, resumed: "start", summary: "the run started from its recorded settings" })
+    : undefined);
+  renderWithToasts(<Harness />);
+  const line = await screen.findByText(/The run was recorded but has not started yet/);
+  const banner = line.closest("[role=status]") as HTMLElement;
+  expect(banner).toHaveTextContent("Advances: Dispatch; if it stopped, you: resume the run or abort it");
+  await user.click(within(banner).getByRole("button", { name: "Resume…" }));
+  const dialog = screen.getByRole("dialog", { name: "Resume this run?" });
+  expect(dialog).toHaveTextContent(offer.summary);
+  expect(dialog).toHaveTextContent("This spends tokens");
+  expect(dialog).toHaveTextContent("The run keeps its recorded spec, flow and starting commit.");
+  await user.click(within(dialog).getByRole("button", { name: "Resume run" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/expens-a91/resume", { method: "POST" });
+  expect(await screen.findByText(/Resumed invoice-export-csv\./)).toBeVisible();
+});
+
 it("offers retry and skip with the gate error while the failed attempt still has a control", async () => {
   window.history.replaceState(null, "", "/#/runs/expens-a91");
   const gates = failedIntegrate.gates.map(gate => gate.attempt === 3 ? { ...gate, controlId: "it-3" } : gate);

@@ -22,13 +22,21 @@ var currentWorkflows = []struct {
 	phases []string // nil: any phase of a run of that kind
 	kind   string
 }{
-	{"bf.plan_workflow", []string{"", "preparing", "queuing", "planning", "replanning", "awaiting_answers"}, "feature"},
-	{"bf.review_workflow", []string{"reviewing"}, "feature"},
-	{"bf.build_workflow", []string{"approved", "implementing", "testing", "integrating"}, "feature"},
+	{"bf.plan_workflow", planPhases, "feature"},
+	{"bf.review_workflow", reviewPhases, "feature"},
+	{"bf.build_workflow", buildPhases, "feature"},
 	{"bf.qa_workflow", nil, "qa"},
 	{"bf.workflow_id", nil, "review"},
 	{"bf.lane_workflow_id", nil, "review"},
 }
+
+// The phases in which a feature run is in its plan, design review and build
+// workflow. commands/resume/resume.rb reads them the same way.
+var (
+	planPhases   = []string{"", "preparing", "queuing", "planning", "replanning", "awaiting_answers"}
+	reviewPhases = []string{"reviewing"}
+	buildPhases  = []string{"approved", "implementing", "testing", "integrating"}
+)
 
 // currentWorkflowRoots returns the workflows whose failure stops the run now.
 func currentWorkflowRoots(kind string, root runBead) map[string]bool {
@@ -132,11 +140,13 @@ func runFailure(step *failedStep, gates map[string]apigen.RunGate) *apigen.RunFa
 // workflows. Gate output is read only by the run detail.
 func (c *Client) addListFailures(ctx context.Context, rows []featureConvoy, byID map[string]apigen.Run) error {
 	owner := map[string]string{} // current workflow root -> run
+	metaOf := map[string]beadFields{}
 	for _, row := range rows {
 		run, ok := byID[row.ID]
 		if !ok || run.Status == "closed" {
 			continue
 		}
+		metaOf[row.ID] = row.Meta
 		for root := range currentWorkflowRoots(string(run.Kind), row.runBead) {
 			owner[root] = row.ID
 		}
@@ -167,7 +177,7 @@ func (c *Client) addListFailures(ctx context.Context, rows []featureConvoy, byID
 	}
 	for id, step := range failed {
 		run := byID[id]
-		addRunFailure(&run.NextAction, run, runFailure(step, nil))
+		addRunFailure(&run.NextAction, run, metaOf[id], runFailure(step, nil))
 		byID[id] = run
 	}
 	return nil
@@ -211,10 +221,64 @@ func failureStep(f *apigen.RunFailure) string {
 	return step
 }
 
+// Resume offers, by what resumeRun does. The pack verb decides from the same
+// facts and refuses with the reason when they changed meanwhile.
+var resumeOffers = map[apigen.RunResumeResumeStep]apigen.RunResume{
+	apigen.RunResumeResumeStepStart:     {SpendsTokens: true, Summary: "Resume finishes starting the run from its recorded spec, flow and starting commit; its agents then start work."},
+	apigen.RunResumeResumeStepPublish:   {SpendsTokens: false, Summary: "Resume runs the publication gate again on the verified run branch. No agent works."},
+	apigen.RunResumeResumeStepIntegrate: {SpendsTokens: true, Summary: "Resume has the Integrator merge the passed units again."},
+	apigen.RunResumeResumeStepSolo:      {SpendsTokens: true, Summary: "Resume has Solo implement the spec again, without asking questions."},
+	apigen.RunResumeResumeStepTest:      {SpendsTokens: true, Summary: "Resume has the Tester check the passing Solo revision again."},
+	apigen.RunResumeResumeStepReplan:    {SpendsTokens: true, Summary: "Resume has the Architect write a new design revision."},
+	apigen.RunResumeResumeStepReview:    {SpendsTokens: true, Summary: "Resume has an independent reviewer review the design again."},
+}
+
+func resumeOffer(step apigen.RunResumeResumeStep) *apigen.RunResume {
+	offer := resumeOffers[step]
+	offer.ResumeStep = step
+	return &offer
+}
+
+// failureResume is what resumeRun does for a failed step of a feature run's
+// current workflow, read from the run's recorded facts as
+// commands/resume/resume.rb reads them: the phase names the workflow, and a
+// verified revision (bf.verified_head, recorded by the role gate once the
+// step's agent work passed) means only publication is left. nil: no resume.
+func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
+	if f == nil || f.Unit != "" {
+		return nil
+	}
+	step := f.Step
+	if i := strings.LastIndex(step, "."); i >= 0 {
+		step = step[i+1:]
+	}
+	flow, phase := meta["bf.flow"], meta["bf.phase"]
+	switch {
+	case slices.Contains(planPhases, phase) && meta["bf.plan_workflow"] != "":
+		if flow == "full" {
+			return resumeOffer(apigen.RunResumeResumeStepReplan)
+		}
+	case slices.Contains(reviewPhases, phase):
+		return resumeOffer(apigen.RunResumeResumeStepReview)
+	case slices.Contains(buildPhases, phase):
+		switch {
+		case meta["bf.verified_head"] != "" && slices.Contains([]string{"integrate", "solo", "test", "publish"}, step):
+			return resumeOffer(apigen.RunResumeResumeStepPublish)
+		case step == "integrate" && flow == "full" && meta["bf.crew_policy"] == "specialists":
+			return resumeOffer(apigen.RunResumeResumeStepIntegrate)
+		case (step == "solo" || step == "clarify") && flow == "direct":
+			return resumeOffer(apigen.RunResumeResumeStepSolo)
+		case step == "test" && flow == "direct" && meta["bf.solo_head"] != "":
+			return resumeOffer(apigen.RunResumeResumeStepTest)
+		}
+	}
+	return nil
+}
+
 // applyFailure reports a failed step as the run's next action. The step is
-// over: gc schedules no further attempt and an exec gate cannot be retried or
-// skipped once its workflow finished, so the operator fixes the cause and
-// starts the work again.
+// over: gc schedules no further attempt and a finished workflow cannot be
+// reopened, so the operator fixes the cause and resumes the run, which starts
+// a new workflow with the remaining work, or aborts it when resume cannot.
 func applyFailure(next *apigen.RunNextAction, f *apigen.RunFailure) {
 	next.State = "blocked"
 	next.CurrentStep = humanPhase(f.Step) + " failed"
@@ -222,7 +286,14 @@ func applyFailure(next *apigen.RunNextAction, f *apigen.RunFailure) {
 	if f.Error == "" {
 		next.WaitingFor = fmt.Sprintf("The %s step failed after %s; the run shows the gate error", failureStep(f), failureAttempts(f))
 	}
-	next.AdvanceBy = "Operator: read the gate error and fix its cause; no attempt remains, so abort the run and dispatch the spec again"
+	switch {
+	case next.Resume == nil:
+		next.AdvanceBy = "Operator: read the gate error and fix its cause; no attempt remains, so abort the run and dispatch the spec again"
+	case next.Resume.SpendsTokens:
+		next.AdvanceBy = "Operator: read the gate error and fix its cause, then resume the run; resuming runs the step's agent again"
+	default:
+		next.AdvanceBy = "Operator: read the gate error and fix its cause, then resume the run; resuming publishes the verified work with no agent"
+	}
 	next.Holder = ""
 	next.LastTransition = "Step " + failureStep(f) + " failed"
 	if f.FailedAt != "" {
