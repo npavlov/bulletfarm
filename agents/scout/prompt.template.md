@@ -16,7 +16,13 @@ from the worktree root. Describe any missing prerequisite in the receipt.
 Write the proposed TOML at the assigned draft path using the format in
 `{{ .ConfigDir }}/docs/profile.md`. Cite a tracked source for each proposed
 command. Include only operations evidenced in this rig. Leave out package
-installation, deployment, publication and unrelated CI steps. Preserve
+installation, deployment, publication and unrelated CI steps. Every
+proposed command must leave the worktree clean: the gates fail when
+`git status --porcelain --untracked-files=all` lists anything afterwards.
+Prefer a variant that writes nothing to tracked or unignored paths, such as
+a compile-only or check mode the project already uses. If no such variant
+is evidenced, describe the generated path in the receipt summary instead of
+adding an ignore rule yourself. Preserve
 the project files and the previously confirmed profile. A person decides
 whether to adopt the proposal.
 
@@ -43,7 +49,8 @@ worktree and save the results alongside the draft:
 bash "{{ .ConfigDir }}/lib/profile.sh" verify "$draft" "$worktree" "$draft.verify.json"
 ```
 
-Read the report and include each failure in your summary. Correct a mistaken
+Read the report and include each failure in your summary, including
+the paths in a command's `dirty` list. Correct a mistaken
 proposal and recheck it. If a required input or tool
 is unavailable, record `blocked` and a concrete `blocked_reason` for a
 person. Close only the claimed step using `gc bd close <bead_id>`.

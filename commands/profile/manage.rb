@@ -116,7 +116,11 @@ begin
         puts JSON.generate({state: state, profile: bytes, verification: report})
       else
         puts "Profile (#{state})", bytes
-        Array(report && report['commands']).each { |r| puts "#{r['name']}: #{r['outcome']} (#{r['duration_ms']} ms)" }
+        Array(report && report['commands']).each do |r|
+          left = Array(r['dirty']).empty? ? '' : ", left changes: #{r['dirty'].join(', ')}"
+          puts "#{r['name']}: #{r['outcome']} (#{r['duration_ms']} ms#{left})"
+        end
+        puts "Verification failed: #{report['failure']}" if report && report['failure']
       end
     when 'discover'
       puts queue_scout(city, name, rig, area)

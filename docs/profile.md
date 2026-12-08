@@ -81,6 +81,19 @@ The checker returns 1 when a command fails or times out and records the
 remaining commands too. The scout saves the report beside its draft as
 `<draft>.verify.json` for a person to inspect.
 
+The gates require a clean worktree after the project's commands, so
+verification does too. After each command the checker reads
+`git status --porcelain --untracked-files=all` in the disposable worktree.
+Each command's `dirty` list names the paths it created, modified or deleted,
+including a further change to an already changed file. A command that leaves
+files behind fails verification even when it exits 0. Ignored files do not
+count. The report's top-level `dirty` lists every changed path once all
+commands and their processes have ended. `failure` gives the reason in one
+sentence, for example `build left changes in the worktree: out/tool`, and
+is null when verification passes. The same sentence goes to stderr. A build
+that writes its output into the tree must write it to an ignored path, or
+the project must ignore that output in its `.gitignore`.
+
 ## Review and confirmation
 
 Setup shows the initial draft. If the rig has a commit and no existing
@@ -99,7 +112,8 @@ bulletfarm profile approve
 
 Use `edit --file PATH` to import an edited TOML draft. `show --json` includes
 the displayed profile, its state and verification results matching its
-contents. Approval requires a passing report for the displayed bytes and the
+contents. `show` lists each command's outcome and the paths it left changed,
+followed by the failure reason. Approval requires a passing report for the displayed bytes and the
 rig's current commit. Approval installs the profile in the local rig.
 Commit `.bulletfarm/profile.toml` so runs check out those instructions.
 
