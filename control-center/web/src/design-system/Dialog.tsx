@@ -13,10 +13,12 @@ export interface DialogProps {
   actions?: ReactNode;
   /** Disable Escape, backdrop and Close while an action cannot be interrupted safely. */
   dismissible?: boolean;
+  /** `lg` for long forms and editors: the clarifying questions, the design editor. Default `md`. */
+  size?: "md" | "lg";
 }
 
 /** A modal window over the page. Focus stays inside it until it closes, then returns. */
-export function Dialog({ open, onClose, title, children, actions, dismissible = true }: DialogProps) {
+export function Dialog({ open, onClose, title, children, actions, dismissible = true, size = "md" }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -33,6 +35,7 @@ export function Dialog({ open, onClose, title, children, actions, dismissible = 
     <dialog
       ref={ref}
       className={styles.dialog}
+      data-size={size}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

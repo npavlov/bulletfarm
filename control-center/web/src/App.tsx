@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppShell, Button, EmptyState, Link, PageHeader, Stack, Tabs } from "./design-system";
+import { AppShell, Button, EmptyState, Link, PageHeader, Stack, Tabs, ToastProvider } from "./design-system";
 import { ExampleScreen } from "./design-system/showcase/ExampleScreen";
 import { Showcase } from "./design-system/showcase/Showcase";
 import { BudgetWarnings } from "./screens/Budgets";
@@ -14,7 +14,8 @@ import { useQaOrderFeed } from "./api/qaOrders";
 import { ReviewPauseBanners } from "./screens/ReviewPauseBanners";
 import { Agents, AgentSession } from "./screens/Agents";
 import { Automatizations, AutomationTypes, NewCodeReview, NewQA, ScheduledOrders } from "./screens/Automatizations";
-import { RunView } from "./screens/RunView";
+import { RunDetail } from "./screens/RunDetail";
+import { RunsList } from "./screens/RunsList";
 
 const sections = [
   { id: "features", label: "Runs", icon: "copy" },
@@ -37,7 +38,7 @@ export function App() {
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
 
-  const bookmark = hash.replace(/^#\/?/, "");
+  const [bookmark, query = ""] = hash.replace(/^#\/?/, "").split("?", 2) as [string, string?];
   const path = bookmark === "terminal" || !bookmark ? "features"
     : bookmark.replace(/^runs(?=\/|$)/, "features").replace(/^features\/new$/, "features").replace(/^witness(?=\/|$)/, "automatizations/code-review").replace(/^settings\/maintenance$/, "health");
   const creating = path === "automatizations/new" || path === "automatizations/new/code-review" || path === "automatizations/new/qa";
@@ -53,17 +54,18 @@ export function App() {
               : path === "health" ? "Health"
                 : path.startsWith("settings") ? "Settings"
                   : path.startsWith("showcase") ? "Showcase" : "Page not found";
-  const previousHash = useRef(hash);
+  // Focus moves to the new view on navigation, not when only the list's filters in the query change.
+  const previousPath = useRef(path);
   useEffect(() => {
     document.title = `${title} · Bullet Farm`;
-    const changed = previousHash.current !== hash;
-    previousHash.current = hash;
+    const changed = previousPath.current !== path;
+    previousPath.current = path;
     if (changed) document.querySelector("main")?.focus();
-  }, [hash, title]);
+  }, [path, title]);
   if (hash === "#/showcase") return <Showcase />;
   if (hash === "#/showcase/screen") return <ExampleScreen />;
 
-  const run = /^features\/([a-z0-9][a-z0-9-]*)(?:\/(progress|design|environment|changes|terminal))?$/.exec(path);
+  const run = /^features\/([a-z0-9][a-z0-9-]*)(?:\/(progress|questions|design|verification|changes|results|findings|tokens|environment|qa|feedback|terminal))?$/.exec(path);
   const session = /^agents\/([^/]+)$/.exec(path);
   let sessionId = "";
   if (session?.[1]) {
@@ -71,8 +73,10 @@ export function App() {
   }
   const active = path.split("/")[0];
   let content;
-  if (path === "features" || run) {
-    content = <RunView id={run?.[1] || ""} view={run?.[2] || "progress"} />;
+  if (path === "features") {
+    content = <RunsList query={query} />;
+  } else if (run?.[1]) {
+    content = <RunDetail key={run[1]} id={run[1]} view={run[2] || "progress"} />;
   } else if (path === "agents") {
     content = <Agents />;
   } else if (sessionId) {
@@ -106,8 +110,8 @@ export function App() {
   } else if (["settings", "settings/network"].includes(path)) {
     content = <Stack><PageHeader title="Settings" /><RunSettings /><NetworkSettings /></Stack>;
   } else {
-    content = <EmptyState title="Page not found">Return to <Link href="#/features">all features</Link>.</EmptyState>;
+    content = <EmptyState title="Page not found" action={<Button href="#/runs">Back to Runs</Button>}>This address does not open a view.</EmptyState>;
   }
-  return <AppShell layout="workspace" tabs={sections} active={active} onNavigate={navigate}
-    banner={<>{!creating && path !== "guzzoline/budgets" && <BudgetWarnings />}<ReviewPauseBanners orders={reviewFeed.paused} /></>}>{content}</AppShell>;
+  return <ToastProvider><AppShell layout="workspace" tabs={sections} active={active} onNavigate={navigate}
+    banner={<>{!creating && path !== "guzzoline/budgets" && <BudgetWarnings />}<ReviewPauseBanners orders={reviewFeed.paused} /></>}>{content}</AppShell></ToastProvider>;
 }

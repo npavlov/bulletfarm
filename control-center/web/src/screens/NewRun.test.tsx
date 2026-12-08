@@ -190,13 +190,13 @@ it("opens from Runs, closes on success, and navigates to the returned run", asyn
   window.location.hash = "/runs";
   render(<App />);
 
-  await user.click(await screen.findByRole("button", { name: "New run" }));
+  await user.click((await screen.findAllByRole("button", { name: "New run" }))[0] as HTMLElement);
   await chooseType("Feature");
   await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/returned");
   await user.click(screen.getByRole("button", { name: "Review run" }));
   await user.click(screen.getByRole("button", { name: "Start feature" }));
 
-  expect(await screen.findByRole("heading", { name: "Feature progress" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Returned" })).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(window.location.hash).toBe("#/runs/feature-returned");
 });

@@ -12,6 +12,10 @@
   font: 400 var(--bf-text-md) / var(--bf-leading) var(--bf-font-text);
 }
 
+.dialog[data-size="lg"] {
+  width: min(calc(100% - var(--bf-space-4) * 2), calc(var(--bf-content-max) * 0.6));
+}
+
 .dialog::backdrop {
   background: color-mix(in srgb, var(--bf-border-strong) 70%, transparent);
 }

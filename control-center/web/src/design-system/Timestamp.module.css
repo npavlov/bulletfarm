@@ -1,0 +1,11 @@
+.time {
+  color: inherit;
+  white-space: nowrap;
+  text-decoration: underline dotted;
+  text-underline-offset: calc(var(--bf-border-width) * 1.5);
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.time:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}

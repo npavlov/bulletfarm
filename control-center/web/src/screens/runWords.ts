@@ -1,0 +1,367 @@
+/*
+ * Run vocabulary: recorded phases, states and outcomes as the words and tones an
+ * operator reads. Screens never print a raw enum value; anything unknown is
+ * humanised ("needs_review" → "Needs review"), never shown as-is.
+ */
+import type { components } from "../api/schema";
+import type { StateTone } from "../design-system";
+
+type Run = components["schemas"]["Run"];
+type Detail = components["schemas"]["RunDetail"];
+type Gate = components["schemas"]["RunGate"];
+
+export type RunKind = "feature" | "qa" | "review" | "legacy";
+
+export const kindWords: Record<RunKind, string> = {
+  feature: "Feature",
+  qa: "AI Manual QA",
+  review: "Code Review",
+  legacy: "Legacy run",
+};
+
+/** The lifecycle position of a run, as the panel names it. */
+export type RunPhase =
+  | "preparing" | "awaiting_answers" | "planning" | "design_review" | "awaiting_approval" | "approved"
+  | "implementing" | "testing" | "integrating" | "gate_decision" | "blocked" | "queued"
+  | "qa_running" | "reviewing_change" | "harvested" | "finished" | "aborted" | "failed" | "cancelled"
+  | "skipped" | "open" | "unknown";
+
+interface PhaseWord {
+  word: string;
+  tone: StateTone;
+  /** The operator owns the next step. */
+  needsYou?: boolean;
+  /** The run is over. */
+  finished?: boolean;
+}
+
+export const phaseWords: Record<RunPhase, PhaseWord> = {
+  preparing: { word: "Preparing", tone: "wait" },
+  awaiting_answers: { word: "Awaiting answers", tone: "wait", needsYou: true },
+  planning: { word: "Planning", tone: "wait" },
+  design_review: { word: "Design review", tone: "wait" },
+  awaiting_approval: { word: "Awaiting approval", tone: "wait", needsYou: true },
+  approved: { word: "Approved", tone: "wait" },
+  implementing: { word: "Implementing", tone: "wait" },
+  testing: { word: "Testing", tone: "wait" },
+  integrating: { word: "Integrating", tone: "wait" },
+  gate_decision: { word: "Gate decision", tone: "bad", needsYou: true },
+  blocked: { word: "Blocked", tone: "bad", needsYou: true },
+  queued: { word: "Queued", tone: "idle" },
+  qa_running: { word: "Testing", tone: "wait" },
+  reviewing_change: { word: "Reviewing", tone: "wait" },
+  harvested: { word: "Harvested", tone: "ok", finished: true },
+  finished: { word: "Finished", tone: "ok", finished: true },
+  aborted: { word: "Aborted", tone: "bad", finished: true },
+  failed: { word: "Failed", tone: "bad", finished: true },
+  cancelled: { word: "Cancelled", tone: "idle", finished: true },
+  skipped: { word: "Skipped", tone: "idle", finished: true },
+  open: { word: "Open", tone: "idle" },
+  unknown: { word: "State not recorded", tone: "idle" },
+};
+
+/** "needs_review" → "Needs review". For values with no word of their own. */
+export function humanize(value: string | undefined): string {
+  const text = (value ?? "").trim().replaceAll("_", " ").replaceAll("-", " ");
+  if (!text) return "";
+  return text[0]?.toUpperCase() + text.slice(1).toLowerCase();
+}
+
+/** The server prints phases as "Awaiting approval"; turn them back into keys. */
+function key(value: string | undefined): string {
+  return (value ?? "").trim().toLowerCase().replaceAll(" ", "_");
+}
+
+function featurePhase(raw: string, closed: boolean): RunPhase {
+  switch (raw) {
+    case "preparing": return "preparing";
+    case "awaiting_answers": case "clarifying_questions": return "awaiting_answers";
+    case "planning": case "replanning": return "planning";
+    case "reviewing": return "design_review";
+    case "awaiting_approval": case "design_approval": return "awaiting_approval";
+    case "approved": return "approved";
+    case "implementing": return "implementing";
+    case "testing": return "testing";
+    case "integrating": return "integrating";
+    case "draft": return closed ? "harvested" : "integrating";
+    case "blocked": return "blocked";
+    case "aborted": case "run_aborted": return "aborted";
+    case "failed": return "failed";
+    case "queuing": case "queued": return "queued";
+    case "skipped": return "skipped";
+    case "closed": return "harvested";
+    case "open": case "in_progress": return "open";
+    default: return closed ? "finished" : raw ? "unknown" : "open";
+  }
+}
+
+/** Where a run is. Uses the detail's recorded phase and gates when given, else the list's summary. */
+export function runPhase(run: Run, detail?: Detail): RunPhase {
+  const kind = (run.kind ?? "legacy") as RunKind;
+  const next = detail?.nextAction ?? run.nextAction;
+  const closed = run.status === "closed";
+  const step = key(next?.currentStep);
+  if (step === "run_aborted") return "aborted";
+  if (step.startsWith("blocked_unit") || next?.state === "blocked" && !closed && kind === "feature") return "blocked";
+  if (!closed && (detail?.gates ?? []).some((gate) => gate.controlId)) return "gate_decision";
+  if (kind === "qa") {
+    const state = detail?.qa?.state ?? step.replace(/^manual_qa_/, "");
+    switch (state) {
+      case "preparing": return "preparing";
+      case "running": return "qa_running";
+      case "done": return "finished";
+      case "blocked": return "blocked";
+      case "aborted": return "aborted";
+      default: return closed ? "finished" : run.status === "in_progress" ? "qa_running" : "open";
+    }
+  }
+  if (kind === "review") {
+    const outcome = step.replace(/^code_review_/, "");
+    if (outcome === "pass") return "finished";
+    if (outcome === "cancel") return "cancelled";
+    if (outcome && outcome !== "workflow" && outcome !== "open" && outcome !== "in_progress" && outcome !== "closed") return "failed";
+    return closed ? "finished" : "reviewing_change";
+  }
+  if (kind === "feature") {
+    const raw = key(detail?.phase) || step;
+    let phase = featurePhase(raw, closed);
+    if (closed && !phaseWords[phase].finished) phase = "finished";
+    if (phase === "finished" && (detail?.proposalUrl || run.publishedHead)) return "harvested";
+    return phase;
+  }
+  if (closed) return "finished";
+  if (run.status === "blocked") return "blocked";
+  return "open";
+}
+
+export function phaseWord(phase: RunPhase): PhaseWord {
+  return phaseWords[phase];
+}
+
+/** True when the next step belongs to the operator. */
+export function needsYou(run: Run, detail?: Detail): boolean {
+  return Boolean(phaseWords[runPhase(run, detail)].needsYou);
+}
+
+/** Lower is more urgent: blocked, waiting on the operator, gate pending, active, queued. */
+export function attentionRank(phase: RunPhase): number {
+  if (phase === "blocked") return 0;
+  if (phase === "awaiting_answers" || phase === "awaiting_approval") return 1;
+  if (phase === "gate_decision") return 2;
+  if (phaseWords[phase].tone === "wait") return 3;
+  if (phase === "queued") return 4;
+  return 5;
+}
+
+/** "Feature: Export records" → "Export records". */
+export function runTitle(run: Pick<Run, "id" | "title">): string {
+  const title = (run.title ?? "").replace(/^(feature|ai manual qa|manual qa|qa|code review|review)\s*:\s*/i, "").trim();
+  return title || run.id;
+}
+
+export function flowWord(flow: string | undefined): string {
+  if (flow === "full") return "Full";
+  if (flow === "direct") return "Direct";
+  return humanize(flow);
+}
+
+export function modeWord(mode: string | undefined): string {
+  if (mode === "manual") return "Manual approval";
+  if (mode === "automatic") return "Automatic approval";
+  return humanize(mode);
+}
+
+/** Who acts next, in a short phrase for the list. Never a bead id. */
+export function waitingOwner(run: Run, phase: RunPhase, flow?: string): string {
+  const units = run.progress.total > 0 ? ` (${run.progress.closed} of ${run.progress.total} done)` : "";
+  switch (phase) {
+    case "awaiting_answers": return "You: answer questions";
+    case "awaiting_approval": return "You: approve design";
+    case "gate_decision": return "You: gate decision";
+    case "blocked": return "You: resolve the block";
+    case "preparing": return run.kind === "qa" ? "Preview and QA setup" : "Worktree setup";
+    case "planning": return "Architect";
+    case "design_review": return "Design reviewer";
+    case "approved": return "Gas City: starting the crew";
+    case "implementing": return (flow === "direct" ? "Solo" : "Hands") + units;
+    case "testing": return "Tester";
+    case "integrating": return "Integrate gate";
+    case "qa_running": return "QA agent";
+    case "reviewing_change": return "Reviewers";
+    case "queued": return "Gas City: queued";
+    default: return phaseWords[phase].finished ? "Nobody: finished" : "Gas City";
+  }
+}
+
+/** The sentence for the run's "Next" strip, the role that advances it, and whether the operator does. */
+export interface NextStep {
+  sentence: string;
+  advancedBy: string;
+  yours: boolean;
+  tone: "wait" | "idle" | "bad";
+}
+
+export function pendingGate(detail?: Detail): Gate | undefined {
+  return (detail?.gates ?? []).find((gate) => gate.controlId);
+}
+
+/** A server sentence with bead ids and bookkeeping left out. */
+function cleanServerText(text: string | undefined): string {
+  return (text ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part && !/^[a-z0-9]+(?:-[a-z0-9]+)+$/i.test(part) && !/Gas City confirms the transition/i.test(part))
+    .join("; ");
+}
+
+export function nextStep(run: Run, detail: Detail | undefined, asker = "Architect"): NextStep {
+  const phase = runPhase(run, detail);
+  const flow = detail?.flow;
+  const units = run.progress.total > 0 ? ` (${run.progress.closed} of ${run.progress.total} units done)` : "";
+  const gate = pendingGate(detail);
+  const next = detail?.nextAction ?? run.nextAction;
+  const auto = (role: string, sentence: string): NextStep => ({ sentence, advancedBy: role, yours: false, tone: "idle" });
+  switch (phase) {
+    case "awaiting_answers":
+      return { sentence: `The ${asker} asked clarifying questions and waits for your answers.`, advancedBy: "You: answer them or accept the proposed defaults", yours: true, tone: "wait" };
+    case "awaiting_approval":
+      return { sentence: "The reviewed design waits for your approval.", advancedBy: "You: approve it or send it back to the Architect", yours: true, tone: "wait" };
+    case "gate_decision":
+      return {
+        sentence: gate
+          ? `The ${gate.step} gate${gate.unit ? ` for unit ${gate.unit}` : ""} stopped at attempt ${gate.attempt} and waits for you.`
+          : "A verification gate waits for your decision.",
+        advancedBy: "You: retry or skip the gate", yours: true, tone: "bad",
+      };
+    case "blocked": {
+      const unit = key(next?.currentStep).startsWith("blocked_unit") ? (next?.currentStep ?? "").replace(/^Blocked unit\s*/i, "").trim() : "";
+      const reason = run.kind === "qa" ? detail?.qa?.blockedReason : "";
+      return {
+        sentence: run.kind === "qa"
+          ? `AI Manual QA is blocked${reason ? `: ${reason}` : "."}`
+          : `${unit ? `Unit ${unit}` : "The run"} is blocked and waits for you.`,
+        advancedBy: run.kind === "qa" ? "You: inspect the evidence, then send failures to rework" : "You: inspect the unit and gate evidence, then request rework",
+        yours: true, tone: "bad",
+      };
+    }
+    case "preparing":
+      return auto("Gas City", run.kind === "qa" ? "The isolated preview and the QA workflow are being prepared." : "The run's worktree is being prepared.");
+    case "planning":
+      return auto("Architect", "The Architect is writing the design.");
+    case "design_review":
+      return auto("Design reviewer", "An independent reviewer is checking the design.");
+    case "approved":
+      return auto("Gas City", "The design is approved; the crew is starting.");
+    case "implementing":
+      return flow === "direct"
+        ? auto("Solo", "Solo is implementing the spec.")
+        : auto("Hands", `The hands are implementing the design's units${units}.`);
+    case "testing":
+      return auto("Tester", "The Tester is checking the feature against the spec's acceptance criteria.");
+    case "integrating":
+      return auto("Integrate gate", "The units are being merged and the full checks run before the draft is published.");
+    case "qa_running":
+      return auto("QA agent", "The QA agent is exercising the feature and recording evidence.");
+    case "reviewing_change":
+      return auto("Reviewers", "Reviewers are checking the change; verified findings go to the publication gate.");
+    case "queued":
+      return auto("Gas City", "The run is queued.");
+    case "harvested":
+      return auto("Nothing; the run is finished", detail?.proposalUrl ? "Finished. The draft pull or merge request is published." : "Finished.");
+    case "finished":
+      return auto("Nothing; the run is finished", run.kind === "qa" ? "Finished. The QA report is recorded." : run.kind === "review" ? "Finished. The review result is recorded." : "Finished.");
+    case "aborted":
+      return auto("Nothing; the run was aborted", "Aborted. Retained work can be inspected.");
+    case "failed":
+      return auto("You: inspect the evidence and start another run", "The run failed. Its recorded evidence can be inspected.");
+    case "cancelled":
+      return auto("Nothing; the run was cancelled", "Cancelled.");
+    default: {
+      const step = cleanServerText(next?.currentStep);
+      const waiting = cleanServerText(next?.waitingFor);
+      const sentence = [step && `Current step: ${step}.`, waiting && `Waiting for ${waiting.charAt(0).toLowerCase()}${waiting.slice(1)}.`].filter(Boolean).join(" ");
+      return auto(cleanServerText(next?.advanceBy) || "Gas City", sentence || "No current step is recorded.");
+    }
+  }
+}
+
+export function unitStatusWord(status: string): { word: string; tone: StateTone } {
+  switch (key(status)) {
+    case "closed": case "passed": case "done": case "merged": return { word: "Done", tone: "ok" };
+    case "in_progress": case "implementing": case "running": case "testing": return { word: "In progress", tone: "wait" };
+    case "open": case "queued": case "pending": case "ready": return { word: "Waiting", tone: "idle" };
+    case "blocked": return { word: "Blocked", tone: "bad" };
+    case "failed": case "gate_failed": return { word: "Failed", tone: "bad" };
+    case "skipped": return { word: "Skipped", tone: "idle" };
+    case "tombstone": return { word: "Removed", tone: "idle" };
+    default: return { word: humanize(status) || "Not recorded", tone: "idle" };
+  }
+}
+
+export function gateResultWord(gate: Gate): { word: string; tone: StateTone } {
+  if (gate.controlId) return { word: "Waiting for you", tone: "bad" };
+  switch (gate.outcome) {
+    case "pass": return { word: "Passed", tone: "ok" };
+    case "fail": return { word: "Failed", tone: "bad" };
+    case "error": return { word: "Could not run", tone: "bad" };
+    case "timeout": return { word: "Timed out", tone: "bad" };
+    case "skipped": return { word: "Skipped", tone: "idle" };
+    case undefined: case "": return gate.status === "closed" ? { word: "Closed", tone: "idle" } : { word: "Running", tone: "wait" };
+    default: return { word: humanize(gate.outcome), tone: "idle" };
+  }
+}
+
+export const qaStateWords: Record<string, { word: string; tone: StateTone }> = {
+  preparing: { word: "Preparing", tone: "wait" },
+  running: { word: "Testing", tone: "wait" },
+  done: { word: "Done", tone: "ok" },
+  blocked: { word: "Blocked", tone: "bad" },
+  aborted: { word: "Aborted", tone: "bad" },
+};
+
+export const criterionWords: Record<string, { word: string; tone: StateTone }> = {
+  pass: { word: "Passed", tone: "ok" },
+  fail: { word: "Failed", tone: "bad" },
+  untested: { word: "Untested", tone: "idle" },
+};
+
+export const environmentWords: Record<string, { word: string; tone: StateTone }> = {
+  stopped: { word: "Stopped", tone: "idle" },
+  starting: { word: "Starting", tone: "wait" },
+  running: { word: "Running", tone: "ok" },
+  stopping: { word: "Stopping", tone: "wait" },
+  failed: { word: "Failed", tone: "bad" },
+};
+
+export const fileStatusWords: Record<string, { word: string; tone: StateTone }> = {
+  added: { word: "Added", tone: "ok" },
+  modified: { word: "Modified", tone: "wait" },
+  deleted: { word: "Deleted", tone: "bad" },
+  renamed: { word: "Renamed", tone: "idle" },
+};
+
+export function verdictWord(verdict: string | undefined): string {
+  switch (verdict) {
+    case "pass": case "approve": case "approved": return "Approved";
+    case "changes_requested": return "Changes requested";
+    case "comment": return "Comments only";
+    default: return humanize(verdict);
+  }
+}
+
+const tokenFormat = new Intl.NumberFormat("en-US");
+
+export function formatTokens(value: number): string {
+  return tokenFormat.format(value);
+}
+
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+/** Micro-dollars as "$1.25"; null when no price is known. */
+export function formatCost(microusd: number | null | undefined): string {
+  return microusd == null ? "Unpriced" : money.format(microusd / 1_000_000);
+}
+
+export function shortSha(sha: string | undefined): string {
+  return (sha ?? "").slice(0, 7);
+}

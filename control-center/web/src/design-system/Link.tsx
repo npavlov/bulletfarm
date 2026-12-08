@@ -1,4 +1,5 @@
 import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { linkTarget, runsScript } from "./internal";
 import styles from "./Link.module.css";
 import { VisuallyHidden } from "./VisuallyHidden";
 
@@ -23,29 +24,6 @@ export interface LinkProps {
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }
 
-/** True for a URL that would run script. Browsers ignore whitespace and control characters in the scheme. */
-function runsScript(href: string): boolean {
-  const compact = Array.from(href)
-    .filter((char) => char.charCodeAt(0) > 0x20)
-    .join("")
-    .toLowerCase();
-  return /^(?:javascript|vbscript|data):/.test(compact);
-}
-
-/** The parsed URL when `href` is absolute http(s) (or protocol-relative); null otherwise. */
-function absoluteUrl(href: string): URL | null {
-  if (!/^\s*(https?:)?\/\//i.test(href)) return null;
-  try {
-    return new URL(href.trim(), typeof window === "undefined" ? undefined : window.location.href);
-  } catch {
-    return null;
-  }
-}
-
-function currentOrigin(): string | null {
-  return typeof window === "undefined" ? null : window.location.origin;
-}
-
 /** Goes somewhere. In running text, or on its own. External links open in a new tab and say where they go. */
 export function Link({ href, children, variant = "inline", external, onClick }: LinkProps) {
   const refused = runsScript(href);
@@ -64,9 +42,7 @@ export function Link({ href, children, variant = "inline", external, onClick }: 
     );
   }
 
-  const url = absoluteUrl(href);
-  const newTab = external ?? (url !== null && url.origin !== currentOrigin());
-  const host = newTab && url ? url.host : null;
+  const { newTab, host } = linkTarget(href, external);
 
   return (
     <a

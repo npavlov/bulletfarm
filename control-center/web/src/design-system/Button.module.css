@@ -17,6 +17,7 @@
   box-shadow: var(--bf-shadow-pressable);
   font: 600 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
   text-align: center;
+  text-decoration: none;
   overflow-wrap: anywhere;
   cursor: pointer;
   outline: var(--bf-border-width) solid transparent;

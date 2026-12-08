@@ -1,0 +1,215 @@
+import { act, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useEffect, useState } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderWithToasts } from "../test/render";
+import { RUNS_VIEW_STORAGE_KEY } from "./runPreferences";
+import { RunsList } from "./RunsList";
+
+/** Re-renders the list from the hash, as App does. */
+function Harness() {
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  return <RunsList query={hash.split("?")[1] ?? ""} />;
+}
+
+const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const run = (id: string, extra: Record<string, unknown> = {}) => ({
+  id, kind: "feature", title: `Feature: ${id}`, status: "open", owned: true, progress: { closed: 0, total: 0 }, source: `specs/${id}`, ...extra,
+});
+const step = (currentStep: string, minutes: number) => ({ state: "active", currentStep, waitingFor: "", advanceBy: "", lastTransitionAt: at(minutes) });
+
+const openRuns = [
+  run("claim-filter", { nextAction: step("Awaiting answers", 2) }),
+  run("invoice-export", { nextAction: step("Awaiting approval", 6) }),
+  run("receipt-retry", { nextAction: step("Implementing", 1), progress: { closed: 3, total: 5 } }),
+  run("audit-retention", { nextAction: step("Planning", 3) }),
+  run("qa-calendar", { kind: "qa", title: "QA of team-calendar", status: "in_progress", source: "Feature team-calendar", nextAction: step("Manual qa running", 4) }),
+];
+const finished = [
+  run("old-export", { status: "closed", publishedHead: "a".repeat(40) }),
+  run("older-search", { status: "closed" }),
+  run("still-open", { status: "open" }),
+];
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/#/runs");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+function stubRuns(extra?: (url: string, init?: RequestInit) => Response | undefined) {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => extra?.(url, init)
+    ?? Response.json(url.startsWith("/api/v1/runs?featuresOnly") ? { runs: finished } : { runs: openRuns }));
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+it("opens on Needs you with one state-dependent action per row and words instead of raw states", async () => {
+  stubRuns();
+  renderWithToasts(<Harness />);
+  const table = await screen.findByRole("table", { name: "Runs that need you" });
+  expect(screen.getByRole("tab", { name: "Needs you 2", selected: true })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Active 5" })).toBeVisible();
+  // Harvest is read only when opened, so it shows no count yet.
+  expect(screen.getByRole("tab", { name: "Harvest" })).toBeVisible();
+  const rows = within(table).getAllByRole("row").slice(1);
+  expect(rows).toHaveLength(2);
+  expect(within(rows[0] as HTMLElement).getByText("Awaiting answers")).toHaveAttribute("data-tone", "wait");
+  expect(within(rows[0] as HTMLElement).getByRole("link", { name: "claim-filter" })).toHaveAttribute("href", "#/runs/claim-filter");
+  expect(within(rows[0] as HTMLElement).getByText("You: answer questions")).toBeVisible();
+  expect(within(rows[0] as HTMLElement).getByRole("button", { name: "Answer" })).toBeVisible();
+  expect(within(rows[0] as HTMLElement).getByText("2 min ago")).toBeVisible();
+  expect(within(rows[1] as HTMLElement).getByRole("link", { name: "Review design" })).toHaveAttribute("href", "#/runs/invoice-export/design");
+  expect(within(rows[1] as HTMLElement).getByText("You: approve design")).toBeVisible();
+  expect(within(table).queryByText(/Feature:/)).toBeNull();
+  expect(screen.queryByRole("heading", { name: /stat/i })).toBeNull();
+});
+
+it("orders Active by attention, then by last update, and opens other runs with Open", async () => {
+  const user = userEvent.setup();
+  stubRuns();
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("tab", { name: "Active 5" }));
+  expect(window.location.hash).toBe("#/runs?tab=active");
+  const table = screen.getByRole("table", { name: "Active runs" });
+  const titles = within(table).getAllByRole("row").slice(1).map(row => within(row).getAllByRole("link")[0]?.textContent);
+  expect(titles).toEqual(["claim-filter", "invoice-export", "receipt-retry", "audit-retention", "QA of team-calendar"]);
+  const implementing = within(table).getAllByRole("row")[3] as HTMLElement;
+  expect(within(implementing).getByText("Hands (3 of 5 done)")).toBeVisible();
+  expect(within(implementing).getByRole("link", { name: "Open" })).toHaveAttribute("href", "#/runs/receipt-retry");
+  expect(within(table).getByText("QA agent")).toBeVisible();
+});
+
+it("answers a run's questions in place from its row", async () => {
+  const user = userEvent.setup();
+  const questions = { run_id: "claim-filter", phase: "awaiting_answers", flow: "full", mode: "ask", state: "waiting", role: "architect", path: "q.md",
+    questions: [{ id: "q1", question: "Filter rejected claims too?", why: "Changes the query.", default: "No" }] };
+  const fetch = stubRuns(url => url.endsWith("/questions") ? Response.json(questions)
+    : url.endsWith("/answers") ? Response.json({ ...questions, state: "answered" }) : undefined);
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("button", { name: "Answer" }));
+  const dialog = await screen.findByRole("dialog", { name: "Answer questions" });
+  expect(await within(dialog).findByRole("textbox", { name: /Filter rejected claims too/ })).toBeVisible();
+  await user.click(within(dialog).getByRole("button", { name: "Accept all defaults" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/claim-filter/answers", expect.objectContaining({ method: "POST" }));
+  expect(await screen.findByText("Answers sent. The Architect continues.")).toBeVisible();
+  expect(window.location.hash).toBe("#/runs");
+});
+
+it("keeps search, type and state filters in the URL and remembers them for a bare #/runs", async () => {
+  const user = userEvent.setup();
+  stubRuns();
+  const view = renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("tab", { name: "Active 5" }));
+  await user.selectOptions(screen.getByRole("combobox", { name: "Type" }), "qa");
+  expect(window.location.hash).toBe("#/runs?tab=active&type=qa");
+  const table = screen.getByRole("table", { name: "Active runs" });
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+  expect(screen.getByText("1 of 5 runs")).toBeVisible();
+  await user.selectOptions(screen.getByRole("combobox", { name: "Type" }), "");
+  await user.type(screen.getByRole("searchbox", { name: "Search runs" }), "invoice");
+  expect(window.location.hash).toBe("#/runs?tab=active&q=invoice");
+  expect(screen.getByRole("searchbox", { name: "Search runs" })).toHaveFocus();
+  expect(within(screen.getByRole("table", { name: "Active runs" })).getAllByRole("row")).toHaveLength(2);
+  expect(window.localStorage.getItem(RUNS_VIEW_STORAGE_KEY)).toBe("tab=active&q=invoice");
+
+  await user.type(screen.getByRole("searchbox", { name: "Search runs" }), "-nothing");
+  expect(screen.getByText("No runs match these filters.")).toBeVisible();
+  await user.click(within(screen.getByRole("table", { name: "Active runs" })).getByRole("button", { name: "Clear filters" }));
+  expect(window.location.hash).toBe("#/runs?tab=active");
+
+  await user.type(screen.getByRole("searchbox", { name: "Search runs" }), "receipt");
+  view.unmount();
+  window.history.replaceState(null, "", "/#/runs");
+  renderWithToasts(<Harness />);
+  expect(await screen.findByRole("searchbox", { name: "Search runs" })).toHaveValue("receipt");
+  expect(window.location.hash).toBe("#/runs?q=receipt");
+});
+
+it("reads Harvest only when opened and offers QA of a harvested feature after confirming", async () => {
+  const user = userEvent.setup();
+  const fetch = stubRuns((_url, init) => init?.method === "POST" ? Response.json({ qaRunId: "qa-new", sourceRunId: "old-export", headSha: "a", state: "preparing" }) : undefined);
+  renderWithToasts(<Harness />);
+  await screen.findByRole("table", { name: "Runs that need you" });
+  expect(fetch.mock.calls.some(([url]) => url.includes("featuresOnly"))).toBe(false);
+  await user.click(screen.getByRole("tab", { name: "Harvest" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs?featuresOnly=true&includeCompleted=true", expect.anything());
+  const table = await screen.findByRole("table", { name: "Finished runs" });
+  expect(screen.getByRole("tab", { name: "Harvest 2", selected: true })).toBeVisible();
+  expect(within(table).getByText("Harvested")).toHaveAttribute("data-tone", "ok");
+  expect(within(table).getByText("Finished")).toHaveAttribute("data-tone", "ok");
+  expect(within(table).queryByText("still-open")).toBeNull();
+  expect(within(table).queryByRole("columnheader", { name: "Waiting for" })).toBeNull();
+  await user.click(within(table).getByRole("button", { name: "Actions for old-export" }));
+  await user.click(screen.getByRole("menuitem", { name: "Start AI Manual QA…" }));
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Start QA" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/old-export/qa", { method: "POST" });
+  expect(await screen.findByText("AI Manual QA of old-export started as run qa-new.")).toBeVisible();
+});
+
+it("aborts an open run from its row menu only after a danger confirmation", async () => {
+  const user = userEvent.setup();
+  const fetch = stubRuns((_url, init) => init?.method === "POST" ? Response.json({ runId: "claim-filter", track: "pipeline", stoppedSessions: [], retainedWorktrees: [] }) : undefined);
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("button", { name: "Actions for claim-filter" }));
+  expect(screen.queryByRole("menuitem", { name: "Start AI Manual QA…" })).toBeNull();
+  await user.click(screen.getByRole("menuitem", { name: "Abort run…" }));
+  expect(screen.getByRole("dialog", { name: "Abort this run?" })).toHaveTextContent("Abort claim-filter?");
+  await user.click(screen.getByRole("button", { name: "Abort run" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/claim-filter/abort", { method: "POST" });
+  expect(await screen.findByText("Aborted claim-filter.")).toBeVisible();
+});
+
+it("says what each empty tab will hold", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ runs: [] })));
+  renderWithToasts(<Harness />);
+  expect(await screen.findByRole("heading", { name: "No runs in progress" })).toBeVisible();
+  await user.click(screen.getByRole("tab", { name: "Needs you 0" }));
+  expect(screen.getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
+  await user.click(screen.getByRole("tab", { name: "Harvest" }));
+  expect(await screen.findByRole("heading", { name: "No finished runs" })).toBeVisible();
+});
+
+it("sequences polls and keeps the last runs visible, marked stale, after a failed refresh", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  let finishFirst!: (response: Response) => void;
+  const first = new Promise<Response>(resolve => { finishFirst = resolve; });
+  const request = vi.fn()
+    .mockImplementationOnce(() => first)
+    .mockResolvedValueOnce(Response.json({ message: "gc is unreachable" }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ runs: [run("new-run")] }));
+  vi.stubGlobal("fetch", request);
+  renderWithToasts(<Harness />);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("status", { name: "" })).toBeInTheDocument();
+
+  await act(async () => { vi.advanceTimersByTime(30_000); });
+  expect(request).toHaveBeenCalledTimes(1);
+  await act(async () => { finishFirst(Response.json({ runs: [run("old-run")] })); await first; });
+  expect(screen.getByRole("link", { name: "old-run" })).toBeVisible();
+  expect(screen.getByText(/^Live · updated/)).toBeVisible();
+
+  await act(async () => { vi.advanceTimersByTime(15_000); });
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("alert")).toHaveTextContent("Showing runs as last read. gc is unreachable");
+  expect(screen.getByText(/^Stale since/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "old-run" })).toBeVisible();
+
+  await act(async () => { vi.advanceTimersByTime(15_000); });
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(screen.getByRole("link", { name: "new-run" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("link", { name: "old-run" })).toBeNull();
+});

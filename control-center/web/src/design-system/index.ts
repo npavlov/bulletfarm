@@ -39,7 +39,7 @@ export { Meter, meterTone, type MeterProps } from "./Meter";
 export { SegmentBar, type SegmentBarProps } from "./SegmentBar";
 export { KeyValue, type KeyValueItem, type KeyValueProps } from "./KeyValue";
 export { Mono, type MonoProps } from "./Mono";
-export { DataTable, type DataTableColumn, type DataTableProps } from "./DataTable";
+export { DataTable, type DataTableColumn, type DataTableProps, type DataTableSort } from "./DataTable";
 export { Chart, type ChartKind, type ChartProps, type ChartSeries } from "./Chart";
 export { LogView, type LogViewProps } from "./LogView";
 export { Markdown, type MarkdownProps } from "./Markdown";
@@ -47,9 +47,11 @@ export { Diff, type DiffProps, type DiffStatus } from "./Diff";
 
 // Structure
 export { AppShell, type AppShellProps } from "./AppShell";
-export { Tabs, type TabItem, type TabsProps } from "./Tabs";
+export { Tabs, TabPanel, type TabItem, type TabPanelProps, type TabsProps } from "./Tabs";
 export { Panel, type PanelProps } from "./Panel";
-export { PageHeader, type PageHeaderProps } from "./PageHeader";
+export { PageHeader, type PageHeaderCrumb, type PageHeaderProps } from "./PageHeader";
+export { Text, type TextProps, type TextVariant } from "./Text";
+export { FilterBar, type FilterBarProps } from "./FilterBar";
 export { Stack, type StackProps } from "./Stack";
 export { Row, type RowProps } from "./Row";
 export { Grid, type GridProps } from "./Grid";
@@ -64,6 +66,8 @@ export { Banner, type BannerProps } from "./Banner";
 export { Loader, type LoaderProps } from "./Loader";
 export { Tooltip, type TooltipProps } from "./Tooltip";
 export { Skeleton, type SkeletonProps } from "./Skeleton";
+export { Timestamp, type TimestampProps } from "./Timestamp";
+export { Freshness, type FreshnessProps, type FreshnessState } from "./Freshness";
 
 // Brand and product pieces
 export { Logo, type LogoProps, type LogoVariant } from "./Logo";

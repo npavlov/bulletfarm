@@ -5,6 +5,21 @@
   min-width: 0;
 }
 
+.list[data-overflow="scroll"] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.list[data-overflow="scroll"] .tab {
+  flex: none;
+  white-space: nowrap;
+}
+
+.panel {
+  min-width: 0;
+}
+
 .tab {
   display: inline-flex;
   align-items: center;

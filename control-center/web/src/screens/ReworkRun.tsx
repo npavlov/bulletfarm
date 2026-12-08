@@ -1,44 +1,84 @@
-import { useState } from "react";
-import { Banner, Button, ConfirmDialog, Panel, Stack, TagInput, TextField } from "../design-system";
+import { useEffect, useState } from "react";
+import type { components } from "../api/schema";
+import { Banner, Button, Checkbox, Dialog, Field, Loader, Stack, TagInput, Text, TextField, useToast } from "../design-system";
+import { parseDesign } from "./designPlan";
+import { postJson, runPath, runRequest } from "./runApi";
 
-import { ReviewFeedback } from "./ReviewFeedback";
+type Design = components["schemas"]["DesignActionResult"];
+type PlannedUnit = { id: string; title: string };
 
-export function ReworkRun({ run, full, onStarted }: { run: string; full: boolean; onStarted(): void }) {
+/** The design's units, for choosing which to rerun. Undefined while reading; empty when the plan is unreadable. */
+function usePlannedUnits(run: string, full: boolean): PlannedUnit[] | undefined {
+  const [units, setUnits] = useState<PlannedUnit[]>();
+  useEffect(() => {
+    if (!full) return;
+    const controller = new AbortController();
+    runRequest<Design>(runPath(run, "design"), { signal: controller.signal })
+      .then(design => {
+        if (controller.signal.aborted) return;
+        const plan = design.content ? parseDesign(design.content).plan : undefined;
+        setUnits(plan?.units.map(unit => ({ id: unit.id, title: unit.title })) ?? []);
+      })
+      .catch(() => { if (!controller.signal.aborted) setUnits([]); });
+    return () => controller.abort();
+  }, [run, full]);
+  return full ? units : [];
+}
+
+/**
+ * Sends a run back to implementation with the operator's feedback. The dialog's primary button
+ * states the consequence, so it is the confirmation. Opened from the run's header.
+ */
+export function ReworkDialog({ run, title = run, full, onClose, onStarted }: {
+  run: string;
+  title?: string;
+  /** Full flow: the feedback can name the design units to rerun. */
+  full: boolean;
+  onClose(): void;
+  onStarted(): void;
+}) {
+  const toast = useToast();
+  const planned = usePlannedUnits(run, full);
   const [note, setNote] = useState("");
   const [units, setUnits] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   async function start() {
+    if (!note.trim()) {
+      setError("Enter the feedback the run should address.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(`/api/v1/runs/${encodeURIComponent(run)}/rework`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ note, ...(units.length ? { units } : {}) }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.message || "Could not reopen this run.");
-      setConfirming(false);
+      await runRequest(runPath(run, "rework"), postJson({ note, ...(units.length ? { units } : {}) }));
+      toast.show("ok", `${title} returns to implementation with your feedback.`);
       onStarted();
+      onClose();
     } catch (e) {
-      setConfirming(false);
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
-  return <Stack><Panel title="Rework"><Stack>
-    {error && <Banner tone="bad">{error}</Banner>}
-    <TextField type="multiline" label="Feedback" value={note} onChange={setNote} required />
-    {full && <TagInput label="Design units" hint="Enter unit IDs to rerun, or leave empty for a revised design."
-      value={units} onChange={setUnits} data />}
-    <Button disabled={busy || !note.trim()} onClick={() => setConfirming(true)}>Reopen run</Button>
-  </Stack></Panel>
-    {confirming && <ConfirmDialog open title={`Reopen ${run}?`} confirmLabel="Confirm rework" loading={busy}
-      onCancel={() => { if (!busy) setConfirming(false); }} onConfirm={() => void start()}>
-      The finished run returns to implementation with this feedback. Its recorded draft and worktree history are retained.
-    </ConfirmDialog>}
-    <ReviewFeedback key={run} run={run} onStarted={onStarted} />
-  </Stack>;
+  const toggle = (id: string, checked: boolean) => setUnits(current => checked ? [...current, id] : current.filter(unit => unit !== id));
+  return <Dialog open title="Rework" dismissible={!busy} onClose={onClose} actions={<>
+    <Button disabled={busy} onClick={onClose}>Cancel</Button>
+    <Button tone="primary" loading={busy} disabled={!note.trim()} onClick={() => void start()}>Send to rework</Button>
+  </>}>
+    <Stack>
+      <Text>{title} returns to implementation with this feedback. Its recorded draft and worktree history are kept. Rework spends tokens.</Text>
+      <TextField type="multiline" label="Feedback" value={note} onChange={setNote} required disabled={busy} />
+      {full && planned === undefined && <Loader label="Reading the design's units" />}
+      {full && planned && planned.length > 0 && <Field kind="group" label="Units to rerun" hint="Leave all unchecked for a revised design.">
+        <Stack gap={2}>
+          {planned.map(unit => <Checkbox key={unit.id} label={unit.title} hint={unit.id} checked={units.includes(unit.id)} disabled={busy}
+            onChange={checked => toggle(unit.id, checked)} />)}
+        </Stack>
+      </Field>}
+      {full && planned && planned.length === 0 && <TagInput label="Design units" hint="The design's units could not be read. Enter unit IDs to rerun, or leave empty for a revised design."
+        value={units} onChange={setUnits} data />}
+      {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
+    </Stack>
+  </Dialog>;
 }

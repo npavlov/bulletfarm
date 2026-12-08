@@ -1,11 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
+import { renderWithToasts } from "../test/render";
 import { RunDesign } from "./RunDesign";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("saves changes with the reviewed digest and approves the saved design", async () => {
+it("saves changes with the reviewed digest and approves the saved design after confirming", async () => {
   let content = "# First design";
   let phase = "awaiting_approval";
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
@@ -19,7 +20,7 @@ it("saves changes with the reviewed digest and approves the saved design", async
   });
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  render(<RunDesign run="bf-run" />);
+  renderWithToasts(<RunDesign run="bf-run" />);
   await user.click(await screen.findByRole("button", { name: "Edit design" }));
   const field = screen.getByRole("textbox", { name: "Design Markdown" });
   await user.clear(field);
@@ -27,7 +28,12 @@ it("saves changes with the reviewed digest and approves the saved design", async
   await user.click(screen.getByRole("button", { name: "Save design" }));
   expect(await screen.findByRole("heading", { name: "Revised design" })).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Approve design" }));
-  expect(await screen.findByText("implementing")).toBeVisible();
+  expect(fetch.mock.calls.some(([url]) => url === "/api/v1/runs/bf-run/approve")).toBe(false);
+  const confirm = screen.getByRole("dialog", { name: "Approve the design?" });
+  expect(confirm).toHaveTextContent(/spends tokens/);
+  await user.click(within(confirm).getByRole("button", { name: "Approve and start" }));
+  expect(await screen.findByText("Approved")).toHaveAttribute("data-tone", "ok");
+  expect(screen.getByText("Design for bf-run approved. Implementation starts.")).toBeVisible();
   expect(fetch.mock.calls.some(([url]) => url === "/api/v1/runs/bf-run/approve")).toBe(true);
 });
 
@@ -49,7 +55,7 @@ Use the existing repository.
     design_reviewed_sha256: "reviewed-sha",
     design_review_summary: "Unit ownership, dependencies and acceptance criteria passed.",
   })));
-  render(<RunDesign run="bf-run" />);
+  renderWithToasts(<RunDesign run="bf-run" />);
   expect(await screen.findByRole("heading", { name: "Export design" })).toBeVisible();
   expect(screen.getByText("passed · this revision")).toBeVisible();
   expect(screen.getByText("Unit ownership, dependencies and acceptance criteria passed.")).toBeVisible();
@@ -67,12 +73,13 @@ it("includes the operator note when returning a design", async () => {
   });
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  render(<RunDesign run="bf-run" />);
-  const button = await screen.findByRole("button", { name: "Send back to Architect" });
-  expect(button).toBeEnabled();
-  await user.type(screen.getByRole("textbox", { name: "Revision note (optional)" }), "Specify ordering");
-  await user.click(button);
+  renderWithToasts(<RunDesign run="bf-run" />);
+  await user.click(await screen.findByRole("button", { name: "Send back…" }));
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/send-back"))).toBe(false);
+  await user.type(screen.getByRole("textbox", { name: /Revision note \(optional\)/ }), "Specify ordering");
+  await user.click(screen.getByRole("button", { name: "Send back" }));
   expect(fetch.mock.calls.some(([url]) => url.endsWith("/send-back"))).toBe(true);
+  expect(await screen.findByText("Design for bf-run sent back to the Architect.")).toBeVisible();
 });
 
 it("can return the design without a note", async () => {
@@ -85,8 +92,27 @@ it("can return the design without a note", async () => {
     return Response.json({ run_id: "bf-run", phase, content: "# Design", plan_generation: 2 });
   });
   vi.stubGlobal("fetch", fetch);
-  render(<RunDesign run="bf-run" />);
-  await userEvent.click(await screen.findByRole("button", { name: "Send back to Architect" }));
-  expect(await screen.findByText("replanning")).toBeVisible();
+  renderWithToasts(<RunDesign run="bf-run" />);
+  await userEvent.click(await screen.findByRole("button", { name: "Send back…" }));
+  await userEvent.click(screen.getByRole("button", { name: "Send back" }));
+  expect(await screen.findByText("Architect revising")).toHaveAttribute("data-tone", "wait");
   expect(fetch.mock.calls.some(([url]) => url.endsWith("/send-back"))).toBe(true);
+});
+
+it("explains a design that does not exist yet instead of leaving the tab blank", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ run_id: "bf-run", phase: "unavailable", design_path: "", plan_generation: 0 })));
+  renderWithToasts(<RunDesign run="bf-run" />);
+  expect(await screen.findByRole("heading", { name: "No design yet" })).toBeVisible();
+});
+
+it("keeps the decision dialog open with the server's reason when approval fails", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/approve")
+    ? Response.json({ message: "The design changed since it was reviewed." }, { status: 409 })
+    : Response.json({ run_id: "bf-run", phase: "awaiting_approval", content: "# Design", sha256: "a", plan_generation: 1 })));
+  const user = userEvent.setup();
+  renderWithToasts(<RunDesign run="bf-run" />);
+  await user.click(await screen.findByRole("button", { name: "Approve design" }));
+  await user.click(screen.getByRole("button", { name: "Approve and start" }));
+  const dialog = screen.getByRole("dialog", { name: "Approve the design?" });
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("The design changed since it was reviewed.");
 });

@@ -1,6 +1,7 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import styles from "./DataTable.module.css";
 import { PixelIcon } from "./PixelIcon";
+import { Skeleton } from "./Skeleton";
 import { VisuallyHidden } from "./VisuallyHidden";
 
 export interface DataTableColumn<R> {
@@ -13,7 +14,13 @@ export interface DataTableColumn<R> {
   render?: (row: R) => ReactNode;
   /** What to sort by. Default: the row's field named `key`. */
   sortValue?: (row: R) => string | number;
+  /** `narrow`: hidden below 40rem, for columns a phone can do without. */
+  hideBelow?: "narrow";
+  /** Cell alignment. Default: start, or end for numeric columns. */
+  align?: "start" | "end";
 }
+
+export type DataTableSort = { key: string; direction: "ascending" | "descending" } | null;
 
 export interface DataTableProps<R extends { id: string }> {
   /** Names the table for assistive technology: "Units of run 0413". */
@@ -25,9 +32,30 @@ export interface DataTableProps<R extends { id: string }> {
   empty?: string;
   /** Sorted by this column at first. */
   defaultSort?: { key: string; direction: "ascending" | "descending" };
+  /** Controlled sort, for a sort kept in the URL. `null` keeps the rows' own order. */
+  sort?: DataTableSort;
+  onSortChange?: (sort: DataTableSort) => void;
+  /** Above the table, normally a FilterBar. */
+  toolbar?: ReactNode;
+  /** First load: a table-shaped Skeleton instead of rows. */
+  loading?: boolean;
+  /** With `empty`: one action, such as "Clear filters". */
+  emptyAction?: ReactNode;
+  /**
+   * Where a row goes when clicked outside its own controls. The keyboard target stays
+   * a Link in one of its cells: give the row's title column a Link to the same place.
+   */
+  rowHref?: (row: R) => string;
 }
 
-type Sort = { key: string; direction: "ascending" | "descending" } | null;
+type Sort = DataTableSort;
+
+/** A click that a control inside the row handles itself. */
+function onControl(event: MouseEvent<HTMLElement>): boolean {
+  const target = event.target as Element | null;
+  const hit = target?.closest?.("a, button, input, select, textarea, label, [role='menu'], [tabindex]");
+  return Boolean(hit && event.currentTarget.contains(hit));
+}
 
 function field<R>(row: R, key: string): unknown {
   return (row as Record<string, unknown>)[key];
@@ -46,9 +74,21 @@ export function DataTable<R extends { id: string }>({
   density = "regular",
   empty = "Nothing here yet.",
   defaultSort,
+  sort: controlledSort,
+  onSortChange,
+  toolbar,
+  loading = false,
+  emptyAction,
+  rowHref,
 }: DataTableProps<R>) {
   const captionId = useId();
-  const [sort, setSort] = useState<Sort>(defaultSort ?? null);
+  const [ownSort, setOwnSort] = useState<Sort>(defaultSort ?? null);
+  const sort = controlledSort === undefined ? ownSort : controlledSort;
+  function setSort(next: (current: Sort) => Sort) {
+    const value = next(sort);
+    if (controlledSort === undefined) setOwnSort(value);
+    onSortChange?.(value);
+  }
 
   const sorted = useMemo(() => {
     if (!sort) return rows;
@@ -67,7 +107,17 @@ export function DataTable<R extends { id: string }>({
     );
   }
 
-  return (
+  if (loading) {
+    const shown = columns.filter((column) => !column.hideBelow).length;
+    return (
+      <div className={styles.frame}>
+        {toolbar}
+        <Skeleton variant="table" label={`Loading ${label}`} rows={8} columns={Math.max(2, Math.min(shown, 6))} />
+      </div>
+    );
+  }
+
+  const table = (
     // Scrolls sideways inside itself, so it must be reachable by keyboard.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
     <div className={styles.wrap} role="region" aria-labelledby={captionId} tabIndex={0}>
@@ -85,6 +135,8 @@ export function DataTable<R extends { id: string }>({
                   scope="col"
                   className={styles.th}
                   data-numeric={column.numeric || undefined}
+                  data-align={column.align}
+                  data-hide={column.hideBelow}
                   aria-sort={column.sortable ? (sorted ?? "none") : undefined}
                 >
                   {column.sortable ? (
@@ -111,14 +163,36 @@ export function DataTable<R extends { id: string }>({
           {sorted.length === 0 ? (
             <tr>
               <td className={`${styles.td} ${styles.empty}`} colSpan={columns.length}>
-                {empty}
+                <span className={styles.emptyBody}>
+                  {empty}
+                  {emptyAction ?? null}
+                </span>
               </td>
             </tr>
           ) : (
             sorted.map((row) => (
-              <tr key={row.id} className={styles.row}>
+              // The row is a mouse convenience; its title link is the keyboard target.
+              <tr
+                key={row.id}
+                className={styles.row}
+                data-href={rowHref ? "true" : undefined}
+                onClick={
+                  rowHref
+                    ? (event) => {
+                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || onControl(event)) return;
+                        window.location.assign(rowHref(row));
+                      }
+                    : undefined
+                }
+              >
                 {columns.map((column) => (
-                  <td key={column.key} className={styles.td} data-numeric={column.numeric || undefined}>
+                  <td
+                    key={column.key}
+                    className={styles.td}
+                    data-numeric={column.numeric || undefined}
+                    data-align={column.align}
+                    data-hide={column.hideBelow}
+                  >
                     {column.render ? column.render(row) : (field(row, column.key) as ReactNode)}
                   </td>
                 ))}
@@ -127,6 +201,13 @@ export function DataTable<R extends { id: string }>({
           )}
         </tbody>
       </table>
+    </div>
+  );
+  if (!toolbar) return table;
+  return (
+    <div className={styles.frame}>
+      {toolbar}
+      {table}
     </div>
   );
 }

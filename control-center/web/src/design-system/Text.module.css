@@ -1,0 +1,22 @@
+.text {
+  margin: 0;
+  min-width: 0;
+  max-width: var(--bf-measure);
+  color: var(--bf-text);
+  font: 400 var(--bf-text-md) / var(--bf-leading) var(--bf-font-text);
+  overflow-wrap: anywhere;
+}
+
+span.text {
+  max-width: none;
+}
+
+.text[data-variant="muted"] {
+  color: var(--bf-text-muted);
+}
+
+.text[data-variant="small"] {
+  color: var(--bf-text-muted);
+  font-size: var(--bf-text-sm);
+  line-height: var(--bf-leading-tight);
+}

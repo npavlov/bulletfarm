@@ -22,16 +22,17 @@ it("lands on live features and keeps the selected feature when switching views",
   const nav = screen.getByRole("navigation", { name: "Sections" });
   expect(screen.getByRole("heading", { name: "Runs" })).toBeVisible();
   expect(document.title).toBe("Runs · Bullet Farm");
-  await user.click(await screen.findByRole("link", { name: "Open run" }));
-  expect(await screen.findByRole("heading", { name: "Feature progress" })).toBeVisible();
+  await user.click(await screen.findByRole("link", { name: "Export records" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Export records" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Units" })).toBeVisible();
   expect(document.title).toBe("Run details · Bullet Farm");
   expect(screen.getByRole("main")).toHaveFocus();
   expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "run-demo-1-progress-panel-tab");
   expect(screen.queryByRole("heading", { name: "Dispatch a feature" })).toBeNull();
-  await user.click(screen.getByRole("tab", { name: "Local build" }));
+  await user.click(await screen.findByRole("tab", { name: "Local build" }));
   expect(await screen.findByRole("heading", { name: "Local build" })).toBeVisible();
   expect(window.location.hash).toBe("#/runs/demo-1/environment");
-  expect(screen.queryByRole("heading", { name: "Feature progress" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Units" })).toBeNull();
   await user.click(within(nav).getByRole("link", { name: "Automations" }));
   expect(await screen.findByRole("button", { name: "New Automations" })).toBeVisible();
   expect(nav).toBeInTheDocument();
@@ -53,11 +54,11 @@ it("opens the terminal only for the feature in a bookmarked route", async () => 
   vi.stubGlobal("fetch", request);
   window.location.hash = "/runs/demo-selected/terminal";
   render(<App />);
-  const launch = await screen.findByRole("button", { name: "Open host terminal" });
+  const launch = await screen.findByRole("button", { name: "Open terminal in worktree" });
   expect(request.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   await userEvent.click(launch);
   expect(request).toHaveBeenCalledWith("/api/v1/runs/demo-selected/terminal", { method: "POST" });
-  expect(await screen.findByText(/opened the terminal in the selected feature worktree/i)).toBeVisible();
+  expect(await screen.findByText("Opened a terminal in the feature worktree on the host.")).toBeVisible();
 });
 
 it("sends legacy global terminal bookmarks to the feature list", async () => {
@@ -65,7 +66,7 @@ it("sends legacy global terminal bookmarks to the feature list", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) =>
     Response.json(url.includes("/runs") ? { runs: [] } : url.includes("orders") ? { orders: [] } : [])));
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "No active runs" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "No runs in progress" })).toBeVisible();
   expect(screen.queryByRole("button", { name: /terminal/i })).toBeNull();
 });
 
@@ -211,11 +212,18 @@ it("lists every run type with its source and preserves legacy runs", async () =>
     url === "/api/v1/runs" ? { runs } : url.includes("orders") ? { orders: [] } : [],
   )));
   render(<App />);
-  expect(await screen.findByText("Feature feature-one")).toBeVisible();
-  expect(screen.getByText("specs/export")).toBeVisible();
-  expect(screen.getByText("example/widgets #7")).toBeVisible();
-  expect(screen.getByText("Source not recorded")).toBeVisible();
-  expect(screen.getAllByRole("link", { name: "Open run" })).toHaveLength(4);
+  const table = await screen.findByRole("table", { name: "Active runs" });
+  expect(within(table).getByText(/AI Manual QA · .*Feature feature-one/)).toBeVisible();
+  expect(within(table).getByText(/specs\/export/)).toBeVisible();
+  expect(within(table).getByText(/Code Review · .*example\/widgets #7/)).toBeVisible();
+  expect(within(table).getByText(/Legacy run · .*Source not recorded/)).toBeVisible();
+  for (const [title, id] of [["Export records", "feature-one"], ["Exercise export", "qa-one"], ["Review widgets", "review-one"], ["Older run", "old-one"]]) {
+    expect(within(table).getByRole("link", { name: title })).toHaveAttribute("href", `#/runs/${id}`);
+  }
+  expect(within(table).getByText("Testing")).toHaveAttribute("data-tone", "wait");
+  expect(within(table).getByText("Reviewing")).toHaveAttribute("data-tone", "wait");
+  expect(within(table).getAllByRole("link", { name: "Open" })).toHaveLength(4);
+  expect(screen.getByRole("tab", { name: "Active 4", selected: true })).toBeVisible();
 });
 
 
@@ -249,13 +257,17 @@ it("opens selected QA detail with its next action, plan, and evidence", async ()
   vi.stubGlobal("fetch", request);
   window.location.hash = "/runs/qa-one";
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "AI Manual QA progress" })).toBeVisible();
-  expect(screen.getByText("Manual QA Done")).toBeVisible();
-  expect(screen.getByText("Response contained the saved value.")).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Exercise export" })).toBeVisible();
+  expect(screen.getAllByText("Finished")[0]).toHaveAttribute("data-tone", "ok");
+  expect(screen.getByText("Finished. The QA report is recorded.")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Details" })).toHaveTextContent("feature-one");
+  expect(screen.queryByRole("tab", { name: /Design/ })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Local build" })).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: "Results" }));
+  expect(await screen.findByText("Response contained the saved value.")).toBeVisible();
   expect(screen.getAllByText("GET /item")).toHaveLength(2);
   expect(screen.getByText("The saved value is returned.")).toBeVisible();
-  expect(screen.queryByRole("tab", { name: "Design" })).toBeNull();
-  expect(screen.queryByRole("tab", { name: "Local build" })).toBeNull();
+  expect(window.location.hash).toBe("#/runs/qa-one/results");
   expect(request.mock.calls.filter(([url]) => String(url).startsWith("/api/v1/runs/"))).toHaveLength(1);
 });
 
@@ -272,10 +284,14 @@ it("opens Code Review detail with its target and publication-verified findings",
   )));
   window.location.hash = "/runs/review-one";
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "Code Review progress" })).toBeVisible();
-  expect(screen.getByRole("link", { name: /example\/widgets #7/ })).toHaveAttribute("href", run.sourceUrl);
+  expect(await screen.findByRole("heading", { level: 1, name: "Review widgets" })).toBeVisible();
+  const details = screen.getByRole("region", { name: "Details" });
+  expect(within(details).getByRole("link", { name: /example\/widgets #7/ })).toHaveAttribute("href", run.sourceUrl);
+  expect(details).toHaveTextContent("Report only");
+  expect(details).toHaveTextContent("Changes requested");
+  expect(screen.getByRole("link", { name: /Open change/ })).toHaveAttribute("href", run.sourceUrl);
+  expect(screen.queryByRole("tab", { name: /Design/ })).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: "Findings 1" }));
   expect(screen.getByText("Retry limit is ignored.", { selector: "td" })).toBeVisible();
   expect(screen.getByText("Evidence: The retry branch returns unconditionally.")).toBeVisible();
-  expect(screen.getByText("Report only")).toBeVisible();
-  expect(screen.queryByRole("tab", { name: "Design" })).toBeNull();
 });

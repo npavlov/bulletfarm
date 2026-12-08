@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, DataTable, Diff, EmptyState, KeyValue, Loader, Mono, Panel, Pill, Stack } from "../design-system";
+import { fileStatusWords, humanize } from "./runWords";
 
 type Changes = components["schemas"]["RunChanges"];
 type Change = components["schemas"]["RunChange"];
@@ -42,9 +43,9 @@ export function RunChanges({ run }: { run: string }) {
     } finally { setReadingPath(""); }
   }
 
-  return <Panel title="Changes" actions={<Button size="sm" onClick={() => setRevision(value => value + 1)}>Refresh changes</Button>}>
+  return <Panel title="Changed files">
     <Stack>
-      {error && <Banner tone="bad">{error}</Banner>}
+      {error && <Banner tone="bad" action={<Button size="sm" onClick={() => setRevision(value => value + 1)}>Retry</Button>}>{error}</Banner>}
       {!result && !error && <Loader label="Reading changed files" />}
       {result?.state === "worktree_unavailable" && <EmptyState title="Worktree unavailable">The selected run has no verified owned checkout on this host. Its changes cannot be read.</EmptyState>}
       {result?.state === "baseline_unavailable" && <EmptyState title="Baseline unavailable">This legacy run has no recorded immutable implementation baseline. No comparison has been guessed.</EmptyState>}
@@ -55,7 +56,10 @@ export function RunChanges({ run }: { run: string }) {
       ]} />}
       {result?.state === "ready" && <>
         <DataTable label="Changed files" rows={result.files.map(file => ({ ...file, id: file.path }))} columns={[
-          { key: "status", label: "Status", render: file => <Pill tone="idle">{file.status}</Pill> },
+          { key: "status", label: "Status", render: file => {
+            const status = fileStatusWords[file.status] ?? { word: humanize(file.status), tone: "idle" as const };
+            return <Pill tone={status.tone}>{status.word}</Pill>;
+          } },
           { key: "path", label: "File", render: file => <Button size="sm" disabled={Boolean(readingPath)} onClick={() => void select(file.path)}>
             {readingPath === file.path ? "Reading…" : file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
           </Button> },

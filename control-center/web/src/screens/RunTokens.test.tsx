@@ -1,0 +1,25 @@
+import { render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { RunTokens } from "./RunTokens";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const group = (key: string, tokens: number, costMicrousd: number | null) =>
+  ({ key, label: key, track: "pipeline", tokens, input: tokens / 2, output: tokens / 2, cacheRead: 0, cacheWrite: 0, costMicrousd, unpriced: costMicrousd == null ? 1 : 0 });
+
+it("reads this run's usage by role, model and unit when opened", async () => {
+  const fetch = vi.fn(async (url: string) => Response.json(
+    url.includes("group=role") ? [group("architect", 3000, 1_500_000), group("hand", 1000, null)]
+      : url.includes("group=model") ? [group("strong-model", 4000, 1_500_000)] : [group("encoder", 4000, 1_500_000)]));
+  vi.stubGlobal("fetch", fetch);
+  render(<RunTokens run="demo-1" detail={{ run: { id: "demo-1", kind: "feature", title: "Export", status: "open", owned: true, progress: { closed: 0, total: 0 } }, units: [], tokens: 4000 }} />);
+  const roles = await screen.findByRole("table", { name: "Tokens by role" });
+  expect(within(roles).getByText("Architect")).toBeVisible();
+  expect(within(roles).getByText("Unpriced")).toBeVisible();
+  expect(screen.getByRole("table", { name: "Tokens by model" })).toHaveTextContent("strong-model");
+  expect(screen.getByRole("table", { name: "Tokens by unit" })).toHaveTextContent("encoder");
+  expect(screen.getByText("$1.50+")).toBeVisible();
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    "/api/v1/usage?group=role&run=demo-1", "/api/v1/usage?group=model&run=demo-1", "/api/v1/usage?group=unit&run=demo-1",
+  ]);
+});

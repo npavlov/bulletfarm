@@ -1,35 +1,31 @@
-import { isLocalOrigin } from "../api/localOrigin";
 import { useState } from "react";
-import { Banner, Button, Panel, Row, Stack } from "../design-system";
+import { isLocalOrigin } from "../api/localOrigin";
+import { Banner, Button, KeyValue, Panel, Row, Stack, Text, useToast } from "../design-system";
+import { runPath, runRequest } from "./runApi";
 
-export function RunTerminal({ id }: { id: string }) {
+/** A plain tmux window in the run's worktree, on the host only. Never served to another device. */
+export function RunTerminal({ id, worktree }: { id: string; worktree?: string }) {
   const local = isLocalOrigin(window.location.hostname);
   const [opening, setOpening] = useState(false);
-  const [error, setError] = useState("");
-  const [opened, setOpened] = useState(false);
+  const toast = useToast();
 
   async function open() {
     setOpening(true);
-    setError("");
-    setOpened(false);
     try {
-      const response = await fetch(`/api/v1/runs/${encodeURIComponent(id)}/terminal`, { method: "POST" });
-      if (!response.ok) {
-        const body: { message?: string } = await response.json();
-        throw new Error(body.message || "Could not open a terminal.");
-      }
-      setOpened(true);
+      await runRequest(runPath(id, "terminal"), { method: "POST" });
+      toast.show("ok", "Opened a terminal in the feature worktree on the host.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open a terminal.");
+      toast.show("bad", err instanceof Error ? err.message : "Could not open a terminal.");
     } finally {
       setOpening(false);
     }
   }
 
-  return <Panel title="Feature terminal"><Stack>
-    {local ? <Row><Button onClick={() => void open()} loading={opening}>Open host terminal</Button></Row>
-      : <Banner tone="idle">Open the panel on the host machine to use the feature terminal.</Banner>}
-    {opened && <Banner tone="idle">Opened the terminal in the selected feature worktree.</Banner>}
-    {error && <Banner tone="bad">{error}</Banner>}
+  return <Panel title="Terminal"><Stack>
+    {local ? <>
+      <Text variant="muted">Opens a tmux window in this run's worktree on the host machine.</Text>
+      {worktree && <KeyValue items={[{ label: "Worktree", value: worktree, data: true }]} />}
+      <Row><Button onClick={() => void open()} loading={opening}>Open terminal in worktree</Button></Row>
+    </> : <Banner tone="idle">Open the panel on the host machine to use the feature terminal.</Banner>}
   </Stack></Panel>;
 }

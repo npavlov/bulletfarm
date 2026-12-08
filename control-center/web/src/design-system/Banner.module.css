@@ -38,3 +38,16 @@
   flex: 1 1 16ch;
   min-width: 0;
 }
+
+.body {
+  display: flex;
+  flex: 1 1 16ch;
+  flex-direction: column;
+  gap: var(--bf-space-1);
+  min-width: 0;
+}
+
+.meta {
+  font-size: var(--bf-text-xs);
+  line-height: var(--bf-leading-tight);
+}

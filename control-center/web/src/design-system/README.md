@@ -77,7 +77,7 @@ row when it lands or changes.
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `Button` | tone: primary, secondary, danger, ghost · size: sm, md, lg · loading, disabled | One primary per view. Danger asks for confirmation through `ConfirmDialog`. | done |
+| `Button` | tone: primary, secondary, danger, ghost · size: sm, md, lg · loading, disabled · `href` | One primary per view. Danger asks for confirmation through `ConfirmDialog`. With `href` it is a call to action that navigates ("Open", "Review design", "Open draft"): a link with the button's look; external URLs open a new tab, show ↗ and say so; disabled or loading it renders as a disabled button. | done |
 | `IconButton` | same tones and sizes | Requires an accessible label. Icons come from `PixelIcon`. | done |
 | `Link` | inline, standalone | External links (explicit, or an absolute http(s) URL on another origin) open a new tab, show the host and say so. `javascript:`, `vbscript:` and `data:` URLs are refused and shown as text. Standalone is a full tap target on phones. | done |
 | `Menu` | trigger size sm, md, lg · tone ghost, secondary | Actions behind a "more" button. Arrows, Home and End move and skip disabled items; Escape and Tab close; choosing returns focus to the button. A danger item's label says what it destroys. | done |
@@ -104,7 +104,7 @@ row when it lands or changes.
 | `Stat` | — | One big figure with a label and unit. | done |
 | `Meter` | tone follows value | Budget used against its limit: within budget, close to limit from 80 %, over budget at 100 %. | done |
 | `SegmentBar` | — | A run's units as coloured segments plus a visible text summary. Idle segments have at least 3:1 contrast against the run card and panel backgrounds in both themes. | done |
-| `DataTable` | density: regular, compact · sortable columns | Numeric columns right-aligned in the data face. Scrolls inside itself; sort controls have 44 px touch targets. | done |
+| `DataTable` | density: regular, compact · sortable columns · column `hideBelow: "narrow"`, `align` · controlled `sort` · `toolbar` · `loading` · `emptyAction` · `rowHref` | Numeric columns right-aligned in the data face. Scrolls inside itself; sort controls have 44 px touch targets. `toolbar` sits above it (normally a `FilterBar`); `loading` shows a table `Skeleton`; `emptyAction` puts one action (Clear filters) beside the empty text; `rowHref` makes a click anywhere on the row outside its controls open it, while the row's title `Link` stays the keyboard target; `hideBelow` drops a column below 40rem. | done |
 | `KeyValue` | — | Label and value pairs: run details. | done |
 | `Chart` | kind: bar, stacked, line · height: sm, md, lg | Token spend over time, by role, by model. At most four series, coloured `--bf-chart-1…4` and distinguished by fill patterns, line dashes and marker shapes repeated in the legend; drawn at its real width; a hidden table carries the data. | done |
 | `Mono` | inline, block | Ids, paths, commands. Block has a copy button and scrolls inside itself. | done |
@@ -117,10 +117,12 @@ row when it lands or changes.
 | Component | Variants | Notes | Status |
 |---|---|---|---|
 | `AppShell` | — | Brand, native-link route navigation and content area. The workspace layout uses a desktop sidebar and a compact top bar on phones. | done |
-| `Tabs` | navigation (real links), primary, secondary | Navigation marks the current page; secondary tabs associate with their tabpanel and use arrow keys. Optional leading icons identify workspaces. | done |
+| `Tabs` | navigation (real links), primary, secondary · overflow: wrap, scroll | Navigation marks the current page; secondary tabs associate with their tabpanel and use arrow keys. Optional leading icons identify workspaces. `scroll` keeps many tabs on one line and scrolls the selected one into view. `TabPanel` is the view a tab shows, paired through `panelId`. | done |
 | `Panel` | plain, titled | The one container. No nested panels. | done |
 | `Stack`, `Row`, `Grid` | gap from space tokens | Layout primitives screens are allowed to use. | done |
-| `PageHeader` | — | Title in the display face, actions on the right. | done |
+| `PageHeader` | page · resource: `back`, `breadcrumb`, `status`, `meta`, `titleFace` text, `freshness` | Title in the display face, actions on the right. A resource page adds a ghost "← Runs" back button (named "Back to Runs"), a breadcrumb trail with the current page marked, a state `Pill` after the title, a muted meta line, a text-face title for long names, and the page's `Freshness`. | done |
+| `Text` | body, muted, small · as p, span, div | Prose in the text face: paragraphs, muted explanations, meta lines. Screens never write a raw `<p>`. | done |
+| `FilterBar` | search · filter controls · summary · Clear filters | Narrows the table under it. Wraps on narrow screens; the result count ("12 of 37 runs") is announced politely; Clear filters shows only while a filter is set. | done |
 | `Divider` | — | | done |
 | `EmptyState` | — | Says what will appear here and offers the first action. | done |
 
@@ -128,13 +130,15 @@ row when it lands or changes.
 
 | Component | Variants | Notes | Status |
 |---|---|---|---|
-| `Dialog` | dismissible | Escape, backdrop and Close can be locked while an action cannot be interrupted safely. | done |
+| `Dialog` | dismissible · size: md, lg | Escape, backdrop and Close can be locked while an action cannot be interrupted safely. `lg` for long forms such as the clarifying questions. A dialog whose primary button states the consequence is the confirmation; do not stack a `ConfirmDialog` on it. | done |
 | `ConfirmDialog` | regular, danger | Names the thing and the consequence; loading locks dismissal. | done |
 | `Toast` | tone: ok, bad, idle | Says what happened. Shown through `ToastProvider` and `useToast()`; failures stay until dismissed. | done |
-| `Banner` | tone: wait, bad, idle · focusOnChange | Persistent conditions; submission errors can receive focus and scroll into view when their message appears or changes. | done |
+| `Banner` | tone: wait, bad, idle · focusOnChange · next step: `title`, `meta` | Persistent conditions; submission errors can receive focus and scroll into view when their message appears or changes. With `title="Next"` and a `meta` line it is a run's "what happens next" strip: the sentence, who advances it and the last confirmed change. | done |
 | `Tooltip` | placement: top, bottom | Never the only place information lives. Describes its trigger through aria-describedby; shows on hover after a delay and on focus at once; Escape, blur and leaving hide it. | done |
 | `Loader` | inline, block | Pixel animation, stepped. | done |
 | `Skeleton` | line, card, table | For lists that load. A busy status named by its label; the shapes are hidden from screen readers and pulse in steps, still under reduced motion. | done |
+| `Timestamp` | — | A moment as relative words ("4 min ago") in a `<time>`, with the absolute time in a `Tooltip`. Focusable so the absolute time can be read from the keyboard. | done |
+| `Freshness` | live, refreshing, stale, offline · refresh | How fresh a page's data is ("Live · updated 14:02:31", "Stale since 14:01"), with the page's one "Refresh now". Sits in the `PageHeader`; stale data stays on screen. | done |
 
 ### Brand and product pieces
 
@@ -142,7 +146,7 @@ row when it lands or changes.
 |---|---|---|---|
 | `Logo` | mark, lockup, favicon | From `brand/`, parsed from the generated SVGs. The lockup's first word takes `--bf-text`, which reproduces both brand lockups. Never redrawn in a screen. | done |
 | `PixelIcon` | size: sm, md, lg | Named icons from `brand/` (track icons and interface icons). The legacy `witness` asset key has the generated accessible name Code Review. Colour from tokens. New icons are drawn on the 8 px grid in `brand/generate.py`. | done |
-| `RunCard` | — | One run in a list: type, title, id, source, crew, tokens, progress in words, current step, waiting owner, advance guidance, `Pill`, `SegmentBar`. | done |
+| `RunCard` | — | One run in a list: type, title, id, source, crew, tokens, progress in words, current step, waiting owner, advance guidance, `Pill`, `SegmentBar`. Empty next-action fields are left out, never shown blank. The runs list now uses `DataTable`; kept for the showcase screen. | done |
 | `RunTypeCard` | feature, AI Manual QA, Code Review · selected, disabled | An illustrated run-type choice with its purpose and result. Native button keyboard behavior; selection uses `aria-pressed` and a visible word. | done |
 | `PlanView` | hands, single agent, running, empty | The architect's plan: crew ("Architect + 3 hands" or "1 hand, whole spec"), budget, units in order with specialist, Tester, writable surface, dependencies, acceptance and security criteria and state, and what was not needed and why. | done |
 | `OrderCard` | review, QA | A configured automation: forge, repository, review filters or draft-to-ready QA trigger, `Switch`. | done |

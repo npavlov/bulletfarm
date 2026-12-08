@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { components } from "../api/schema";
+import { isLocalOrigin } from "../api/localOrigin";
+import {
+  Banner, Button, Freshness, Loader, Menu, Mono, PageHeader, Pill, Stack, TabPanel, Tabs, Text, Timestamp, useToast,
+  type MenuItem, type TabItem,
+} from "../design-system";
+import { AbortRunDialog } from "./AbortRun";
+import { ManualQA, QAReworkDialog, StartManualQADialog } from "./ManualQA";
+import { ReviewFeedback } from "./ReviewFeedback";
+import { ReworkDialog } from "./ReworkRun";
+import { RunChanges } from "./RunChanges";
+import { RunDesign } from "./RunDesign";
+import { RunEnvironment } from "./RunEnvironment";
+import { RunProgress } from "./RunProgress";
+import { AnswerQuestionsDialog, RunQuestions } from "./RunQuestions";
+import { QAResults, ReviewFindings } from "./RunResults";
+import { RunTerminal } from "./RunTerminal";
+import { RunTokens } from "./RunTokens";
+import { RunVerification } from "./RunVerification";
+import { runPath, runRequest } from "./runApi";
+import { runsListHref } from "./runPreferences";
+import { askerWord, hasQuestions, useRunQuestions } from "./runQuestionsData";
+import {
+  flowWord, kindWords, modeWord, nextStep, phaseWord, runPhase, runTitle, shortSha, type RunKind, type RunPhase,
+} from "./runWords";
+
+type Detail = components["schemas"]["RunDetail"];
+
+export type RunTab =
+  | "progress" | "questions" | "design" | "verification" | "changes" | "results" | "findings"
+  | "tokens" | "environment" | "qa" | "feedback" | "terminal";
+
+const tabLabels: Record<RunTab, string> = {
+  progress: "Progress",
+  questions: "Questions",
+  design: "Design & approval",
+  verification: "Verification",
+  changes: "Changed files",
+  results: "Results",
+  findings: "Findings",
+  tokens: "Tokens",
+  environment: "Local build",
+  qa: "QA",
+  feedback: "Draft & feedback",
+  terminal: "Terminal",
+};
+
+/** Polls one run's detail every 15 s while the page is visible. Stale data stays on screen when a read fails. */
+function useRunDetail(id: string) {
+  const [detail, setDetail] = useState<Detail>();
+  const [error, setError] = useState("");
+  const [lastRead, setLastRead] = useState<Date>();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    let busy = false;
+    let controller: AbortController | undefined;
+    async function read() {
+      if (!active || busy || document.hidden) return;
+      busy = true;
+      const current = new AbortController();
+      controller = current;
+      try {
+        const data = await runRequest<Detail>(runPath(id) + "?progressOnly=true", { signal: current.signal });
+        if (active && !current.signal.aborted) {
+          setDetail(data);
+          setLastRead(new Date());
+          setError("");
+        }
+      } catch (e) {
+        if (active && !current.signal.aborted) setError((e as Error).message || "Could not read this run.");
+      } finally {
+        if (controller === current) {
+          busy = false;
+          controller = undefined;
+        }
+      }
+    }
+    const onVisible = () => { if (!document.hidden) void read(); };
+    void read();
+    const timer = window.setInterval(() => void read(), 15_000);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [id, revision]);
+  const refresh = useCallback(() => setRevision(v => v + 1), []);
+  return { detail, error, lastRead, refresh };
+}
+
+function tabsFor(detail: Detail, questionsAsked: boolean, waitingQuestions: number): TabItem<RunTab>[] {
+  const kind = (detail.run.kind ?? "legacy") as RunKind;
+  const feature = kind === "feature";
+  const draft = feature && Boolean(detail.proposalUrl);
+  const pendingGates = (detail.gates ?? []).filter(gate => gate.controlId).length;
+  const findings = detail.review?.findings.length ?? 0;
+  const ids: (RunTab | false)[] = [
+    "progress",
+    feature && questionsAsked && "questions",
+    feature && detail.flow !== "direct" && "design",
+    (feature || kind === "qa") && "verification",
+    (feature || kind === "qa") && "changes",
+    kind === "qa" && "results",
+    kind === "review" && "findings",
+    kind !== "legacy" && "tokens",
+    feature && "environment",
+    draft && "qa",
+    draft && "feedback",
+    feature && isLocalOrigin(window.location.hostname) && "terminal",
+  ];
+  return ids.filter((tab): tab is RunTab => Boolean(tab)).map(tab => ({
+    id: tab,
+    label: tabLabels[tab],
+    ...(tab === "questions" && waitingQuestions > 0 ? { count: waitingQuestions } : {}),
+    ...(tab === "verification" && pendingGates > 0 ? { count: pendingGates } : {}),
+    ...(tab === "findings" && findings > 0 ? { count: findings } : {}),
+  }));
+}
+
+/** The tab that explains why a blocked run stopped. */
+function blockingTab(kind: RunKind): RunTab {
+  return kind === "qa" ? "results" : kind === "review" ? "findings" : "verification";
+}
+
+type Dialogs = "answer" | "rework" | "abort" | "start-qa" | "qa-rework" | undefined;
+
+/** One run: header with state and actions, the Next strip, and its tabs. */
+export function RunDetail({ id, view }: { id: string; view: string }) {
+  const toast = useToast();
+  const { detail, error, lastRead, refresh } = useRunDetail(id);
+  const kind = (detail?.run.kind ?? undefined) as RunKind | undefined;
+  const feature = kind === "feature";
+  const questions = useRunQuestions(feature ? id : "", detail?.phase);
+  const [dialog, setDialog] = useState<Dialogs>();
+  const base = "#/runs/" + encodeURIComponent(id);
+  const tabHref = (tab: RunTab) => tab === "progress" ? base : `${base}/${tab}`;
+  const listHref = runsListHref();
+
+  const known = Boolean(detail) && (!feature || questions.settled);
+  const waitingQuestions = questions.data?.state === "waiting" ? questions.data.questions.length : 0;
+  const tabs: TabItem<RunTab>[] = known && detail
+    ? tabsFor(detail, hasQuestions(questions.data), waitingQuestions)
+    : [{ id: "progress", label: tabLabels.progress }];
+  const requested = (view || "progress") as RunTab;
+  const current: RunTab = tabs.some(tab => tab.id === requested) ? requested : known ? "progress" : requested;
+
+  const title = detail ? runTitle(detail.run) : id;
+  const phase: RunPhase | undefined = detail ? runPhase(detail.run, detail) : undefined;
+  const state = phase ? phaseWord(phase) : undefined;
+  const next = detail ? nextStep(detail.run, detail, askerWord(questions.data)) : undefined;
+  const open = detail ? detail.run.status !== "closed" && phase !== "aborted" : false;
+  const qaFailed = kind === "qa" && Boolean(detail?.qa?.criteria?.some(c => c.result === "fail"));
+
+  function copyId() {
+    const done = () => toast.show("ok", `Copied run id ${id}.`);
+    const failed = () => toast.show("bad", `Could not copy the run id. It is ${id}.`);
+    if (!navigator.clipboard) { failed(); return; }
+    navigator.clipboard.writeText(id).then(done, failed);
+  }
+
+  // At most one primary, chosen by state; on the tab it points to, the tab's own panel holds the action.
+  const primary: ReactNode = (() => {
+    if (!detail || !phase) return null;
+    if (phase === "awaiting_answers") return <Button tone="primary" onClick={() => setDialog("answer")}>Answer questions</Button>;
+    if (phase === "awaiting_approval" && current !== "design") return <Button tone="primary" href={tabHref("design")}>Review design</Button>;
+    if (phase === "gate_decision" && current !== "verification") return <Button tone="primary" href={tabHref("verification")}>Resolve gate</Button>;
+    if (phase === "blocked" && kind && current !== blockingTab(kind)) return <Button tone="primary" href={tabHref(blockingTab(kind))}>Inspect</Button>;
+    if (feature && detail.proposalUrl && !open) return <Button tone="primary" href={detail.proposalUrl} external>Open draft</Button>;
+    if (qaFailed && detail.qa && !open) return <Button tone="primary" onClick={() => setDialog("qa-rework")}>Send failures to rework…</Button>;
+    if (kind === "review" && !open && (detail.review?.changeUrl || detail.run.sourceUrl)) {
+      return <Button tone="primary" href={detail.review?.changeUrl || detail.run.sourceUrl || ""} external>Open change</Button>;
+    }
+    return null;
+  })();
+  const secondary: ReactNode[] = [];
+  if (detail && feature && (phase === "blocked" || (detail.proposalUrl && !open))) {
+    secondary.push(<Button key="rework" onClick={() => setDialog("rework")}>Rework…</Button>);
+  }
+  if (detail && feature && detail.proposalUrl && !open) {
+    secondary.unshift(<Button key="qa" onClick={() => setDialog("start-qa")}>Start AI Manual QA…</Button>);
+  }
+  if (detail && kind === "qa" && detail.qa?.sourceRunId) {
+    secondary.push(<Button key="source" href={"#/runs/" + encodeURIComponent(detail.qa.sourceRunId)}>Open source feature</Button>);
+  }
+  const menu: MenuItem[] = [
+    { id: "copy", label: "Copy run id", icon: "copy", onSelect: copyId },
+    ...(feature && isLocalOrigin(window.location.hostname) && known ? [{ id: "terminal", label: "Open terminal tab", onSelect: () => { window.location.hash = tabHref("terminal").slice(1); } }] : []),
+    ...(open ? [{ id: "abort", label: "Abort run…", tone: "danger" as const, onSelect: () => setDialog("abort") }] : []),
+  ];
+
+  const meta = detail ? [
+    <span key="kind">{kindWords[kind ?? "legacy"]}</span>,
+    ...(feature && detail.flow ? [<span key="flow">{flowWord(detail.flow)}</span>] : []),
+    ...(feature && detail.flow !== "direct" && detail.mode ? [<span key="mode">{modeWord(detail.mode)}</span>] : []),
+    <Mono key="id">{id}</Mono>,
+    ...(detail.run.source ? [<span key="source">{detail.run.source}</span>] : []),
+    ...(detail.run.target ? [<span key="target">target {detail.run.target}{detail.baseCommit ? <> @ <Mono>{shortSha(detail.baseCommit)}</Mono></> : null}</span>] : []),
+  ].flatMap((item, index) => index === 0 ? [item] : [<span key={`dot-${index}`} aria-hidden="true">·</span>, item]) : <Mono>{id}</Mono>;
+
+  const strip = detail && next ? <Banner tone={next.tone} title="Next"
+    meta={<>Advances: {next.advancedBy}
+      {detail.nextAction?.lastTransitionAt || detail.run.nextAction?.lastTransitionAt ? <> · Last confirmed {state?.word.toLowerCase()}{" "}
+        <Timestamp value={(detail.nextAction?.lastTransitionAt || detail.run.nextAction?.lastTransitionAt) as string} /></> : null}</>}
+    action={next.yours && primary ? (phase === "awaiting_answers"
+      ? <Button size="sm" onClick={() => setDialog("answer")}>Answer questions</Button>
+      : phase === "awaiting_approval" && current !== "design" ? <Button size="sm" href={tabHref("design")}>Review design</Button>
+        : phase === "gate_decision" && current !== "verification" ? <Button size="sm" href={tabHref("verification")}>Resolve gate</Button>
+          : null) : undefined}>
+    {next.sentence}
+  </Banner> : null;
+
+  const panelId = (tab: RunTab) => `run-${id}-${tab}-panel`;
+  const done = () => { refresh(); questions.reload(); };
+  let content: ReactNode = null;
+  if (!detail) content = error ? null : <Loader label="Reading run" />;
+  else if (!known && current !== "progress") content = <Loader label="Reading run" />;
+  else if (current === "progress") content = <RunProgress detail={detail} tokensHref={kind !== "legacy" ? tabHref("tokens") : undefined} />;
+  else if (current === "questions") content = <RunQuestions run={id} questions={questions.data} onAnswered={result => { questions.setData(result); refresh(); }} />;
+  else if (current === "design") content = <RunDesign key={id} run={id} title={title} onChanged={refresh} />;
+  else if (current === "verification") content = <RunVerification key={id} run={id} detail={detail} onChange={refresh} />;
+  else if (current === "changes") content = <RunChanges key={id} run={id} />;
+  else if (current === "results") content = <QAResults detail={detail} />;
+  else if (current === "findings") content = <ReviewFindings key={id} detail={detail} />;
+  else if (current === "tokens") content = <RunTokens run={id} detail={detail} />;
+  else if (current === "environment") content = <RunEnvironment key={id} run={id} title={title} />;
+  else if (current === "qa") content = <ManualQA key={id} run={id} title={title} onRework={refresh} />;
+  else if (current === "feedback") content = <ReviewFeedback key={id} run={id} title={title} onStarted={refresh} />;
+  else if (current === "terminal") content = <RunTerminal key={id} id={id} />;
+
+  return <Stack gap={5}>
+    <PageHeader title={title} titleFace="text"
+      back={{ label: "Runs", href: listHref }}
+      breadcrumb={[{ label: "Runs", href: listHref }, ...(kind ? [{ label: kindWords[kind] }] : []), { label: title }]}
+      status={state ? <Pill tone={state.tone}>{state.word}</Pill> : undefined}
+      meta={meta}
+      freshness={detail || error ? <Freshness state={error ? (detail ? "stale" : "offline") : "live"} at={lastRead}
+        reason={error ? "the run could not be read" : undefined} onRefresh={refresh} /> : undefined}
+      actions={detail ? <>{primary}{secondary}<Menu label={`More actions for ${title}`} items={menu} tone="secondary" /></> : undefined} />
+    {error && <Banner tone="bad" action={<Button size="sm" onClick={refresh}>Retry</Button>}>
+      {detail ? "Showing the run as last read. " : ""}{error}
+    </Banner>}
+    {strip}
+    {(detail || !error) && <Stack gap={3}>
+      <Tabs label="Run views" variant="secondary" overflow="scroll" value={current} items={tabs} panelId={panelId}
+        onChange={tab => { window.location.hash = tabHref(tab).slice(1); }} />
+      <TabPanel id={panelId(current)}>{content}</TabPanel>
+    </Stack>}
+    {!detail && error && <Text variant="muted">Retry, or go back to the runs list.</Text>}
+    {dialog === "answer" && <AnswerQuestionsDialog run={id} questions={questions.data} onClose={() => setDialog(undefined)}
+      onAnswered={result => { questions.setData(result); refresh(); }} />}
+    {dialog === "rework" && detail && <ReworkDialog run={id} title={title} full={detail.flow !== "direct"} onClose={() => setDialog(undefined)} onStarted={done} />}
+    {dialog === "abort" && <AbortRunDialog id={id} title={title} onClose={() => setDialog(undefined)} onAborted={done} />}
+    {dialog === "start-qa" && <StartManualQADialog run={id} title={title} onClose={() => setDialog(undefined)} onStarted={done} />}
+    {dialog === "qa-rework" && detail?.qa && <QAReworkDialog report={detail.qa} title={detail.qa.sourceRunId} onClose={() => setDialog(undefined)} onDone={done} />}
+  </Stack>;
+}

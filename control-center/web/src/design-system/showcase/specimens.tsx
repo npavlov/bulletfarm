@@ -2,7 +2,7 @@
  * Every component in the states it can be in. The showcase renders each
  * specimen twice, in a Night and a Day scope. Example data only.
  */
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   AppShell,
   Banner,
@@ -15,11 +15,13 @@ import {
   Divider,
   EmptyState,
   Field,
+  Freshness,
   Grid,
   IconButton,
   KeyValue,
   Loader,
   Logo,
+  Menu,
   Meter,
   Mono,
   OrderCard,
@@ -37,6 +39,7 @@ import {
   Stack,
   Stat,
   Switch,
+  TabPanel,
   Tabs,
   TextField,
   ThemeToggle,
@@ -49,6 +52,7 @@ import { chartSpecimens } from "./specimens-chart";
 import { contentSpecimens } from "./specimens-content";
 import { feedbackMoreSpecimens } from "./specimens-feedback-more";
 import { productSpecimens } from "./specimens-product";
+import { runsSpecimens } from "./specimens-runs";
 
 export interface Specimen {
   name: string;
@@ -122,12 +126,53 @@ function OrderDemo() {
   );
 }
 
+function TabPanelDemo() {
+  const id = useId();
+  const [view, setView] = useState("plan");
+  return (
+    <Stack gap={2}>
+      <Tabs
+        label="Panel pairing"
+        variant="secondary"
+        value={view}
+        onChange={setView}
+        panelId={(tab) => `${id}-${tab}`}
+        items={[
+          { id: "plan", label: "Plan" },
+          { id: "units", label: "Units" },
+        ]}
+      />
+      <TabPanel id={`${id}-${view}`}>
+        <span>{view === "plan" ? "The plan, shown by its tab." : "The units, shown by their tab."}</span>
+      </TabPanel>
+    </Stack>
+  );
+}
+
 function DialogDemo() {
   const [open, setOpen] = useState(false);
+  const [large, setLarge] = useState(false);
   const [confirm, setConfirm] = useState(false);
   return (
     <Row>
       <Button onClick={() => setOpen(true)}>Open dialog</Button>
+      <Button onClick={() => setLarge(true)}>Open large dialog</Button>
+      <Dialog
+        open={large}
+        size="lg"
+        onClose={() => setLarge(false)}
+        title="ANSWER QUESTIONS"
+        actions={
+          <>
+            <Button onClick={() => setLarge(false)}>Cancel</Button>
+            <Button tone="primary" onClick={() => setLarge(false)}>
+              Submit answers
+            </Button>
+          </>
+        }
+      >
+        <TextField label="Question 1. Keep the 100-item limit when a filter is set?" type="multiline" rows={3} placeholder="Yes, keep it" />
+      </Dialog>
       <Button tone="danger" onClick={() => setConfirm(true)}>
         Abort run
       </Button>
@@ -189,7 +234,7 @@ const core: Specimen[] = [
   },
   {
     name: "Button",
-    note: "Tones primary, secondary, danger, ghost; sizes sm, md, lg; loading and disabled. One primary per view.",
+    note: "Tones primary, secondary, danger, ghost; sizes sm, md, lg; loading and disabled. One primary per view. With href it navigates and says so when it opens a new tab.",
     render: () => (
       <Stack>
         <Row>
@@ -210,6 +255,12 @@ const core: Specimen[] = [
         </Row>
         <Row>
           <Button>A long label that wraps onto a second line when the screen is narrow</Button>
+        </Row>
+        <Row>
+          <Button size="sm" href="#/runs/storefront-a91">Open</Button>
+          <Button size="sm" href="#/runs/storefront-a91/design">Review design</Button>
+          <Button tone="primary" href="https://example.invalid/storefront/pull/9">Open draft</Button>
+          <Button size="sm" href="#/runs" disabled>Open</Button>
         </Row>
       </Stack>
     ),
@@ -444,18 +495,28 @@ const core: Specimen[] = [
   },
   {
     name: "DataTable",
-    note: "Sortable columns, numbers right-aligned in the data face, compact density, empty state. Scrolls inside itself.",
+    note: "Sortable columns, numbers right-aligned in the data face, compact density, empty state with an action, a toolbar, loading, and a column hidden on phones. Scrolls inside itself.",
     render: () => (
       <Stack>
         <DataTable label="Units of run 0413" columns={unitColumns} rows={unitRows} />
         <DataTable label="Units, compact" columns={unitColumns} rows={unitRows.slice(0, 2)} density="compact" />
         <DataTable label="Units of a new run" columns={unitColumns} rows={[]} empty="No units yet: the plan is being written." />
+        <DataTable
+          label="Units, filtered"
+          columns={unitColumns.map((column) => (column.key === "tier" ? { ...column, hideBelow: "narrow" as const } : column))}
+          rows={[]}
+          density="compact"
+          toolbar={<Pill tone="idle">toolbar slot: a FilterBar</Pill>}
+          empty="No units match these filters."
+          emptyAction={<Button size="sm">Clear filters</Button>}
+        />
+        <DataTable label="Units loading" columns={unitColumns} rows={[]} loading />
       </Stack>
     ),
   },
   {
     name: "Tabs",
-    note: "Primary for the app's sections, secondary inside a view. Arrow keys move between tabs.",
+    note: "Primary for the app's sections, secondary inside a view, scroll for many run views on one line. Arrow keys move between tabs.",
     render: () => (
       <Stack>
         <Tabs
@@ -478,6 +539,25 @@ const core: Specimen[] = [
             { id: "tokens", label: "Tokens" },
           ]}
         />
+        <Tabs
+          label="Run storefront-a91"
+          variant="secondary"
+          overflow="scroll"
+          defaultValue="verification"
+          items={[
+            { id: "progress", label: "Progress" },
+            { id: "questions", label: "Questions", count: 3 },
+            { id: "design", label: "Design & approval" },
+            { id: "verification", label: "Verification", count: 1 },
+            { id: "changes", label: "Changed files" },
+            { id: "tokens", label: "Tokens" },
+            { id: "environment", label: "Local build" },
+            { id: "qa", label: "QA" },
+            { id: "feedback", label: "Draft & feedback" },
+            { id: "terminal", label: "Terminal" },
+          ]}
+        />
+        <TabPanelDemo />
       </Stack>
     ),
   },
@@ -497,8 +577,27 @@ const core: Specimen[] = [
   },
   {
     name: "PageHeader",
-    note: "The view's title in the display face, its actions on the right.",
-    render: () => <PageHeader title="RUNS" actions={<Button tone="primary">Dispatch spec</Button>} />,
+    note: "The view's title in the display face, its actions on the right. A resource adds back, a trail, its state, a meta line and freshness.",
+    render: () => (
+      <Stack gap={5}>
+        <PageHeader title="RUNS" actions={<Button tone="primary">Dispatch spec</Button>} />
+        <PageHeader
+          title="checkout-coupons"
+          titleFace="text"
+          back={{ label: "Runs", href: "#/runs" }}
+          breadcrumb={[{ label: "Runs", href: "#/runs" }, { label: "Feature" }, { label: "checkout-coupons" }]}
+          status={<Pill tone="wait">Awaiting approval</Pill>}
+          meta={<span>Feature · Full · Manual approval · storefront-a91 · specs/checkout-coupons · target main @ f0d67ba</span>}
+          freshness={<Freshness state="live" at={new Date("2026-12-08T14:02:31")} onRefresh={() => undefined} />}
+          actions={
+            <>
+              <Button tone="primary" href="#/runs/storefront-a91/design">Review design</Button>
+              <Menu label="More actions for checkout-coupons" items={[{ id: "abort", label: "Abort run…", tone: "danger", onSelect: () => undefined }]} />
+            </>
+          }
+        />
+      </Stack>
+    ),
   },
   {
     name: "Stack, Row, Grid, Divider",
@@ -548,13 +647,19 @@ const core: Specimen[] = [
   },
   {
     name: "Banner",
-    note: "A standing condition: wait, bad, idle. Events that pass are toasts.",
+    note: "A standing condition: wait, bad, idle. Events that pass are toasts. With a title and meta line it is a run's Next strip.",
     render: () => (
       <Stack>
         <Banner tone="idle">Connected from another device. The terminal is available on the host only.</Banner>
         <Banner tone="wait">Daily budget is 85% used.</Banner>
         <Banner tone="bad" action={<Button size="sm">Retry</Button>}>
           The supervisor is not running. Start it with gc start.
+        </Banner>
+        <Banner tone="wait" title="Next" meta="Advances: You: approve it or send it back · Last confirmed 4 min ago" action={<Button size="sm">Review design</Button>}>
+          The reviewed design waits for your approval.
+        </Banner>
+        <Banner tone="idle" title="Next" meta="Advances: Architect">
+          The Architect is writing the design.
         </Banner>
       </Stack>
     ),
@@ -573,7 +678,7 @@ const core: Specimen[] = [
   },
   {
     name: "Dialog, ConfirmDialog",
-    note: "A modal window; the confirm dialog names the thing and the consequence. Escape closes.",
+    note: "A modal window in md or lg; the confirm dialog names the thing and the consequence. Escape closes.",
     render: () => <DialogDemo />,
   },
   {
@@ -672,6 +777,7 @@ const added: Specimen[] = [
   ...contentSpecimens,
   ...chartSpecimens,
   ...productSpecimens,
+  ...runsSpecimens,
 ];
 
 /** Where each added specimen sits: after the named one, so the page reads by group. */
@@ -688,6 +794,10 @@ const placeAfter: Record<string, string> = {
   PlanView: "RunCard",
   PairDevice: "OrderCard",
   DeviceRow: "PairDevice",
+  Text: "PageHeader",
+  FilterBar: "Text",
+  Timestamp: "Skeleton",
+  Freshness: "Timestamp",
 };
 
 function arrange(base: Specimen[], extra: Specimen[]): Specimen[] {

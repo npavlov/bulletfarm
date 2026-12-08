@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { PixelIcon, type PixelIconName } from "./PixelIcon";
 import { Count } from "./Count";
 import { nextIndex, useControllable } from "./internal";
@@ -31,6 +31,25 @@ export interface TabsProps<T extends string = string> {
   panelId?: (id: T) => string;
   /** Builds each tab's own id. Default: derived from panelId. */
   tabId?: (id: T) => string;
+  /** `scroll` keeps many tabs on one line, scrolling sideways; the selected tab scrolls into view. Default `wrap`. */
+  overflow?: "wrap" | "scroll";
+}
+
+export interface TabPanelProps {
+  /** The panel's id: the value `panelId` gives its tab. */
+  id: string;
+  /** The id of the tab that shows it. Default: `${id}-tab`, as Tabs derives it. */
+  tabId?: string;
+  children: ReactNode;
+}
+
+/** The view a tab shows. Pairs with Tabs through `panelId`. */
+export function TabPanel({ id, tabId, children }: TabPanelProps) {
+  return (
+    <div role="tabpanel" id={id} aria-labelledby={tabId ?? `${id}-tab`} className={styles.panel}>
+      {children}
+    </div>
+  );
 }
 
 /** Moves between views. Arrow keys move between tabs; the focused tab is shown. */
@@ -44,16 +63,23 @@ export function Tabs<T extends string = string>({
   onChange,
   panelId,
   tabId,
+  overflow = "wrap",
 }: TabsProps<T>) {
   const first = items[0]?.id;
   const [selected, setSelected] = useControllable<T | undefined>(value, defaultValue ?? first, (id) => {
     if (id !== undefined) onChange?.(id);
   });
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const selectedIndex = items.findIndex((item) => item.id === selected);
+
+  useEffect(() => {
+    if (overflow !== "scroll" || selectedIndex < 0) return;
+    refs.current[selectedIndex]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [overflow, selectedIndex]);
 
   if (variant === "navigation") {
     return (
-      <div className={styles.list} data-variant={variant}>
+      <div className={styles.list} data-variant={variant} data-overflow={overflow}>
         {items.map((item) => (
           <a key={item.id} href={href?.(item.id)} className={styles.tab} aria-current={item.id === selected ? "page" : undefined}
             onClick={onChange ? (event) => {
@@ -80,7 +106,7 @@ export function Tabs<T extends string = string>({
   }
 
   return (
-    <div role="tablist" aria-label={label} className={styles.list} data-variant={variant}>
+    <div role="tablist" aria-label={label} className={styles.list} data-variant={variant} data-overflow={overflow}>
       {items.map((item, index) => {
         const isSelected = item.id === selected;
         return (

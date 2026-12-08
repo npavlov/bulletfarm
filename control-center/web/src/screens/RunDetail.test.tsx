@@ -1,0 +1,196 @@
+import { act, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useEffect, useState } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { renderWithToasts } from "../test/render";
+import { RunDetail } from "./RunDetail";
+import { RUNS_VIEW_STORAGE_KEY } from "./runPreferences";
+
+/** Re-renders the run view from the hash, as App does. */
+function Harness() {
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  const [, , id = "", view = "progress"] = hash.replace(/^#/, "").split("/");
+  return <RunDetail key={id} id={id} view={view} />;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+const feature = {
+  id: "expens-a91", kind: "feature", title: "Feature: invoice-export-csv", status: "open", owned: true, progress: { closed: 0, total: 0 },
+  source: "specs/invoice-export-csv", target: "main", createdAt: "2026-12-08T09:00:00Z",
+};
+const approval = {
+  run: feature, units: [], flow: "full", mode: "manual", phase: "awaiting_approval", baseCommit: "f0d67ba0123456789",
+  nextAction: { state: "waiting", currentStep: "Design approval", waitingFor: "Operator approval of the reviewed design",
+    advanceBy: "Operator: approve the design or send it back", lastTransition: "Recorded state: Awaiting approval", lastTransitionAt: new Date(Date.now() - 4 * 60_000).toISOString() },
+};
+const askedQuestions = { run_id: "expens-a91", phase: "planning", flow: "full", mode: "ask", state: "answered", role: "architect", path: "q.md",
+  questions: [{ id: "q1", question: "Keep the limit?", why: "Paging.", default: "Yes", answer: "Yes", answer_source: "default" }] };
+
+function stub(detail: object, extra?: (url: string, init?: RequestInit) => Response | undefined) {
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => extra?.(url, init)
+    ?? (url.endsWith("/questions") ? Response.json(askedQuestions) : Response.json(detail)));
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+it("heads the run with a back control to the list as it was left, a trail, its state and a meta line", async () => {
+  window.localStorage.setItem(RUNS_VIEW_STORAGE_KEY, "tab=active&type=feature");
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub(approval);
+  renderWithToasts(<Harness />);
+  expect(await screen.findByRole("heading", { level: 1, name: "invoice-export-csv" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Back to Runs" })).toHaveAttribute("href", "#/runs?tab=active&type=feature");
+  const trail = screen.getByRole("navigation", { name: "Breadcrumb" });
+  expect(within(trail).getByRole("link", { name: "Runs" })).toHaveAttribute("href", "#/runs?tab=active&type=feature");
+  expect(within(trail).getByText("invoice-export-csv")).toHaveAttribute("aria-current", "page");
+  expect(screen.getAllByText("Awaiting approval")[0]).toHaveAttribute("data-tone", "wait");
+  expect(screen.getAllByText("Manual approval")[0]).toBeVisible();
+  expect(screen.getAllByText("expens-a91")[0]?.tagName).toBe("CODE");
+  expect(screen.getByText(/target main/)).toHaveTextContent("target main @ f0d67ba");
+  expect(screen.queryByText(/awaiting_approval/)).toBeNull();
+});
+
+it("states what happens next and offers the operator's step in the header and the Next strip", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub(approval);
+  renderWithToasts(<Harness />);
+  const strip = await screen.findByText("The reviewed design waits for your approval.");
+  const banner = strip.closest("[role=status]") as HTMLElement;
+  expect(banner).toHaveTextContent("Next");
+  expect(banner).toHaveTextContent("Advances: You: approve it or send it back to the Architect");
+  expect(banner).toHaveTextContent(/Last confirmed awaiting approval 4 min ago/);
+  expect(within(banner).getByRole("link", { name: "Review design" })).toHaveAttribute("href", "#/runs/expens-a91/design");
+  const reviews = screen.getAllByRole("link", { name: "Review design" });
+  expect(reviews).toHaveLength(2);
+  expect(reviews[0]).toHaveAttribute("data-tone", "primary");
+  expect(screen.queryByText(/Gas City confirms/)).toBeNull();
+});
+
+it("shows only the tabs whose data exists for a feature, in a fixed order", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub({ ...approval, proposalUrl: "https://github.com/example/widgets/pull/9", gates: [
+    { id: "g1", step: "test", unit: "api", attempt: 2, status: "open", controlId: "iteration-2" },
+  ] });
+  renderWithToasts(<Harness />);
+  const tabs = await screen.findByRole("tablist", { name: "Run views" });
+  await vi.waitFor(() => expect(within(tabs).getAllByRole("tab").length).toBeGreaterThan(1));
+  expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual([
+    "Progress", "Questions", "Design & approval", "Verification1", "Changed files", "Tokens", "Local build", "QA", "Draft & feedback", "Terminal",
+  ]);
+});
+
+it("hides design and draft tabs for a direct run and falls back to Progress for a tab it does not have", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91/design");
+  stub({ ...approval, flow: "direct", phase: "implementing", nextAction: undefined }, url => url.endsWith("/questions")
+    ? Response.json({ ...askedQuestions, state: "none", questions: [] }) : undefined);
+  renderWithToasts(<Harness />);
+  expect(await screen.findByRole("tab", { name: "Progress", selected: true })).toBeVisible();
+  await vi.waitFor(() => expect(screen.getByRole("tab", { name: "Verification" })).toBeVisible());
+  expect(screen.queryByRole("tab", { name: /Design/ })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Questions" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "QA" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Units" })).toBeVisible();
+  expect(screen.getByText("Solo is implementing the spec.")).toBeVisible();
+});
+
+it("keeps old bookmarks: changes opens Changed files", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91/changes");
+  stub(approval, url => url.endsWith("/changes") ? Response.json({ runId: "expens-a91", state: "empty", baseCommit: "abc", worktree: "/tmp/w", files: [] }) : undefined);
+  renderWithToasts(<Harness />);
+  expect(await screen.findByRole("tab", { name: "Changed files", selected: true })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "No changes" })).toBeVisible();
+});
+
+it("switches tabs through the URL and resolves a pending gate from the header", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub({ ...approval, phase: "implementing", nextAction: { ...approval.nextAction, currentStep: "Gate test", state: "waiting" }, gates: [
+    { id: "g1", step: "test", unit: "sync-api", attempt: 2, status: "open", controlId: "iteration-2" },
+  ] });
+  renderWithToasts(<Harness />);
+  expect(await screen.findByText('The test gate for unit sync-api stopped at attempt 2 and waits for you.')).toBeVisible();
+  expect(screen.getAllByText("Gate decision")[0]).toHaveAttribute("data-tone", "bad");
+  await user.click(screen.getAllByRole("link", { name: "Resolve gate" })[0] as HTMLElement);
+  expect(window.location.hash).toBe("#/runs/expens-a91/verification");
+  expect(await screen.findByRole("tab", { name: "Verification 1", selected: true })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Resolve gate" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Retry gate…" })).toBeVisible();
+});
+
+it("answers questions from the header and moves the run on", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const waiting = { ...askedQuestions, state: "waiting", questions: [{ id: "q1", question: "Keep the limit?", why: "Paging.", default: "Yes" }] };
+  const fetch = stub({ ...approval, phase: "awaiting_answers", nextAction: { ...approval.nextAction, currentStep: "Clarifying questions" } }, url =>
+    url.endsWith("/answers") ? Response.json({ ...waiting, state: "answered" }) : url.endsWith("/questions") ? Response.json(waiting) : undefined);
+  renderWithToasts(<Harness />);
+  expect(await screen.findByText("The Architect asked clarifying questions and waits for your answers.")).toBeVisible();
+  await vi.waitFor(() => expect(screen.getByRole("tab", { name: "Questions 1" })).toBeVisible());
+  await user.click(screen.getAllByRole("button", { name: "Answer questions" })[0] as HTMLElement);
+  await user.click(within(screen.getByRole("dialog", { name: "Answer questions" })).getByRole("button", { name: "Accept all defaults" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/expens-a91/answers", expect.objectContaining({ method: "POST" }));
+  expect(await screen.findByText("Answers sent. The Architect continues.")).toBeVisible();
+});
+
+it("aborts from the More menu only after naming the run and what is kept", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const fetch = stub(approval, (_url, init) => init?.method === "POST" ? Response.json({ runId: "expens-a91", track: "pipeline", stoppedSessions: [], retainedWorktrees: [] }) : undefined);
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("button", { name: "More actions for invoice-export-csv" }));
+  await user.click(screen.getByRole("menuitem", { name: "Abort run…" }));
+  const dialog = screen.getByRole("dialog", { name: "Abort this run?" });
+  expect(dialog).toHaveTextContent("Abort invoice-export-csv?");
+  expect(dialog).toHaveTextContent(/are kept/);
+  await user.click(within(dialog).getByRole("button", { name: "Abort run" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/expens-a91/abort", { method: "POST" });
+  expect(await screen.findByText("Aborted invoice-export-csv.")).toBeVisible();
+});
+
+it("offers the draft, QA and rework for a harvested feature, each confirming first", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const fetch = stub({ ...approval, run: { ...feature, status: "closed" }, phase: "draft", proposalUrl: "https://github.com/example/widgets/pull/9",
+    nextAction: { state: "completed", currentStep: "Draft", waitingFor: "", advanceBy: "" } });
+  renderWithToasts(<Harness />);
+  expect(await screen.findByRole("link", { name: /Open draft/ })).toHaveAttribute("href", "https://github.com/example/widgets/pull/9");
+  expect(screen.getAllByText("Harvested")[0]).toHaveAttribute("data-tone", "ok");
+  expect(screen.getByText("Finished. The draft pull or merge request is published.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "More actions for invoice-export-csv" }));
+  expect(screen.queryByRole("menuitem", { name: "Abort run…" })).toBeNull();
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("button", { name: "Start AI Manual QA…" }));
+  expect(screen.getByRole("dialog", { name: "Start AI Manual QA?" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Rework…" }));
+  expect(screen.getByRole("dialog", { name: "Rework" })).toBeVisible();
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+});
+
+it("keeps the last read run on screen, marked stale, when a refresh fails", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  let fail = false;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => fail ? Response.json({ message: "Service unavailable" }, { status: 503 })
+    : Response.json(url.endsWith("/questions") ? askedQuestions : approval)));
+  renderWithToasts(<Harness />);
+  await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+  expect(screen.getByRole("heading", { level: 1, name: "invoice-export-csv" })).toBeVisible();
+  fail = true;
+  await act(async () => { vi.advanceTimersByTime(15_000); });
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.getByRole("alert")).toHaveTextContent("Showing the run as last read. Service unavailable");
+  expect(screen.getByText(/^Stale since/)).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Units" })).toBeVisible();
+});

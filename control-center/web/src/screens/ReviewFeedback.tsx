@@ -1,68 +1,84 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
-import { Banner, Button, Checkbox, KeyValue, Link, Panel, Stack } from "../design-system";
+import {
+  Banner, Button, Checkbox, ConfirmDialog, EmptyState, KeyValue, Link, Loader, Mono, Panel, Stack, Text, useToast,
+} from "../design-system";
+import { postJson, runPath, runRequest } from "./runApi";
+import { shortSha } from "./runWords";
 
 type Feedback = components["schemas"]["ReviewFeedback"];
+type Comment = Feedback["comments"][number];
 
-export function ReviewFeedback({ run, onStarted }: { run: string; onStarted(): void }) {
+function where(comment: Comment): string {
+  return [comment.author, [comment.path, comment.line].filter(Boolean).join(":"), comment.resolved && "Resolved", comment.outdated && "Outdated"]
+    .filter(Boolean).join(" · ");
+}
+
+/** The published draft and its review comments, read when the tab opens: the Draft & feedback tab. */
+export function ReviewFeedback({ run, title = run, onStarted }: { run: string; title?: string; onStarted(): void }) {
+  const toast = useToast();
   const [review, setReview] = useState<Feedback>();
   const [selected, setSelected] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const route = `/api/v1/runs/${encodeURIComponent(run)}/review-feedback`;
+  const [confirming, setConfirming] = useState(false);
+  const [dialogError, setDialogError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const route = runPath(run, "review-feedback");
 
-  async function read() {
-    setBusy(true);
+  useEffect(() => {
+    const controller = new AbortController();
     setError("");
-    setReview(undefined);
-    setSelected([]);
-    try {
-      const response = await fetch(route);
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.message || "Could not read review comments.");
-      setReview(body);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+    runRequest<Feedback>(route, { signal: controller.signal })
+      .then(body => { if (!controller.signal.aborted) { setReview(body); setSelected([]); } })
+      .catch((e: Error) => { if (!controller.signal.aborted && e.name !== "AbortError") setError(e.message); });
+    return () => controller.abort();
+  }, [route, revision]);
 
   async function apply() {
     if (!review || !selected.length) return;
     setBusy(true);
-    setError("");
+    setDialogError("");
     try {
-      const response = await fetch(route, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshot: review.snapshot, comments: selected }),
-      });
-      if (!response.ok) {
-        const body = await response.json();
-        throw new Error(body.message || "Could not schedule the selected comments.");
-      }
+      await runRequest(route, postJson({ snapshot: review.snapshot, comments: selected }));
+      toast.show("ok", `${selected.length === 1 ? "One comment" : `${selected.length} comments`} sent to rework for ${title}.`);
+      setConfirming(false);
       onStarted();
     } catch (e) {
-      setError((e as Error).message);
+      setDialogError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
 
-  return <Panel title="Review comments"><Stack>
-    <Button onClick={read} disabled={busy}>{review ? "Refresh comments" : "Read review comments"}</Button>
-    {error && <Banner tone="bad">{error}</Banner>}
+  const chosen = review?.comments.filter(comment => selected.includes(comment.id)) ?? [];
+  return <Panel title="Draft & feedback" actions={review && review.comments.length > 0
+    ? <Button size="sm" disabled={busy || !selected.length} onClick={() => { setDialogError(""); setConfirming(true); }}>Address selected comments…</Button>
+    : undefined}><Stack>
+    {error && <Banner tone="bad" action={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry</Button>}>{error}</Banner>}
+    {!review && !error && <Loader label="Reading review comments" />}
     {review && <>
       <KeyValue items={[
-        { label: "Change", value: <Link href={review.changeUrl}>{review.changeUrl}</Link> },
-        { label: "Revision", value: review.headSha, data: true },
+        { label: "Draft", value: <Link href={review.changeUrl}>{review.changeUrl}</Link> },
+        { label: "Revision", value: <Mono>{shortSha(review.headSha)}</Mono>, data: true },
       ]} />
-      {review.comments.length === 0 && <Banner tone="idle">No review comments on this change.</Banner>}
-      {review.comments.map(comment => <Checkbox key={comment.id} label={comment.body}
-        hint={[comment.author, [comment.path, comment.line].filter(Boolean).join(":"), comment.resolved && "Resolved", comment.outdated && "Outdated"].filter(Boolean).join(" · ")}
-        checked={selected.includes(comment.id)} disabled={busy}
-        onChange={checked => setSelected(current => checked ? [...current, comment.id] : current.filter(id => id !== comment.id))} />)}
-      {review.comments.length > 0 && <Button disabled={busy || !selected.length} onClick={apply}>Address selected comments</Button>}
+      {review.comments.length === 0
+        ? <EmptyState title="No comments" headingLevel={3}>Review comments on the draft appear here, ready to send to rework.</EmptyState>
+        : <>
+          <Text variant="muted">Choose the comments the run should address. Only the chosen ones go to rework.</Text>
+          {review.comments.map(comment => <Checkbox key={comment.id} label={comment.body} hint={where(comment)}
+            checked={selected.includes(comment.id)} disabled={busy}
+            onChange={checked => setSelected(current => checked ? [...current, comment.id] : current.filter(id => id !== comment.id))} />)}
+        </>}
     </>}
-  </Stack></Panel>;
+  </Stack>
+    {confirming && <ConfirmDialog open title="Address comments?" confirmLabel="Send to rework" loading={busy}
+      onCancel={() => { if (!busy) setConfirming(false); }} onConfirm={() => void apply()}>
+      <Stack>
+        <Text>{title} returns to implementation to address {chosen.length === 1 ? "this comment" : `these ${chosen.length} comments`}. This spends tokens.</Text>
+        {chosen.map(comment => <Text key={comment.id} variant="small">{comment.body}</Text>)}
+        {dialogError && <Banner tone="bad" focusOnChange>{dialogError}</Banner>}
+      </Stack>
+    </ConfirmDialog>}
+  </Panel>;
 }

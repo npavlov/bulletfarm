@@ -1,0 +1,49 @@
+import { useState } from "react";
+import type { components } from "../api/schema";
+import { Button, DataTable, EmptyState, KeyValue, LogView, Panel, Pill, Stack, Text, type StateTone } from "../design-system";
+import { QAReportDetail } from "./ManualQA";
+import { humanize, verdictWord } from "./runWords";
+
+type Detail = components["schemas"]["RunDetail"];
+type Finding = NonNullable<Detail["review"]>["findings"][number];
+
+/** A QA run's plan, criteria and evidence, failed rows first: the Results tab. */
+export function QAResults({ detail }: { detail: Detail }) {
+  const report = detail.qa;
+  if (!report) return <EmptyState title="No QA report yet">The plan, each criterion's result and its evidence appear here as the QA agent records them.</EmptyState>;
+  return <Panel title="Results"><QAReportDetail report={report} /></Panel>;
+}
+
+const severityTone: Record<string, StateTone> = { critical: "bad", high: "bad", medium: "wait", low: "idle", info: "idle" };
+
+function findingId(finding: Finding, index: number): string {
+  return `${finding.path ?? ""}:${finding.line ?? ""}:${index}`;
+}
+
+/** Code Review's verified findings; choosing one shows its evidence and fix: the Findings tab. */
+export function ReviewFindings({ detail }: { detail: Detail }) {
+  const review = detail.review;
+  const findings = review?.findings ?? [];
+  const [selected, setSelected] = useState(() => (findings.length ? findingId(findings[0] as Finding, 0) : ""));
+  if (!review) return <EmptyState title="No review yet">Verified findings appear here once the reviewers and the final verification finish.</EmptyState>;
+  const rows = findings.map((finding, index) => ({ ...finding, id: findingId(finding, index), location: `${finding.path || "Summary"}:${finding.line || "—"}` }));
+  const shown = rows.find(row => row.id === selected);
+  return <Panel title="Findings"><Stack>
+    <KeyValue items={[
+      ...(review.verdict ? [{ label: "Verdict", value: verdictWord(review.verdict) }] : []),
+      ...(review.posted != null ? [{ label: "Publication", value: review.posted ? "Posted to the forge" : "Report only" }] : []),
+      ...(review.lanes.length ? [{ label: "Review lanes", value: review.lanes.map(humanize).join(", ") }] : []),
+    ]} />
+    {rows.length === 0
+      ? <Text variant="muted">No verified findings on this revision.</Text>
+      : <DataTable label="Verified findings" rows={rows} columns={[
+        { key: "location", label: "Location" },
+        { key: "severity", label: "Severity", render: f => <Pill tone={severityTone[f.severity.toLowerCase()] ?? "idle"}>{humanize(f.severity)}</Pill> },
+        { key: "confidence", label: "Confidence", render: f => humanize(f.confidence) },
+        { key: "claim", label: "Finding" },
+        { key: "details", label: "Evidence", render: f => f.id === selected ? "Shown below"
+          : <Button size="sm" tone="ghost" onClick={() => setSelected(f.id)}>Show evidence</Button> },
+      ]} />}
+    {shown && <LogView label={shown.claim} wrap maxLines={12} lines={["Evidence: " + shown.evidence, "Suggested fix: " + shown.suggestedFix]} />}
+  </Stack></Panel>;
+}

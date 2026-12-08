@@ -1,0 +1,33 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--bf-space-3);
+  min-width: 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--bf-space-3);
+  min-width: 0;
+}
+
+.search {
+  flex: 1 1 var(--bf-column-md);
+  min-width: 0;
+}
+
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2);
+}
+
+.summary {
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+}

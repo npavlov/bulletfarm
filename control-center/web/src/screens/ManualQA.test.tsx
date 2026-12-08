@@ -1,52 +1,58 @@
-import { render, screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
+import { renderWithToasts } from "../test/render";
 import { ManualQA } from "./ManualQA";
 
 afterEach(() => vi.unstubAllGlobals());
-it("starts QA only on request and shows the observed criteria on refresh", async () => {
+
+it("starts QA only after confirming its cost, then lists the running report", async () => {
   const report = { sourceRunId: "demo-1", qaRunId: "demo-qa", headSha: "a".repeat(40), state: "running" };
-  let state = "new";
-  const fetch = vi.fn(async (_url: string, opts: RequestInit) => {
-    if (opts.method === "POST") { state = "running"; return Response.json(report); }
-    const reports = state === "new" ? [] : state === "running" ? [report] : [{ ...report, state: "done",
-      criteria: [{ scenario_id: "returns-item", criterion: "Returns an item", result: "pass", action: "GET /item", evidence: "Received the saved item." }] }];
-    return Response.json({ sourceRunId: "demo-1", reports });
+  let started = false;
+  const fetch = vi.fn(async (_url: string, opts?: RequestInit) => {
+    if (opts?.method === "POST") { started = true; return Response.json(report); }
+    return Response.json({ sourceRunId: "demo-1", reports: started ? [report] : [] });
   });
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  render(<ManualQA run="demo-1" />);
-  await screen.findByRole("button", { name: "Start Manual QA" });
-  expect(fetch.mock.calls.every(([, opt]) => opt.method !== "POST")).toBe(true);
-  await user.click(screen.getByRole("button", { name: "Start Manual QA" }));
-  expect(await screen.findByText("running")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Start Manual QA" })).toBeDisabled();
-  state = "done";
-  await user.click(screen.getByRole("button", { name: "Refresh QA" }));
-  expect(await screen.findByText("Received the saved item.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Start Manual QA" })).toBeEnabled();
+  renderWithToasts(<ManualQA run="demo-1" title="Export records" />);
+  expect(await screen.findByRole("heading", { name: "No QA reports" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Start AI Manual QA…" }));
+  expect(fetch.mock.calls.every(([, opt]) => opt?.method !== "POST")).toBe(true);
+  expect(screen.getByRole("dialog", { name: "Start AI Manual QA?" })).toHaveTextContent(/spends tokens/);
+  await user.click(screen.getByRole("button", { name: "Start QA" }));
+  expect(await screen.findByText("AI Manual QA of Export records started as run demo-qa.")).toBeVisible();
+  const reports = await screen.findByRole("region", { name: "QA reports" });
+  expect(await within(reports).findByText("Testing")).toHaveAttribute("data-tone", "wait");
+  expect(screen.getByRole("button", { name: "Start AI Manual QA…" })).toBeDisabled();
 });
 
-it("sends the failed criteria, revision and observations to the source run's rework action", async () => {
+it("sends the failed criteria, revision and observations to the source run's rework after showing the note", async () => {
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
     if (url.endsWith("/rework") && options?.method === "POST") return Response.json({ state: "rework" });
     return Response.json({ sourceRunId: "demo-1", reports: [{ qaRunId: "demo-qa", headSha: "a".repeat(40),
       sourceRunId: "demo-1", state: "done", criteria: [
-        { scenario_id: "saves-item", criterion: "Saves the item", result: "fail", action: "GET /item", evidence: "Response was empty." },
         { scenario_id: "shows-help", criterion: "Shows help", result: "pass", action: "GET /help", evidence: "Help was displayed." },
+        { scenario_id: "saves-item", criterion: "Saves the item", result: "fail", action: "GET /item", evidence: "Response was empty." },
       ] }] });
   });
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  render(<ManualQA run="demo-1" />);
-  await user.click(await screen.findByRole("button", { name: "Send failed criteria to rework" }));
+  renderWithToasts(<ManualQA run="demo-1" title="Export records" />);
+  const results = await screen.findByRole("region", { name: "QA acceptance results" });
+  // Failed criteria come first.
+  expect(within(results).getAllByRole("row")[1]).toHaveTextContent("Saves the item");
+  await user.click(screen.getByRole("button", { name: "Send failed criteria to rework…" }));
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/rework"))).toBe(false);
+  expect(screen.getByRole("region", { name: "Rework note" })).toHaveTextContent("Response was empty.");
+  await user.click(screen.getByRole("button", { name: "Send to rework" }));
   const call = fetch.mock.calls.find(([url]) => url.endsWith("/rework"));
   expect(call?.[0]).toBe("/api/v1/runs/demo-1/rework");
   const note = JSON.parse(String(call?.[1]?.body)).note;
   expect(note).toContain("demo-qa");
   expect(note).toContain("Response was empty.");
   expect(note).not.toContain("Shows help");
-  expect(await screen.findByRole("button", { name: "Rework requested" })).toBeDisabled();
+  expect(await screen.findByText("Failed criteria sent to rework for Export records.")).toBeVisible();
 });
 
 it("shows the validated plan, driver and automatic source on feature history", async () => {
@@ -56,9 +62,10 @@ it("shows the validated plan, driver and automatic source on feature history", a
     plan: [{ id: "keyboard-save", criterion: "Saves from the keyboard", driver: "browser", action: "Focus Save and press Enter", expected: "Saved is shown" }],
     criteria: [{ scenario_id: "keyboard-save", criterion: "Saves from the keyboard", result: "pass", action: "Focus Save and press Enter", evidence: "Saved was shown", interaction_ids: ["1234567890abcdef12345678"] }],
   }] })));
-  render(<ManualQA run="demo-1" />);
-  expect(await screen.findByText("qa-widgets")).toBeVisible();
+  renderWithToasts(<ManualQA run="demo-1" />);
+  expect((await screen.findAllByText("qa-widgets")).length).toBeGreaterThan(0);
   expect(screen.getByRole("link", { name: /Open pull or merge request/ })).toHaveAttribute("href", "https://github.com/example/widgets/pull/7");
   expect(screen.getByRole("table", { name: "QA test plan" })).toHaveTextContent("keyboard-save");
   expect(screen.getByRole("table", { name: "QA acceptance results" })).toHaveTextContent("browser");
+  expect(screen.getByRole("table", { name: "QA reports" })).toHaveTextContent("1 passed · 0 failed");
 });

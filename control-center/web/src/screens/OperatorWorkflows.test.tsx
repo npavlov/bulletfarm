@@ -10,7 +10,7 @@ afterEach(() => {
 
 const routes = [
   ["/runs", "Runs"],
-  ["/runs/demo-1", "Feature progress"],
+  ["/runs/demo-1", "demo-1"],
   ["/runs/demo-1/design", "demo-1"],
   ["/agents", "Agents"],
   ["/automatizations", "Automations"],

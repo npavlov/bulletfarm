@@ -1,34 +1,53 @@
 import { useState } from "react";
 import type { components } from "../api/schema";
-import { Banner, Button, ConfirmDialog, Stack } from "../design-system";
+import { Banner, Button, ConfirmDialog, Stack, Text, useToast } from "../design-system";
+import { runPath, runRequest } from "./runApi";
 
-export function AbortRun({id, enabled = true, onAborted}: {id: string; enabled?: boolean; onAborted?: () => void}) {
-  const [open, setOpen] = useState(false);
+type AbortResult = components["schemas"]["AbortResult"];
+
+/** Confirms and aborts one run. Opened from the run's More menu or the runs list row menu. */
+export function AbortRunDialog({ id, title, onClose, onAborted }: {
+  id: string;
+  /** The run's name as the operator reads it. */
+  title: string;
+  onClose(): void;
+  onAborted?(result: AbortResult): void;
+}) {
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<components["schemas"]["AbortResult"]>();
   async function abort() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(`/api/v1/runs/${encodeURIComponent(id)}/abort`, {method:"POST"});
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.message || "Could not abort the run.");
-      setResult(body);
-      onAborted?.();
+      const result = await runRequest<AbortResult>(runPath(id, "abort"), { method: "POST" });
+      const kept = result.retainedWorktrees?.length ? ` Retained worktrees: ${result.retainedWorktrees.join(", ")}.` : "";
+      toast.show("ok", `Aborted ${title}.${kept}`);
+      onAborted?.(result);
+      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not abort the run.");
-    } finally { setBusy(false); setOpen(false); }
+    } finally {
+      setBusy(false);
+    }
   }
-  if (!enabled && !result) return null;
-  return <Stack>
-    {!result && <Button size="sm" tone="danger" onClick={() => setOpen(true)}>Abort {id}</Button>}
-    {open && <ConfirmDialog open tone="danger" loading={busy} title={`Abort ${id}?`} confirmLabel="Abort run"
-      onCancel={() => {if (!busy) setOpen(false);}} onConfirm={() => void abort()}>
-      This stops assigned agents and the preview. Checkouts with local changes or unarchived commits are retained.
-    </ConfirmDialog>}
-    {error && <Banner tone="bad">{error}</Banner>}
-    {result && <Banner tone="idle">Aborted {result.runId}.{result.retainedWorktrees.length > 0 &&
-      ` Retained worktrees: ${result.retainedWorktrees.join(", ")}`}</Banner>}
-  </Stack>;
+  return <ConfirmDialog open tone="danger" loading={busy} title="Abort this run?" confirmLabel="Abort run"
+    onCancel={() => { if (!busy) onClose(); }} onConfirm={() => void abort()}>
+    <Stack>
+      <Text>Abort {title}? Its assigned agents and its preview stop now.</Text>
+      <Text variant="muted">Checkouts with local changes or unarchived commits are kept, so the work can be inspected later.</Text>
+      {error && <Banner tone="bad" focusOnChange>{error}</Banner>}
+    </Stack>
+  </ConfirmDialog>;
+}
+
+/** A danger button that confirms and aborts one run, for screens outside the run view (budgets, one-off reviews). */
+export function AbortRun({ id, title = id, enabled = true, onAborted }: { id: string; title?: string; enabled?: boolean; onAborted?(): void }) {
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState(false);
+  if (!enabled || done) return null;
+  return <>
+    <Button size="sm" tone="danger" onClick={() => setOpen(true)}>Abort {title}…</Button>
+    {open && <AbortRunDialog id={id} title={title} onClose={() => setOpen(false)} onAborted={() => { setDone(true); onAborted?.(); }} />}
+  </>;
 }

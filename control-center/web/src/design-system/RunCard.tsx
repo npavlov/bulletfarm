@@ -38,6 +38,12 @@ export function RunCard({ title, runId, crew, kind, source, progress, tokens, to
     ...Array<StateTone>(progress.closed).fill("ok"),
     ...Array<StateTone>(Math.max(0, progress.total - progress.closed)).fill("idle"),
   ] : undefined);
+  // A next action with empty fields says nothing: leave those rows out rather than show blanks.
+  const nextItems = nextAction ? [
+    { label: "Current step", value: nextAction.currentStep.trim() },
+    { label: "Waiting for", value: nextAction.waitingFor.trim() },
+    { label: "Can advance", value: nextAction.advanceBy.trim() },
+  ].filter((item) => item.value) : [];
   return (
     <article className={styles.card} aria-label={`${title}, ${status}`}>
       <div>
@@ -51,11 +57,7 @@ export function RunCard({ title, runId, crew, kind, source, progress, tokens, to
           <SegmentBar segments={progressSegments} label={progress && !segments ? "Run progress" : "Units"} />
         </div>
       ) : null}
-      {nextAction ? <div className={styles.full}><KeyValue items={[
-        { label: "Current step", value: nextAction.currentStep },
-        { label: "Waiting for", value: nextAction.waitingFor },
-        { label: "Can advance", value: nextAction.advanceBy },
-      ]} /></div> : null}
+      {nextItems.length > 0 ? <div className={styles.full}><KeyValue items={nextItems} /></div> : null}
       {actions ? <div className={styles.actions}>{actions}</div> : null}
     </article>
   );

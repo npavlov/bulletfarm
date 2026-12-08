@@ -12,6 +12,10 @@ export interface BannerProps {
   action?: ReactNode;
   /** Move focus to this banner when its message appears or changes. */
   focusOnChange?: boolean;
+  /** Replaces the tone's word: "Next" for a run's next step. */
+  title?: string;
+  /** A second, quieter line under the message: who it waits for and the last confirmed change. */
+  meta?: ReactNode;
 }
 
 const words: Record<BannerTone, string> = {
@@ -21,7 +25,7 @@ const words: Record<BannerTone, string> = {
 };
 
 /** A standing condition of the whole app, under the top bar until it ends. */
-export function Banner({ tone, children, action, focusOnChange = false }: BannerProps) {
+export function Banner({ tone, children, action, focusOnChange = false, title, meta }: BannerProps) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focusOnChange || !ref.current) return;
@@ -32,9 +36,16 @@ export function Banner({ tone, children, action, focusOnChange = false }: Banner
     <div ref={ref} className={styles.banner} data-tone={tone} role={tone === "bad" ? "alert" : "status"} tabIndex={focusOnChange ? -1 : undefined}>
       <span className={styles.word}>
         {tone === "bad" ? <PixelIcon name="alert" size="sm" color="inherit" /> : null}
-        {words[tone]}
+        {title ?? words[tone]}
       </span>
-      <span className={styles.message}>{children}</span>
+      {meta ? (
+        <span className={styles.body}>
+          <span className={styles.message}>{children}</span>
+          <span className={styles.meta}>{meta}</span>
+        </span>
+      ) : (
+        <span className={styles.message}>{children}</span>
+      )}
       {action ?? null}
     </div>
   );

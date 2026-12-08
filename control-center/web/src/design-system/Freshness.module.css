@@ -1,0 +1,23 @@
+.freshness {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2);
+  min-width: 0;
+  color: var(--bf-text-muted);
+  font: 400 var(--bf-text-xs) / var(--bf-leading-tight) var(--bf-font-data);
+}
+
+.glyph {
+  font-family: var(--bf-font-data);
+}
+
+.freshness[data-state="stale"],
+.freshness[data-state="offline"] {
+  color: var(--bf-text);
+  font-weight: 600;
+}
+
+.words {
+  overflow-wrap: anywhere;
+}
