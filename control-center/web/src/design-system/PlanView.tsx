@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { Disclosure } from "./Disclosure";
 import { EmptyState } from "./EmptyState";
 import { formatNumber } from "./internal";
 import { KeyValue, type KeyValueItem } from "./KeyValue";
@@ -15,8 +16,8 @@ export interface PlanUnit {
   id: string;
   /** What the unit delivers: "Magic-link endpoint". */
   title: string;
-  /** The part of the rig it touches: "api/auth". */
-  surface?: string;
+  /** The part of the rig it may write: "api/auth", or the plan's list of paths and globs. */
+  surface?: string | readonly string[];
   /** What must be true when the unit is done, one sentence each. */
   acceptance?: readonly string[];
   /** Additional observable protection criteria for a Security unit. */
@@ -52,6 +53,23 @@ export interface PlanViewProps {
   notNeeded?: readonly PlanSkip[];
   /** "Approve plan", "Send back". With no units, the empty state's action. */
   actions?: ReactNode;
+  /**
+   * `full` (default) lists every criterion and what was not needed. `summary`
+   * is for a decision: per unit its specialist, Tester, how many paths and how
+   * many criteria; what was not needed closed behind a disclosure.
+   */
+  density?: "full" | "summary";
+}
+
+function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function surfaceWords(surface: PlanUnit["surface"], density: "full" | "summary"): string | undefined {
+  if (surface === undefined) return undefined;
+  if (typeof surface === "string") return surface || undefined;
+  if (surface.length === 0) return undefined;
+  return density === "summary" ? plural(surface.length, "path") : surface.join(", ");
 }
 
 /** "Architect + 3 hands" or "1 hand, whole spec". */
@@ -60,8 +78,8 @@ function crewWords(crew: PlanCrew): string {
   return `Architect + ${crew.count} ${crew.count === 1 ? "hand" : "hands"}`;
 }
 
-/** The plan at the end of the architect's design.md: crew, budget, units in order, and what was not needed. */
-export function PlanView({ crew, budget, summary, units, notNeeded, actions }: PlanViewProps) {
+/** The plan at the end of the architect's design.md: crew, budget, units in order, and what was not needed. In full, or as a summary for a decision. */
+export function PlanView({ crew, budget, summary, units, notNeeded, actions, density = "full" }: PlanViewProps) {
   const titleId = useId();
   const unitsId = useId();
   const skipId = useId();
@@ -81,7 +99,7 @@ export function PlanView({ crew, budget, summary, units, notNeeded, actions }: P
   facts.push({ label: "Units", value: String(units.length), data: true });
 
   return (
-    <section className={styles.plan} aria-labelledby={titleId}>
+    <section className={styles.plan} aria-labelledby={titleId} data-density={density}>
       <header className={styles.head}>
         <PixelIcon name="architect" size="md" />
         <h3 id={titleId} className={styles.title}>
@@ -103,8 +121,13 @@ export function PlanView({ crew, budget, summary, units, notNeeded, actions }: P
             const assignment = [
               unit.role ? `${unit.role[0]?.toUpperCase()}${unit.role.slice(1)} Hand` : undefined,
               unit.tester === undefined ? undefined : unit.tester ? "independent Tester" : "no independent Tester",
-              unit.surface,
+              surfaceWords(unit.surface, density),
               needs,
+            ].filter(Boolean).join(" · ");
+            const security = unit.securityAcceptance?.length ?? 0;
+            const criteria = [
+              plural(unit.acceptance?.length ?? 0, "acceptance criterion", "acceptance criteria"),
+              security > 0 ? plural(security, "security criterion", "security criteria") : undefined,
             ].filter(Boolean).join(" · ");
             return (
               <li key={unit.id} className={styles.unit}>
@@ -115,14 +138,15 @@ export function PlanView({ crew, budget, summary, units, notNeeded, actions }: P
                     {tone && status ? <Pill tone={tone}>{status}</Pill> : null}
                   </div>
                   <p className={styles.unitMeta}>{assignment}</p>
-                  {unit.acceptance && unit.acceptance.length > 0 ? (
+                  {density === "summary" ? <p className={styles.unitMeta}>{criteria}</p> : null}
+                  {density === "full" && unit.acceptance && unit.acceptance.length > 0 ? (
                     <ul className={styles.acceptance} aria-label={`Acceptance for ${unit.id}`}>
                       {unit.acceptance.map((line) => (
                         <li key={line}>{line}</li>
                       ))}
                     </ul>
                   ) : null}
-                  {unit.securityAcceptance && unit.securityAcceptance.length > 0 ? (
+                  {density === "full" && unit.securityAcceptance && unit.securityAcceptance.length > 0 ? (
                     <ul className={styles.acceptance} aria-label={`Security acceptance for ${unit.id}`}>
                       {unit.securityAcceptance.map((line) => (
                         <li key={line}>{line}</li>
@@ -136,7 +160,19 @@ export function PlanView({ crew, budget, summary, units, notNeeded, actions }: P
         </ol>
       </div>
 
-      {notNeeded && notNeeded.length > 0 ? (
+      {notNeeded && notNeeded.length > 0 && density === "summary" ? (
+        <Disclosure summary={`Not needed (${notNeeded.length})`}>
+          <ul className={styles.skips} aria-label="Not needed">
+            {notNeeded.map((skip) => (
+              <li key={skip.what} className={styles.skip}>
+                <span className={styles.skipWhat}>{skip.what}</span>
+                <span className={styles.skipWhy}>{skip.why}</span>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      ) : null}
+      {notNeeded && notNeeded.length > 0 && density === "full" ? (
         <div className={styles.section}>
           <h4 id={skipId} className={styles.subtitle}>
             Not needed

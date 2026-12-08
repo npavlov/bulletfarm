@@ -78,3 +78,14 @@ export { OrderCard, type OrderCardProps } from "./OrderCard";
 export { PlanView, type PlanCrew, type PlanSkip, type PlanUnit, type PlanViewProps } from "./PlanView";
 export { PairDevice, type PairDeviceProps } from "./PairDevice";
 export { DeviceRow, type DeviceRowProps } from "./DeviceRow";
+
+// The Design & approval tab: a decision summary, disclosures, and long documents
+export { Disclosure, type DisclosureProps } from "./Disclosure";
+export {
+  DesignDecision,
+  type DesignDecisionProps,
+  type DesignDecisionReturned,
+  type DesignDecisionReview,
+  type DesignDecisionRevision,
+} from "./DesignDecision";
+export type { MarkdownCodeBlock } from "./Markdown";

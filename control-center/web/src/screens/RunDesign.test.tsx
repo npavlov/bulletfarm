@@ -55,15 +55,90 @@ Use the existing repository.
     design_reviewed_sha256: "reviewed-sha",
     design_review_summary: "Unit ownership, dependencies and acceptance criteria passed.",
   })));
+  const user = userEvent.setup();
   renderWithToasts(<RunDesign run="bf-run" />);
   expect(await screen.findByRole("heading", { name: "Export design" })).toBeVisible();
-  expect(screen.getByText("passed · this revision")).toBeVisible();
+  expect(screen.getByText("Passed")).toHaveAttribute("data-tone", "ok");
+  expect(screen.getByText("Covers this revision · reviewed")).toBeVisible();
   expect(screen.getByText("Unit ownership, dependencies and acceptance criteria passed.")).toBeVisible();
-  const plan = screen.getByRole("region", { name: "Plan" });
+  expect(screen.getByText(/The design records no open questions/)).toBeVisible();
+  const decision = screen.getByRole("region", { name: "Decision" });
+  const summary = within(decision).getByRole("region", { name: "Plan" });
+  expect(summary).toHaveTextContent("Fullstack Hand · independent Tester · 1 path · starts first");
+  expect(summary).toHaveTextContent("1 acceptance criterion");
+  const document = screen.getByRole("region", { name: "Design document" });
+  const plan = within(document).getByRole("region", { name: "Plan" });
   expect(plan).toHaveTextContent("Fullstack Hand · independent Tester · commands/export");
   expect(plan).toHaveTextContent("Records retain their order.");
   expect(plan).toHaveTextContent("Migration");
-  expect(screen.queryByText(/bulletfarm-plan/)).not.toBeInTheDocument();
+  // The plan block is a section of the document, listed in its contents, with the raw JSON behind a disclosure.
+  const contents = within(document).getByRole("navigation", { name: "Contents: Technical design document" });
+  expect(within(contents).getAllByRole("button").map(entry => entry.textContent)).toEqual(["Export design", "Work plan"]);
+  const raw = within(document).getByRole("region", { name: "bulletfarm-plan", hidden: true });
+  expect(raw).not.toBeVisible();
+  await user.click(within(document).getByText("The plan as written (JSON)"));
+  expect(raw).toBeVisible();
+  expect(raw).toHaveTextContent(/"token_budget":12000/);
+});
+
+it("calls out open questions and approves only after the operator confirms reading them", async () => {
+  const content = `# Export design
+
+## Summary
+
+Stream the caller's records as CSV.
+
+## Open questions
+
+1. **The build leaves an untracked binary. Fix it before approving.**
+   Every unit gate fails otherwise.
+`;
+  const fetch = vi.fn(async (url: string) => Response.json({
+    run_id: "bf-run",
+    phase: url.endsWith("/approve") ? "implementing" : "awaiting_approval",
+    content,
+    sha256: "reviewed-sha",
+    plan_generation: 1,
+  }));
+  vi.stubGlobal("fetch", fetch);
+  const user = userEvent.setup();
+  renderWithToasts(<RunDesign run="bf-run" />);
+  const questions = await screen.findByRole("region", { name: "Open questions (1)" });
+  expect(questions).toHaveTextContent("The build leaves an untracked binary. Fix it before approving.");
+  expect(screen.getByRole("region", { name: "What changes" })).toHaveTextContent("Stream the caller's records as CSV.");
+  await user.click(screen.getByRole("button", { name: "Approve design" }));
+  const dialog = screen.getByRole("dialog", { name: "Approve the design?" });
+  expect(dialog).toHaveTextContent("The design leaves one open question:");
+  expect(within(dialog).getByRole("listitem")).toHaveTextContent("The build leaves an untracked binary. Fix it before approving.");
+  await user.click(within(dialog).getByRole("button", { name: "Approve and start" }));
+  expect(within(dialog).getByRole("checkbox")).toHaveAccessibleDescription("Confirm that you have read the open question.");
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/approve"))).toBe(false);
+  await user.click(within(dialog).getByRole("checkbox", { name: /I have read the open question/ }));
+  await user.click(within(dialog).getByRole("button", { name: "Approve and start" }));
+  expect(await screen.findByText("Design for bf-run approved. Implementation starts.")).toBeVisible();
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/approve"))).toBe(true);
+});
+
+it("shows what sent the previous revision back and the design's own account of the change", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    run_id: "bf-run",
+    phase: "awaiting_approval",
+    content: "# Export design\n\n## Revision 2\n\nAcceptance 3 now uses the in-memory store.\n\n## Open questions\n\nNone.\n",
+    sha256: "new-sha",
+    plan_generation: 2,
+    design_review_verdict: "pass",
+    design_reviewed_sha256: "new-sha",
+    design_review_reason: "Acceptance 3 needs a database the unit cannot start.",
+  })));
+  const user = userEvent.setup();
+  renderWithToasts(<RunDesign run="bf-run" />);
+  const decision = await screen.findByRole("region", { name: "Decision" });
+  const revision = await within(decision).findByRole("region", { name: "Revision 2" });
+  expect(revision).toHaveTextContent("Acceptance 3 now uses the in-memory store.");
+  expect(revision).toHaveTextContent("Earlier revisions are not stored, so a line-by-line comparison is not available.");
+  await user.click(screen.getByText("What sent revision 1 back"));
+  expect(screen.getByText("Acceptance 3 needs a database the unit cannot start.")).toBeVisible();
+  expect(screen.getByText(/The design records no open questions/)).toBeVisible();
 });
 
 it("includes the operator note when returning a design", async () => {

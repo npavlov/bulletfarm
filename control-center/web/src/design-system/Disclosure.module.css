@@ -1,0 +1,70 @@
+.disclosure {
+  min-width: 0;
+  border: var(--bf-border-width) solid var(--bf-border);
+  background: var(--bf-bg);
+  color: var(--bf-text);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  min-height: var(--bf-control-md);
+  padding: var(--bf-space-1) var(--bf-space-3);
+  color: var(--bf-text);
+  font: 500 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+  cursor: pointer;
+  list-style: none;
+  outline: var(--bf-border-width) solid transparent;
+}
+
+/* The native marker is replaced by the pixel chevron. */
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:hover {
+  background: var(--bf-surface-hover);
+}
+
+.summary:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  color: var(--bf-text-muted);
+  transform: rotate(-90deg);
+  transition: transform var(--bf-duration-fast) var(--bf-ease);
+}
+
+.disclosure[open] > .summary .chevron {
+  transform: none;
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  min-width: 0;
+  padding: var(--bf-space-3);
+  border-top: var(--bf-border-width) solid var(--bf-border);
+}
+
+@media (max-width: 40rem) {
+  .summary {
+    min-height: var(--bf-control-lg);
+  }
+}
+
+@media (pointer: coarse) {
+  .summary {
+    min-height: var(--bf-control-lg);
+  }
+}

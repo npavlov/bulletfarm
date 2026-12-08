@@ -1,9 +1,11 @@
 /*
- * Specimens for the content components: Markdown and Diff. Invented example
- * data only.
+ * Specimens for the content components: Markdown, Disclosure and Diff.
+ * Invented example data only.
  */
 import { Diff } from "../Diff";
+import { Disclosure } from "../Disclosure";
 import { Markdown } from "../Markdown";
+import { Mono } from "../Mono";
 import { Stack } from "../Stack";
 import type { Specimen } from "./specimens";
 
@@ -50,6 +52,47 @@ Written by the architect. Three units, three hands, on the cheap tier.
 \`\`\`sh
 make lint && make test
 \`\`\`
+`;
+
+/** A design long enough to want contents and collapsing. */
+const design = `# Design: gift cards at checkout
+
+## Summary
+
+Checkout accepts a gift card code. The order service holds the balance when
+the code is entered and spends it when the order is placed.
+
+## Current behaviour
+
+| Layer | File | Today |
+|---|---|---|
+| Route | \`api/checkout/routes.ts\` | \`POST /checkout\` takes a card on file only. |
+| Rules | \`api/checkout/total.ts\` | The total is the subtotal plus shipping. |
+
+## Changes by file
+
+### 1. \`api/checkout/total.ts\`
+
+The total subtracts the held gift card amount, never below zero. A card
+spent elsewhere between entry and placing the order is caught by the second
+check, which answers \`409 balance_changed\`.
+
+\`\`\`ts
+const giftCard = Math.min(cart.giftCard?.balance ?? 0, before);
+\`\`\`
+
+### 2. \`api/gift-cards/check.ts\`
+
+A new endpoint checks a code and returns its balance. It is rate limited per
+shopper: five attempts a minute, then \`429\`.
+
+### 3. \`web/checkout/CodeField.tsx\`
+
+The field shows the balance and how much of the order it covers.
+
+## Open questions
+
+1. Should a partly spent card show its remaining balance after the order?
 `;
 
 const modified = `diff --git a/src/checkout/total.ts b/src/checkout/total.ts
@@ -112,7 +155,26 @@ export const contentSpecimens: Specimen[] = [
   {
     name: "Markdown",
     note: "A spec and the plan written into it. Headings shift under the page's own (# is h2); code and tables scroll sideways inside themselves; tasks are boxes with words, not controls; raw HTML and unsafe links stay text.",
-    render: () => <Markdown source={spec} label="Spec: gift cards at checkout" />,
+    render: () => (
+      <Stack gap={5}>
+        <Markdown source={spec} label="Spec: gift cards at checkout" />
+        <Markdown source={design} label="Design: gift cards at checkout" toc collapsible />
+      </Stack>
+    ),
+  },
+  {
+    name: "Disclosure",
+    note: "Secondary detail behind a summary line: closed, and open from the start. Never what a decision depends on.",
+    render: () => (
+      <Stack>
+        <Disclosure summary="The plan as written (JSON)">
+          <Mono variant="block" label="bulletfarm-plan">{'{"schema": 2, "token_budget": 24000, "units": []}'}</Mono>
+        </Disclosure>
+        <Disclosure summary="What sent revision 1 back" defaultOpen>
+          <Markdown source="Acceptance 3 needs a database the unit cannot start. Make it checkable in the unit worktree." />
+        </Disclosure>
+      </Stack>
+    ),
   },
   {
     name: "Diff",

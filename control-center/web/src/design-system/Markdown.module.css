@@ -8,34 +8,204 @@
   overflow-wrap: break-word;
 }
 
-/* ── Headings: the text face, sized down the scale ─────────────────────── */
+/*
+ * ── Headings: the text face, sized by rank ─────────────────────────────
+ * The rank is the heading's place in this document (its highest heading is
+ * rank 1), not its h-level: a document shifted under the page's own headings
+ * keeps its hierarchy.
+ */
 .heading {
   max-width: var(--bf-measure);
   margin: var(--bf-space-3) 0 0;
   color: var(--bf-text);
   font: 600 var(--bf-text-md) / var(--bf-leading-tight) var(--bf-font-text);
+  scroll-margin-top: var(--bf-space-5);
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.heading:focus-visible {
+  box-shadow: var(--bf-focus-ring);
 }
 
 .heading:first-child {
   margin-top: 0;
 }
 
-.heading[data-level="1"],
-.heading[data-level="2"] {
+.heading[data-rank="1"] {
   font-size: var(--bf-text-xl);
 }
 
-.heading[data-level="3"] {
+.heading[data-rank="2"] {
+  margin-top: var(--bf-space-4);
   font-size: var(--bf-text-lg);
 }
 
-.heading[data-level="5"],
-.heading[data-level="6"] {
+.heading[data-rank="4"] {
+  color: var(--bf-text-muted);
   font-size: var(--bf-text-sm);
 }
 
-.heading[data-level="6"] {
+/* ── Sections: with contents or collapsing, one per section heading ─────── */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  min-width: 0;
+  padding-top: var(--bf-space-4);
+  border-top: var(--bf-border-width) solid var(--bf-border);
+}
+
+.section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bf-space-2);
+  min-width: 0;
+}
+
+.sectionHead > .heading {
+  flex: 1 1 24ch;
+  margin-top: 0;
+}
+
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-3);
+  min-width: 0;
+}
+
+.sectionBody[hidden] {
+  display: none;
+}
+
+/* ── Contents: above on narrow screens, beside and sticky on wide ones ──── */
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bf-space-4);
+  min-width: 0;
+}
+
+.toc {
+  min-width: 0;
+  border: var(--bf-border-width) solid var(--bf-border);
+  background: var(--bf-bg);
+}
+
+.tocSummary {
+  display: flex;
+  align-items: center;
+  gap: var(--bf-space-2);
+  min-height: var(--bf-control-md);
+  padding: var(--bf-space-1) var(--bf-space-3);
   color: var(--bf-text-muted);
+  font: 600 var(--bf-text-xs) / var(--bf-leading-tight) var(--bf-font-text);
+  text-transform: uppercase;
+  cursor: pointer;
+  list-style: none;
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.tocSummary::-webkit-details-marker {
+  display: none;
+}
+
+.tocSummary:hover {
+  background: var(--bf-surface-hover);
+}
+
+.tocSummary:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+.tocChevron {
+  display: inline-flex;
+  transform: rotate(-90deg);
+  transition: transform var(--bf-duration-fast) var(--bf-ease);
+}
+
+.toc[open] .tocChevron {
+  transform: none;
+}
+
+.tocList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 var(--bf-space-2);
+  list-style: none;
+}
+
+.tocItem[data-rank="2"] .tocLink {
+  padding-left: var(--bf-space-5);
+}
+
+.tocItem[data-rank="3"] .tocLink {
+  padding-left: var(--bf-space-7);
+  color: var(--bf-text-muted);
+  font-size: var(--bf-text-xs);
+}
+
+/* A plain-looking button: entries move within the page and must not touch the app's hash route. */
+.tocLink {
+  display: block;
+  width: 100%;
+  min-height: var(--bf-control-sm);
+  padding: var(--bf-space-1) var(--bf-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--bf-text);
+  font: 400 var(--bf-text-sm) / var(--bf-leading-tight) var(--bf-font-text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  outline: var(--bf-border-width) solid transparent;
+}
+
+.tocLink:hover {
+  background: var(--bf-surface-hover);
+  color: var(--bf-accent-text);
+}
+
+.tocLink:focus-visible {
+  box-shadow: var(--bf-focus-ring);
+}
+
+@media (min-width: 64rem) {
+  .layout {
+    display: grid;
+    grid-template-columns: var(--bf-column-sm) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--bf-space-5);
+  }
+
+  .toc {
+    position: sticky;
+    top: var(--bf-space-4);
+    z-index: var(--bf-z-sticky);
+    max-height: calc(100vh - var(--bf-space-7));
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 40rem) {
+  .tocSummary,
+  .tocLink {
+    min-height: var(--bf-control-lg);
+  }
+}
+
+@media (pointer: coarse) {
+  .tocLink {
+    min-height: var(--bf-control-lg);
+  }
 }
 
 /* ── Text ──────────────────────────────────────────────────────────────── */
@@ -173,6 +343,8 @@
 }
 
 .td {
+  /* Long prose cells wrap instead of squeezing a short column to a word. */
+  min-width: 12ch;
   padding: var(--bf-space-2) var(--bf-space-3);
   border-top: var(--bf-border-width) solid var(--bf-border);
   text-align: left;

@@ -280,7 +280,7 @@ describe("DeviceRow", () => {
 
 describe("product specimens", () => {
   it("render every state without errors", () => {
-    expect(productSpecimens.map((s) => s.name)).toEqual(["PlanView", "PairDevice", "DeviceRow"]);
+    expect(productSpecimens.map((s) => s.name)).toEqual(["PlanView", "DesignDecision", "PairDevice", "DeviceRow"]);
     for (const specimen of productSpecimens) {
       const { unmount } = render(<>{specimen.render()}</>);
       unmount();
