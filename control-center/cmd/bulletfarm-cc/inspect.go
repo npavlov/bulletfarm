@@ -27,8 +27,9 @@ func inspect(args []string, stdout, stderr io.Writer) int {
 	progressOnly := f.Bool("progress-only", false, "read progress without the design document")
 	featuresOnly := f.Bool("features-only", false, "list feature pipeline roots")
 	includeCompleted := f.Bool("include-completed", false, "include finished features with features-only")
+	finished := f.Bool("finished", false, "list finished runs of every type (the Harvest)")
 	dbPath := f.String("db", "", "derived database")
-	if err := f.Parse(args); err != nil || *city == "" || *rig == "" || f.NArg() > 1 || (*progressOnly && f.NArg() != 1) || (*featuresOnly && f.NArg() != 0) || (*includeCompleted && !*featuresOnly) {
+	if err := f.Parse(args); err != nil || *city == "" || *rig == "" || f.NArg() > 1 || (*progressOnly && f.NArg() != 1) || (*featuresOnly && f.NArg() != 0) || (*includeCompleted && !*featuresOnly) || (*finished && (*featuresOnly || f.NArg() != 0)) {
 		return 2
 	}
 	bin := os.Getenv("GC_BIN")
@@ -42,6 +43,8 @@ func inspect(args []string, stdout, stderr io.Writer) int {
 		var err error
 		if *featuresOnly {
 			runs, err = client.ListFeatures(ctx, *includeCompleted)
+		} else if *finished {
+			runs, err = client.ListFinishedRuns(ctx)
 		} else {
 			runs, err = client.ListRuns(ctx)
 		}

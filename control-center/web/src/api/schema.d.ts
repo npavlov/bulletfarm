@@ -355,7 +355,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Open runs (Gas City convoys) with progress. */
+        /** Open or finished runs with progress. */
         get: operations["listRuns"];
         put?: never;
         /** Start a feature run in an isolated rig worktree. */
@@ -1499,6 +1499,8 @@ export interface components {
             orderName?: string;
             /** Format: date-time */
             createdAt?: string;
+            /** @description Full or direct implementation flow of a Feature run, recorded at dispatch. */
+            flow?: string;
             nextAction?: components["schemas"]["RunNextAction"];
             /** @description Exact published feature revision available to Manual QA. */
             publishedHead?: string;
@@ -1699,6 +1701,13 @@ export interface components {
             infrastructureRetries?: number;
             /** @description Iteration bead ID for operator actions while its gate is pending. */
             controlId?: string;
+            /** @description Which run of this step's workflow the attempt belongs to, counted from 1. A step runs again in a new workflow after a design revision or rework; attempts restart there. */
+            round?: number;
+            /**
+             * Format: date-time
+             * @description When the attempt was recorded. Gates are listed in this order.
+             */
+            recordedAt?: string;
             /** @description Operator who last intervened in this attempt. */
             operator?: string;
             operatorAction?: string;
@@ -2641,6 +2650,8 @@ export interface operations {
                 featuresOnly?: boolean;
                 /** @description With featuresOnly, include closed feature runs so a finished published revision can be selected for QA. */
                 includeCompleted?: boolean;
+                /** @description active (the default) lists open runs; finished lists closed Feature, AI Manual QA and Code Review runs (the Harvest), newest first. Ignored with featuresOnly. gc's internal convoys (unit and crew convoys, formula input convoys) are never listed. */
+                scope?: "active" | "finished";
             };
             header?: never;
             path?: never;

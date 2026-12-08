@@ -104,6 +104,8 @@ func (a *api) ListRuns(ctx context.Context, req apigen.ListRunsRequestObject) (a
 	var err error
 	if req.Params.FeaturesOnly {
 		runs, err = a.source.ListFeatures(ctx, req.Params.IncludeCompleted)
+	} else if req.Params.Scope == apigen.ListRunsParamsScopeFinished {
+		runs, err = a.source.ListFinishedRuns(ctx)
 	} else {
 		runs, err = a.source.ListRuns(ctx)
 	}

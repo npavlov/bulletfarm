@@ -177,7 +177,7 @@ export function modeWord(mode: string | undefined): string {
 }
 
 /** Who acts next, in a short phrase for the list. Never a bead id. */
-export function waitingOwner(run: Run, phase: RunPhase, flow?: string): string {
+export function waitingOwner(run: Run, phase: RunPhase, flow = run.flow): string {
   const units = run.progress.total > 0 ? ` (${run.progress.closed} of ${run.progress.total} done)` : "";
   switch (phase) {
     case "awaiting_answers": return "You: answer questions";
@@ -354,6 +354,26 @@ export function unitStatusWord(status: string): { word: string; tone: StateTone 
     case "tombstone": return { word: "Removed", tone: "idle" };
     default: return { word: humanize(status) || "Not recorded", tone: "idle" };
   }
+}
+
+/** A gate's workflow step in the stage words the stepper uses: "plan" → "Design". */
+const gateStepWords: Record<string, string> = {
+  clarify: "Questions",
+  answers: "Answers",
+  plan: "Design",
+  review: "Design review",
+  solo: "Implement",
+  implement: "Implement",
+  test: "Test",
+  integrate: "Integrate",
+  exercise: "Exercise",
+  triage: "Triage",
+  final: "Final review",
+  publish: "Publish",
+};
+
+export function gateStepWord(step: string): string {
+  return gateStepWords[step] ?? (humanize(step) || "Check");
 }
 
 export function gateResultWord(gate: Gate): { word: string; tone: StateTone } {

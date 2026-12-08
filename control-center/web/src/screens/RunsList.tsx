@@ -103,7 +103,7 @@ function useRunFeed(url: string) {
 const emptyTabs: Record<ListTab, { title: string; text: string }> = {
   "needs-you": { title: "Nothing needs you", text: "Runs that wait for answers, approval or a gate decision appear here." },
   active: { title: "No runs in progress", text: "Start a feature, AI Manual QA or Code Review run. It appears here while it works." },
-  harvest: { title: "No finished runs", text: "Finished feature runs appear here with their draft and results." },
+  harvest: { title: "No finished runs", text: "Finished Feature, AI Manual QA and Code Review runs appear here with how they ended and their results." },
 };
 
 /** Every run, split by who must act: Needs you, Active and Harvest. Tab, filters and sort live in the URL. */
@@ -124,13 +124,21 @@ export function RunsList({ query }: { query: string }) {
   }, [query]);
 
   const open = useRunFeed(openRunsUrl);
-  const openRows = useMemo(() => open.runs?.map(toRow)
-    .sort((a, b) => attentionRank(a.phase) - attentionRank(b.phase) || time(b.updated) - time(a.updated)), [open.runs]);
+  // A run whose result is recorded is finished even while its bead is still open
+  // (a passed Code Review, a done QA): it belongs to Harvest, not Active.
+  const listed = useMemo(() => open.runs?.map(toRow), [open.runs]);
+  const openRows = useMemo(() => listed?.filter(row => !phaseWord(row.phase).finished)
+    .sort((a, b) => attentionRank(a.phase) - attentionRank(b.phase) || time(b.updated) - time(a.updated)), [listed]);
   const needsYouRows = useMemo(() => openRows?.filter(row => phaseWord(row.phase).needsYou), [openRows]);
   const tab: ListTab = view.tab ?? (needsYouRows && needsYouRows.length > 0 ? "needs-you" : "active");
-  const harvest = useRunFeed(tab === "harvest" ? "/api/v1/runs?featuresOnly=true&includeCompleted=true" : "");
-  const harvestRows = useMemo(() => harvest.runs?.filter(run => run.status === "closed")
-    .map(run => toRow({ ...run, kind: run.kind ?? "feature" })), [harvest.runs]);
+  const harvest = useRunFeed(tab === "harvest" ? "/api/v1/runs?scope=finished" : "");
+  const harvestRows = useMemo(() => {
+    if (!harvest.runs) return undefined;
+    const closed = harvest.runs.map(toRow);
+    const ids = new Set(closed.map(row => row.id));
+    const settled = (listed ?? []).filter(row => phaseWord(row.phase).finished && !ids.has(row.id));
+    return [...closed, ...settled].sort((a, b) => time(b.updated) - time(a.updated));
+  }, [harvest.runs, listed]);
   const feed = tab === "harvest" ? harvest : open;
   const tabRows = tab === "harvest" ? harvestRows : tab === "needs-you" ? needsYouRows : openRows;
 
@@ -182,10 +190,10 @@ export function RunsList({ query }: { query: string }) {
       </Text>
     </Stack> },
     ...(tab !== "harvest" ? [
-      { key: "waiting", label: "Waiting for", hideBelow: "narrow" as const, render: (row: RunRow) => waitingOwner(row, row.phase) },
-      { key: "updated", label: "Updated", sortable: true, sortValue: (row: RunRow) => time(row.updated),
-        render: (row: RunRow) => row.updated ? <Timestamp value={row.updated} /> : "—" },
+      { key: "waiting", label: "Waiting for", hideBelow: "narrow" as const, render: (row: RunRow) => waitingOwner(row, row.phase, row.flow) },
     ] : []),
+    { key: "updated", label: tab === "harvest" ? "Finished" : "Updated", sortable: true, sortValue: (row: RunRow) => time(row.updated),
+      render: (row: RunRow) => row.updated ? <Timestamp value={row.updated} /> : "—" },
     { key: "action", label: "Action", render: row => <Row gap={1} wrap={false}>
       {action(row)}
       <Menu label={`Actions for ${row.name}`} items={menu(row)} size="sm" />
@@ -230,8 +238,8 @@ export function RunsList({ query }: { query: string }) {
             toolbar={<FilterBar search={{ value: view.q ?? "", onChange: q => update({ q: q || undefined }), placeholder: "Title, id or source", label: "Search runs" }}
               summary={tabRows ? (filtering ? `${shown} of ${total} ${noun}` : `${total} ${noun}`) : undefined}
               onClear={filtering ? clear : undefined}>
-              {tab !== "harvest" && <Select label="Type" value={view.type ?? ""} onChange={type => update({ type: (type || undefined) as TypeFilter | undefined })}
-                options={[{ value: "", label: "All types" }, ...types.map(type => ({ value: type, label: kindWords[type] }))]} />}
+              <Select label="Type" value={view.type ?? ""} onChange={type => update({ type: (type || undefined) as TypeFilter | undefined })}
+                options={[{ value: "", label: "All types" }, ...types.map(type => ({ value: type, label: kindWords[type] }))]} />
               <Select label="State" value={view.state ?? ""} onChange={state => update({ state: state || undefined })} options={stateOptions} />
             </FilterBar>} />}
       </Stack>

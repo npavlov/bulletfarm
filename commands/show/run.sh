@@ -17,7 +17,7 @@ done
 [ -n "$run" ] || { cat "$dir/help.md" >&2; exit 2; }
 result="$(bf_run_inspect ${options[@]+"${options[@]}"} "$run")"
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
-  jq -r '"\(.run.id)  \(.run.title)  [\(.phase // .run.status)]",
+  jq -r '"\(.run.id)  \(.run.title)  [\(if .nextAction.failure then .nextAction.currentStep else (.phase // .run.status) end)]",
     (if .flow then "Flow: \(.flow)" else empty end),
     (if .mode then "Dispatch mode: \(.mode)" else empty end),
     (if (.stages // []) | length > 0 then "Stages: " + ([.stages[] | .label + " " +

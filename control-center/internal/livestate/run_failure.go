@@ -1,6 +1,7 @@
 package livestate
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -116,10 +117,60 @@ func runFailure(step *failedStep, gates map[string]apigen.RunGate) *apigen.RunFa
 			break
 		}
 	}
-	if failure.Error == "" {
+	// The runs list reads no gate output (gates is nil there): it leaves the
+	// error to the run detail rather than claim none was recorded.
+	if failure.Error == "" && gates != nil {
 		failure.Error = "no error output was recorded"
 	}
 	return failure
+}
+
+// addListFailures reports the listed runs whose current workflow has a
+// failed step, as run detail, `bulletfarm show` and MCP get_run do. bf.phase
+// stays where the run was when a workflow fails, so the list asks gc once for
+// the rig's failed step controls and keeps those of the runs' current
+// workflows. Gate output is read only by the run detail.
+func (c *Client) addListFailures(ctx context.Context, rows []featureConvoy, byID map[string]apigen.Run) error {
+	owner := map[string]string{} // current workflow root -> run
+	for _, row := range rows {
+		run, ok := byID[row.ID]
+		if !ok || run.Status == "closed" {
+			continue
+		}
+		for root := range currentWorkflowRoots(string(run.Kind), row.runBead) {
+			owner[root] = row.ID
+		}
+	}
+	if len(owner) == 0 {
+		return nil
+	}
+	args := append(c.rigArgs(), "bd", "list", "--all", "--include-ephemeral", "--status", "closed",
+		"--metadata-field", "gc.outcome=fail", "--brief", "--limit", "0", "--json")
+	out, err := c.run(ctx, "gc bd list", args...)
+	if err != nil {
+		return err
+	}
+	var steps []runBead
+	if err := json.Unmarshal(out, &steps); err != nil {
+		return asUpstream("gc bd list", err)
+	}
+	failed := map[string]*failedStep{}
+	for _, row := range steps {
+		root := row.Meta["gc.root_bead_id"]
+		id, ok := owner[root]
+		if !ok || !failedControl(row) {
+			continue
+		}
+		if step := (failedStep{root: root, row: row}); step.later(failed[id]) {
+			failed[id] = &step
+		}
+	}
+	for id, step := range failed {
+		run := byID[id]
+		addRunFailure(&run.NextAction, run, runFailure(step, nil))
+		byID[id] = run
+	}
+	return nil
 }
 
 const errorLineLimit = 300
@@ -168,6 +219,9 @@ func applyFailure(next *apigen.RunNextAction, f *apigen.RunFailure) {
 	next.State = "blocked"
 	next.CurrentStep = humanPhase(f.Step) + " failed"
 	next.WaitingFor = fmt.Sprintf("The %s step failed after %s: %s", failureStep(f), failureAttempts(f), f.Error)
+	if f.Error == "" {
+		next.WaitingFor = fmt.Sprintf("The %s step failed after %s; the run shows the gate error", failureStep(f), failureAttempts(f))
+	}
 	next.AdvanceBy = "Operator: read the gate error and fix its cause; no attempt remains, so abort the run and dispatch the spec again"
 	next.Holder = ""
 	next.LastTransition = "Step " + failureStep(f) + " failed"

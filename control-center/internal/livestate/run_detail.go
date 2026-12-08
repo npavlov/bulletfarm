@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
@@ -192,7 +195,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 			case "check":
 				attempt, _ := strconv.Atoi(m["gc.attempt"])
 				retries, _ := strconv.Atoi(m["gc.check_infra_retry"])
-				g := apigen.RunGate{Id: row.ID, Step: m["gc.step_id"], Unit: unit, Attempt: attempt, Status: row.Status, Outcome: m["gc.outcome"], Stdout: m["gc.stdout"], Stderr: m["gc.stderr"], Truncated: m["gc.truncated"] == "true", InfrastructureRetries: retries}
+				g := apigen.RunGate{Id: row.ID, Step: m["gc.step_id"], Unit: unit, Attempt: attempt, Status: row.Status, Outcome: m["gc.outcome"], Stdout: m["gc.stdout"], Stderr: m["gc.stderr"], Truncated: m["gc.truncated"] == "true", InfrastructureRetries: retries, RecordedAt: row.Created}
 				gates[fmt.Sprintf("%s/%s/%d", root, g.Step, attempt)] = g
 			case "ralph":
 				// gc may reap individual check beads after workflow finalization.
@@ -213,7 +216,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 					}
 					key := fmt.Sprintf("%s/%s/%d", root, m["gc.step_id"], n)
 					if _, exists := gates[key]; !exists {
-						gates[key] = apigen.RunGate{Id: row.ID, Step: m["gc.step_id"], Unit: unit, Attempt: n, Status: "closed", Outcome: entry.Outcome}
+						gates[key] = apigen.RunGate{Id: row.ID, Step: m["gc.step_id"], Unit: unit, Attempt: n, Status: "closed", Outcome: entry.Outcome, RecordedAt: row.Created}
 					}
 				}
 			}
@@ -257,6 +260,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 			g.Outcome = "fail"
 		}
 		g.Stdout, g.Stderr, g.Truncated = m["bf.gate_stdout"], m["bf.gate_stderr"], m["bf.gate_truncated"] == "true"
+		g.RecordedAt = firstNonempty(row.Created, g.RecordedAt)
 		gates[key] = g
 	}
 	// Operator records outlive the native check and its iteration.
@@ -280,6 +284,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		if g.Id == "" {
 			g.Id, g.Step, g.Unit, g.Attempt = row.ID, m["bf.gate_step"], m["bf.gate_unit"], attempt
 			g.Status, g.Outcome = "closed", m["bf.operator_outcome"]
+			g.RecordedAt = row.Created
 		}
 		g.Operator, g.OperatorAction, g.OperatorReason = m["bf.operator"], m["bf.operator_action"], m["bf.operator_reason"]
 		if g.OperatorAction == "skip" {
@@ -288,22 +293,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 		gates[key] = g
 	}
 	failure := runFailure(failed, gates)
-	for _, g := range gates {
-		detail.Gates = append(detail.Gates, g)
-	}
-	sort.Slice(detail.Gates, func(i, j int) bool {
-		a, b := detail.Gates[i], detail.Gates[j]
-		if a.Unit != b.Unit {
-			return a.Unit < b.Unit
-		}
-		if a.Step != b.Step {
-			return a.Step < b.Step
-		}
-		if a.Attempt != b.Attempt {
-			return a.Attempt < b.Attempt
-		}
-		return a.Id < b.Id
-	})
+	detail.Gates = orderGates(gates)
 	setTrackUnits(detail, related)
 	setRunNextAction(detail, root, related, failure)
 	detail.Stages = runStages(detail, root, related)
@@ -336,7 +326,7 @@ func addPendingGateControls(root, unit string, steps []runBead, gates map[string
 		key := fmt.Sprintf("%s/%s/%d", root, step, n)
 		g := gates[key]
 		if g.Id == "" {
-			g = apigen.RunGate{Id: row.ID, Step: step, Attempt: n, Unit: unit, Status: "pending"}
+			g = apigen.RunGate{Id: row.ID, Step: step, Attempt: n, Unit: unit, Status: "pending", RecordedAt: row.Created}
 		}
 		g.ControlId = row.ID
 		gates[key] = g
@@ -372,4 +362,84 @@ func setPlannedUnits(detail *apigen.RunDetail, rows []runBead, generation string
 			detail.Run.UnitIds = append(detail.Run.UnitIds, u.Id)
 		}
 	}
+}
+
+// gateStepOrder ranks a run's gate steps in lifecycle order, for attempts
+// recorded at the same moment.
+var gateStepOrder = map[string]int{"clarify": 1, "answers": 2, "plan": 3, "review": 4, "solo": 5, "implement": 5, "test": 6, "integrate": 7}
+
+// orderGates lists gate attempts in the order they were recorded and numbers
+// the rounds of each step: a step that ran again in a new workflow (another
+// design revision, a rework) restarts its attempts there. gates are keyed
+// root/step/attempt.
+func orderGates(gates map[string]apigen.RunGate) []apigen.RunGate {
+	type entry struct {
+		root string
+		at   time.Time
+		gate apigen.RunGate
+	}
+	entries := make([]entry, 0, len(gates))
+	for key, gate := range gates {
+		root, _, _ := strings.Cut(key, "/")
+		at, _ := time.Parse(time.RFC3339Nano, gate.RecordedAt)
+		entries = append(entries, entry{root, at, gate})
+	}
+	stepOf := func(g apigen.RunGate) string { return g.Unit + "\x00" + g.Step }
+	// A step's rounds follow the order its workflows first recorded an attempt.
+	type workflow struct {
+		root string
+		at   time.Time
+	}
+	rounds := map[string][]workflow{}
+	for _, e := range entries {
+		list := rounds[stepOf(e.gate)]
+		i := slices.IndexFunc(list, func(w workflow) bool { return w.root == e.root })
+		if i < 0 {
+			rounds[stepOf(e.gate)] = append(list, workflow{e.root, e.at})
+		} else if e.at.Before(list[i].at) {
+			list[i].at = e.at
+		}
+	}
+	round := map[string]int{} // step + root
+	for step, list := range rounds {
+		sort.Slice(list, func(i, j int) bool {
+			if !list[i].at.Equal(list[j].at) {
+				return list[i].at.Before(list[j].at)
+			}
+			return list[i].root < list[j].root
+		})
+		for i, w := range list {
+			round[step+"\x00"+w.root] = i + 1
+		}
+	}
+	for i := range entries {
+		entries[i].gate.Round = round[stepOf(entries[i].gate)+"\x00"+entries[i].root]
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		a, b := entries[i].gate, entries[j].gate
+		if !entries[i].at.Equal(entries[j].at) {
+			return entries[i].at.Before(entries[j].at)
+		}
+		if a.Unit != b.Unit {
+			return a.Unit < b.Unit
+		}
+		if ra, rb := gateStepOrder[a.Step], gateStepOrder[b.Step]; ra != rb {
+			return ra < rb
+		}
+		if a.Step != b.Step {
+			return a.Step < b.Step
+		}
+		if a.Round != b.Round {
+			return a.Round < b.Round
+		}
+		if a.Attempt != b.Attempt {
+			return a.Attempt < b.Attempt
+		}
+		return a.Id < b.Id
+	})
+	ordered := make([]apigen.RunGate, 0, len(entries))
+	for _, e := range entries {
+		ordered = append(ordered, e.gate)
+	}
+	return ordered
 }

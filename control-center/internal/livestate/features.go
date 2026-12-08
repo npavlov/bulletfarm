@@ -66,7 +66,7 @@ func (c *Client) rigFeatures(ctx context.Context, includeCompleted ...bool) ([]a
 		for _, row := range details {
 			if row.Status != "closed" || completed {
 				run := row.summary(tracked[row.ID])
-				run.PublishedHead = row.Meta["bf.published_head"]
+				applyRunType(&run, row)
 				runs = append(runs, run)
 			}
 		}

@@ -138,6 +138,11 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("rig list --json", `{"ok":true,"rigs":[{"name":"app"}]}`)
 	f.Set("--rig app bd list --all --type convoy --metadata-field bf.rig=app --has-metadata-key bf.flow --brief --limit 0 --json", `[{"id":"feature-finished","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full"}}]`)
 	f.Set("--rig app bd show --include-dependents --json --id=feature-finished", `[{"id":"feature-finished","title":"Finished feature","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full","bf.published_head":"0123456789abcdef0123456789abcdef01234567"}}]`)
+	f.Set("--rig app bd list --all --status closed --type convoy --metadata-field bf.rig=app --brief --limit 0 --json", `[
+		{"id":"feature-aborted","title":"Aborted feature","status":"closed","closed_at":"2026-01-02T03:04:05Z","metadata":{"bf.rig":"app","bf.flow":"direct","bf.phase":"aborted","bf.spec_dir":"specs/aborted"}},
+		{"id":"units-convoy","title":"Units for feature-aborted","status":"closed","metadata":{}}]`)
+	f.Set("--rig app bd list --all --status closed --has-metadata-key bf.review_watch --brief --limit 0 --json", `[
+		{"id":"review-done","title":"Review example/widgets #7","status":"closed","closed_at":"2026-01-03T03:04:05Z","metadata":{"bf.review_watch":"github/github.com/example/widgets","bf.review_outcome":"pass","bf.forge":"github","bf.repository":"example/widgets","bf.change_number":7}}]`)
 	h := Handler(Options{
 		Source: &livestate.Client{Runner: designFixtureRunner{f}}, Store: s, Devices: s,
 		Network:  config.Config{Listen: "192.0.2.20:7788", CityDir: t.TempDir()},
@@ -190,6 +195,14 @@ func TestMCPOperatorActions(t *testing.T) {
 	var completedRuns apigen.RunList
 	if err := json.Unmarshal(completedJSON, &completedRuns); err != nil || len(completedRuns.Runs) != 1 || completedRuns.Runs[0].PublishedHead != "0123456789abcdef0123456789abcdef01234567" {
 		t.Fatalf("list_runs omitted the completed published revision: %s, %v", completedJSON, err)
+	}
+	finishedResult := call("list_runs", map[string]any{"scope": "finished"})
+	finishedJSON, _ := json.Marshal(finishedResult.StructuredContent)
+	var finishedRuns apigen.RunList
+	if err := json.Unmarshal(finishedJSON, &finishedRuns); err != nil || len(finishedRuns.Runs) != 2 ||
+		finishedRuns.Runs[0].Id != "review-done" || finishedRuns.Runs[1].Kind != "feature" || finishedRuns.Runs[1].Source != "specs/aborted" ||
+		finishedRuns.Runs[1].NextAction.CurrentStep != "Run aborted" {
+		t.Fatalf("list_runs scope=finished is not the Harvest: %s, %v", finishedJSON, err)
 	}
 	health := call("get_health", map[string]any{})
 	healthJSON, _ := json.Marshal(health.StructuredContent)

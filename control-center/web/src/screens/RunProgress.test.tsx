@@ -52,3 +52,37 @@ it("shows the server's lifecycle stages with the current one marked", () => {
   expect(items[1]).toHaveAttribute("aria-current", "step");
   expect(items[1]).toHaveTextContent("needs you");
 });
+
+it("leaves design approval out of a direct run's facts", () => {
+  render(<RunProgress detail={{ run, flow: "direct", mode: "manual", units: [] }} />);
+  const details = screen.getByRole("region", { name: "Details" });
+  expect(details).toHaveTextContent("Direct (Solo implements the spec)");
+  expect(details).not.toHaveTextContent("Design approval");
+  expect(details).not.toHaveTextContent("Manual approval");
+});
+
+it("shows what applies to AI Manual QA: no units placeholder, the source feature's title and no blank revision", () => {
+  const qaRun = { id: "demo-slr", kind: "qa", title: "Manual QA: csv-export", status: "in_progress", owned: true, progress: { closed: 0, total: 0 }, sourceRunId: "demo-xsr" } as const;
+  render(<RunProgress detail={{ run: qaRun, units: [], qa: { sourceRunId: "demo-xsr", qaRunId: "demo-slr", headSha: "", state: "running" } }} />);
+  expect(screen.queryByText(/No units yet/)).toBeNull();
+  expect(screen.queryByRole("region", { name: /units|steps/i })).toBeNull();
+  const details = screen.getByRole("region", { name: "Details" });
+  expect(within(details).getByRole("link", { name: /^csv-export \(\s*demo-xsr\s*\)$/ })).toHaveAttribute("href", "#/runs/demo-xsr");
+  expect(details).not.toHaveTextContent("Tested revision");
+});
+
+it("shows what applies to Code Review: its steps when recorded and no blank revision or automation", () => {
+  const reviewRun = { id: "demo-sdo", kind: "review", title: "Review example/widgets #7", status: "open", owned: false, progress: { closed: 1, total: 1 }, source: "example/widgets #7" } as const;
+  const review = { orderName: "", forge: "github", repository: "example/widgets", changeNumber: 7, headSha: "", lanes: [], findings: [] } as const;
+  const { rerender } = render(<RunProgress detail={{ run: reviewRun, units: [], review: { ...review, lanes: [], findings: [] } }} />);
+  expect(screen.queryByText(/No units yet/)).toBeNull();
+  const details = screen.getByRole("region", { name: "Details" });
+  expect(details).toHaveTextContent("example/widgets #7");
+  expect(details).not.toHaveTextContent("Reviewed revision");
+  expect(details).not.toHaveTextContent("Automation");
+  rerender(<RunProgress detail={{ run: reviewRun, review: { ...review, lanes: [], findings: [], headSha: "abcdef1234567", orderName: "review-widgets" },
+    units: [{ id: "t", runId: "demo-sdo", title: "Select lanes", status: "closed", type: "triage" }] }} />);
+  expect(within(screen.getByRole("region", { name: "Code Review steps" })).getByText("Select lanes")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Details" })).toHaveTextContent("abcdef1");
+  expect(screen.getByRole("region", { name: "Details" })).toHaveTextContent("review-widgets");
+});
