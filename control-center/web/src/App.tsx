@@ -16,6 +16,8 @@ import { Guzzoline } from "./screens/Guzzoline";
 import { Health } from "./screens/Health";
 import { ReviewPauseBanners } from "./screens/ReviewPauseBanners";
 import { RunDetail } from "./screens/RunDetail";
+import { AutomationDetail } from "./screens/AutomationDetail";
+import { useNeedsYouCount } from "./screens/runFeed";
 import { RunsList } from "./screens/RunsList";
 import { Settings } from "./screens/Settings";
 import { RunSpend } from "./screens/Spend";
@@ -42,6 +44,7 @@ function titleOf(path: string): string {
   if (area === "runs") return "Run details";
   if (path === "agents") return "Agents";
   if (area === "agents") return "Agent session";
+  if (/^automations\/rules\/[^/]+/.test(path)) return "Automation · Automations";
   if (area === "automations") {
     const view = path.startsWith("automations/new") ? "New automation" : automationsTabLabels[tabOf<AutomationsTab>(path, automationsTabLabels) ?? "rules"];
     return `${view} · Automations`;
@@ -57,9 +60,10 @@ function titleOf(path: string): string {
 export function App() {
   const { path, query, area } = useRoute();
   const showcase = path.startsWith("showcase");
-  // Paused Code Review automations are announced everywhere but Automations, whose Rules tab shows its own.
-  const paused = useResource<{ orders: ReviewOrder[] }>(showcase || area === "automations" ? "" : pausedReviewOrdersUrl,
-    { failure: "Could not read paused automations." });
+  // Paused Code Review automations: a banner everywhere but Automations, whose Rules tab shows its own, and the Automations count.
+  const paused = useResource<{ orders: ReviewOrder[] }>(showcase ? "" : pausedReviewOrdersUrl,
+    { failure: "Could not read paused automations.", events: ["order."] });
+  const needsYou = useNeedsYouCount(!showcase);
   const title = titleOf(path);
   // Focus moves to the new view on navigation, not when only the list's filters in the query change.
   const previousPath = useRef(path);
@@ -76,6 +80,7 @@ export function App() {
   const session = /^agents\/([^/]+)$/.exec(path);
   const sessionId = session?.[1] ? decode(session[1]) : "";
   const runSpend = /^guzzoline\/runs\/([^/]+)$/.exec(path);
+  const rule = /^automations\/rules\/((?:review|qa)-[^/]+)(?:\/(settings|edit))?$/.exec(path);
   let content;
   if (path === "runs") {
     content = <RunsList query={query} />;
@@ -87,6 +92,8 @@ export function App() {
     content = <AgentSession key={sessionId} id={sessionId} />;
   } else if (/^automations\/(rules|history|schedule|new|new\/code-review|new\/qa)$/.test(path)) {
     content = <Automations path={path} query={query} />;
+  } else if (rule?.[1] && decode(rule[1])) {
+    content = <AutomationDetail key={rule[1]} name={decode(rule[1])} view={rule[2] === "settings" ? "settings" : rule[2] === "edit" ? "edit" : "activity"} />;
   } else if (runSpend?.[1] && decode(runSpend[1])) {
     content = <RunSpend key={runSpend[1]} id={decode(runSpend[1])} />;
   } else if (area === "guzzoline" && tabOf(path, guzzolineTabLabels) && path.split("/").length === 2) {
@@ -99,7 +106,13 @@ export function App() {
     content = <EmptyState title="Page not found" action={<Button href="#/runs">Back to Runs</Button>}>This address does not open a view.</EmptyState>;
   }
   const pausedOrders = paused.data?.orders?.filter(order => !order.enabled && order.pauseReason);
-  return <ToastProvider><AppShell layout="workspace" tabs={sections} active={area || undefined} onNavigate={navigate}
+  // A count shows only something to act on; an unknown or zero count is left out.
+  const tabs = sections.map(section => section.id === "runs" && needsYou
+    ? { ...section, count: needsYou, countLabel: needsYou === 1 ? "run needs you" : "runs need you" }
+    : section.id === "automations" && pausedOrders?.length
+      ? { ...section, count: pausedOrders.length, countLabel: pausedOrders.length === 1 ? "automation paused" : "automations paused" }
+      : section);
+  return <ToastProvider><AppShell layout="workspace" tabs={tabs} active={area || undefined} onNavigate={navigate}
     banner={<>{path !== "guzzoline/budgets" && <BudgetWarnings />}
       {area !== "automations" && <ReviewPauseBanners orders={pausedOrders} onResumed={paused.refresh} />}</>}>
     <ErrorBoundary view={title.split(" · ")[0]} resetKey={path}>{content}</ErrorBoundary>

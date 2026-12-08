@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useResource } from "../api/resource";
 import type { components } from "../api/schema";
 import {
   Banner, Button, DataTable, EmptyState, FilterBar, Freshness, Link, Menu, Mono, PageHeader, Pill, Row, Select, Stack, TabPanel, Tabs,
@@ -9,6 +10,7 @@ import { StartManualQADialog } from "./ManualQA";
 import { NewRun } from "./NewRun";
 import { AnswerQuestionsDialog } from "./RunQuestions";
 import { readRunsView, storeRunsView } from "./runPreferences";
+import { openRunsUrl, runEvents } from "./runFeed";
 import {
   attentionRank, kindWords, phaseWord, runPhase, runTitle, waitingOwner, type RunKind, type RunPhase,
 } from "./runWords";
@@ -92,42 +94,10 @@ function time(value: string | undefined): number {
   return Number.isNaN(at) ? 0 : at;
 }
 
-/** Reads a run list, every 15 s while visible. Off when `url` is empty. */
+/** Reads a run list, again on every run change (or every 15 s while the event stream is down). Off when `url` is empty. */
 function useRunFeed(url: string) {
-  const [runs, setRuns] = useState<Run[]>();
-  const [error, setError] = useState("");
-  const [lastRead, setLastRead] = useState<Date>();
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!url) return;
-    const controller = new AbortController();
-    let reading = false;
-    async function read() {
-      if (reading || controller.signal.aborted) return;
-      reading = true;
-      try {
-        const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok) {
-          let message = "";
-          try { message = (await response.json()).message ?? ""; } catch { /* no body */ }
-          throw new Error(message || "Could not read the runs.");
-        }
-        const list: components["schemas"]["RunList"] = await response.json();
-        if (!controller.signal.aborted) {
-          setRuns(list.runs);
-          setError("");
-          setLastRead(new Date());
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not read the runs.");
-      } finally { reading = false; }
-    }
-    void read();
-    const timer = window.setInterval(() => { if (!document.hidden) void read(); }, 15_000);
-    return () => { controller.abort(); window.clearInterval(timer); };
-  }, [url, revision]);
-  const refresh = useCallback(() => setRevision(n => n + 1), []);
-  return { runs, error, lastRead, refresh };
+  const feed = useResource<components["schemas"]["RunList"]>(url, { failure: "Could not read the runs.", events: runEvents });
+  return { runs: feed.data?.runs, error: feed.error?.message ?? "", lastRead: feed.lastRead, refresh: feed.refresh };
 }
 
 const emptyTabs: Record<ListTab, { title: string; text: string }> = {
@@ -153,7 +123,7 @@ export function RunsList({ query }: { query: string }) {
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const open = useRunFeed("/api/v1/runs");
+  const open = useRunFeed(openRunsUrl);
   const openRows = useMemo(() => open.runs?.map(toRow)
     .sort((a, b) => attentionRank(a.phase) - attentionRank(b.phase) || time(b.updated) - time(a.updated)), [open.runs]);
   const needsYouRows = useMemo(() => openRows?.filter(row => phaseWord(row.phase).needsYou), [openRows]);

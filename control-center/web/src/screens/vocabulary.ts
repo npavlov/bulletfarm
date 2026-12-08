@@ -77,6 +77,19 @@ export function automationWord(enabled: boolean, pauseReason?: string): StateWor
   return enabled ? { word: "Enabled", tone: "ok" } : { word: "Disabled", tone: "idle" };
 }
 
+/** How an automation's run went, from its last activity or its runs. */
+export function automationOutcomeWord(outcome: string): StateWord {
+  switch (outcome) {
+    case "running": return { word: "Running", tone: "wait" };
+    case "passed": return { word: "Passed", tone: "ok" };
+    case "finished": return { word: "Finished", tone: "ok" };
+    case "failed": return { word: "Failed", tone: "bad" };
+    case "blocked": return { word: "Blocked", tone: "bad" };
+    case "canceled": return { word: "Canceled", tone: "idle" };
+    default: return { word: humanize(outcome) || "Unknown", tone: "idle" };
+  }
+}
+
 /** gc order triggers, for the Schedule tab. */
 export function triggerWord(trigger: string): string {
   switch (trigger) {

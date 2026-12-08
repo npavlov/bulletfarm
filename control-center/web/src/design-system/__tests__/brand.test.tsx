@@ -1,8 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectNoA11yViolations } from "../../test/a11y";
-import { Button, Logo, OrderCard, PixelIcon, pixelIconNames, RunCard } from "..";
+import { Button, Logo, PixelIcon, pixelIconNames, RunCard } from "..";
 
 describe("Logo", () => {
   it("draws the mark at whole-number scales", () => {
@@ -111,36 +110,3 @@ describe("RunCard", () => {
   });
 });
 
-describe("OrderCard", () => {
-  it("shows the repository, forge, mode and filters, and switches review", async () => {
-    const onEnabledChange = vi.fn();
-    render(
-      <OrderCard
-        repo="acme/storefront"
-        forge="GitHub"
-        mode="post"
-        enabled
-        onEnabledChange={onEnabledChange}
-        filters={["target: main", "skip drafts"]}
-      />,
-    );
-    const card = screen.getByRole("article", { name: "Review order for acme/storefront" });
-    expect(card).toHaveTextContent("GitHub");
-    expect(card).toHaveTextContent("posts comments");
-    expect(screen.getByRole("list", { name: "Filters" }).children).toHaveLength(2);
-    const sw = screen.getByRole("switch", { name: "Review acme/storefront" });
-    expect(sw).toBeChecked();
-    await userEvent.click(sw);
-    expect(onEnabledChange).toHaveBeenCalledWith(false);
-  });
-
-  it("marks report-only and says when there are no filters", async () => {
-    const { container } = render(
-      <OrderCard repo="acme/billing" forge="GitLab" mode="report" enabled={false} filters={[]} />,
-    );
-    expect(screen.getByText("report-only")).toHaveAttribute("data-tone", "idle");
-    expect(screen.getByText(/every new merge request is reviewed/)).toBeInTheDocument();
-    expect(screen.getByRole("switch")).not.toBeChecked();
-    await expectNoA11yViolations(container);
-  });
-});

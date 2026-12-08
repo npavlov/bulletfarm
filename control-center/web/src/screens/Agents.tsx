@@ -52,7 +52,7 @@ const emptyWords: Record<Show, string> = {
 export function Agents({ query = "" }: { query?: string }) {
   const view = useMemo(() => parseView(query), [query]);
   const sessions = useResource<components["schemas"]["AgentSessionList"]>(
-    `/api/v1/agents?state=${view.show === "live" ? "active" : "all"}`, { failure: "Could not read agent sessions." });
+    `/api/v1/agents?state=${view.show === "live" ? "active" : "all"}`, { failure: "Could not read agent sessions.", events: ["run.", "unit."] });
   const fresh = freshnessOf([sessions], "sessions could not be read");
   const agents = sessions.data?.agents;
   const roles = useMemo(() => [...new Set((agents ?? []).map(session => session.role).filter(Boolean))].sort(), [agents]);

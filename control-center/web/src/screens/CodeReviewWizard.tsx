@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { createAutomation, editAutomation, type ReviewOrder, type ReviewSettings } from "../api/automations";
+import {
+  createAutomation, editAutomation, previewReviewSettings, type ReviewOrder, type ReviewPreview, type ReviewSettings,
+} from "../api/automations";
 import { problem } from "../api/client";
 import {
-  Banner, Button, Checkbox, Dialog, Disclosure, KeyValue, SegmentedControl, Stack, TagInput, Text, TextField,
+  Banner, Button, Checkbox, Dialog, Disclosure, KeyValue, Link, Loader, Row, SegmentedControl, Stack, TagInput, Text, TextField,
 } from "../design-system";
 import {
-  defaultInterval, everyWords, forgeWord, orderName, repositoryName, reviewModeWords, validOrderName,
+  changeWord, defaultInterval, everyWords, forgeWord, orderName, repositoryName, reviewModeWords, validOrderName,
 } from "./automationWords";
 
 interface Props {
@@ -24,7 +26,8 @@ const limits = [
   ["max_reviews_per_sweep", "Reviews per check", "5"], ["max_parallel_reviews", "Parallel reviews", "2"],
   ["max_inline_comments", "Inline comments per review", "20"], ["pause_after_failures", "Failures before pausing", "3"],
 ] as const;
-const steps = ["Repository", "What to review", "How to review", "Review and save"] as const;
+const steps = ["Repository", "What to review", "How to review", "Verify", "Review and save"] as const;
+const verifyStep = steps.indexOf("Verify");
 
 function initialSettings(order?: ReviewOrder): ReviewSettings {
   return {
@@ -42,6 +45,7 @@ export function CodeReviewWizard({ order, onClose, onSaved }: Props) {
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; detail?: string }>();
+  const [preview, setPreview] = useState<{ busy: boolean; result?: ReviewPreview; error?: { message: string; detail?: string } }>({ busy: false });
   const name = order?.name ?? orderName("review", typed);
   const validName = validOrderName("review", name);
   const validRepo = draft.repository.trim().length > 0;
@@ -52,7 +56,18 @@ export function CodeReviewWizard({ order, onClose, onSaved }: Props) {
   function next() {
     setAttempted(true);
     if (step === 0 && (!validName || !validRepo)) return;
+    if (step + 1 === verifyStep) void verify();
     setStep(step + 1);
+  }
+
+  /** A dry run of the settings as they stand: free, starts nothing, saves nothing. */
+  async function verify() {
+    setPreview({ busy: true });
+    try {
+      setPreview({ busy: false, result: await previewReviewSettings(name, { ...draft, repository: draft.repository.trim() }) });
+    } catch (e) {
+      setPreview({ busy: false, error: problem(e, "Could not preview the automation.") });
+    }
   }
 
   async function save(enable: boolean) {
@@ -123,6 +138,23 @@ export function CodeReviewWizard({ order, onClose, onSaved }: Props) {
             onChange={v => setDraft(old => ({ ...old, caps: { ...old.caps, [key]: v === "" ? undefined : Number(v) } }))} />)}
           <TextField label="Check timeout" value={draft.timeout ?? ""} placeholder={defaultInterval} onChange={timeout => set({ timeout })} data />
         </Disclosure>
+      </Stack>}
+      {step === verifyStep && <Stack>
+        <Text variant="muted">A dry run with these settings: it reads {repo} on {forgeWord(draft.forge)} and lists the {changeWord(draft.forge)}s the next check would review. It starts nothing, saves nothing and spends no tokens.</Text>
+        {preview.busy && <Loader label="Reading open changes" />}
+        {preview.error && <Banner tone="bad" focusOnChange detail={preview.error.detail}
+          action={<Button size="sm" onClick={() => void verify()}>Try again</Button>}>
+          {preview.error.message} You can still save; the automation checks again on its interval.
+        </Banner>}
+        {preview.result && <Stack gap={2}>
+          <Text>{preview.result.reason || (preview.result.changes.length === 0
+            ? `No open ${changeWord(draft.forge)} matches these settings right now.`
+            : `The next check would review ${preview.result.changes.length} ${preview.result.changes.length === 1 ? changeWord(draft.forge) : changeWord(draft.forge) + "s"}:`)}</Text>
+          {preview.result.changes.map(change => <Text key={change.number} as="div">
+            {change.url ? <Link href={change.url}>#{change.number} {change.title}</Link> : `#${change.number} ${change.title}`}
+          </Text>)}
+          <Row><Button size="sm" disabled={preview.busy} onClick={() => void verify()}>Preview again</Button></Row>
+        </Stack>}
       </Stack>}
       {last && <Stack>
         {startsPosting && <Banner tone="wait">Saving starts posting findings to {forgeWord(draft.forge)} for {repo}.</Banner>}

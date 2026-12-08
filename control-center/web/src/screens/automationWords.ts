@@ -96,3 +96,20 @@ export function validOrderName(kind: AutomationKind, name: string): boolean {
 export function automationTitle({ kind, order }: AutomationTarget): string {
   return `${automationKindWords[kind]} for ${repositoryName(order)}`;
 }
+
+/** What one sweep would do, for the Run now confirmation. */
+export function runNowConsequence(kind: AutomationKind, order: ReviewOrder | QaOrder): string {
+  const repo = repositoryName(order);
+  if (kind === "qa") {
+    return `Checks ${repo} now instead of waiting for the next interval. Each observed draft that became ready for review starts AI Manual QA, which spends tokens.`;
+  }
+  const review = order as ReviewOrder;
+  const perCheck = review.caps?.max_reviews_per_sweep ?? defaultReviewsPerCheck;
+  const outcome = review.mode === "post" ? `posts findings to ${forgeWord(review.forge)}` : "records findings without posting them";
+  return `Checks ${repo} now instead of waiting for the next interval. It starts up to ${perCheck} reviews of eligible changes; each spends tokens and ${outcome}.`;
+}
+
+/** A rule's own page, or one of its views. */
+export function ruleHref(name: string, view?: "settings" | "edit"): string {
+  return `#/automations/rules/${encodeURIComponent(name)}${view ? "/" + view : ""}`;
+}

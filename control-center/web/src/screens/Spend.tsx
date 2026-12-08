@@ -2,11 +2,12 @@ import { useMemo } from "react";
 import type { components } from "../api/schema";
 import { freshnessOf, useResource } from "../api/resource";
 import {
-  Banner, Button, Chart, DataTable, FilterBar, Freshness, Grid, Link, PageHeader, Panel, Select, Stack, Stat, Text,
-  type DataTableColumn,
+  Banner, Button, Chart, DataTable, FilterBar, Freshness, Grid, Link, PageHeader, Panel, SegmentedControl, Select, Stack, Stat, Text,
+  TextField, type DataTableColumn,
 } from "../design-system";
 import { replaceQuery } from "../routes";
 import { formatCost, formatTokens } from "./format";
+import { ranges, spendRange, utcDay } from "./spendRange";
 import { useReportFreshness } from "./pageFreshness";
 
 type Usage = components["schemas"]["UsageGroup"];
@@ -26,14 +27,14 @@ function percent(part: number, whole: number): string {
   return `${value > 0 && value < 1 ? "<1" : Math.round(value)} %`;
 }
 
-function Totals({ rows }: { rows: readonly Usage[] }) {
+function Totals({ rows, scope = "All recorded" }: { rows: readonly Usage[]; scope?: string }) {
   const tokens = rows.reduce((sum, row) => sum + row.tokens, 0);
   const priced = rows.filter(row => row.costMicrousd != null);
   const cost = priced.reduce((sum, row) => sum + (row.costMicrousd ?? 0), 0);
   const unpricedTokens = rows.filter(row => row.costMicrousd == null).reduce((sum, row) => sum + row.tokens, 0);
   return <Stack gap={2}>
     <Grid min="sm">
-      <Stat label="Tokens" value={formatTokens(tokens)} note="All recorded" />
+      <Stat label="Tokens" value={formatTokens(tokens)} note={scope} />
       <Stat label="Cost" value={priced.length > 0 ? formatCost(cost) : "Unpriced"} note="Priced responses only" />
       <Stat label="Unpriced" value={percent(unpricedTokens, tokens)} note="Of recorded tokens" />
     </Grid>
@@ -49,10 +50,16 @@ function chartFor(rows: readonly Usage[], title: string, by: By | "unit") {
     ]} />;
 }
 
-/** Guzzoline › Spend: totals, a chart and a table of recorded tokens and cost, broken down by the choice in the address. */
+/** Guzzoline › Spend: totals, a chart and a table of recorded tokens and cost, broken down and limited by the choices in the address. */
 export function Spend({ query = "" }: { query?: string }) {
-  const by = (groups.find(g => g.value === new URLSearchParams(query).get("by"))?.value ?? "day") as By;
-  const usage = useResource<Usage[]>(`/api/v1/usage?group=${by}`, { failure: "Could not read spend." });
+  const params = new URLSearchParams(query);
+  const by = (groups.find(g => g.value === params.get("by"))?.value ?? "day") as By;
+  const period = spendRange(params);
+  const window = (period.from ? `&from=${period.from}` : "") + (period.to ? `&to=${period.to}` : "");
+  const usage = useResource<Usage[]>(`/api/v1/usage?group=${by}${window}`, { failure: "Could not read spend." });
+  const view = { by: by === "day" ? undefined : by, range: period.range === "all" ? undefined : period.range,
+    from: period.range === "custom" ? params.get("from") ?? undefined : undefined, to: period.range === "custom" ? params.get("to") ?? undefined : undefined };
+  const update = (patch: Partial<typeof view>) => replaceQuery("guzzoline/spend", { ...view, ...patch });
   useReportFreshness([usage], "spend could not be read");
   const title = groups.find(g => g.value === by)?.label ?? by;
   const rows = useMemo<Row[]>(() => (usage.data ?? []).map(r => ({ ...r, id: r.key || "unattributed" })), [usage.data]);
@@ -66,12 +73,23 @@ export function Spend({ query = "" }: { query?: string }) {
   return <Stack>
     {usage.error && !usage.data && <Banner tone="bad" detail={usage.error.detail}
       action={<Button size="sm" onClick={usage.refresh}>Retry</Button>}>{usage.error.message}</Banner>}
-    {usage.data && <Totals rows={usage.data} />}
+    {usage.data && <Totals rows={usage.data} scope={period.words} />}
     {usage.data && by !== "run" && usage.data.length > 0 && <Panel>{chartFor(usage.data, title, by)}</Panel>}
     {(usage.data || !usage.error) && <DataTable label={`Spend by ${title}`} density="compact" loading={!usage.data} rows={rows} columns={columns}
-      empty="No measured usage yet. Spend appears once an agent's responses are recorded."
+      empty={period.range === "all" ? "No measured usage yet. Spend appears once an agent's responses are recorded." : "No measured usage in this range."}
+      emptyAction={period.range !== "all" ? <Button size="sm" onClick={() => update({ range: undefined, from: undefined, to: undefined })}>Show all</Button> : undefined}
       toolbar={<FilterBar summary={usage.data ? `${rows.length} ${rows.length === 1 ? "row" : "rows"}` : undefined}>
-        <Select label="Break down by" options={groups} value={by} onChange={value => replaceQuery("guzzoline/spend", { by: value === "day" ? undefined : value })} />
+        <Select label="Break down by" options={groups} value={by} onChange={value => update({ by: value === "day" ? undefined : value })} />
+        <SegmentedControl label="Range" size="sm" options={ranges} value={period.range}
+          onChange={range => update(range === "custom"
+            ? { range, from: period.from ?? utcDay(new Date(), 6), to: period.to ?? utcDay(new Date()) }
+            : { range: range === "all" ? undefined : range, from: undefined, to: undefined })} />
+        {period.range === "custom" && <>
+          <TextField label="From (UTC)" type="date" value={params.get("from") ?? ""} max={params.get("to") || undefined}
+            onChange={from => update({ from: from || undefined })} />
+          <TextField label="To (UTC)" type="date" value={params.get("to") ?? ""} min={params.get("from") || undefined}
+            error={period.problem} onChange={to => update({ to: to || undefined })} />
+        </>}
       </FilterBar>} />}
   </Stack>;
 }

@@ -184,3 +184,25 @@ it("opens Code Review detail with its target and publication-verified findings",
   expect(screen.getByText("Retry limit is ignored.", { selector: "td" })).toBeVisible();
   expect(screen.getByText("Evidence: The retry branch returns unconditionally.")).toBeVisible();
 });
+
+it("counts the runs that need the operator on the Runs navigation item, and leaves zero out", async () => {
+  const step = (currentStep: string) => ({ state: "active", currentStep, waitingFor: "", advanceBy: "", lastTransitionAt: "2026-12-08T10:00:00Z" });
+  let runs = [
+    { id: "needs-answers", kind: "feature", title: "Needs answers", status: "open", progress: { closed: 0, total: 0 }, nextAction: step("Awaiting answers") },
+    { id: "needs-approval", kind: "feature", title: "Needs approval", status: "open", progress: { closed: 0, total: 0 }, nextAction: step("Awaiting approval") },
+    { id: "working", kind: "feature", title: "Working", status: "open", progress: { closed: 1, total: 3 }, nextAction: step("Implementing") },
+  ];
+  const request = vi.fn(async (url: string) => Response.json(url === "/api/v1/runs" ? { runs } : url.includes("orders") ? { orders: [] } : []));
+  vi.stubGlobal("fetch", request);
+  window.location.hash = "/agents";
+  const view = render(<App />);
+  const nav = screen.getByRole("navigation", { name: "Sections" });
+  expect(await within(nav).findByRole("link", { name: "Runs 2 runs need you" })).toHaveAttribute("href", "#/runs");
+  expect(within(nav).getByRole("link", { name: "Automations" })).toBeVisible();
+  view.unmount();
+  runs = runs.slice(2);
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Agents" })).toBeVisible();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: "Runs" })).toBeVisible();
+});

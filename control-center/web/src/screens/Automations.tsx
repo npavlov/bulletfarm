@@ -83,7 +83,7 @@ export function Automations({ path, query }: { path: string; query: string }) {
         <ErrorBoundary view={automationsTabLabels[tab]} resetKey={tab}>
           {tab === "rules" && <AutomationRules query={query} onNew={openNew}
             dialog={dialog === "new-review" || dialog === "new-qa" ? dialog : undefined} onCloseDialog={closeDialog} />}
-          {tab === "history" && <ReviewHistory />}
+          {tab === "history" && <ReviewHistory query={query} />}
           {tab === "schedule" && <AutomationSchedule query={query} />}
         </ErrorBoundary>
       </Provider>

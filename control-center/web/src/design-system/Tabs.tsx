@@ -10,6 +10,8 @@ export interface TabItem<T extends string = string> {
   icon?: PixelIconName;
   /** A small number beside the label. */
   count?: number;
+  /** What the count counts, read out after it: "need you". */
+  countLabel?: string;
 }
 
 export interface TabsProps<T extends string = string> {
@@ -89,7 +91,7 @@ export function Tabs<T extends string = string>({
             } : undefined}>
             {item.icon && <PixelIcon name={item.icon} size="sm" color="inherit" />}
             {item.label}
-            {item.count !== undefined ? <Count value={item.count} /> : null}
+            {item.count !== undefined ? <Count value={item.count} label={item.countLabel} /> : null}
           </a>
         ))}
       </div>
@@ -127,7 +129,7 @@ export function Tabs<T extends string = string>({
           >
             {item.icon && <PixelIcon name={item.icon} size="sm" color="inherit" />}
             {item.label}
-            {item.count !== undefined ? <Count value={item.count} /> : null}
+            {item.count !== undefined ? <Count value={item.count} label={item.countLabel} /> : null}
           </button>
         );
       })}

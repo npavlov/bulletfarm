@@ -87,7 +87,7 @@ row when it lands or changes.
 | Component | Variants | Notes | Status |
 |---|---|---|---|
 | `Field` | kind: control, group | Label, hint and error around any control. Every control sits in one. `TextField` and `Select` bring their own. | done |
-| `TextField` | text, number, search, multiline | | done |
+| `TextField` | text, number, search, date, multiline | `date` picks a UTC day (YYYY-MM-DD) in the data face, bounded by `min` and `max`: a spend range's From and To. | done |
 | `Select` | — | | done |
 | `Checkbox` | — | | done |
 | `Switch` | — | For on/off that applies at once: enable a review order, auto mode. | done |
@@ -119,7 +119,7 @@ row when it lands or changes.
 | Component | Variants | Notes | Status |
 |---|---|---|---|
 | `AppShell` | — | Brand, native-link route navigation and content area. The workspace layout uses a desktop sidebar and a compact top bar on phones. | done |
-| `Tabs` | navigation (real links), primary, secondary · overflow: wrap, scroll | Navigation marks the current page; secondary tabs associate with their tabpanel and use arrow keys. Optional leading icons identify workspaces. `scroll` keeps many tabs on one line and scrolls the selected one into view. `TabPanel` is the view a tab shows, paired through `panelId`. | done |
+| `Tabs` | navigation (real links), primary, secondary · overflow: wrap, scroll | Navigation marks the current page; secondary tabs associate with their tabpanel and use arrow keys. Optional leading icons identify workspaces. A tab's `count` (a `Count`) carries `countLabel`, read out after the number ("2 runs need you"). `scroll` keeps many tabs on one line and scrolls the selected one into view. `TabPanel` is the view a tab shows, paired through `panelId`. | done |
 | `Panel` | plain, titled | The one container. No nested panels. | done |
 | `Stack`, `Row`, `Grid` | gap from space tokens | Layout primitives screens are allowed to use. | done |
 | `PageHeader` | page · resource: `back`, `breadcrumb`, `status`, `meta`, `titleFace` text, `freshness` | Title in the display face, actions on the right. A resource page adds a ghost "← Runs" back button (named "Back to Runs"), a breadcrumb trail with the current page marked, a state `Pill` after the title, a muted meta line, a text-face title for long names, and the page's `Freshness`. | done |
@@ -155,9 +155,7 @@ row when it lands or changes.
 | `PlanView` | hands, single agent, running, empty | The architect's plan: crew ("Architect + 3 hands" or "1 hand, whole spec"), budget, units in order with specialist, Tester, writable surface, dependencies, acceptance and security criteria and state, and what was not needed and why. | done |
 | `DesignDecision` | open questions, none · review, returned findings · revision · plan, plan problem | What a person reads before approving a design: the design's open questions first, called out in the waiting tone with their count, then what changes, the independent review (verdict `Pill`, which revision it covers, summary, findings returned behind a `Disclosure`), the revision's own account of what changed, and the plan as a `summary` `PlanView`. Markdown parts go through `Markdown`. | done |
 | `ChangeTree` | groupBy: folder, flat · pinned group · selected, viewed, changed since viewed, not committed | A run's changed files for moving between diffs: navigation, not a growing resource list, so not a `DataTable` (the owner accepted this exception). Folder mode is an ARIA tree of compressed folders (`src/claims/`) with file counts and summed +/−, the pinned group (a run's spec folder) first; flat mode is a listbox of paths. A row: status `Pill` letter, name ("store.go ← repo.go" for a rename), counts or "binary", a dot for not committed, a check for viewed, ↻ for changed since viewed; the full path and all of it are the accessible name. Roving focus: arrows move, Left and Right fold and climb, Home and End, Enter, Space or o opens; the selected file has `aria-selected` and a brass edge, and its folders open. `orderChangeFiles` gives the same order for next and previous file. | done |
-| `OrderCard` | review, QA | A configured automation: forge, repository, review filters or draft-to-ready QA trigger, `Switch`. | done |
 | `PairDevice` | live, last minute, expired, renewing | The QR code (matrix from the server, drawn `--bf-qr-dark` on `--bf-qr-light` with a quiet zone in both themes), the link with copy, the one-time code grouped for typing, and a countdown. Expired: a message and "New code". | done |
-| `DeviceRow` | this device, other, revoking | A paired device: name, paired and last seen, address. Revoke opens a `ConfirmDialog` naming the device and the consequence; revoking this device warns first. | done |
 
 ## Working on it
 
@@ -181,7 +179,12 @@ pnpm typecheck && pnpm lint && pnpm build   # build writes dist/, which the Go s
   (`StateTone`, `BannerTone`, `ToastTone`).
 - **Narrow screens** start below `40rem`, written literally in media queries
   because they cannot read custom properties. There and on touch screens
-  controls grow to `--bf-control-lg`.
+  controls grow to `--bf-control-lg`. The only other widths are `56rem` (the
+  wide workspace) and `64rem` (a document's contents column); `rules.test.ts`
+  refuses any other breakpoint.
+- **Small type and overlays have tokens too**: uppercase state words use
+  `--bf-tracking-label`, and a modal's backdrop `--bf-backdrop`, re-resolved
+  in each theme scope.
 - **Contrast** is checked in `tokens.test.ts` over the pairs components draw,
   in both themes. A new colour pair is added there in the same change.
 - **The rules** above that can be read from source (no raw colours, no

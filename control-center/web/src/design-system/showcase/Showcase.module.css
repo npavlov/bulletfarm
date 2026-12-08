@@ -73,7 +73,7 @@
   color: var(--bf-text-muted);
   font: 500 var(--bf-text-xs) / 1 var(--bf-font-data);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--bf-tracking-label);
 }
 
 @media (max-width: 40rem) {

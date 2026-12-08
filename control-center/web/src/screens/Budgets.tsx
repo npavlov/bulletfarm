@@ -21,7 +21,7 @@ function routeRun() {
 }
 
 function useBudgets(run: string) {
-  const meters = useResource<Budget[]>("/api/v1/budgets?run=" + encodeURIComponent(run), { interval: 30_000, failure: "Could not read budgets." });
+  const meters = useResource<Budget[]>("/api/v1/budgets?run=" + encodeURIComponent(run), { interval: 30_000, failure: "Could not read budgets.", events: ["run."] });
   const { refresh } = meters;
   useEffect(() => {
     window.addEventListener(budgetChanged, refresh);

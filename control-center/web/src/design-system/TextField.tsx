@@ -2,7 +2,7 @@ import type { ChangeEvent, FocusEvent } from "react";
 import { Field, useFieldControl } from "./Field";
 import styles from "./TextField.module.css";
 
-export type TextFieldType = "text" | "number" | "search" | "email" | "url" | "password" | "multiline";
+export type TextFieldType = "text" | "number" | "search" | "email" | "url" | "password" | "date" | "multiline";
 
 type TextElement = HTMLInputElement | HTMLTextAreaElement;
 
@@ -20,6 +20,9 @@ interface ControlProps {
   data?: boolean;
   /** Visible lines for `multiline`. */
   rows?: number;
+  /** For `date`: the earliest and latest day that can be chosen, YYYY-MM-DD. */
+  min?: string;
+  max?: string;
   autoComplete?: string;
   inputMode?: "text" | "numeric" | "decimal" | "search" | "email" | "url";
   onChange?: (value: string, event: ChangeEvent<TextElement>) => void;
@@ -51,7 +54,7 @@ export function TextField({ label, hint, error, id, labelHidden, ...control }: T
   );
 }
 
-function TextControl({ type = "text", data = false, rows = 4, onChange, ...rest }: ControlProps) {
+function TextControl({ type = "text", data = false, rows = 4, min, max, onChange, ...rest }: ControlProps) {
   const field = useFieldControl();
   const common = {
     ...rest,
@@ -63,5 +66,7 @@ function TextControl({ type = "text", data = false, rows = 4, onChange, ...rest 
     onChange: onChange ? (event: ChangeEvent<TextElement>) => onChange(event.target.value, event) : undefined,
   };
   if (type === "multiline") return <textarea {...common} rows={rows} />;
+  // A day is an id-like value: the data face keeps its digits aligned.
+  if (type === "date") return <input {...common} data-face="data" type="date" min={min} max={max} />;
   return <input {...common} type={type} />;
 }

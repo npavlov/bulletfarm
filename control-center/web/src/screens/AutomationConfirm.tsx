@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { removeAutomation, setAutomationEnabled } from "../api/automations";
+import { removeAutomation, setAutomationEnabled, sweepAutomation, type SweepResult } from "../api/automations";
 import { problem } from "../api/client";
 import { Banner, ConfirmDialog, Stack, Text, useToast } from "../design-system";
-import { automationKindWords, automationTitle, enableConsequence, type AutomationTarget } from "./automationWords";
+import {
+  automationKindWords, automationTitle, enableConsequence, runNowConsequence, type AutomationTarget,
+} from "./automationWords";
 
 /**
  * Turning an automation on spends tokens and may post to a forge, so it asks
@@ -58,6 +60,38 @@ export function RemoveAutomationDialog({ target, onClose, onRemoved }: { target:
     <Stack>
       <Text>Remove {automationTitle(target)}? Its file {target.order.name} leaves the city's orders/ and the rule stops.</Text>
       <Text variant="muted">{target.kind === "review" ? "Review history" : "QA reports"} stay available.</Text>
+      {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
+    </Stack>
+  </ConfirmDialog>;
+}
+
+/**
+ * Run now: one sweep of the rule, at once. It spends tokens on every run it
+ * starts, so it confirms; the result is a toast naming what happened.
+ */
+export function RunNowDialog({ target, onClose, onSwept }: { target: AutomationTarget; onClose: () => void; onSwept?: (result: SweepResult) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ message: string; detail?: string }>();
+  async function run() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await sweepAutomation(target.kind, target.order.name);
+      const tone = result.status === "paused" ? "bad" : result.status === "started" && result.runs.length > 0 ? "ok" : "idle";
+      toast.show(tone, `${automationTitle(target)}: ${result.message}`);
+      onSwept?.(result);
+      onClose();
+    } catch (e) {
+      setError(problem(e, "Could not run the automation."));
+      setBusy(false);
+    }
+  }
+  return <ConfirmDialog open title="Run now?" confirmLabel="Run now and spend tokens" loading={busy}
+    onCancel={() => { if (!busy) onClose(); }} onConfirm={() => void run()}>
+    <Stack>
+      <Text>Run {automationTitle(target)} now?</Text>
+      <Text variant="muted">{runNowConsequence(target.kind, target.order)}</Text>
       {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
     </Stack>
   </ConfirmDialog>;

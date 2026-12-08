@@ -1,9 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "../../test/a11y";
 import { Button } from "../Button";
-import { DeviceRow } from "../DeviceRow";
 import { PairDevice } from "../PairDevice";
 import { PlanView, type PlanUnit } from "../PlanView";
 import { productSpecimens } from "../showcase/specimens-product";
@@ -196,91 +194,10 @@ describe("PairDevice", () => {
   });
 });
 
-describe("DeviceRow", () => {
-  it("shows the device, and revokes it only after confirming", async () => {
-    const onRevoke = vi.fn();
-    render(<DeviceRow name="Work laptop" pairedAt="28 Nov, 09:42" lastSeen="3 Dec, 18:05" address="198.51.100.7" onRevoke={onRevoke} />);
-    const row = screen.getByRole("article", { name: "Work laptop" });
-    expect(row).toHaveTextContent("Paired 28 Nov, 09:42 · last seen 3 Dec, 18:05 · 198.51.100.7");
-    expect(screen.queryByText("this device")).not.toBeInTheDocument();
-
-    const revoke = screen.getByRole("button", { name: "Revoke" });
-    expect(revoke).toHaveAttribute("data-tone", "danger");
-    await userEvent.click(revoke);
-    const dialog = screen.getByRole("dialog", { name: "REVOKE DEVICE?" });
-    expect(dialog).toHaveTextContent("Work laptop loses access at once. Pair it again to bring it back.");
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
-
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(onRevoke).not.toHaveBeenCalled();
-    expect(dialog).not.toHaveAttribute("open");
-
-    await userEvent.click(revoke);
-    await userEvent.click(within(dialog).getByRole("button", { name: "Revoke device" }));
-    expect(onRevoke).toHaveBeenCalledOnce();
-    expect(dialog).not.toHaveAttribute("open");
-  });
-
-  it("stays open and busy while a returned promise runs, and closes when it resolves", async () => {
-    let resolve: () => void = () => undefined;
-    const onRevoke = vi.fn(() => new Promise<void>((r) => (resolve = r)));
-    render(<DeviceRow name="Pixel phone" pairedAt="2 Dec, 14:10" onRevoke={onRevoke} />);
-    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
-    const dialog = screen.getByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Revoke device" }));
-    expect(within(dialog).getByRole("button", { name: "Revoke device" })).toHaveAttribute("aria-busy", "true");
-    expect(dialog).toHaveAttribute("open");
-    await act(async () => {
-      resolve();
-    });
-    expect(dialog).not.toHaveAttribute("open");
-  });
-
-  it("stays open when the revoke fails", async () => {
-    const onRevoke = vi.fn(() => Promise.reject(new Error("offline")));
-    render(<DeviceRow name="Pixel phone" pairedAt="2 Dec, 14:10" onRevoke={onRevoke} />);
-    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
-    const dialog = screen.getByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Revoke device" }));
-    expect(dialog).toHaveAttribute("open");
-    expect(within(dialog).getByRole("button", { name: "Revoke device" })).not.toHaveAttribute("aria-busy");
-  });
-
-  it("marks this device and warns before revoking it", async () => {
-    render(<DeviceRow name="Pixel phone" pairedAt="2 Dec, 14:10" current onRevoke={() => undefined} />);
-    expect(screen.getByRole("article", { name: "Pixel phone, this device" })).toBeInTheDocument();
-    expect(screen.getByText("this device")).toHaveAttribute("data-tone", "idle");
-    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("This is the device you are using now. Pixel phone loses access at once.");
-  });
-
-  it("shows a revoke in progress", () => {
-    render(<DeviceRow name="Old tablet" pairedAt="14 Jul, 20:31" revoking onRevoke={() => undefined} />);
-    const revoke = screen.getByRole("button", { name: "Revoke" });
-    expect(revoke).toHaveAttribute("aria-busy", "true");
-    expect(revoke).toBeDisabled();
-  });
-
-  it("has no accessibility violations, with the dialog open", async () => {
-    const { container } = render(
-      <ul>
-        <li>
-          <DeviceRow name="Pixel phone" pairedAt="2 Dec, 14:10" address="192.0.2.14" current onRevoke={() => undefined} />
-        </li>
-        <li>
-          <DeviceRow name="Work laptop" pairedAt="28 Nov, 09:42" onRevoke={() => undefined} />
-        </li>
-      </ul>,
-    );
-    await expectNoA11yViolations(container);
-    await userEvent.click(within(screen.getByRole("article", { name: "Work laptop" })).getByRole("button", { name: "Revoke" }));
-    await expectNoA11yViolations(container);
-  });
-});
 
 describe("product specimens", () => {
   it("render every state without errors", () => {
-    expect(productSpecimens.map((s) => s.name)).toEqual(["PlanView", "DesignDecision", "PairDevice", "DeviceRow"]);
+    expect(productSpecimens.map((s) => s.name)).toEqual(["PlanView", "DesignDecision", "PairDevice"]);
     for (const specimen of productSpecimens) {
       const { unmount } = render(<>{specimen.render()}</>);
       unmount();
