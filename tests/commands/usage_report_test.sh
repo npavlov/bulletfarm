@@ -15,7 +15,7 @@ while [ "$#" -gt 0 ]; do
 done
 printf '%s' "${1:-}" > "$BF_TEST_DIR/url"
 if [[ "${1:-}" == *'run=run-1'* ]]; then
-  execution='{"runId":"run-1","formula":"build","title":"Example","startedAt":"","finishedAt":"","elapsedSeconds":60,"handoffWaitSeconds":4,"unmeasuredHandoffs":0,"executionSeconds":50,"unmeasuredExecutions":0,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0},"agents":[{"attemptId":"attempt-1","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","tier":"cheap","telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":4,"executionSeconds":50,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0}}]}'
+  execution='{"runId":"run-1","formula":"build","title":"Example","startedAt":"","finishedAt":"","elapsedSeconds":60,"handoffWaitSeconds":4,"unmeasuredHandoffs":0,"executionSeconds":50,"unmeasuredExecutions":0,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0},"agents":[{"attemptId":"attempt-1","formula":"bulletfarm-unit","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","tier":"cheap","telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":4,"executionSeconds":50,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0}}]}'
 else
   execution=null
 fi
@@ -31,6 +31,7 @@ t_eq 'formula returned' build "$(jq -r '.formulas[0].formula' <<< "$T_OUT")"
 t_eq 'overview endpoint' 'http://127.0.0.1:7788/api/v1/usage/report' "$(cat "$T_SCRATCH/url")"
 t_status 'selected execution prints attempt reconciliation' 0 "$bf" tokens report run-1
 t_contains 'attempt shown' attempt-1 "$T_OUT"
+t_contains 'attempt formula shown' "attempt-1	bulletfarm-unit	backend" "$T_OUT"
 t_contains 'handoff shown' 'HANDOFF WAIT S' "$T_OUT"
 t_eq 'run encoded in endpoint' 'http://127.0.0.1:7788/api/v1/usage/report?run=run-1' "$(cat "$T_SCRATCH/url")"
 t_status 'usage alias supports report JSON' 0 "$bf" usage report run-1 --json

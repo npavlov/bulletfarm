@@ -1131,15 +1131,21 @@ export interface components {
              */
             unpriced: number;
         };
+        /** @description One run's execution of the formula. A run that ran several formulas (design, design review, a crew, integration) is listed under each. */
         FormulaExecution: {
             runId: string;
+            /** @description The run's title; empty while gc has not been read for an active run. */
             title: string;
+            /** @description The run's start */
             startedAt: string;
         };
         FormulaUsage: {
-            /** @description Empty only when the imported execution has no formula name. */
+            /** @description The workflow formula its attempts ran in (gc.formula_name of their root), else their run's. Empty only when neither is known. */
             formula: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Runs that executed this formula
+             */
             runs: number;
             /** Format: int64 */
             measuredRuns: number;
@@ -1147,7 +1153,7 @@ export interface components {
             missingTelemetryRuns: number;
             /**
              * Format: int64
-             * @description Sum of known run wall-clock durations; concurrent nested units are not added to it.
+             * @description Sum of known execution wall-clock durations: the run's start to finish, or first claim to last claim close for a run that executed several formulas. Concurrent nested units are not added to it.
              */
             elapsedSeconds: number;
             /** Format: int64 */
@@ -1172,6 +1178,8 @@ export interface components {
         AgentUsage: {
             /** @description Claimed iteration bead. Empty for legacy or ambiguously attributed observations. */
             attemptId: string;
+            /** @description The workflow formula the attempt ran in, else the run's; empty when neither is known. */
+            formula: string;
             sessionId: string;
             unitId: string;
             role: string;
@@ -1199,9 +1207,11 @@ export interface components {
         };
         ExecutionUsage: {
             runId: string;
+            /** @description The run's formula, or the one formula its attempts ran in; empty when they ran several (each agent names its own) or none is known. */
             formula: string;
             title: string;
             startedAt: string;
+            /** @description Empty while the run is active. */
             finishedAt: string;
             /** Format: int64 */
             elapsedSeconds: number | null;
@@ -1220,7 +1230,7 @@ export interface components {
         UsageReport: {
             formulas: components["schemas"]["FormulaUsage"][];
             execution?: components["schemas"]["ExecutionUsage"] | null;
-            /** @description Usage with no imported formula execution */
+            /** @description Usage whose run no claim, active run or run history knows, retained instead of dropped. */
             unattributed: components["schemas"]["UsageSummary"];
             /** @description Explains the first-response wait proxy and why input tokens are not a context-reread measurement. */
             handoffMethod: string;

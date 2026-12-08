@@ -152,6 +152,18 @@ func (s *Store) ImportHistory(ctx context.Context, runner gcexec.Runner, rig str
 		if c.Type != "convoy" || c.field("gc.synthetic") == "true" || c.field("bf.spec_path", "bf.spec_dir", "bf.run_id", "bf.qa_source") == "" {
 			continue
 		}
+		// A specialist crew's convoy names the run it works for: it is one of
+		// that run's workflows, whose usage is the run's, not a run of its own.
+		// Forget one an earlier import recorded as a run.
+		if parent := c.field("bf.run_id"); parent != "" && parent != c.ID {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM units WHERE run_id=?`, c.ID); err != nil {
+				return fmt.Errorf("crew %s: %w", c.ID, err)
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM runs WHERE id=?`, c.ID); err != nil {
+				return fmt.Errorf("crew %s: %w", c.ID, err)
+			}
+			continue
+		}
 		root, finalized := final[c.ID]
 		if !finalized && c.Status != "closed" {
 			continue
