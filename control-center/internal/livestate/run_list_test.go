@@ -50,3 +50,18 @@ func TestListRunsIdentifiesTypesSourcesAndLegacyMetadata(t *testing.T) {
 		t.Fatalf("review = %+v", runs[3])
 	}
 }
+
+// A QA run is listed with the title of the feature it tests, not its id.
+func TestQAFeatureTitle(t *testing.T) {
+	for title, want := range map[string]string{
+		"Manual QA: Feature: csv-export": "csv-export",
+		"AI Manual QA: Export records":   "Export records",
+		"Manual QA:":                     "",
+		"Feature: csv-export":            "",
+		"Exercise export":                "",
+	} {
+		if got := qaFeatureTitle(title); got != want {
+			t.Errorf("qaFeatureTitle(%q) = %q, want %q", title, got, want)
+		}
+	}
+}

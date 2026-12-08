@@ -276,7 +276,7 @@ export function RunDesign({ run, title = run, onChanged }: { run: string; title?
       <Button tone="primary" loading={pending} onClick={() => void change("send-back")}>Send back</Button>
     </>}>
       <Stack>
-        <Text>Send the design for {title} back to the Architect? It writes a new revision, which is reviewed again before it returns to you.</Text>
+        <Text>Send the design for {title} back to the Architect? It writes a new revision, which is reviewed again before it returns to you. The revision and its review start at once and spend tokens.</Text>
         <TextField label="Revision note (optional)" type="multiline" rows={3} value={note} onChange={setNote} disabled={pending}
           hint="What to change. Left empty, the Architect revises the design as a whole." />
         {dialogError && <Banner tone="bad" focusOnChange detail={dialogError.detail}>{dialogError.message}</Banner>}

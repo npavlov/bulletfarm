@@ -158,9 +158,18 @@ export function attentionRank(phase: RunPhase): number {
 /** "Feature: Export records" → "Export records"; "Manual QA: Export records" → "QA of Export records". */
 export function runTitle(run: Pick<Run, "id" | "title"> & Partial<Pick<Run, "kind">>): string {
   const raw = (run.title ?? "").trim();
-  const title = raw.replace(/^(feature|ai manual qa|manual qa|qa|code review|review)\s*:\s*/i, "").trim();
+  // The pack titles a QA run with the feature's own title: "Manual QA: Feature: csv-export".
+  let title = raw;
+  for (let before = ""; before !== title;) {
+    before = title;
+    title = title.replace(/^(feature|ai manual qa|manual qa|qa|code review|review)\s*:\s*/i, "").trim();
+  }
   // A QA run is titled with the feature it tests: keep its type so it never reads as that feature.
   if (run.kind === "qa" && title && title !== raw) return `QA of ${title}`;
+  // A Code Review run is named by its change, written one way: "example/widgets #9", never "Code Review example/widgets #9" or "widgets#9".
+  if (run.kind === "review" && title) {
+    return title.replace(/^(code review|review)\s+(?=\S+\s*[#!]\d+$)/i, "").replace(/^(\S+?)\s*([#!])(\d+)$/, "$1 $2$3");
+  }
   return title || run.id;
 }
 
@@ -329,7 +338,8 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
     case "finished":
       return auto("Nothing; the run is finished", run.kind === "qa" ? "Finished. The QA report is recorded." : run.kind === "review" ? "Finished. The review result is recorded." : "Finished.");
     case "aborted":
-      return auto("Nothing; the run was aborted", "Aborted. Retained work can be inspected.");
+      // The run detail does not know whether the abort kept any worktree, so it promises none.
+      return auto("Nothing; the run was aborted", "Aborted. No agent works on it any more.");
     case "failed":
       return auto("You: inspect the evidence and start another run", "The run failed. Its recorded evidence can be inspected.");
     case "cancelled":

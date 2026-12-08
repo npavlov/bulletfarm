@@ -308,6 +308,14 @@ it("shows a short error with technical details when the rules cannot be read", a
   expect(screen.getByText(/^Offline/)).toBeVisible();
 });
 
+it("marks a rule's page Offline beside the problem when the rule cannot be read", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "gc_unavailable", message: "Gas City could not be read." }, { status: 502 })));
+  window.location.hash = "/automations/rules/review-widgets";
+  render(<App />);
+  expect(await screen.findByText("Gas City could not be read.")).toBeVisible();
+  expect(screen.getByText(/^Offline/)).toBeVisible();
+});
+
 it("shows each rule's last activity and runs a sweep now after a confirmation that says it spends tokens", async () => {
   const user = userEvent.setup();
   const { request } = city(

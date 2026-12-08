@@ -86,3 +86,15 @@ it("shows what applies to Code Review: its steps when recorded and no blank revi
   expect(screen.getByRole("region", { name: "Details" })).toHaveTextContent("abcdef1");
   expect(screen.getByRole("region", { name: "Details" })).toHaveTextContent("review-widgets");
 });
+
+it.each([
+  ["Manual QA: Feature: csv-export"],
+  ["AI Manual QA: csv-export"],
+])("names the source feature of a QA run titled %j by its title", (title) => {
+  render(<RunProgress detail={{
+    run: { id: "qa-one", kind: "qa", title, status: "open", owned: true, progress: { closed: 0, total: 0 }, source: "Feature csv-export" },
+    units: [], qa: { sourceRunId: "demo-ay5", qaRunId: "qa-one", headSha: "", state: "running" },
+  }} />);
+  const details = screen.getByRole("region", { name: "Details" });
+  expect(within(details).getByRole("link", { name: /^csv-export \(\s*demo-ay5\s*\)/ })).toHaveAttribute("href", "#/runs/demo-ay5");
+});

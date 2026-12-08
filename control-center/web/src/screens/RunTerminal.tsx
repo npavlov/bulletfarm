@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "../api/schema";
 import { isLocalOrigin } from "../api/localOrigin";
 import {
-  Banner, Button, KeyValue, Loader, Mono, Panel, Row, Stack, TerminalView,
+  Banner, Button, ConfirmDialog, KeyValue, Loader, Mono, Panel, Row, Stack, Text, TerminalView,
   type TerminalViewHandle, type TerminalViewState,
 } from "../design-system";
 
@@ -32,10 +32,11 @@ async function post<T>(path: string, body?: unknown): Promise<T | undefined> {
   return data as T;
 }
 
-const launchers: { open: Launcher; label: string; done: string }[] = [
+/** `harness`: starts a model session, so it is confirmed first. */
+const launchers: { open: Launcher; label: string; done: string; harness?: string }[] = [
   { open: "shell", label: "Shell", done: "Opened a new shell window in the session." },
-  { open: "claude", label: "Claude Code", done: "Started Claude Code in a new window of the session." },
-  { open: "codex", label: "Codex", done: "Started Codex in a new window of the session." },
+  { open: "claude", label: "Claude Code…", harness: "Claude Code", done: "Started Claude Code in a new window of the session." },
+  { open: "codex", label: "Codex…", harness: "Codex", done: "Started Codex in a new window of the session." },
   { open: "ide", label: "Open IDE", done: "Opened the desktop IDE on the worktree folder." },
 ];
 
@@ -71,6 +72,7 @@ export function RunTerminal({ id }: { id: string }) {
   const [launching, setLaunching] = useState<Launcher | "host">();
   const [notice, setNotice] = useState("");
   const [launchError, setLaunchError] = useState("");
+  const [confirming, setConfirming] = useState<(typeof launchers)[number]>();
 
   const connect = useCallback(async () => {
     socket.current?.close();
@@ -135,6 +137,7 @@ export function RunTerminal({ id }: { id: string }) {
   }
 
   async function launch(open: Launcher) {
+    setConfirming(undefined);
     setLaunching(open);
     setNotice("");
     setLaunchError("");
@@ -176,7 +179,7 @@ export function RunTerminal({ id }: { id: string }) {
       {launchers.map((l) => (
         <Button key={l.open} size="sm" tone={l.open === "shell" ? "primary" : "secondary"}
           disabled={Boolean(launching) || (l.open !== "ide" && failure?.code === "tmux_missing")}
-          loading={launching === l.open} onClick={() => void launch(l.open)}>{l.label}</Button>
+          loading={launching === l.open} onClick={() => l.harness ? setConfirming(l) : void launch(l.open)}>{l.label}</Button>
       ))}
       <Button size="sm" tone="ghost" disabled={Boolean(launching) || failure?.code === "tmux_missing"}
         loading={launching === "host"} onClick={() => void openHost()}>Open in host terminal</Button>
@@ -199,5 +202,12 @@ export function RunTerminal({ id }: { id: string }) {
       ]} />
       <Mono variant="block" label="Attach from a host terminal">{session.attachCommand}</Mono>
     </>}
+    {confirming?.harness && <ConfirmDialog open title={`Start ${confirming.harness}?`} confirmLabel={`Start ${confirming.harness}`}
+      onCancel={() => setConfirming(undefined)} onConfirm={() => void launch(confirming.open)}>
+      <Stack gap={2}>
+        <Text>Starts {confirming.harness}, your own harness, in a new window of this run&apos;s tmux session, in its worktree.</Text>
+        <Text variant="muted">It runs under your {confirming.harness} login and may spend tokens on your account as you work with it.</Text>
+      </Stack>
+    </ConfirmDialog>}
   </Stack></Panel>;
 }

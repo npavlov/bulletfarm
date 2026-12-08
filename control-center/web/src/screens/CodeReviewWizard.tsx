@@ -122,7 +122,7 @@ export function CodeReviewWizard({ order, onClose, onSaved }: Props) {
         {tags.map(([key, label]) => <TagInput key={key} label={label} data value={draft.filters?.[key] ?? []}
           onChange={value => setFilters({ [key]: value })} />)}
         <Checkbox label="Skip drafts" checked={draft.filters?.skip_drafts ?? true} onChange={skip_drafts => setFilters({ skip_drafts })} />
-        <TextField label="Maximum changed lines" type="number" hint="Zero permits any size." placeholder="0"
+        <TextField label="Maximum changed lines" type="number" hint="Zero or empty permits any size."
           value={String(draft.filters?.max_changed_lines ?? "")}
           onChange={v => setFilters({ max_changed_lines: v === "" ? undefined : Number(v) })} />
       </Stack>}
@@ -133,14 +133,16 @@ export function CodeReviewWizard({ order, onClose, onSaved }: Props) {
         <Text variant="muted">{draft.mode === "post"
           ? `Verified findings are posted to ${forgeWord(draft.forge)} as review comments.`
           : "Findings are recorded in the review history; nothing is posted."}</Text>
-        <TextField label="Check every" value={draft.interval ?? ""} placeholder={defaultInterval} onChange={interval => set({ interval })} data
-          hint="How often the rule looks for eligible changes, such as 5m or 1h." />
-        <TextField label="Reviewed label" value={draft.reviewed_label ?? ""} placeholder="ai-reviewed" onChange={reviewed_label => set({ reviewed_label })} />
+        <TextField label="Check every" value={draft.interval ?? ""} onChange={interval => set({ interval })} data
+          hint={`How often the rule looks for eligible changes, such as 10m or 1h. Leave empty for every ${defaultInterval}.`} />
+        <TextField label="Reviewed label" value={draft.reviewed_label ?? ""} onChange={reviewed_label => set({ reviewed_label })} data
+          hint="Changes carrying this label are skipped; in Post findings mode it is added after posting. Leave empty for ai-reviewed." />
         <Disclosure variant="inline" summary="Limits">
-          {limits.map(([key, label, placeholder]) => <TextField key={key} label={label} type="number" placeholder={placeholder}
+          {limits.map(([key, label, fallback]) => <TextField key={key} label={label} type="number" hint={`Leave empty for ${fallback}.`}
             value={String(draft.caps?.[key] ?? "")}
             onChange={v => setDraft(old => ({ ...old, caps: { ...old.caps, [key]: v === "" ? undefined : Number(v) } }))} />)}
-          <TextField label="Check timeout" value={draft.timeout ?? ""} placeholder={defaultInterval} onChange={timeout => set({ timeout })} data />
+          <TextField label="Check timeout" value={draft.timeout ?? ""} onChange={timeout => set({ timeout })} data
+            hint={`How long one check may run. Leave empty for ${defaultInterval}.`} />
         </Disclosure>
       </Stack>}
       {step === verifyStep && <Stack>

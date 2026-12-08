@@ -11,6 +11,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const confirmedProfile = { state: "confirmed", source: "installed", profile: "", profile_sha256: "a", confirmed: { profile: "", profile_sha256: "a" } };
+
+/** Stubs fetch with `handler`, answering the project profile (read for a feature) as confirmed unless `profile` is given. */
+function stubFetch(handler: (url: string, init?: RequestInit) => Promise<Response> | Response, profile: object = confirmedProfile) {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => url === "/api/v1/profile" ? Response.json(profile) : handler(url, init)));
+}
+
 async function chooseType(name: string) {
   await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
   await userEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -24,7 +31,7 @@ it("dispatches a Feature only after confirmation and preserves its settings on B
     expect(init?.method).toBe("POST");
     return Response.json({ run_id: "feature-new", phase: "planning" }, { status: 201 });
   });
-  vi.stubGlobal("fetch", request);
+  stubFetch(request);
   render(<NewRun onClose={() => undefined} onStarted={started} />);
 
   await chooseType("Feature");
@@ -53,7 +60,7 @@ it("cannot be dismissed during dispatch and focuses a submission failure", async
   const started = vi.fn();
   let finish!: (response: Response) => void;
   const pending = new Promise<Response>(resolve => { finish = resolve; });
-  vi.stubGlobal("fetch", vi.fn(() => pending));
+  stubFetch(vi.fn(() => pending));
   render(<NewRun onClose={closed} onStarted={started} />);
   await chooseType("Feature");
   await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
@@ -77,7 +84,7 @@ it("cannot be dismissed during dispatch and focuses a submission failure", async
 it("leads to the project profile when a feature cannot start without a confirmed one", async () => {
   const user = userEvent.setup();
   const closed = vi.fn();
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "gc_unavailable", message: "Gas City did not complete the request.",
+  stubFetch(vi.fn(async () => Response.json({ error: "gc_unavailable", message: "Gas City did not complete the request.",
     detail: "gc bulletfarm dispatch: exit status 1: dispatch: rig profile is unconfirmed" }, { status: 502 })));
   render(<NewRun onClose={closed} onStarted={() => undefined} />);
   await chooseType("Feature");
@@ -92,7 +99,7 @@ it("leads to the project profile when a feature cannot start without a confirmed
 
 it("shows a refused dispatch as one sentence with the verb's output behind Technical details", async () => {
   const user = userEvent.setup();
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "dispatch_rejected",
+  stubFetch(vi.fn(async () => Response.json({ error: "dispatch_rejected",
     message: "Could not start the feature: preflight failed: profile: rig profile is unconfirmed.",
     detail: "gc bulletfarm dispatch: exit status 1\ndispatch: preflight failed: profile: rig profile is unconfirmed" }, { status: 400 })));
   render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
@@ -101,7 +108,9 @@ it("shows a refused dispatch as one sentence with the verb's output behind Techn
   await user.click(screen.getByRole("button", { name: "Review run" }));
   await user.click(screen.getByRole("button", { name: "Start feature" }));
   const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("Could not start the feature: preflight failed: profile: rig profile is unconfirmed.");
+  // The panel says where to act; the pack's own words, which name its CLI, stay behind Technical details.
+  expect(alert).toHaveTextContent("Review, verify and approve it in Settings › Project.");
+  expect(alert).not.toHaveTextContent("bulletfarm profile");
   expect(within(alert).getByText(/exit status 1/)).not.toBeVisible();
   await user.click(within(alert).getByText("Technical details"));
   expect(within(alert).getByText(/exit status 1/)).toBeVisible();
@@ -119,7 +128,7 @@ it("names a run that dispatch recorded but could not start, and resumes it", asy
     }
     return Response.json({ run_id: "demo-hwe", phase: "planning" });
   });
-  vi.stubGlobal("fetch", request);
+  stubFetch(request);
   render(<NewRun onClose={() => undefined} onStarted={started} />);
   await chooseType("Feature");
   await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
@@ -140,7 +149,7 @@ it("aborts a run that dispatch left behind and says nothing else was dispatched"
   const request = vi.fn(async (url: string) => url === "/api/v1/runs"
     ? Response.json({ error: "dispatch_rejected", runId: "demo-hwe", message: "Run demo-hwe was recorded but did not start: store unavailable." }, { status: 400 })
     : Response.json({ runId: "demo-hwe", track: "pipeline", retainedWorktrees: [], stoppedSessions: [] }));
-  vi.stubGlobal("fetch", request);
+  stubFetch(request);
   render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
   await chooseType("Feature");
   await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
@@ -173,7 +182,7 @@ it("offers only closed published features, shows the exact revision, and starts 
       { id: "feature-ready", title: "Published export", status: "closed", publishedHead },
     ] });
   });
-  vi.stubGlobal("fetch", request);
+  stubFetch(request);
   render(<NewRun onClose={() => undefined} onStarted={started} />);
 
   await chooseType("AI Manual QA");
@@ -204,7 +213,7 @@ it("dispatches one-off Code Review through an existing order without creating an
     if (init?.method === "POST") return Response.json({ order: "review-widgets", status: "started", changes: [{ number: 7, title: "Add export", url: "https://example.invalid/pull/7", headSha: "abc", beadId: "review-new" }] });
     return Response.json({ orders: [{ name: "review-widgets", repository: "example/widgets", forge: "github", enabled: false }] });
   });
-  vi.stubGlobal("fetch", request);
+  stubFetch(request);
   render(<NewRun onClose={() => undefined} onStarted={started} />);
 
   await chooseType("Code Review");
@@ -227,7 +236,7 @@ it("dispatches one-off Code Review through an existing order without creating an
 
 it("leads the operator to the first Code Review automation when none exists", async () => {
   const closed = vi.fn();
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ orders: [] })));
+  stubFetch(vi.fn(async () => Response.json({ orders: [] })));
   render(<NewRun onClose={closed} onStarted={() => undefined} />);
   await chooseType("Code Review");
   await userEvent.click(await screen.findByRole("button", { name: "New Code Review automation" }));
@@ -238,7 +247,7 @@ it("leads the operator to the first Code Review automation when none exists", as
 it("keeps a skipped review in the dialog and explains why no run started", async () => {
   const user = userEvent.setup();
   const started = vi.fn();
-  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
+  stubFetch(vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
     ? Response.json({ order: "review-widgets", status: "skipped", reason: "This revision was already reviewed.", changes: [] })
     : Response.json({ orders: [{ name: "review-widgets", repository: "example/widgets", forge: "github", enabled: true }] })));
   render(<NewRun onClose={() => undefined} onStarted={started} />);
@@ -264,7 +273,7 @@ it("opens from Runs, closes on success, and navigates to the returned run", asyn
     if (url.includes("orders")) return Response.json({ orders: [] });
     return Response.json({ runs: [] });
   });
-  vi.stubGlobal("fetch", request);
+  stubFetch(request);
   window.location.hash = "/runs";
   render(<App />);
 
@@ -277,4 +286,38 @@ it("opens from Runs, closes on success, and navigates to the returned run", asyn
   expect(await screen.findByRole("heading", { level: 1, name: "Returned" })).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(window.location.hash).toBe("#/runs/feature-returned");
+});
+
+it("says before Start that the rig's project profile is not confirmed", async () => {
+  const user = userEvent.setup();
+  const request = vi.fn(async () => Response.json({ run_id: "feature-new" }));
+  stubFetch(request, { state: "draft", source: "draft", profile: "", profile_sha256: "a", confirmed: null });
+  render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
+  await chooseType("Feature");
+  await user.type(screen.getByRole("textbox", { name: /Specification/ }), "specs/records");
+  expect(await screen.findByText(/project profile is not confirmed, so a feature cannot start yet/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Review project profile" })).toHaveAttribute("href", "#/settings/project");
+  expect(screen.getByRole("button", { name: "Review run" })).toBeDisabled();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("chooses the only Code Review automation and checks the change before dispatch", async () => {
+  const user = userEvent.setup();
+  const request = vi.fn(async (url: string) => url === "/api/v1/review-orders"
+    ? Response.json({ orders: [{ name: "review-widgets", host: "github.com", repository: "example-org/widgets", enabled: true }] })
+    : Response.json({ status: "started", changes: [{ beadId: "review-new" }] }));
+  stubFetch(request);
+  render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
+  await chooseType("Code Review");
+  expect(await screen.findByRole("combobox", { name: /Automation/ })).toHaveValue("review-widgets");
+  const change = screen.getByRole("textbox", { name: /Pull or merge request/ });
+  await user.type(change, "abc");
+  expect(change).toHaveAccessibleDescription("Enter a positive change number, such as 12, or the change's full URL.");
+  expect(screen.getByRole("button", { name: "Review run" })).toBeDisabled();
+  await user.clear(change);
+  await user.type(change, "12");
+  expect(screen.getByRole("button", { name: "Review run" })).toBeEnabled();
+  await user.clear(change);
+  await user.type(change, "https://github.com/example-org/widgets/pull/12");
+  expect(screen.getByRole("button", { name: "Review run" })).toBeEnabled();
 });

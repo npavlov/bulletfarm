@@ -91,7 +91,9 @@
 }
 
 /* ── Body: scrolls sideways inside itself; the page never does ─────────── */
+/* Positioned, so the visually hidden caption stays inside the scroller too. */
 .wrap {
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   background: var(--bf-bg-sunken);

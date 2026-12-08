@@ -55,7 +55,7 @@ function facts(detail: Detail, tokensHref?: string): KeyValueItem[] {
 /** pack: a QA run is titled "Manual QA: <source feature title>" when it is created. */
 function sourceFeatureTitle(run: Detail["run"]): string {
   // The feature's own title, without the QA run's "Manual QA:" prefix or "QA of" wording.
-  return /^manual qa\s*:/i.test(run.title ?? "") ? runTitle({ id: run.id, title: run.title }) : "";
+  return /^(ai\s+)?manual qa\s*:/i.test(run.title ?? "") ? runTitle({ id: "", title: run.title }) : "";
 }
 
 /** What the units panel is called for each run type. QA and Code Review runs plan no units: they list their agents' steps, if any. */

@@ -1,4 +1,6 @@
 .wrap {
+  /* Contains the visually hidden caption, which the UA centres in a caption as wide as the table: without it, a table wider than a phone pushed the page sideways. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   background: var(--bf-bg-sunken);

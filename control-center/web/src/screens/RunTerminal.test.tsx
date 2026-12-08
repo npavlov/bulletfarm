@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RunTerminal } from "./RunTerminal";
@@ -90,10 +90,21 @@ it("opens launchers in the session and reconnects after a detach", async () => {
   const user = userEvent.setup();
   render(<RunTerminal id="shop-12" />);
   await screen.findByRole("group", { name: "Terminal for run shop-12" });
-  for (const name of ["Shell", "Claude Code", "Codex", "Open IDE", "Open in host terminal"]) {
+  for (const name of ["Shell", "Claude Code…", "Codex…", "Open IDE", "Open in host terminal"]) {
     expect(screen.getByRole("button", { name })).toBeEnabled();
   }
-  await user.click(screen.getByRole("button", { name: "Claude Code" }));
+  // A harness starts a model session on the operator's account: it asks first, and Cancel starts nothing.
+  const launches = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/terminal/launch"));
+  await user.click(screen.getByRole("button", { name: "Codex…" }));
+  const codex = screen.getByRole("dialog", { name: "Start Codex?" });
+  expect(codex).toHaveTextContent("your own harness");
+  expect(codex).toHaveTextContent("may spend tokens");
+  await user.click(within(codex).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: "Codex…" })).toHaveFocus();
+  expect(launches()).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Claude Code…" }));
+  await user.click(within(screen.getByRole("dialog", { name: "Start Claude Code?" })).getByRole("button", { name: "Start Claude Code" }));
   expect(fetchMock).toHaveBeenCalledWith("/api/v1/runs/shop-12/terminal/launch", expect.objectContaining({ body: JSON.stringify({ open: "claude" }) }));
   expect(await screen.findByText(/started claude code in a new window/i)).toBeInTheDocument();
 
