@@ -4,9 +4,12 @@ import { afterEach, vi } from "vitest";
 import { resetEventsForTests } from "../api/events";
 import { resetResourcesForTests } from "../api/resource";
 
+// A few tests run in plain Node (`@vitest-environment node`), without a DOM.
+const hasDom = typeof window !== "undefined";
+
 // Node 25 ships its own global localStorage, which shadows jsdom's and has no
 // methods unless Node is given a storage file. Tests get an in-memory one.
-if (typeof window.localStorage?.getItem !== "function") {
+if (hasDom && typeof window.localStorage?.getItem !== "function") {
   class MemoryStorage implements Storage {
     #items = new Map<string, string>();
     get length() {
@@ -33,6 +36,7 @@ if (typeof window.localStorage?.getItem !== "function") {
 }
 
 afterEach(() => {
+  if (!hasDom) return;
   cleanup();
   resetResourcesForTests();
   resetEventsForTests();
@@ -45,7 +49,7 @@ afterEach(() => {
 });
 
 // jsdom has no matchMedia. Default: the system prefers dark.
-if (typeof window.matchMedia !== "function") {
+if (hasDom && typeof window.matchMedia !== "function") {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     configurable: true,
