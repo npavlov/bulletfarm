@@ -1,6 +1,7 @@
 # Run the draft's commands in a disposable worktree and publish one report.
 require 'digest'
 require_relative 'profile-commands'
+require_relative 'final-checks'
 require 'open3'
 require_relative 'env-isolation'
 require 'tempfile'
@@ -56,12 +57,26 @@ def changed_paths(before, after)
   (before.keys | after.keys).reject { |path| before[path] == after[path] }.sort
 end
 
-def check_commands(checkout, commands, timeout, environment)
+def check_commands(checkout, commands, timeout, environment, prerequisites = {})
   groups = []
   results = []
   state = tree_state(checkout)
   begin
     commands.each do |key, command|
+      # A final check this host cannot run is recorded, not failed: the
+      # final gate decides what an unavailable prerequisite means.
+      if prerequisites.key?(key)
+        began = monotonic
+        reason = unavailable_reason(checkout, prerequisites[key], [timeout, prerequisite_timeout].min)
+        if reason
+          warn "profile verification: #{key} unavailable: #{reason}"
+          after = tree_state(checkout)
+          results << {name: key, command: command, exit_code: nil, outcome: 'unavailable', reason: reason,
+                      duration_ms: ((monotonic - began) * 1000).round, dirty: changed_paths(state, after)}
+          state = after
+          next
+        end
+      end
       # Progress for a person following the log.
       warn "profile verification: running #{key}: #{command}"
       began = monotonic
@@ -134,6 +149,7 @@ begin
     exit parsed.exitstatus unless parsed.success?
     profile = JSON.parse(json)
     ordered = profile_commands(profile)
+    prerequisites = final_checks(profile).to_h { |c| [c[:name], c[:requires]] }
     revision, found = Open3.capture2('git', '-C', rig, 'rev-parse', '--verify', 'HEAD^{commit}')
     abort 'profile verification needs a committed rig revision' unless found.success?
     checkout = File.join(scratch, 'worktree')
@@ -142,10 +158,10 @@ begin
     begin
       results = if profile.key?('environment')
                   PreviewIsolation.with_instance(scratch, File.join(scratch, 'ports'), 'verify', profile['environment']['url']) do |environment|
-                    check_commands(checkout, ordered, timeout, environment)
+                    check_commands(checkout, ordered, timeout, environment, prerequisites)
                   end
                 else
-                  check_commands(checkout, ordered, timeout, {})
+                  check_commands(checkout, ordered, timeout, {}, prerequisites)
                 end
       # Background processes are gone now; anything they left still counts.
       dirty = tree_state(checkout).keys.sort

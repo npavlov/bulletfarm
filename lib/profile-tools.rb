@@ -31,9 +31,15 @@ begin
       # expansions, subcommands, pipelines and named build targets.
       command = commands[name]
       first = command[/\A[ \t]*([A-Za-z0-9_+.\/:\-]+)(?=[ \t\r\n;&|]|\z)/, 1]
+      # A final check runs only where its prerequisites hold, so its programs
+      # may be missing on this host; its prerequisite commands must parse.
+      final = final_checks(profile).find { |c| c[:name] == name }
+      final&.fetch(:requires)&.each do |check|
+        abort "#{name}: invalid prerequisite command #{check}" unless system('/bin/bash', '-n', '-c', check)
+      end
       (programs + [first].compact).uniq.each do |program|
         abort "#{name}: invalid program name" unless program.is_a?(String) && !program.strip.empty?
-        abort "#{name}: missing executable #{program}" unless
+        abort "#{name}: missing executable #{program}" unless final ||
           system('/bin/bash', '-c', 'command -v -- "$1" >/dev/null', 'scout', program)
       end
     end

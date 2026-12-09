@@ -11,10 +11,21 @@ def profile_commands(profile)
   profile.fetch('surface_commands', {}).each do |area, overrides|
     overrides.each { |k, value| flat["surface_commands.#{area}.#{k}"] = value }
   end
+  final_checks(profile).each { |check| flat[check[:name]] = check[:command] }
   flat['start'] = commands['start'] if commands.key?('start')
   flat['environment.health'] = profile['environment']['health'] if profile.key?('environment')
   flat['stop'] = commands['stop'] if commands.key?('stop')
   flat
+end
+
+# The final checks a profile declares ([final_checks.NAME]): integration or
+# contract commands the final gate runs on the whole run branch, each with
+# the prerequisite commands that tell whether this host can run it.
+def final_checks(profile)
+  profile.fetch('final_checks', {}).map do |key, check|
+    {name: "final_checks.#{key}", command: check.fetch('command'), requires: check.fetch('requires', []),
+     verifies: check['verifies'], advisory: check['advisory'] == true}
+  end
 end
 
 def profile_checks(profile, paths)

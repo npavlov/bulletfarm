@@ -26,6 +26,7 @@ lint = "./scripts/inspect"
 | `languages` | A list of distinct, nonempty language names. Use an empty list for a rig without source languages. |
 | `[surfaces]` | At least one named area. Each bare key names an area and maps to a nonempty list of distinct paths or globs relative to the repository root. For example, `service/**` covers files beneath `service/`. |
 | `[commands]` | Shell command strings run from the worktree root. Supported keys are `build`, `test`, `lint`, `typecheck`, `format`, `start` and `stop`. Omit operations the rig does not provide. Keep the table even if it is empty. |
+| `[final_checks.NAME]` | Optional. An integration or contract check the final gate runs on the whole run branch, with its prerequisites. See [Final checks](#final-checks). |
 
 Use bare keys, table headers, quoted strings and arrays of quoted strings.
 The reader accepts comments, single- or double-quoted strings, multiline
@@ -238,6 +239,79 @@ these retries at 20 across the step. Once that budget is spent gc applies
 the normal attempt limit. To inspect the distinction, read `gc.outcome`,
 `gc.exit_code`, `gc.check_infra_retry` and the captured `gc.stdout` and
 `gc.stderr` on the check bead with `gc bd show <check-id> --json`.
+
+## Final checks
+
+Some checks need more than the source tree: integration tests against a
+database in a container, an API contract linter, a service emulator. The
+unit gates do not run them. A rig declares each one as a final check, which
+the final gate (integrate, or Solo/Tester in the direct flow, and the
+publication step `bulletfarm resume` cooks) runs on the whole run branch
+after the regular checks pass and before it pushes:
+
+```toml
+[final_checks.integration]
+command = "./scripts/integration-tests"
+requires = ["./scripts/runtime-ready"]
+verifies = "Database migrations, constraints and concurrent writes"
+
+[final_checks.contract]
+command = "./scripts/api-contract"
+requires = ["./scripts/runtime-ready"]
+verifies = "The HTTP API matches its published contract"
+advisory = true
+```
+
+| Key | Value |
+|---|---|
+| `command` | Required. The check, run from the worktree root. |
+| `requires` | Prerequisite commands. The check can run on a host where each exits 0 within 60 seconds (`BULLETFARM_PREREQUISITE_TIMEOUT`). Use a readiness command the project already has. Omit for none. |
+| `verifies` | What the check verifies, in a short phrase. The draft PR/MR and the run's verification state it. |
+| `advisory` | `true` lets the final gate skip the check when its prerequisites do not hold. Default `false`. |
+
+The names are the table names; reports and evidence call a check
+`final_checks.NAME`. Commands and prerequisites come from the profile only;
+Bullet Farm knows nothing about the runtime behind them.
+
+The final gate runs with HOME set to the city and only PATH, TMPDIR, GC_*
+and BEADS_* from its environment, so a prerequisite must hold there.
+`bulletfarm preflight` runs every final check's prerequisites the same way,
+from the rig checkout, and prints a `final_checks.NAME` line for each: a
+required check that cannot run fails preflight, an advisory one passes and
+says it will be skipped.
+
+What the final gate does:
+
+1. Before any check runs, it runs the prerequisites. A required check whose
+   prerequisites do not hold is a setting to fix: the gate stops the step for
+   a person (no retry, no tokens spent), names the prerequisite and the
+   `advisory` setting, and pushes nothing. Make the prerequisite available,
+   then `bulletfarm resume RUN` publishes the verified revision. Marking the
+   check advisory applies to runs dispatched after you approve that profile.
+2. It runs the profile's regular checks, then each final check whose
+   prerequisites hold. An advisory check whose prerequisites do not hold is
+   recorded as skipped.
+3. A required final check that fails rejects the attempt, as a failing
+   regular check does, and the same agent works again. An advisory check
+   that fails is recorded as failed and does not block publication.
+
+The gate records the commands it ran on the run (`bf.verification`): each
+command, what a final check verifies, its result (`passed`, `failed` or
+`skipped`), its exit code, why it was skipped, and the scenarios Testers left
+to Manual QA. The run's Verification tab, `bulletfarm show` and the MCP tool
+`get_run` (`verification`) show that list. The draft description gains a
+`## Verification` section listing each command and its result, and names the
+final checks that did not pass as left to Manual QA. A rework publishes onto
+the existing draft and leaves its description as it was; the run's record
+still shows the latest verification.
+
+Profile verification runs a final check's prerequisites first. When they do
+not hold on the setup host the report records the check as `unavailable`
+with the reason, and verification does not fail on it; a final check that
+runs and fails, or leaves changes, fails verification like any command. The
+scout proposes final checks the project's CI or scripts evidence, never
+marks one advisory, and its tool check does not require their programs on
+the setup host.
 
 ## Run an isolated local build
 

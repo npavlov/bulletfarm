@@ -24,6 +24,8 @@ bf_profile_json() {
           if ($key | IN("commands", "surfaces", "environment")) then .[$key] = {}
           elif ($key | test("^surface_commands\\.[a-zA-Z0-9_-]+$"))
           then .surface_commands[$key | split(".")[1]] = {}
+          elif ($key | test("^final_checks\\.[a-zA-Z0-9_-]+$"))
+          then .final_checks[$key | split(".")[1]] = {}
           else fail($line; "unknown table [\($key)]") end
         else ($r[4] | fromjson) as $v
         | if $key == "schema" then
@@ -46,6 +48,15 @@ bf_profile_json() {
           elif ($key | test("^surface_commands\\.[a-zA-Z0-9_-]+\\.(build|test|lint|typecheck|format)$")) then
             if ($v | text) then setpath($key | split("."); $v)
             else fail($line; "\($key) needs a nonempty command string") end
+          elif ($key | test("^final_checks\\.[a-zA-Z0-9_-]+\\.(command|verifies)$")) then
+            if ($v | text) then setpath($key | split("."); $v)
+            else fail($line; "\($key) needs a nonempty string") end
+          elif ($key | test("^final_checks\\.[a-zA-Z0-9_-]+\\.requires$")) then
+            if ($v | strings) then setpath($key | split("."); $v)
+            else fail($line; "\($key) needs a list of distinct prerequisite check commands") end
+          elif ($key | test("^final_checks\\.[a-zA-Z0-9_-]+\\.advisory$")) then
+            if ($v | type == "boolean") then setpath($key | split("."); $v)
+            else fail($line; "\($key) needs true or false") end
           else fail($line; "unknown key \($key)") end
         end)
     | if .schema != 1 then fail(1; "missing schema = 1")
@@ -55,6 +66,8 @@ bf_profile_json() {
       elif .environment != null and ([.commands.start, .commands.stop, .environment.health, .environment.url] | any(. == null))
       then fail(1; "environment requires commands.start, commands.stop, environment.health and environment.url")
       elif ((.surface_commands // {} | keys) - (.surfaces | keys) | length) > 0 then fail(1; "surface_commands refers to an undefined surface")
+      elif (.final_checks // {} | to_entries | map(select(.value.command == null)) | length) > 0
+      then fail(1; "final_checks.\(.final_checks | to_entries | map(select(.value.command == null)) | .[0].key) needs a command")
       else . end' || return 1
 }
 
@@ -148,6 +161,16 @@ bf_profile_checks() {
   printf '%s\n' "$profile" | ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-commands.rb" "$mode" "$tree" "$@"
 }
 
+# bf_profile_final_checks probe|run CITY RIG_NAME WORKTREE — the confirmed
+# profile's final checks ([final_checks.NAME]) for WORKTREE: probe says which
+# this host can run, run runs them (lib/final-checks.rb has the exit codes).
+bf_profile_final_checks() {
+  [ "$#" -eq 4 ] || { bf_err "expected final-checks probe|run CITY RIG_NAME WORKTREE"; return 2; }
+  local profile
+  profile="$(bf_profile_confirmed_json "$2" "$3" "$4")" || return
+  printf '%s\n' "$profile" | ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/final-checks.rb" "$1" "$4" -
+}
+
 bf_profile_validate() { bf_profile_json "$@" >/dev/null; }
 
 # bf_profile_check_tools PROFILE WORKTREE RECEIPT
@@ -160,6 +183,7 @@ bf_profile_check_tools() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in checks|run-checks) bf_profile_checks "$@"; exit $? ;; esac
+  if [ "${1:-}" = final-checks ]; then shift; bf_profile_final_checks "$@"; exit $?; fi
   if [ "${1:-}" = confirmed ]; then shift; bf_profile_confirmed_json "$@"; exit $?; fi
   if [ "${1:-}" = confirmed-at ]; then shift; bf_profile_confirmed_at "$@"; exit $?; fi
   if [ "${1:-}" = verify ]; then
