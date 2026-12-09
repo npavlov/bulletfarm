@@ -24,7 +24,8 @@ case "${1:-}" in
       "storage":{"status":"ok","checkedAt":"2026-12-01T10:00:00Z","database":{"status":"ok","sizeBytes":4096,"mainBytes":4096,"walBytes":0,"schemaVersion":5,"objectsStatus":"ok","objects":[],"growth":{"available":false,"detail":"One hourly sample is recorded."}},
       "artifacts":{"status":"ok","groups":[]},"maintenance":{"historyRetention":"kept","sampleRetention":"30 days","logRotation":"none","backupCount":0,"backupsBytes":0}}}' > "$output" ;;
   */api/v1/context)
-    printf '%s' '{"cityName":"north","cityPath":"/home/dev/cities/north","rig":"demo","rigSelection":"configured","changeRig":"Restart with -rig NAME."}' > "$output" ;;
+    # The CLI checks that this control center serves the city it selected.
+    printf '{"cityName":"north","cityPath":"%s","rig":"demo","rigSelection":"configured","changeRig":"Restart with -rig NAME."}' "$BULLETFARM_CITY_DIR" > "$output" ;;
   */api/v1/review-orders)
     printf '%s' '{"orders":[{"name":"review-widgets","enabled":true,"forge":"github","host":"github.com","repository":"example/widgets"}],"halted":'"$halted"'}' > "$output" ;;
   *) printf '%s' '{"error":"not_found","message":"No such route."}' > "$output"; printf 404; exit 0 ;;
