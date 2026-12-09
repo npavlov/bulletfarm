@@ -17,7 +17,7 @@ func TestHistoricalReviewRepricesAllTokenCategories(t *testing.T) {
 	defer s.Close()
 	_, err = s.DB.Exec(`INSERT INTO reviews(id,convoy_id) VALUES('review','run');
 		INSERT INTO token_usage(session_id,source_ref,run_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,occurred_at)
-		VALUES('s','a','run','m',1,2,3,4,'2026-01-01'),('s','b','run','m',1,2,3,4,'2026-01-01')`)
+		VALUES('s','a','review','m',1,2,3,4,'2026-01-01'),('s','b','review','m',1,2,3,4,'2026-01-01')`)
 	if err != nil {
 		t.Fatal(err)
 	}

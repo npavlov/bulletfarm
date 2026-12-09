@@ -15,8 +15,8 @@ type ReviewHistoryEntry struct {
 	Tokens, CostMicrousd                                        *int64
 }
 
-// ReviewHistory groups usage by the input convoy of each completed review.
-// An unpriced observation makes the total cost unknown for that review.
+// ReviewHistory groups usage by each completed review: its run is the review
+// bead, the ID its usage is recorded under. An unpriced observation makes the total cost unknown for that review.
 // A nonempty order keeps only the reviews that automation started.
 func (s *Store) ReviewHistory(ctx context.Context, order string, limit, offset int, prices ...apigen.ModelPrice) ([]ReviewHistoryEntry, error) {
 	rates, err := json.Marshal(prices)
@@ -28,7 +28,7 @@ func (s *Store) ReviewHistory(ctx context.Context, order string, limit, offset i
 	)
 	SELECT r.id,r.order_name,r.forge,r.host,r.repository,r.change_number,r.verdict,r.findings_count,r.posted,coalesce(r.reviewed_at,''),r.lanes,
 		sum(u.tokens), `+completeCost+`
-	FROM page r LEFT JOIN priced u ON r.convoy_id<>'' AND u.run_id=r.convoy_id
+	FROM page r LEFT JOIN priced u ON u.run_id=r.id
 	GROUP BY r.id ORDER BY julianday(coalesce(nullif(r.reviewed_at,''),r.recorded_at)) DESC,r.id DESC`, string(rates), order, order, limit, offset)
 	if err != nil {
 		return nil, err

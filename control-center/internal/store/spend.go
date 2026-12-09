@@ -31,19 +31,20 @@ func (f UsageFilter) valid() bool {
 	return day(f.From) && day(f.To) && (f.From == "" || f.To == "" || f.From <= f.To)
 }
 
-// Convoys can acquire a review record after the usage was collected. Code Review
-// roles identify reviews in flight, including sessions awaiting assignment.
-const witnessConvoys = `witness(convoy) AS (
-	SELECT convoy_id FROM reviews WHERE convoy_id<>''
+// A Code Review run is its review bead. Runs can acquire a review record after
+// the usage was collected; Code Review roles identify reviews in flight,
+// including sessions awaiting assignment.
+const witnessRuns = `witness(run) AS (
+	SELECT id FROM reviews
 	UNION SELECT run_id FROM token_usage WHERE run_id<>'' AND (role GLOB 'review-*' OR role GLOB 'reviewer*')
 )`
 
-const usageTracks = `, ` + witnessConvoys + `, classified AS (
+const usageTracks = `, ` + witnessRuns + `, classified AS (
 	SELECT p.*, CASE WHEN role IN ('qa-planner','manual-qa') THEN 'Manual QA'
-		WHEN w.convoy IS NOT NULL OR role GLOB 'review-*' OR role GLOB 'reviewer*' THEN 'Code Review'
+		WHEN w.run IS NOT NULL OR role GLOB 'review-*' OR role GLOB 'reviewer*' THEN 'Code Review'
 		WHEN role IN ('architect','design-reviewer','backend','frontend','fullstack','implementer','integrator','security','solo','tester') OR run_id IN (SELECT id FROM runs) THEN 'Pipeline'
 		ELSE 'Unattributed' END track
-	FROM priced p LEFT JOIN witness w ON w.convoy=p.run_id
+	FROM priced p LEFT JOIN witness w ON w.run=p.run_id
 )`
 
 func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices []apigen.ModelPrice) ([]apigen.UsageGroup, error) {
@@ -64,7 +65,7 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 		key = "u.model"
 	case "run":
 		key, track, order = "u.run_id", "min(u.track)", "cost DESC NULLS LAST, tokens DESC, k"
-		label = `coalesce((SELECT nullif(repository,'')||' #'||change_number FROM reviews WHERE convoy_id=k AND k<>'' ORDER BY id LIMIT 1), (SELECT nullif(title,'') FROM runs WHERE id=k), k)`
+		label = `coalesce((SELECT nullif(repository,'')||' #'||change_number FROM reviews WHERE id=k AND k<>''), (SELECT nullif(title,'') FROM runs WHERE id=k), k)`
 	case "unit":
 		if run == "" {
 			return nil, ErrUsageGroup

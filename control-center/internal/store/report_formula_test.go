@@ -112,7 +112,7 @@ func TestAttemptFormulaIsFilledOnceAndKept(t *testing.T) {
 	if _, err := s.DB.Exec(`INSERT INTO usage_attempts(id,session_id,run_id,claimed_at) VALUES ('old','s1','r','2026-01-01T00:00:00Z'),('gone','s2','r','2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
-	missing, err := s.SessionsMissingFormula(ctx)
+	missing, err := s.SessionsAwaitingClaims(ctx)
 	if err != nil || !missing["s1"] || !missing["s2"] {
 		t.Fatalf("missing: %v %v", missing, err)
 	}
@@ -122,14 +122,14 @@ func TestAttemptFormulaIsFilledOnceAndKept(t *testing.T) {
 	if err := s.RecordAttempts(ctx, []UsageAttempt{{ID: "old", SessionID: "s1", RunID: "r", ClaimedAt: claimed}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.FormulasResolved(ctx, "s2"); err != nil {
+	if err := s.ClaimsResolved(ctx, "s2"); err != nil {
 		t.Fatal(err)
 	}
 	var formula string
 	if err := s.DB.QueryRow(`SELECT formula FROM usage_attempts WHERE id='old'`).Scan(&formula); err != nil || formula != "bulletfarm-plan" {
 		t.Fatalf("kept formula %q %v", formula, err)
 	}
-	if missing, err = s.SessionsMissingFormula(ctx); err != nil || len(missing) != 0 {
+	if missing, err = s.SessionsAwaitingClaims(ctx); err != nil || len(missing) != 0 {
 		t.Fatalf("still missing: %v %v", missing, err)
 	}
 }

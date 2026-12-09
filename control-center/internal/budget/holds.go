@@ -15,31 +15,55 @@ import (
 // control bead still awaits this subject, so gc neither validates nor retries
 // the step until the operator raises the limit or aborts the run.
 func Finish(ctx context.Context, runner gcexec.Runner, usage Usage, cfg config.Config, rig, run, bead, track string) (string, error) {
+	args := []string{"--rig", rig, "bd"}
+	var subject *heldStep
+	if track == "witness" {
+		step, err := readSubject(ctx, runner, args, bead)
+		if err != nil {
+			return "", err
+		}
+		subject = &step
+		// A Code Review run is its review bead, the ID its usage is recorded
+		// under; the step's bf.run_id names the convoy of its workflow.
+		if review := step.field("bf.review_id"); review != "" {
+			run = review
+		}
+	}
 	reason, err := holdReason(ctx, usage, cfg, run, track)
 	if err != nil {
 		return "", err
 	}
-	args := []string{"--rig", rig, "bd"}
 	if reason == "" {
 		_, err = runner.Run(ctx, append(args, "close", bead)...)
-	} else {
-		out, readErr := runner.Run(ctx, append(args, "show", bead, "--json")...)
-		if readErr != nil {
-			return "", readErr
-		}
-		var rows []heldStep
-		if err := json.Unmarshal(out, &rows); err != nil {
+		return reason, err
+	}
+	if subject == nil {
+		step, err := readSubject(ctx, runner, args, bead)
+		if err != nil {
 			return "", err
 		}
-		if len(rows) != 1 || rows[0].ID != bead {
-			return "", fmt.Errorf("missing budget subject %s", bead)
-		}
-		if rows[0].Status == "closed" {
-			return "", nil
-		}
-		_, err = runner.Run(ctx, append(args, "update", bead, "--if-status", rows[0].Status, "--status", "deferred", "--set-metadata", "bf.budget_hold=true", "--set-metadata", "bf.budget_run="+run, "--set-metadata", "bf.budget_track="+track, "--set-metadata", "bf.budget_reason="+reason)...)
+		subject = &step
 	}
+	if subject.Status == "closed" {
+		return "", nil
+	}
+	_, err = runner.Run(ctx, append(args, "update", bead, "--if-status", subject.Status, "--status", "deferred", "--set-metadata", "bf.budget_hold=true", "--set-metadata", "bf.budget_run="+run, "--set-metadata", "bf.budget_track="+track, "--set-metadata", "bf.budget_reason="+reason)...)
 	return reason, err
+}
+
+func readSubject(ctx context.Context, runner gcexec.Runner, args []string, bead string) (heldStep, error) {
+	out, err := runner.Run(ctx, append(args, "show", bead, "--json")...)
+	if err != nil {
+		return heldStep{}, err
+	}
+	var rows []heldStep
+	if err := json.Unmarshal(out, &rows); err != nil {
+		return heldStep{}, err
+	}
+	if len(rows) != 1 || rows[0].ID != bead {
+		return heldStep{}, fmt.Errorf("missing budget subject %s", bead)
+	}
+	return rows[0], nil
 }
 
 func holdReason(ctx context.Context, usage Usage, cfg config.Config, run, track string) (string, error) {

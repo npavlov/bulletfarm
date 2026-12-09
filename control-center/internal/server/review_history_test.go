@@ -27,7 +27,7 @@ func TestReviewHistoryFromImportedBeads(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := st.DB.Exec(`INSERT INTO token_usage(session_id,source_ref,run_id,occurred_at,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_microusd)
-		VALUES ('s','a','convoy','2026-01-02',1,2,3,4,15),('s','b','convoy','2026-01-02',5,6,7,8,20),
+		VALUES ('s','a','new','2026-01-02',1,2,3,4,15),('s','b','new','2026-01-02',5,6,7,8,20),
 		('s','other','','2026-01-02',100,100,100,100,20)`); err != nil {
 		t.Fatal(err)
 	}
