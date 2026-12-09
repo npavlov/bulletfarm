@@ -292,6 +292,76 @@ it("keeps a skipped review in the dialog and explains why no run started", async
   expect(started).not.toHaveBeenCalled();
 });
 
+it("opens the review run, not gc's workflow root", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  stubFetch(vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
+    ? Response.json({ order: "review-widgets", status: "started", changes: [{ number: 7, title: "Add export", url: "https://example.invalid/pull/7", headSha: "abc", runId: "review-run", workflowId: "review-root", beadId: "review-run" }] })
+    : Response.json({ orders: [{ name: "review-widgets", repository: "example/widgets", forge: "github", enabled: true }] })));
+  render(<NewRun onClose={() => undefined} onStarted={started} />);
+  await chooseType("Code Review");
+  await user.type(await screen.findByRole("textbox", { name: /Pull or merge request/ }), "https://github.com/example/widgets/pull/7");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start review" }));
+  expect(started).toHaveBeenCalledWith("review-run");
+});
+
+it("names a finished review of the same change and starts another only after confirmation", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  const closed = vi.fn();
+  const request = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method !== "POST") return Response.json({ orders: [{ name: "review-widgets", repository: "example/widgets", forge: "github", enabled: true }] });
+    return JSON.parse(String(init.body)).force
+      ? Response.json({ order: "review-widgets", status: "started", changes: [{ number: 7, title: "Add export", url: "https://example.invalid/pull/7", headSha: "abc", runId: "review-again" }] })
+      : Response.json({ order: "review-widgets", status: "skipped", changes: [],
+        reason: "Change #7 at head abc was already reviewed: run review-done finished. Use force for another review of the same head.",
+        existing: { runId: "review-done", active: false, headSha: "abc", sameHead: true, outcome: "pass" } });
+  });
+  stubFetch(request);
+  render(<NewRun onClose={closed} onStarted={started} />);
+  await chooseType("Code Review");
+  await user.selectOptions(await screen.findByRole("combobox", { name: /Automation/ }), "review-widgets");
+  await user.type(screen.getByRole("textbox", { name: /Pull or merge request/ }), "7");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start review" }));
+
+  const banner = await screen.findByRole("status");
+  expect(banner).toHaveTextContent("run review-done finished");
+  expect(within(banner).getByRole("link", { name: "Open run review-done" })).toHaveAttribute("href", "#/runs/review-done");
+  expect(screen.queryByRole("button", { name: "Start review" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Review again…" }));
+  expect(screen.getByText(/Run review-done already reviewed this revision\. Another review runs every reviewer again/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Start another review" }));
+
+  const posts = request.mock.calls.filter(([, init]) => init?.method === "POST").map(([, init]) => JSON.parse(String(init?.body)));
+  expect(posts).toEqual([
+    { order: "review-widgets", change: "7", dryRun: false },
+    { order: "review-widgets", change: "7", dryRun: false, force: true },
+  ]);
+  expect(started).toHaveBeenCalledWith("review-again");
+});
+
+it("never offers to duplicate an active review", async () => {
+  const user = userEvent.setup();
+  stubFetch(vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
+    ? Response.json({ order: "review-widgets", status: "skipped", changes: [],
+      reason: "Change #7 is already being reviewed: run review-live is active at the same head.",
+      existing: { runId: "review-live", active: true, headSha: "abc", sameHead: true } })
+    : Response.json({ orders: [{ name: "review-widgets", repository: "example/widgets", forge: "github", enabled: true }] })));
+  render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
+  await chooseType("Code Review");
+  await user.selectOptions(await screen.findByRole("combobox", { name: /Automation/ }), "review-widgets");
+  await user.type(screen.getByRole("textbox", { name: /Pull or merge request/ }), "7");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start review" }));
+  const banner = await screen.findByRole("status");
+  expect(banner).toHaveTextContent("run review-live is active");
+  expect(within(banner).getByRole("link", { name: "Open run review-live" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Review again…" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start review" })).toBeNull();
+});
+
 it("opens from Runs, closes on success, and navigates to the returned run", async () => {
   const user = userEvent.setup();
   const request = vi.fn(async (url: string, init?: RequestInit) => {

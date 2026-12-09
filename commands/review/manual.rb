@@ -90,8 +90,9 @@ begin
   else
     puts "#{result.fetch(:order)}: #{result.fetch(:status)}#{result[:reason] && ' — ' + result[:reason]}"
     result.fetch(:changes).each do |item|
-      puts "##{item.fetch(:number)} #{item.fetch(:title)} #{item[:workflowId] || item.fetch(:url)}"
+      puts "##{item.fetch(:number)} #{item.fetch(:title)} #{item[:runId] ? 'run ' + item[:runId] : item.fetch(:url)}"
     end
+    puts "Existing run: #{result[:existing].fetch(:runId)}" if result[:existing]
   end
 rescue UsageError, OrderRigError => e
   warn "review: #{e.message}"

@@ -2201,20 +2201,52 @@ type ReviewDispatchRequest struct {
 // ReviewDispatchResult defines model for ReviewDispatchResult.
 type ReviewDispatchResult struct {
 	Changes []struct {
-		BeadId     string `json:"beadId,omitempty"`
-		HeadSha    string `json:"headSha"`
-		Number     int    `json:"number"`
-		Title      string `json:"title"`
-		Url        string `json:"url"`
+		// BeadId Same as runId, kept for older clients.
+		BeadId  string `json:"beadId,omitempty"`
+		HeadSha string `json:"headSha"`
+		Number  int    `json:"number"`
+
+		// RunId The started review's run ID, the one getRun, `bulletfarm show` and the panel open.
+		RunId string `json:"runId,omitempty"`
+		Title string `json:"title"`
+		Url   string `json:"url"`
+
+		// WorkflowId gc's workflow root for the review; not a run ID.
 		WorkflowId string `json:"workflowId,omitempty"`
 	} `json:"changes"`
-	Order  string                     `json:"order"`
+
+	// Existing The review run a skipped request would have duplicated.
+	Existing *ReviewExistingRun `json:"existing,omitempty"`
+	Order    string             `json:"order"`
+
+	// Reason Why nothing started. A skip because of an earlier review names its run, also given in existing.
 	Reason string                     `json:"reason,omitempty"`
 	Status ReviewDispatchResultStatus `json:"status"`
 }
 
 // ReviewDispatchResultStatus defines model for ReviewDispatchResult.Status.
 type ReviewDispatchResultStatus string
+
+// ReviewExistingRun defines model for ReviewExistingRun.
+type ReviewExistingRun struct {
+	// Active The review is still running. force does not start another while it is active: abort it first.
+	Active bool `json:"active"`
+
+	// FinishedAt When a finished review ended.
+	FinishedAt string `json:"finishedAt,omitempty"`
+
+	// HeadSha The revision that run reviews or reviewed.
+	HeadSha string `json:"headSha"`
+
+	// Outcome How a finished review ended: pass, fail or cancel.
+	Outcome string `json:"outcome,omitempty"`
+
+	// RunId Run ID to open.
+	RunId string `json:"runId"`
+
+	// SameHead It is the change's current head. force starts another review of a finished one.
+	SameHead bool `json:"sameHead"`
+}
 
 // ReviewFeedback defines model for ReviewFeedback.
 type ReviewFeedback struct {

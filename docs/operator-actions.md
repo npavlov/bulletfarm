@@ -88,7 +88,13 @@ request URL on its own, as `bulletfarm review URL` and the MCP
 `dispatch_review` tool do: the automation that watches the change's repository
 reviews it. A change number needs the automation chosen, as with
 `review --order NAME NUMBER`. Either way the run uses an existing automation
-and never creates or changes one. Going Back preserves the entered settings;
+and never creates or changes one. The dialog opens the returned review run
+(`runId`). A change that is being reviewed, or was already reviewed, starts
+nothing: the dialog names that run with a link to it and, for a finished
+review, offers **Review again…**, which confirms before it sends `force`
+(`review --force`, `dispatch_review` with `force`). An active review is never
+duplicated. **Review a change…** in a Code Review rule's menu does the same,
+and confirms its "Review again" option in a dialog. Going Back preserves the entered settings;
 closing the dialog discards them.
 
 Each open run in the Runs list shows its lifecycle stages in a compact strip.

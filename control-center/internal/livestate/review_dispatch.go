@@ -165,5 +165,12 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 	if err == nil && (!result.Status.Valid() || result.Changes == nil || result.Order == "") {
 		return result, asUpstream(op, errors.New("incomplete review dispatch result"))
 	}
+	// The run is the review bead. A pack that predates runId names it beadId;
+	// its workflowId is gc's root, which no run view opens.
+	for i := range result.Changes {
+		if result.Changes[i].RunId == "" {
+			result.Changes[i].RunId = result.Changes[i].BeadId
+		}
+	}
 	return result, err
 }

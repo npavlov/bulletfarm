@@ -561,8 +561,19 @@ bulletfarm review --order review-widgets --dry-run --json
 
 A named change can be reviewed outside the schedule, including while the
 watch is disabled. Naming the change selects it directly. The change must
-be open, and the watch's parallel cap still applies. Use force to repeat a
-completed or labeled review. An active review always prevents a duplicate.
+be open, and the watch's parallel cap still applies. A started review prints
+its run ID (`runId` in JSON), the review bead that `bulletfarm show`, `get_run`
+and the panel open; `workflowId` is gc's workflow root, not a run.
+
+A request that would repeat a review is skipped, and its reason and `existing`
+name that run: an active review of the change (at any head), else a finished
+or canceled review of the change's current head, else a finished review of an
+earlier head, else the change's reviewed label. `existing.active` and
+`existing.sameHead` tell them apart. Use force to review a finished, canceled
+or labeled change again; the panel confirms it in a dialog first. An active
+review always prevents a duplicate, even with force: wait for it, or abort it.
+A failed review does not count: the next request, or the automation's next
+sweep, reviews the change again.
 Previewing an entire order checks its enabled state, filters and caps and
 returns eligible changes without creating a review. Previewing one change
 reports whether the explicit request would start.
