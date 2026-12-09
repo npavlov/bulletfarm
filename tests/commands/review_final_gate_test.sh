@@ -40,8 +40,8 @@ digest = ->(data) { Digest::SHA256.hexdigest(JSON.generate(data)) }
 id = 'review-1'
 identity = {'review_id'=>id, 'head_sha'=>head, 'status'=>'done'}
 lanes = %w[correctness security]
-triage = identity.merge('receipt'=>'bulletfarm/review-triage/v1', 'risk'=>'ordinary', 'tier'=>'standard',
-  'lanes'=>lanes.map { |lane| {'lane'=>lane, 'reason'=>'Return values changed.'} })
+triage = identity.merge('receipt'=>'bulletfarm/review-triage/v2', 'risk'=>'ordinary', 'tier'=>'standard',
+  'lanes'=>lanes.map { |lane| {'lane'=>lane, 'reason'=>'Return values changed.'} }, 'contracts'=>[])
 write.call('triage.json', triage)
 intake = {'bf.forge'=>'gitlab', 'bf.repository'=>'example-group/tools/widgets', 'bf.host'=>'gitlab.com',
   'bf.head_sha'=>head, 'bf.mode'=>'report', 'bf.change_number'=>7, 'bf.max_inline_comments'=>5,

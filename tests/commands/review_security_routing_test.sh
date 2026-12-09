@@ -6,7 +6,7 @@ work="$city/.gc/bulletfarm/reviews/demo/review-1"
 mkdir -p "$work" "$T_SCRATCH/bin"
 head='0123456789abcdef0123456789abcdef01234567'
 cat > "$work/triage.json" <<JSON
-{"receipt":"bulletfarm/review-triage/v1","review_id":"review-1","head_sha":"$head","status":"done","risk":"high","tier":"strong","lanes":[{"lane":"security","reason":"The authorization guard on an untrusted request changed."}]}
+{"receipt":"bulletfarm/review-triage/v2","review_id":"review-1","head_sha":"$head","status":"done","risk":"high","tier":"strong","lanes":[{"lane":"security","reason":"The authorization guard on an untrusted request changed."}],"contracts":[]}
 JSON
 export BF_GATE_STORE="$T_SCRATCH/store" BF_GATE_COOK="$T_SCRATCH/cook" GC_BIN="$T_SCRATCH/bin/gc"
 ruby -rjson - "$BF_GATE_STORE" "$city" "$work" "$head" <<'RUBY' || exit 1

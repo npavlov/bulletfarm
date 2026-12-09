@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "bulletfarm/review-triage/v1",
+  "$id": "bulletfarm/review-triage/v2",
   "type": "object",
   "additionalProperties": false,
   "required": ["receipt", "review_id", "head_sha", "status"],
   "properties": {
-    "receipt": { "const": "bulletfarm/review-triage/v1" },
+    "receipt": { "const": "bulletfarm/review-triage/v2" },
     "review_id": { "type": "string", "minLength": 1 },
     "head_sha": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
     "status": { "enum": ["done", "blocked"] },
@@ -21,13 +21,26 @@
           "reason": { "type": "string", "pattern": "\\S" }
         }
       }
+    },
+    "contracts": {
+      "type": "array", "maxItems": 20,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["kind", "producer", "consumer", "change"],
+        "properties": {
+          "kind": { "enum": ["message", "api"] },
+          "producer": { "type": "string", "pattern": "\\S" },
+          "consumer": { "type": "string", "pattern": "\\S" },
+          "change": { "type": "string", "pattern": "\\S" }
+        }
+      }
     }
   },
   "oneOf": [
-    { "properties": { "status": { "const": "done" } }, "required": ["risk", "tier", "lanes"], "not": { "required": ["blocked_reason"] } },
-    { "properties": { "status": { "const": "blocked" } }, "required": ["blocked_reason"], "not": { "anyOf": [{ "required": ["risk"] }, { "required": ["tier"] }, { "required": ["lanes"] }] } }
+    { "properties": { "status": { "const": "done" } }, "required": ["risk", "tier", "lanes", "contracts"], "not": { "required": ["blocked_reason"] } },
+    { "properties": { "status": { "const": "blocked" } }, "required": ["blocked_reason"], "not": { "anyOf": [{ "required": ["risk"] }, { "required": ["tier"] }, { "required": ["lanes"] }, { "required": ["contracts"] }] } }
   ],
   "allOf": [
+    { "if": { "properties": { "contracts": { "minItems": 1 } }, "required": ["contracts"] }, "then": { "properties": { "lanes": { "contains": { "properties": { "lane": { "const": "correctness" } } } } } } },
     { "if": { "properties": { "risk": { "const": "trivial" } }, "required": ["risk"] }, "then": { "properties": { "tier": { "const": "cheap" }, "lanes": { "maxItems": 1 } } } },
     { "if": { "properties": { "risk": { "const": "ordinary" } }, "required": ["risk"] }, "then": { "properties": { "tier": { "const": "standard" } } } },
     { "if": { "properties": { "risk": { "const": "high" } }, "required": ["risk"] }, "then": { "properties": { "tier": { "const": "strong" } } } }

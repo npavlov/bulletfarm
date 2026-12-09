@@ -26,7 +26,11 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
     t_status "render $role" 0 gc --city "$T_SCRATCH/city" prime --strict "demo/bulletfarm.$role"
     t_contains "shared evidence protocol reaches $role" 'Code Review protocol' "$T_OUT"
     t_contains "project rules reach $role" 'Rig instructions for this assignment' "$T_OUT"
+    t_contains "triage's contracts reach $role" 'Its
+`contracts` list names the message and API contracts' "$T_OUT"
   done
+  t_status "render review-triage" 0 gc --city "$T_SCRATCH/city" prime --strict "demo/bulletfarm.review-triage"
+  t_contains "triage lists contracts between components" 'Record each as a `contracts`' "$T_OUT"
   for role in reviewer-security reviewer-security-cheap reviewer-security-strong; do
     gc --city "$T_SCRATCH/city" prime --strict "demo/bulletfarm.$role" > "$T_SCRATCH/security-prompt" || exit 1
     t_contains "$role is a dedicated independent reviewer" 'independent of the change author' "$(cat "$T_SCRATCH/security-prompt")"
@@ -35,5 +39,11 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
 fi
 for lane in $(jq -r '.properties.lane.enum[]' "$T_ROOT/agents/reviewer/receipt.schema.json"); do
   t_status "$lane has review instructions" 0 test -s "$T_ROOT/agents/reviewer/lanes/$lane.md"
+done
+# The lane a changed contract requires reviews both ends' failure handling.
+correctness="$(cat "$T_ROOT/agents/reviewer/lanes/correctness.md")"
+for needle in 'triage `contracts` list' 'read both ends' 'unknown or unsupported message type' \
+  'fallback, default or catch-all branch' 'retry later, give up' 'not idempotent'; do
+  t_contains "correctness lane covers contracts between components: $needle" "$needle" "$correctness"
 done
 t_done
