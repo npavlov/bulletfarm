@@ -1176,17 +1176,20 @@ type AgentUsage struct {
 	Formula string `json:"formula"`
 
 	// HandoffWaitSeconds Observable claim-to-first-response wait; null when either endpoint is unavailable.
-	HandoffWaitSeconds *int64                    `json:"handoffWaitSeconds"`
-	Harness            string                    `json:"harness"`
-	LastUsageAt        string                    `json:"lastUsageAt"`
-	Model              string                    `json:"model"`
-	Provider           string                    `json:"provider"`
-	Role               string                    `json:"role"`
-	SessionId          string                    `json:"sessionId"`
-	TelemetryStatus    AgentUsageTelemetryStatus `json:"telemetryStatus"`
-	Tier               string                    `json:"tier"`
-	UnitId             string                    `json:"unitId"`
-	Usage              UsageSummary              `json:"usage"`
+	HandoffWaitSeconds *int64 `json:"handoffWaitSeconds"`
+	Harness            string `json:"harness"`
+	LastUsageAt        string `json:"lastUsageAt"`
+	Model              string `json:"model"`
+	Provider           string `json:"provider"`
+	Role               string `json:"role"`
+	SessionId          string `json:"sessionId"`
+
+	// SessionOverhead The session's responses outside its one claim (session start, closing turn), attributed to the claim's run and role. Such a row has no claim timing, handoff or execution interval.
+	SessionOverhead bool                      `json:"sessionOverhead"`
+	TelemetryStatus AgentUsageTelemetryStatus `json:"telemetryStatus"`
+	Tier            string                    `json:"tier"`
+	UnitId          string                    `json:"unitId"`
+	Usage           UsageSummary              `json:"usage"`
 }
 
 // AgentUsageTelemetryStatus defines model for AgentUsage.TelemetryStatus.
@@ -2461,7 +2464,10 @@ type UsageGroup struct {
 	Key          string `json:"key"`
 	Label        string `json:"label"`
 	Output       int64  `json:"output"`
-	Tokens       int64  `json:"tokens"`
+
+	// SessionOverhead Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it.
+	SessionOverhead bool  `json:"sessionOverhead"`
+	Tokens          int64 `json:"tokens"`
 
 	// Track Track for a run or unit group.
 	Track string `json:"track"`

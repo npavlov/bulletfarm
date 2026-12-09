@@ -31,7 +31,7 @@ func TestImportClaudeReusedSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := gcexec.NewFake()
-	f.Set("session list --state all --json", `{"ok":true,"sessions":[{"id":"s","rig":"demo","provider":"claude","template":"demo/bulletfarm.implementer"},{"id":"other","provider":"claude","template":"unrelated"}]}`)
+	f.Set("session list --state all --json", `{"_cache_age_s":0,"sessions":[{"id":"s","rig":"demo","provider":"claude","template":"demo/bulletfarm.implementer"},{"id":"other","provider":"claude","template":"unrelated"}]}`)
 	f.Set(sessionBeadsCmd, `[]`)
 	log, _ := json.Marshal(map[string]any{"ok": true, "transcript_path": transcript})
 	f.Set("session logs s --tail 1 --json", string(log))

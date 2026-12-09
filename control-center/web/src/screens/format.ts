@@ -32,3 +32,13 @@ export function formatSeconds(value: number | null | undefined): string {
 export function plural(count: number, one: string, many = one + "s"): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 }
+
+/** A usage group's row ID. A session's overhead is its own line next to the claimed work of the same key. */
+export function usageGroupId(group: { key: string; sessionOverhead: boolean }): string {
+  return `${group.key || "unattributed"}${group.sessionOverhead ? ":session-overhead" : ""}`;
+}
+
+/** A usage line's name, marked when it is a session's responses outside its claimed step. */
+export function overheadLabel(label: string, sessionOverhead: boolean): string {
+  return sessionOverhead ? `${label} · session overhead` : label;
+}

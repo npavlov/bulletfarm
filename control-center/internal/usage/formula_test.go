@@ -26,7 +26,7 @@ func TestImportRecordsEachAttemptsWorkflowFormula(t *testing.T) {
 	writeFile(t, filepath.Join(projects, "-srv-demo", "k2.jsonl"),
 		`{"type":"assistant","timestamp":"2026-01-01T01:05:00Z","message":{"id":"m2","model":"fixture","usage":{"input_tokens":2}}}`+"\n")
 	f := gcexec.NewFake()
-	f.Set("session list --state all --json", `{"ok":true,"sessions":[]}`)
+	f.Set("session list --state all --json", `{"_cache_age_s":0,"sessions":[]}`)
 	f.Set(sessionBeadsCmd, `[
 	  {"id":"gc-arch","status":"closed","metadata":{"template":"demo/bulletfarm.architect","provider":"claude","session_key":"k1","work_dir":"/srv/demo"}},
 	  {"id":"gc-sec","status":"closed","metadata":{"template":"demo/bulletfarm.security","provider":"claude","session_key":"k2","work_dir":"/srv/demo"}}]`)

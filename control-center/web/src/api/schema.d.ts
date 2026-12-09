@@ -1091,6 +1091,8 @@ export interface components {
         UsageGroup: {
             key: string;
             label: string;
+            /** @description Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it. */
+            sessionOverhead: boolean;
             /** @description Track for a run or unit group. */
             track: string;
             /** Format: int64 */
@@ -1182,6 +1184,8 @@ export interface components {
         AgentUsage: {
             /** @description Claimed iteration bead. Empty for legacy or ambiguously attributed observations. */
             attemptId: string;
+            /** @description The session's responses outside its one claim (session start, closing turn), attributed to the claim's run and role. Such a row has no claim timing, handoff or execution interval. */
+            sessionOverhead: boolean;
             /** @description The workflow formula the attempt ran in, else the run's; empty when neither is known. */
             formula: string;
             sessionId: string;

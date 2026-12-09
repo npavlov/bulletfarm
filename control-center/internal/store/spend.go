@@ -53,24 +53,27 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 	}
 	run := f.Run
 	key, label, track := "", "k", "''"
-	order := "tokens DESC, k"
+	// Role and unit groups list a session's out-of-claim responses (its
+	// session overhead) apart from the claimed work of the same key.
+	overhead := "0"
+	order := "tokens DESC, k, ov"
 	switch group {
 	case "day":
-		key, order = "date(u.occurred_at)", "k"
+		key, order = "date(u.occurred_at)", "k, ov"
 	case "track":
 		key = "u.track"
 	case "role":
-		key = "u.role"
+		key, overhead = "u.role", "u.overhead<>0"
 	case "model":
 		key = "u.model"
 	case "run":
-		key, track, order = "u.run_id", "min(u.track)", "cost DESC NULLS LAST, tokens DESC, k"
+		key, track, order = "u.run_id", "min(u.track)", "cost DESC NULLS LAST, tokens DESC, k, ov"
 		label = `coalesce((SELECT nullif(repository,'')||' #'||change_number FROM reviews WHERE id=k AND k<>''), (SELECT nullif(title,'') FROM runs WHERE id=k), k)`
 	case "unit":
 		if run == "" {
 			return nil, ErrUsageGroup
 		}
-		key, track, order = "u.unit_id", "min(u.track)", "cost DESC NULLS LAST, tokens DESC, k"
+		key, track, order, overhead = "u.unit_id", "min(u.track)", "cost DESC NULLS LAST, tokens DESC, k, ov", "u.overhead<>0"
 		label = `coalesce((SELECT nullif(step_ref,'') FROM units WHERE id=k), k)`
 	default:
 		return nil, ErrUsageGroup
@@ -100,11 +103,11 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 	}
 	// key, track, label and order above are selected exclusively from fixed expressions.
 	q := pricedUsage + usageTracks + `, grouped AS (
-		SELECT coalesce(` + key + `,'') k, ` + track + ` track, sum(u.tokens) tokens, sum(input_tokens) input,
+		SELECT coalesce(` + key + `,'') k, ` + overhead + ` ov, ` + track + ` track, sum(u.tokens) tokens, sum(input_tokens) input,
 		sum(output_tokens) output, sum(cache_read_tokens) cache_read, sum(cache_write_tokens) cache_write,
-		` + completeCost + ` cost, count(u.id)-count(u.amount) unpriced FROM classified u` + filter + ` GROUP BY k
+		` + completeCost + ` cost, count(u.id)-count(u.amount) unpriced FROM classified u` + filter + ` GROUP BY k, ov
 	)
-	SELECT k, ` + label + `, track, tokens, input, output, cache_read, cache_write, cost, unpriced FROM grouped ORDER BY ` + order
+	SELECT k, ` + label + `, ov, track, tokens, input, output, cache_read, cache_write, cost, unpriced FROM grouped ORDER BY ` + order
 	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -113,7 +116,7 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 	groups := []apigen.UsageGroup{}
 	for rows.Next() {
 		var g apigen.UsageGroup
-		if err := rows.Scan(&g.Key, &g.Label, &g.Track, &g.Tokens, &g.Input, &g.Output, &g.CacheRead, &g.CacheWrite, &g.CostMicrousd, &g.Unpriced); err != nil {
+		if err := rows.Scan(&g.Key, &g.Label, &g.SessionOverhead, &g.Track, &g.Tokens, &g.Input, &g.Output, &g.CacheRead, &g.CacheWrite, &g.CostMicrousd, &g.Unpriced); err != nil {
 			return nil, err
 		}
 		if g.Label == "" {
