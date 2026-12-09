@@ -7,6 +7,7 @@ bf_cli_parse "$@" || exit 2
 set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 [ "$BF_HELP" = 0 ] || { cat "$dir/help.md"; exit 0; }
 [ "$#" -eq 0 ] || { cat "$dir/help.md" >&2; exit 2; }
+bf_api_target || exit $?
 result="$(bf_api_request GET /api/v1/health)"
 # The attached city and served rig; an older service without it is no failure.
 context="$(bf_api_request GET /api/v1/context 2>/dev/null)" || context='null'

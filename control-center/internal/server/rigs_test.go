@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -70,6 +72,38 @@ func TestServiceContextWithoutGC(t *testing.T) {
 	}
 	if !strings.Contains(got.ChangeRig, "-city '/tmp/my cities/north' -rig NAME") {
 		t.Fatalf("change rig quotes the city: %q", got.ChangeRig)
+	}
+}
+
+// The city is named as Gas City names it, from site.toml or city.toml, not by
+// its directory, and without waiting for gc (bf-3qx.1.45).
+func TestServiceContextNamesCityFromConfig(t *testing.T) {
+	f := newFake()
+	f.SetResponse("bulletfarm rig list --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1, Stderr: "gc: controller unreachable"}})
+	city := filepath.Join(t.TempDir(), "city")
+	if err := os.MkdirAll(filepath.Join(city, ".gc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(city, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("city.toml", "include = [\"providers.toml\"]\n\n[workspace]\nprovider = \"claude\"\nname = 'harbor' # shared\n")
+	srv := newRigServer(t, f, "app", apigen.RigSelectionSole, city)
+	var got apigen.ServiceContext
+	getJSON(t, srv.URL+"/api/v1/context", &got)
+	if got.CityName != "harbor" {
+		t.Fatalf("city.toml name: %q", got.CityName)
+	}
+	write(".gc/site.toml", "workspace_name = \"north \\\"yard\\\"\"\nworkspace_prefix = \"hq\"\n\n[[rig]]\nname = \"app\"\n")
+	getJSON(t, srv.URL+"/api/v1/context", &got)
+	if got.CityName != `north "yard"` {
+		t.Fatalf("site.toml name: %q", got.CityName)
+	}
+	for _, call := range f.Calls() {
+		t.Fatalf("gc was asked for the name: %s", call)
 	}
 }
 

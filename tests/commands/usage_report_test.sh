@@ -13,6 +13,8 @@ while [ "$#" -gt 0 ]; do
     *) shift ;;
   esac
 done
+# The CLI first asks which city the service serves.
+if [[ "${1:-}" == */api/v1/context ]]; then printf '{"cityPath":"%s"}' "$BULLETFARM_CITY_DIR" > "$output"; printf 200; exit 0; fi
 printf '%s' "${1:-}" > "$BF_TEST_DIR/url"
 if [[ "${1:-}" == *'group=role'* ]]; then
   printf '[{"key":"backend","label":"backend","track":"Pipeline","sessionOverhead":false,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0},{"key":"backend","label":"backend","track":"Pipeline","sessionOverhead":true,"tokens":3,"input":3,"output":0,"cacheRead":0,"cacheWrite":0,"costMicrousd":null,"unpriced":1}]' > "$output"

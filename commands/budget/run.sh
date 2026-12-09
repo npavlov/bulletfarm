@@ -16,8 +16,10 @@ case "${1:-show}" in
     { [ "$#" -eq 3 ] || [ "$#" -eq 4 ]; } || usage
     [[ "$3" =~ ^(0|[1-9][0-9]{0,15})$ ]] || usage
     [ "${#3}" -lt 16 ] || [[ "$3" < 9007199254740992 ]] || usage
-    case "$2" in run) ;; day|witness) [ "$#" -eq 3 ] || usage ;; *) usage ;; esac
-    body="$(jq -n --arg scope "$2" --argjson limit "$3" --arg run "${4:-}" '{scope:$scope,limit:$limit,run:$run}')"
+    # review is the Code Review budget; witness is its stored identifier.
+    scope="$2"; [ "$scope" != review ] || scope=witness
+    case "$scope" in run) ;; day|witness) [ "$#" -eq 3 ] || usage ;; *) usage ;; esac
+    body="$(jq -n --arg scope "$scope" --argjson limit "$3" --arg run "${4:-}" '{scope:$scope,limit:$limit,run:$run}')"
     result="$(bf_api_request PUT /api/v1/budgets "$body")" ;;
   inherit)
     [ "$#" -eq 2 ] || usage
@@ -26,5 +28,7 @@ case "${1:-show}" in
   *) usage ;;
 esac
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
-printf '%s\n' "$result" | jq -r '(["BUDGET","RUN","USED","LIMIT","STATUS"],
-  (.[]|[.scope,.run,.used,(if .limit==0 then "Unlimited" else .limit end),.status])) | @tsv'
+# The panel's Guzzoline words: "Code Review today (UTC)", "Within budget".
+printf '%s\n' "$result" | jq -r -L "$dir/../../lib" 'include "panel-words";
+  (["BUDGET","USED","LIMIT","STATUS"],
+  (.[]|[rw_budget_scope,.used,(if .limit==0 then "Unlimited" else .limit end),(.status | rw_budget_word)])) | @tsv'

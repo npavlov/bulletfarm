@@ -94,6 +94,14 @@ default `-listen city` follows the saved choice. For a service installed
 with a fixed address (including older installations), reinstall it with
 `-listen city` to manage the setting from the panel and CLI.
 
+Once listening, the control center records its loopback address in the city,
+`.gc/bulletfarm/control-center.json`, and removes it when it stops. The
+operator CLI reaches the control center of the city it is given through that
+record and checks the city the service reports before sending anything, so
+two cities on one host each need their own control center on its own port
+(for example `bulletfarm-cc serve -city /path/to/other-city -listen
+127.0.0.1:7799`). See "Calling the control center" in [the CLI guide](cli.md).
+
 ### Pair another device
 
 With LAN listening active, run `bulletfarm pair` or open **Network settings**

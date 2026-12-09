@@ -210,10 +210,13 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Pairings:    &auth.Pairings{Devices: st},
 		Rig:         rig,
 	})
-	var stopDiscovery func()
+	var stopDiscovery, unpublish func()
 	defer func() {
 		if stopDiscovery != nil {
 			stopDiscovery()
+		}
+		if unpublish != nil {
+			unpublish()
 		}
 	}()
 	return server.Serve(ctx, cfg.Listen, h, cfg.ShutdownTimeout, log, func(a net.Addr) {
@@ -228,6 +231,10 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 		if !cfg.ListenIsLoopback() {
 			stopDiscovery = discovery.Advertise(ctx, a, log)
+		}
+		var err error
+		if unpublish, err = publishAddress(cfg.CityDir, a); err != nil {
+			log.Error("could not record the service address in the city; CLI verbs cannot find this control center", "err", err)
 		}
 		log.Info("listening", "url", "http://"+a.String())
 	})

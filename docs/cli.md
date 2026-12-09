@@ -142,9 +142,20 @@ Run 'bulletfarm --help' for the verbs.
 
 Service-backed verbs source `lib/control-api.sh` and call
 `bf_api_request METHOD /api/v1/PATH [JSON_BODY]`. The helper sends the
-request directly to the loopback service at `http://127.0.0.1:7788`.
-Set `BULLETFARM_API_URL` to the service's loopback HTTP origin when it
-uses a different port. Pairing, devices, token accounting and preview
+request to the control center serving the selected city (`--city`, the
+environment, or the city around the current directory):
+
+1. `BULLETFARM_API_URL`, a loopback HTTP origin, when it is set;
+2. else the address the city's control center recorded when it started,
+   `<city>/.gc/bulletfarm/control-center.json` (removed when it stops);
+3. else `http://127.0.0.1:7788`.
+
+Before the first request it asks the service which city it serves
+(`GET /api/v1/context`, `cityPath`). A service serving another city is
+refused and nothing is sent; so is a city no control center answers for.
+Nothing falls back to another city's control center. Two cities on one host
+each run their own control center on its own port, e.g.
+`bulletfarm-cc serve -city /path/to/city -listen 127.0.0.1:7799`. Pairing, devices, token accounting and preview
 start/stop/status use this transport. When preview commands select a city
 and rig, the service verifies that selection before touching the preview.
 A successful response goes to stdout. An HTTP
@@ -191,9 +202,9 @@ changes what every gate runs, and the setup scout spends tokens.
 
 ### Run status and details
 
-`bulletfarm status --rig RIG` lists active Feature, AI Manual QA and Code Review runs in that rig, including their type, state, source and progress. The state is the run's confirmed current step, the same words the panel and `list_runs` use: a run whose workflow step failed shows, for example, `Integrate failed`. Older runs with missing metadata are marked legacy; gc's internal unit and crew convoys are never listed. Add
+`bulletfarm status --rig RIG` lists active Feature, AI Manual QA and Code Review runs in that rig, including their type, state, who it waits for, source and progress. Type, state and waiting for are the panel's Runs list words, derived the same way from the recorded facts (`lib/panel-words.jq` mirrors the panel's `runWords.ts`): a run whose workflow step failed shows `Step failed` and `You: fix the failed step`, a gate that stopped shows `Gate decision`; `bulletfarm show` names the failed step. Older runs with missing metadata are marked Legacy run; gc's internal unit and crew convoys are never listed. A run whose result is recorded while its bead is still open (a passed Code Review, a done AI Manual QA) is finished: as in the panel it is listed with the Harvest, not with the active runs. Add
 `--finished` for the Harvest: closed Feature, AI Manual QA and Code Review
-runs, newest first (`list_runs` with `scope=finished`). Add
+runs, newest first, then the finished runs still open (`list_runs` with `scope=finished`). Add
 `--features-only` to show only pipeline roots. Add `--include-completed` to
 include finished features and their recorded `publishedHead` revisions for QA.
 `bulletfarm show RUN --rig RIG` reads the selected Feature, AI Manual QA or
@@ -341,7 +352,11 @@ formula report and `get_usage_report` MCP tool expose the same data. See
 the current UTC day, and Code Review for that UTC day. Set the default for each
 run with `bulletfarm budget set run 100000`, or override one with
 `bulletfarm budget set run 200000 RUN`. Set city limits with
-`bulletfarm budget set day 500000` and `bulletfarm budget set witness 50000`.
+`bulletfarm budget set day 500000` and `bulletfarm budget set review 50000`
+(the Code Review budget; its stored identifier `witness` is still accepted and
+is the `scope` in `--json`). The table uses the panel's Guzzoline words:
+`Each run`, `Today (UTC)`, `Code Review today (UTC)`, and `Within budget`,
+`Close to limit`, `Over budget` or `Unlimited`.
 Zero disables a limit. `bulletfarm budget inherit RUN` restores the run
 default. Usage includes input, output and both cache categories. At 80%
 the panel shows a warning and `get_budgets` returns `warning`; at 100% it

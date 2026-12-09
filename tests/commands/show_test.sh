@@ -6,17 +6,20 @@ touch "$T_SCRATCH/city/city.toml"
 printf '[[rig]]\nname="demo"\npath="%s"\n' "$T_SCRATCH/rig" > "$T_SCRATCH/city/.gc/site.toml"
 cat > "$BULLETFARM_CC_BIN" <<'FAKE'
 #!/bin/bash
-printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[],"flow":"full","mode":"automatic","nextAction":{"state":"waiting","currentStep":"Design approval","waitingFor":"Operator approval","advanceBy":"Operator: approve the design","lastTransition":"Recorded state: awaiting_approval","lastTransitionAt":"2026-01-02T03:04:05Z"},"stages":[{"id":"questions","label":"Questions","state":"skipped","detail":"not requested"},{"id":"design","label":"Design","state":"done","detail":"revision 2"},{"id":"approval","label":"Approval","state":"waiting"},{"id":"implement","label":"Implement","state":"pending"}],"gates":[{"id":"gate-1","step":"verify","unit":"api","attempt":2,"status":"closed","outcome":"error","stderr":"runner unavailable","truncated":true}]}'
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open","kind":"feature"},"units":[{"id":"api","title":"API","status":"in_progress"}],"flow":"full","mode":"automatic","nextAction":{"state":"waiting","currentStep":"Design approval","waitingFor":"Operator approval","advanceBy":"Operator: approve the design","lastTransition":"Recorded state: awaiting_approval","lastTransitionAt":"2026-01-02T03:04:05Z"},"stages":[{"id":"questions","label":"Questions","state":"skipped","detail":"not requested"},{"id":"design","label":"Design","state":"done","detail":"revision 2"},{"id":"approval","label":"Approval","state":"waiting"},{"id":"implement","label":"Implement","state":"pending"}],"gates":[{"id":"gate-1","step":"verify","unit":"api","attempt":2,"status":"closed","outcome":"error","stderr":"runner unavailable","truncated":true}]}'
 FAKE
 chmod +x "$BULLETFARM_CC_BIN"
 t_status 'show prints recorded dispatch settings' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
-t_contains 'full flow' 'Flow: full' "$T_OUT"
-t_contains 'automatic approval' 'Dispatch mode: automatic' "$T_OUT"
+# The panel's words (bf-3qx.1.49): the header state, flow, approval mode, unit.
+t_contains 'state in the header' 'demo-run  Inspect  [Awaiting approval]' "$T_OUT"
+t_contains 'full flow' 'Flow: Full' "$T_OUT"
+t_contains 'automatic approval' 'Design approval: Automatic approval' "$T_OUT"
+t_contains 'unit status word' 'Unit  api  In progress  API' "$T_OUT"
 t_contains 'lifecycle stages' 'Stages: Questions – skipped (not requested) › Design ✓ (revision 2) › Approval ◆ you › Implement ·' "$T_OUT"
 t_contains 'current step' 'Current step: Design approval' "$T_OUT"
 t_contains 'waiting reason' 'Waiting for: Operator approval' "$T_OUT"
 t_contains 'last transition time' 'Last transition at: 2026-01-02T03:04:05Z' "$T_OUT"
-t_contains 'gate could not run' 'could not run' "$T_OUT"
+t_contains 'gate could not run' 'attempt 2  Could not run' "$T_OUT"
 t_contains 'gate output' 'runner unavailable' "$T_OUT"
 t_contains 'trim marker' '[output truncated]' "$T_OUT"
 t_not_contains 'no failure without one' 'Failed step' "$T_OUT"
@@ -26,7 +29,7 @@ cat > "$BULLETFARM_CC_BIN" <<'FAKE'
 printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[],"phase":"implementing","nextAction":{"state":"blocked","currentStep":"Integrate failed","waitingFor":"The integrate step failed after 3 of 3 attempts: final gate unavailable: forge repository not set","advanceBy":"Operator: read the gate error and fix its cause; no attempt remains, so abort the run and dispatch the spec again","failure":{"step":"integrate","attempts":3,"maxAttempts":3,"error":"final gate unavailable: forge repository not set","gateId":"it-3-gate"}},"stages":[{"id":"test","label":"Test","state":"done"},{"id":"integrate","label":"Integrate","state":"failed","detail":"integrate failed after 3 of 3 attempts: final gate unavailable: forge repository not set"},{"id":"draft","label":"Draft","state":"pending"}]}'
 FAKE
 t_status 'show reports a failed step' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
-t_contains 'failed step in the header, not the stale phase' 'demo-run  Inspect  [Integrate failed]' "$T_OUT"
+t_contains 'failed step in the header, not the stale phase' 'demo-run  Inspect  [Step failed]' "$T_OUT"
 t_contains 'failed stage' 'Integrate ✗ failed (integrate failed after 3 of 3 attempts: final gate unavailable: forge repository not set)' "$T_OUT"
 t_contains 'failed step' 'Current step: Integrate failed' "$T_OUT"
 t_contains 'blocked state' 'Next action: blocked' "$T_OUT"
@@ -59,8 +62,28 @@ cat > "$BULLETFARM_CC_BIN" <<'FAKE'
 printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[],"phase":"blocked","nextAction":{"state":"blocked","currentStep":"Blocked unit theme-toggle","waitingFor":"Resolution of the blocked receipt or failed unit","advanceBy":"Operator: inspect the unit and gate evidence and resolve the cause; resume and rework cannot continue a blocked unit, so abort the run and dispatch the spec again"}}'
 FAKE
 t_status 'show advises a blocked run' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
-t_contains 'blocked header' 'demo-run  Inspect  [blocked]' "$T_OUT"
+t_contains 'blocked header' 'demo-run  Inspect  [Blocked]' "$T_OUT"
 t_contains 'abort advice' 'Can advance: Operator: inspect the unit and gate evidence and resolve the cause; resume and rework cannot continue a blocked unit, so abort the run' "$T_OUT"
 t_not_contains 'no resume offer' 'Resume:' "$T_OUT"
 t_not_contains 'no gate decision' 'Gate decision:' "$T_OUT"
+
+# A direct run has no design approval, whatever mode dispatch recorded.
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open","kind":"feature"},"units":[],"flow":"direct","mode":"manual","phase":"implementing","nextAction":{"state":"working","currentStep":"Implementing","waitingFor":"Solo","advanceBy":"Solo"}}'
+FAKE
+t_status 'show a direct run' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
+t_contains 'direct flow' 'Flow: Direct' "$T_OUT"
+t_not_contains 'no design approval for direct flow' 'approval' "$T_OUT"
+t_not_contains 'no dispatch mode' 'Dispatch mode' "$T_OUT"
+t_contains 'implementing header' '[Implementing]' "$T_OUT"
+
+# A passed Code Review whose bead is still open reads as the panel's verdict.
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-rv","title":"example/widgets #8","status":"open","kind":"review","source":"https://example.test/pull/8"},"units":[],"nextAction":{"state":"done","currentStep":"Code Review Pass"},"review":{"orderName":"review-widgets","verdict":"pass","headSha":"abc","lanes":["general"],"findings":[]}}'
+FAKE
+t_status 'show a passed review' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-rv
+t_contains 'finished header' 'demo-rv  example/widgets #8  [Finished]' "$T_OUT"
+t_contains 'verdict word' 'Code Review: review-widgets  Approved' "$T_OUT"
 t_done

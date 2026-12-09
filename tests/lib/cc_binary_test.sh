@@ -15,7 +15,8 @@ cat > "$pack/bin/bulletfarm-cc" <<'FAKE'
 #!/bin/bash
 printf '%s\n' "$*" >> "$(dirname "$0")/calls"
 case "$1" in
-  inspect) echo '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[]}' ;;
+  inspect) if [ "${!#}" = demo-run ]; then echo '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[]}'
+    else echo '{"runs":[]}'; fi ;;
   agents) echo '{"agents":[]}' ;;
 esac
 FAKE
