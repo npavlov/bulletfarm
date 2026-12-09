@@ -1848,9 +1848,9 @@ export interface components {
             /** @description The verb's check name, e.g. gc, forge-auth, store-rig, forge-push. */
             name: string;
             ok: boolean;
-            /** @description What the check found. Preflight states its remedy here. */
+            /** @description What the check found; for a failed check, what is wrong. */
             detail: string;
-            /** @description A suggested fix for a failed check */
+            /** @description How to fix a failed check, which the verb states apart from `detail`. Empty for a passed check. */
             fix: string;
         };
         DependencyStatus: {

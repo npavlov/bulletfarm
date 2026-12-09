@@ -1,5 +1,39 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "bulletfarm preflight --json",
-  "description": "Check gc/bd versions, tiers, harness, rig binding, the model and reasoning effort each role starts with, bead stores, worktree base and forge login. With --json the verb prints one JSON document on stdout, described in its help.md. This file declares that support to gc."
+  "description": "Check gc/bd versions, tiers, harness, rig binding, the model and reasoning effort each role starts with, bead stores, worktree base and forge login. With --json the verb prints one JSON document on stdout, described in its help.md. This file declares that support to gc.",
+  "type": "object",
+  "required": ["city", "ready", "checks", "roles"],
+  "properties": {
+    "city": { "type": "string" },
+    "ready": { "type": "boolean", "description": "Every check passed." },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "ok", "detail", "fix"],
+        "properties": {
+          "name": { "type": "string", "description": "The check, e.g. gc-version, store-rig, forge-push." },
+          "ok": { "type": "boolean" },
+          "detail": { "type": "string", "description": "What the check found: for a failed check, what is wrong." },
+          "fix": { "type": "string", "description": "How to fix a failed check. Empty when the check passed." }
+        }
+      }
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role", "harness", "tier", "model", "effort", "override"],
+        "properties": {
+          "role": { "type": "string" },
+          "harness": { "type": "string" },
+          "tier": { "type": "string" },
+          "model": { "type": "string" },
+          "effort": { "type": "string" },
+          "override": { "type": "boolean", "description": "The role's effort is a role override, not its tier's." }
+        }
+      }
+    }
+  }
 }

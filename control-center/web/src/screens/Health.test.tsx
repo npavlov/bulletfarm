@@ -258,7 +258,9 @@ it("runs doctor and preflight on demand, shows progress and toasts the outcome",
       { name: "forge-auth", ok: false, detail: "github login unavailable", fix: "Run gh auth login" },
     ] },
     { id: "preflight", label: "Preflight", command: "gc bulletfarm preflight", state: "notReady", checkedAt, checks: [
-      { name: "forge-push", ok: false, detail: "origin refused to authenticate a push as gates push", fix: "" },
+      { name: "store-rig", ok: true, detail: "pinned and reachable", fix: "" },
+      { name: "forge-push", ok: false, detail: "origin refused to authenticate a push as gates push",
+        fix: "put GH_TOKEN=<token> in the city's forge env file (chmod 600)" },
     ] },
   ] };
   expect(await screen.findByText("2 checks failed: doctor forge-auth, preflight forge-push.", {}, { timeout: 4000 })).toBeVisible();
@@ -269,7 +271,11 @@ it("runs doctor and preflight on demand, shows progress and toasts the outcome",
   expect(within(auth).getByText("Failed")).toBeVisible();
   expect(within(auth).getByText("Run gh auth login")).toBeVisible();
   expect(within(push).getByText("origin refused to authenticate a push as gates push")).toBeVisible();
-  expect(within(push).getByText("Stated in the message.")).toBeVisible();
+  expect(within(push).getByText("put GH_TOKEN=<token> in the city's forge env file (chmod 600)")).toBeVisible();
+  expect(within(table).queryByText("Stated in the message.")).toBeNull();
+  const store = within(table).getByText("store-rig").closest("tr");
+  expect(store).toHaveTextContent("Passed");
+  expect(store).toHaveTextContent("—");
   expect(within(table).getByText("gc").closest("tr")).toHaveTextContent("Passed");
   expect(screen.getAllByText("Not ready")).toHaveLength(2);
   expect(screen.queryByText(/Running doctor and preflight/)).toBeNull();

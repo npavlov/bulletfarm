@@ -51,7 +51,7 @@ created() { grep -c ' bd create ' "$S/gc.log" 2>/dev/null || true; }
 # No confirmed profile: preflight names the one failing check, and no run exists.
 : > "$S/gc.log"
 t_status "unconfirmed profile is refused" 1 dispatch --json
-t_contains "names the failing check" "dispatch: preflight failed: profile: rig profile is unconfirmed" "$T_OUT"
+t_contains "names the failing check and its fix" "dispatch: preflight failed: profile: rig profile is unconfirmed (fix: review it with bulletfarm profile show, verify and approve)" "$T_OUT"
 t_not_contains "passing checks are left out" "gc-version" "$T_OUT"
 t_not_contains "no resume hint without a run" "--resume" "$T_OUT"
 t_eq "no run recorded" 0 "$(created)"

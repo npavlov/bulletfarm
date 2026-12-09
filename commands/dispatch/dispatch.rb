@@ -37,7 +37,10 @@ begin
     raise "preflight could not run: #{preflight_err.strip}"
   end
   unless ready['ready'] == true
-    failing = Array(ready['checks']).reject { |c| c['ok'] }.map { |c| "#{c['name']}: #{c['detail']}" }
+    failing = Array(ready['checks']).reject { |c| c['ok'] }.map do |c|
+      fix = c['fix'].to_s
+      "#{c['name']}: #{c['detail']}#{" (fix: #{fix})" unless fix.empty?}"
+    end
     raise "preflight failed: #{failing.empty? ? preflight_err.strip : failing.join('; ')}"
   end
   gc = [ENV.fetch('GC_BIN', 'gc'), '--city', city, '--rig', name]

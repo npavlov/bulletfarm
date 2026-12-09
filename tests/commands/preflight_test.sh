@@ -164,11 +164,11 @@ cp -f "$S/providers.bak" "$S/city/providers.toml"
 # Each failure is reported, and the exit code is 1.
 t_status "Claude authentication unavailable" 1 run_preflight FAKE_CLAUDE_AUTH_RC=1
 t_contains "harness auth failure" "FAIL  harness-auth" "$T_OUT"
-t_contains "harness login instruction" "claude auth login" "$T_OUT"
+t_contains "harness login instruction" "FAIL  harness-auth     Claude Code could not confirm authentication; run claude auth status, or log in with claude auth login" "$T_OUT"
 t_not_contains "harness output stays private" "private harness output" "$T_OUT"
 
 t_status "old gc" 1 run_preflight FAKE_GC_VERSION=1.4.2
-t_contains "names the floor" "FAIL  gc-version       1.4.2 is older than 1.5.1" "$T_OUT"
+t_contains "names the floor, then the fix" "FAIL  gc-version       1.4.2 is older than 1.5.1; upgrade gc to 1.5.1 or newer" "$T_OUT"
 t_contains "says not ready" "preflight: not ready" "$T_OUT"
 
 t_status "old bd" 1 run_preflight FAKE_BD_VERSION=1.3.0
@@ -259,21 +259,41 @@ t_contains "rig found by its directory" "ok    rig              widget -> $S/rig
 # --json: one object on stdout, same exit codes.
 json_preflight() { preflight_args "$@" -- --json 2>/dev/null; }
 t_status "json ready" 0 json_preflight
-t_contains "json: ready" "{\"city\":\"$S/city\",\"ready\":true,\"checks\":[{\"name\":\"gc-version\",\"ok\":true,\"detail\":\"1.5.1 (>= 1.5.1)\"}," "$T_OUT"
+t_contains "json: ready" "{\"city\":\"$S/city\",\"ready\":true,\"checks\":[{\"name\":\"gc-version\",\"ok\":true,\"detail\":\"1.5.1 (>= 1.5.1)\",\"fix\":\"\"}," "$T_OUT"
 t_not_contains "json: no text lines" "preflight: ready" "$T_OUT"
 t_eq "json: one line" "1" "$(printf '%s\n' "$T_OUT" | wc -l | tr -d ' ')"
 t_status "json not ready" 1 json_preflight FAKE_BD_VERSION=1.3.0
-t_contains "json: failed check" '{"name":"bd-version","ok":false,"detail":"1.3.0 is older than 1.3.4"}' "$T_OUT"
+t_contains "json: failed check, its fix apart" '{"name":"bd-version","ok":false,"detail":"1.3.0 is older than 1.3.4","fix":"upgrade bd to 1.3.4 or newer"}' "$T_OUT"
 t_contains "json: not ready" '"ready":false' "$T_OUT"
 if command -v python3 >/dev/null 2>&1; then
   t_status "json parses" 0 python3 -c 'import json,sys; json.loads(sys.argv[1])' "$T_OUT"
 fi
+
+# Each failed check says what is wrong in "detail" and how to fix it in
+# "fix"; a passed check has an empty "fix". json_fixes LABEL [VAR=value...]
+# runs preflight --json, which must fail, and checks every check's fix.
+json_fixes() {
+  local label="$1"; shift
+  t_status "json: $label fails" 1 json_preflight "$@"
+  [ -x "$S/bin/jq" ] || return 0
+  t_eq "json: $label: every failed check has a fix, every passed one none" "" \
+    "$(printf '%s' "$T_OUT" | "$S/bin/jq" -r '.checks[] | select(if .ok then .fix != "" else (.fix == "" or .detail == "") end) | .name')"
+}
+json_fixes "old tools, stores down, no forge login, no worktree base" FAKE_BD_VERSION=1.3.0 FAKE_GC_VERSION=1.4.2 FAKE_STORE_DOWN=1 \
+  GC_TEST_AUTH_RC=1 BULLETFARM_WORKTREE_BASE=/dev/null/wt
+t_contains "json: the login fix is apart from the message" "cannot read a login kept only in the keychain\",\"fix\":\"run gh auth login --hostname github.com" "$T_OUT"
+t_contains "json: the store fix" '"name":"store-city","ok":false,"detail":"pinned but a read failed","fix":"start the city (gc start' "$T_OUT"
+json_fixes "unbound rig" BULLETFARM_RIG=other
+json_fixes "unknown forge" BULLETFARM_FORGE=bitbucket
+t_contains "json: the forge setting is the fix" "\"fix\":\"set rig.widget.forge in $S/city/.gc/bulletfarm.conf (or BULLETFARM_FORGE) to github or gitlab\"" "$T_OUT"
 
 # Dispatch needs the confirmed profile, so preflight checks it; setup's own
 # preflight runs before the profile is drafted and leaves it out.
 mv -f "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256" "$S/confirmed.sha256"
 t_status "profile unconfirmed" 1 run_preflight
 t_contains "names the profile" "FAIL  profile          rig profile is unconfirmed; review it with bulletfarm profile show, verify and approve" "$T_OUT"
+json_fixes "unconfirmed profile"
+t_contains "json: the profile's fix" '{"name":"profile","ok":false,"detail":"rig profile is unconfirmed","fix":"review it with bulletfarm profile show, verify and approve"}' "$T_OUT"
 t_status "setup leaves the profile out" 0 preflight_args -- --setup
 t_not_contains "no profile row during setup" "profile" "$T_OUT"
 mv -f "$S/confirmed.sha256" "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
@@ -311,6 +331,8 @@ t_contains "names the rig-local helper" "git -C '$S/rig' config credential.https
 t_contains "names a login gates can read" "gh auth login --insecure-storage --hostname github.com" "$T_OUT"
 t_contains "names the forge env file" "GH_TOKEN=<token> in $S/city/.gc/bulletfarm/forge.env (chmod 600)" "$T_OUT"
 t_eq "the probe ran as a gate runs" "home=$S/city config=$S/operator-gh token=none prompt=0 askpass=none" "$(cat "$S/push.env")"
+json_fixes "push refused" GH_TOKEN=shell-token GIT_ASKPASS=/usr/bin/false
+t_contains "json: the credential advice is the push's fix" '"detail":"origin refused to authenticate a push as gates push (remote: Invalid username or token. Password authentication is not supported for Git operations.)","fix":"gates run with HOME set to the city' "$T_OUT"
 
 # A token in the city's forge env file reaches the push and the forge CLI.
 env_file="$S/city/.gc/bulletfarm/forge.env"
@@ -319,6 +341,7 @@ chmod 644 "$env_file"
 t_status "a forge env file others can read" 1 run_preflight
 t_contains "is refused with the fix" "FAIL  forge-env        the forge env file $env_file is readable by other users; run: chmod 600 '$env_file'" "$T_OUT"
 t_contains "and the gate checks cannot use it" "FAIL  forge-push       the forge env file" "$T_OUT"
+json_fixes "unsafe forge env file"
 chmod 600 "$env_file"
 t_status "the forge env file in use" 1 run_preflight
 t_contains "is reported" "ok    forge-env        gates read forge tokens from $env_file" "$T_OUT"

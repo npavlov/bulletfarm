@@ -18,8 +18,10 @@
 # a dry-run push of the rig's HEAD to origin (forge-push).
 #
 # Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
-# {"city", "ready", "checks": [{"name", "ok", "detail"}], "roles": [{"role",
-# "harness", "tier", "model", "effort", "override"}]}); see docs/cli.md.
+# {"city", "ready", "checks": [{"name", "ok", "detail", "fix"}], "roles":
+# [{"role", "harness", "tier", "model", "effort", "override"}]}; "detail" says
+# what a check found, "fix" how to fix a failed one, empty when it passed;
+# a FAIL line joins them with "; "); see docs/cli.md.
 # --setup leaves out the project profile check, for setup's own preflight
 # (the profile is confirmed after the scout drafts it), and the push check
 # while the rig has no commit yet.
@@ -38,7 +40,7 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" -eq 1 ]; then
-  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 SETUP=0
@@ -64,17 +66,21 @@ GC="${GC_BIN:-gc}"
 FAILED=0
 CHECKS_JSON=""
 record() {
-  # record NAME OK DETAIL — one check, as a line of text or a JSON element.
+  # record NAME OK DETAIL [FIX] — one check, as a line of text or a JSON
+  # element. DETAIL says what the check found; FIX, for a failed check, how to
+  # fix it. The text line joins them with "; ".
+  local fix="${4:-}"
+  [ "$2" -eq 1 ] && fix=""
   if [ "$BF_JSON" -eq 1 ]; then
-    CHECKS_JSON="${CHECKS_JSON:+$CHECKS_JSON,}{\"name\":$(bf_json_str "$1"),\"ok\":$(bf_json_bool "$2"),\"detail\":$(bf_json_str "$3")}"
+    CHECKS_JSON="${CHECKS_JSON:+$CHECKS_JSON,}{\"name\":$(bf_json_str "$1"),\"ok\":$(bf_json_bool "$2"),\"detail\":$(bf_json_str "$3"),\"fix\":$(bf_json_str "$fix")}"
   elif [ "$2" -eq 1 ]; then
     printf 'ok    %-16s %s\n' "$1" "$3"
   else
-    printf 'FAIL  %-16s %s\n' "$1" "$3"
+    printf 'FAIL  %-16s %s%s\n' "$1" "$3" "${fix:+; $fix}"
   fi
 }
 pass() { record "$1" 1 "$2"; }
-fail() { record "$1" 0 "$2"; FAILED=1; }
+fail() { record "$1" 0 "$2" "${3:-}"; FAILED=1; }
 
 CITY_DIR="$(bf_city_dir)" || exit 2
 [ "$BF_JSON" -eq 1 ] || printf 'city  %s\n' "$CITY_DIR"
@@ -84,22 +90,22 @@ check_version() {
   # check_version NAME BINARY MINIMUM
   local name="$1" bin="$2" min="$3" out have
   if ! command -v "$bin" >/dev/null 2>&1; then
-    fail "$name" "$bin not found on PATH"
+    fail "$name" "$bin not found on PATH" "install $bin $min or newer and put it on PATH"
     return
   fi
   out="$("$bin" version 2>&1)" || true
   have="$(bf_first_version "$out")"
   if [ -z "$have" ]; then
-    fail "$name" "cannot read a version from '$bin version'"
+    fail "$name" "cannot read a version from '$bin version'" "check that '$bin version' runs and prints a version; install $bin $min or newer"
   elif bf_version_ge "$have" "$min"; then
     pass "$name" "$have (>= $min)"
   else
-    fail "$name" "$have is older than $min"
+    fail "$name" "$have is older than $min" "upgrade $bin to $min or newer"
   fi
 }
 MIN_GC="$(bf_pack_min_gc)"
 if [ -z "$MIN_GC" ]; then
-  fail gc-version "no requires_gc in $PACK_DIR/pack.toml"
+  fail gc-version "no requires_gc in $PACK_DIR/pack.toml" "reinstall the Bullet Farm pack, whose pack.toml names the gc it requires"
 else
   check_version gc-version "$GC" "$MIN_GC"
 fi
@@ -109,19 +115,23 @@ check_version bd-version bd "$BF_MIN_BD"
 if msg="$(bf_check_providers "$CITY_DIR/providers.toml" 2>&1)"; then
   pass tiers "providers.toml maps $BF_TIERS for $BF_HARNESSES"
 else
-  fail tiers "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')"
+  fail tiers "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')" \
+    "map every tier ($BF_TIERS) to a model and an effort for each harness in $CITY_DIR/providers.toml, as the pack's city/providers.toml does"
 fi
 if msg="$(bf_check_agent_tiers "$PACK_DIR" 2>&1)"; then
   pass agent-tiers "every agent names a tier"
 else
-  fail agent-tiers "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')"
+  fail agent-tiers "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')" \
+    "give each agent in $PACK_DIR/agents a tier ($BF_TIERS) as its model, never a model name, or reinstall the pack"
 fi
 
 HARNESS="$(bf_city_harness "$CITY_DIR")"
 if ! bf_harness_valid "$HARNESS"; then
-  fail harness "city.toml [workspace] provider is '${HARNESS}', expected one of: $BF_HARNESSES"
+  fail harness "city.toml [workspace] provider is '${HARNESS}', expected one of: $BF_HARNESSES" \
+    "set provider in the [workspace] table of $CITY_DIR/city.toml to one of: $BF_HARNESSES"
 elif ! command -v "$HARNESS" >/dev/null 2>&1; then
-  fail harness "default harness '$HARNESS' is not on PATH"
+  fail harness "default harness '$HARNESS' is not on PATH" \
+    "install the $HARNESS CLI and put it on PATH, or set the [workspace] provider in $CITY_DIR/city.toml to another harness"
 else
   pass harness "$HARNESS ($(command -v "$HARNESS"))"
   if [ "$HARNESS" = claude ]; then
@@ -129,7 +139,7 @@ else
     if "$HARNESS" auth status </dev/null >/dev/null 2>&1; then
       pass harness-auth "Claude Code is authenticated"
     else
-      fail harness-auth "Claude Code could not confirm authentication (run: claude auth status or claude auth login)"
+      fail harness-auth "Claude Code could not confirm authentication" "run claude auth status, or log in with claude auth login"
     fi
   fi
 fi
@@ -141,7 +151,8 @@ if bf_resolve_rig "$CITY_DIR" 2>"$errf"; then
   RIG_OK=1
   pass rig "$BF_RIG_NAME -> $BF_RIG_DIR"
 else
-  fail rig "$(sed 's/^bulletfarm: //' "$errf" | tr '\n' ';')"
+  fail rig "$(sed 's/^bulletfarm: //' "$errf" | tr '\n' ';')" \
+    "name a rig bound to this city with --rig NAME|PATH (or BULLETFARM_RIG), or add one with bulletfarm rig add"
 fi
 rm -f "$errf"
 
@@ -171,7 +182,7 @@ check_roles() {
 $table
 EOF
   if [ -n "$missing" ]; then
-    fail effort "no model or no effort ($BF_EFFORTS) for: $missing; map every tier to a model and an effort in $CITY_DIR/providers.toml"
+    fail effort "no model or no effort ($BF_EFFORTS) for: $missing" "map every tier to a model and an effort in $CITY_DIR/providers.toml"
     return
   fi
   # A settings env applies inside Claude Code and beats --effort.
@@ -179,7 +190,8 @@ EOF
     file="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
     level="$(bf_claude_effort_env "$file")"
     if [ -n "$level" ]; then
-      fail effort "$file sets env.CLAUDE_CODE_EFFORT_LEVEL=$level, which Claude Code applies over --effort, so every Claude Code agent would run at $level; remove it from that file"
+      fail effort "$file sets env.CLAUDE_CODE_EFFORT_LEVEL=$level, which Claude Code applies over --effort, so every Claude Code agent would run at $level" \
+        "remove env.CLAUDE_CODE_EFFORT_LEVEL from $file"
       return
     fi
   fi
@@ -196,26 +208,30 @@ if [ "$RIG_OK" -eq 1 ]; then
   if [ -z "$tracked" ]; then
     pass rig-beads ".beads/ is not tracked by the rig's git repository"
   else
-    fail rig-beads "the rig tracks $(printf '%s\n' "$tracked" | wc -l | tr -d ' ') files under .beads/ in git, which gc rewrites; stop tracking them (git -C '$BF_RIG_DIR' rm -r --cached .beads, then commit); see docs/decisions/rig-store.md"
+    fail rig-beads "the rig tracks $(printf '%s\n' "$tracked" | wc -l | tr -d ' ') files under .beads/ in git, which gc rewrites" \
+      "stop tracking them (git -C '$BF_RIG_DIR' rm -r --cached .beads, then commit); see docs/decisions/rig-store.md"
   fi
 fi
 
 # --- bead stores ---------------------------------------------------------------------
 check_store() {
   # check_store LABEL DIR READ-COMMAND...
-  local label="$1" dir="$2"; shift 2
+  local label="$1" dir="$2" create; shift 2
   if [ ! -f "$dir/.beads/config.yaml" ]; then
-    fail "store-$label" "no bead store at $dir/.beads"
+    create="create the city's store with gc init, as city/create.sh does (a city made with --render-only has none)"
+    [ "$label" = city ] || create="bind the rig with bulletfarm rig add, which creates its store"
+    fail "store-$label" "no bead store at $dir/.beads" "$create"
     return
   fi
   if ! bf_store_pinned "$dir"; then
-    fail "store-$label" "dolt.auto-commit is not pinned on in $dir/.beads/config.yaml (city/create.sh pins it)"
+    fail "store-$label" "dolt.auto-commit is not pinned on in $dir/.beads/config.yaml" \
+      "set dolt.auto-commit: on in $dir/.beads/config.yaml, as city/create.sh does"
     return
   fi
   if "$@" >/dev/null 2>&1; then
     pass "store-$label" "pinned and reachable ($dir/.beads)"
   else
-    fail "store-$label" "pinned but a read failed (is the city running? gc start)"
+    fail "store-$label" "pinned but a read failed" "start the city (gc start '$CITY_DIR'), then run preflight again"
   fi
 }
 # Reads go through `gc bd`, which routes to the right store: cwd-scoped for
@@ -237,7 +253,7 @@ if [ "$RIG_OK" -eq 1 ] && [ "$SETUP" -eq 0 ]; then
   if msg="$(bf_profile_status "$CITY_DIR" "$BF_RIG_NAME" "$BF_RIG_DIR" 2>&1)"; then
     pass profile "the confirmed project profile is installed"
   else
-    fail profile "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';'); review it with bulletfarm profile show, verify and approve"
+    fail profile "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')" "review it with bulletfarm profile show, verify and approve"
   fi
 fi
 
@@ -248,7 +264,8 @@ if [ "$RIG_OK" -eq 1 ]; then
     rm -f "$probe"
     pass worktree-base "$BF_WORKTREE_BASE is writable"
   else
-    fail worktree-base "cannot write to $BF_WORKTREE_BASE (set BULLETFARM_WORKTREE_BASE)"
+    fail worktree-base "cannot write to $BF_WORKTREE_BASE" \
+      "make $BF_WORKTREE_BASE writable, or set BULLETFARM_WORKTREE_BASE to a writable directory"
   fi
 fi
 
@@ -280,29 +297,34 @@ if [ "$RIG_OK" -eq 1 ]; then
     if problem="$(bf_forge_env_load "$FORGE_ENV" || printf '%s' "$BF_FORGE_ENV_ERROR")" && [ -z "$problem" ]; then
       pass forge-env "gates read forge tokens from $FORGE_ENV"
     else
-      fail forge-env "$problem"
+      fail forge-env "$problem" \
+        "make $FORGE_ENV a regular file you own with mode 600 (chmod 600) and only KEY=VALUE lines for $BF_FORGE_ENV_KEYS, or remove it"
     fi
   fi
+  # A failed gate probe that names an unusable forge env file (status 97).
+  env_fix="correct $FORGE_ENV as the forge-env check says, then run preflight again"
   setting="rig.$BF_RIG_NAME.forge in $BF_RIG_SETTINGS"
+  set_forge="set $setting (or BULLETFARM_FORGE) to github or gitlab"
   case "$forge" in
     github) cli=gh ;;
     gitlab) cli=glab ;;
     "")
       if ! git -C "$BF_RIG_DIR" remote get-url origin >/dev/null 2>&1; then
-        fail forge "rig has no origin remote; add one, or set $setting (or BULLETFARM_FORGE) to github or gitlab"
+        fail forge "rig has no origin remote" "add one, or $set_forge"
       elif [ -z "$host" ]; then
-        fail forge "the origin remote names no forge host; set $setting (or BULLETFARM_FORGE) to github or gitlab"
+        fail forge "the origin remote names no forge host" "$set_forge"
       else
-        fail forge "cannot tell the forge of '$host'; set $setting (or BULLETFARM_FORGE) to github or gitlab"
+        fail forge "cannot tell the forge of '$host'" "$set_forge"
       fi
       cli="" ;;
-    *) fail forge "$setting (or BULLETFARM_FORGE) must be github or gitlab, not '$forge'"; cli="" ;;
+    *) fail forge "the forge is '$forge' ($setting or BULLETFARM_FORGE), which is neither github nor gitlab" "$set_forge"; cli="" ;;
   esac
   if [ -n "$cli" ]; then
     if problem="$(bf_rig_forge_check)"; then
       pass forge-repo "$forge repository $BF_FORGE_REPOSITORY${host:+ on $host}"
     else
-      fail forge-repo "$problem"
+      fail forge-repo "$problem" \
+        "set rig.$BF_RIG_NAME.repository (and .host for a self-hosted forge) in $BF_RIG_SETTINGS, or BULLETFARM_FORGE_REPO and BULLETFARM_FORGE_HOST"
     fi
   fi
   if [ -n "$cli" ] && [ -n "$host" ] && [[ ! "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]]; then
@@ -310,15 +332,16 @@ if [ "$RIG_OK" -eq 1 ]; then
   fi
   if [ -n "$cli" ]; then
     if ! command -v "$cli" >/dev/null 2>&1; then
-      fail forge "$forge needs '$cli', which is not on PATH"
+      fail forge "$forge needs '$cli', which is not on PATH" "install $cli and put it on PATH"
     elif gate_probe auth-status "$cli" "$host" "$forge" "$GATE_CLI_CONFIG" "$FORGE_ENV"; then
       pass forge "$cli logged in${host:+ to $host} as gates see it (HOME=$CITY_DIR, $cli configuration ${GATE_CLI_DIR:-unknown})"
     elif [ "$GATE_RC" = 97 ]; then
-      fail forge "$GATE_OUT"
+      fail forge "$GATE_OUT" "$env_fix"
     else
       token=GH_TOKEN; [ "$cli" = gh ] || token=GITLAB_TOKEN
       storage=""; [ "$cli" != gh ] || storage=' --insecure-storage'
-      fail forge "$cli is not logged in${host:+ to $host} as gates see it: gc runs gates with HOME set to the city, so $cli reads its login from ${GATE_CLI_DIR:-its default directory} (rig.$BF_RIG_NAME.forgeConfigDir in $BF_RIG_SETTINGS) and cannot read a login kept only in the keychain; run $cli auth login${host:+ --hostname $host}$storage, or put $token=<token> in $FORGE_ENV (chmod 600)"
+      fail forge "$cli is not logged in${host:+ to $host} as gates see it: gc runs gates with HOME set to the city, so $cli reads its login from ${GATE_CLI_DIR:-its default directory} (rig.$BF_RIG_NAME.forgeConfigDir in $BF_RIG_SETTINGS) and cannot read a login kept only in the keychain" \
+        "run $cli auth login${host:+ --hostname $host}$storage, or put $token=<token> in $FORGE_ENV (chmod 600)"
     fi
   fi
 fi
@@ -336,15 +359,18 @@ if [ "$RIG_OK" -eq 1 ]; then
     gate_probe push-probe "$BF_RIG_DIR" "$forge" "$GATE_CLI_CONFIG" "$FORGE_ENV"
     case "$GATE_RC" in
       0) pass forge-push "origin accepts a push from the rig as gates push (dry run to $BF_PUSH_PROBE_REF)" ;;
-      3) fail forge-push "the rig has no commit to test a push with; commit to it, then run preflight again" ;;
-      4) fail forge-push "the rig has no origin remote; the publication gate pushes the run branch to origin" ;;
-      97) fail forge-push "$GATE_OUT" ;;
+      3) fail forge-push "the rig has no commit to test a push with" "commit to it, then run preflight again" ;;
+      4) fail forge-push "the rig has no origin remote, and the publication gate pushes the run branch to origin" \
+           "add one: git -C '$BF_RIG_DIR' remote add origin <url>" ;;
+      97) fail forge-push "$GATE_OUT" "$env_fix" ;;
       *)
         line="$(bf_push_failure_line "$GATE_OUT")"
         if bf_push_auth_failure "$GATE_OUT"; then
-          fail forge-push "origin refused to authenticate a push as gates push (${line:-no output}): $(bf_rig_credentials_advice "$BF_RIG_DIR" "$forge" "$FORGE_ENV")"
+          fail forge-push "origin refused to authenticate a push as gates push (${line:-no output})" \
+            "$(bf_rig_credentials_advice "$BF_RIG_DIR" "$forge" "$FORGE_ENV")"
         else
-          fail forge-push "a dry-run push to origin failed: ${line:-no output}"
+          fail forge-push "a dry-run push to origin failed: ${line:-no output}" \
+            "check that origin is reachable and accepts a push from the rig: git -C '$BF_RIG_DIR' push --dry-run origin HEAD:$BF_PUSH_PROBE_REF"
         fi ;;
     esac
   fi

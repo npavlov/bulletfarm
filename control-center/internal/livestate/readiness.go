@@ -20,9 +20,11 @@ const readinessTimeout = 3 * time.Minute
 // ReadinessChecks runs `gc bulletfarm doctor --json` or `gc bulletfarm
 // preflight --json` and returns its checks. Both verbs exit 1 when a check
 // failed and still print their result on stdout ({"ready", "checks": [{"name",
-// "ok", "detail", "fix"}]}; preflight has no "fix"); gc passes that output
-// through unchanged (verified against gc 1.5.1). Any other failure, such as
-// exit 2 for a city that cannot be found, is an UpstreamError.
+// "ok", "detail", "fix"}]}: "detail" says what is wrong, "fix" how to fix it);
+// gc passes that output through unchanged (verified against gc 1.5.1). A
+// check without "fix" (a pack older than the field) reads as an empty one,
+// and a passed check never carries one. Any other failure, such as exit 2
+// for a city that cannot be found, is an UpstreamError.
 func (c *Client) ReadinessChecks(ctx context.Context, verb apigen.ReadinessSourceId) (bool, []apigen.ReadinessCheck, error) {
 	if !verb.Valid() {
 		return false, nil, fmt.Errorf("unknown readiness verb %q", verb)
