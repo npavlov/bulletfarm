@@ -58,7 +58,7 @@ The checker binds each receipt to its lane and head and records its digest
 on the intake. An empty findings array is a completed review. A blocked
 receipt fails the attempt with its stated reason and uses no retry.
 
-The final reviewer runs on the strong tier. It independently checks each
+The final reviewer runs on the standard tier. It independently checks each
 candidate against the pinned source or the saved diff, examines the
 human discussions and groups reports of the same cause. Its `final.json`
 accounts for every specialist candidate and records the reason for each

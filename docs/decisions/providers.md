@@ -211,13 +211,13 @@ configured one. A `[[patches.agent]]` block in the included
 
 | Tier | Claude model | Roles |
 |---|---|---|
-| `strong` | Fable 5.2, `claude-fable-5-2` | Architect, Design Reviewer, Code Review final reviewer |
-| `standard` | Opus 5.5, `claude-opus-5-5` | Hands (Backend, Frontend, Fullstack, Security and the legacy `implementer` pool), Solo, Tester, QA planner, Manual QA, `reviewer`, `reviewer-security`, `reviewer-strong`, `reviewer-security-strong` |
+| `strong` | Fable 5.2, `claude-fable-5-2` | Architect, Design Reviewer |
+| `standard` | Opus 5.5, `claude-opus-5-5` | Hands (Backend, Frontend, Fullstack, Security and the legacy `implementer` pool), Solo, Tester, QA planner, Manual QA, `reviewer`, `reviewer-security`, `reviewer-strong`, `reviewer-security-strong`, Code Review final reviewer (`review-final`) |
 | `cheap` | Sonnet 5.5, `claude-sonnet-5-5` | Integrator, setup Scout, Code Review triage, `reviewer-cheap`, `reviewer-security-cheap`, the suspended `unit-root` parking pool, gc's title generation |
 
 Rationale:
 
-- **Fable plans and reviews.** The design and the final review decide what
+- **Fable plans and reviews designs.** The design and its review decide what
   every later step does; a mistake there is paid for by every Hand and every
   reviewer. That is where the strongest model is worth its price.
 - **Opus implements.** The Hands used to run on the cheap tier. A failed
@@ -275,7 +275,9 @@ non-security lanes to the fixed `reviewer-cheap`, `reviewer` or
 `reviewer-security-cheap`, `reviewer-security` or `reviewer-security-strong`
 pool. The cheap pools use `cheap`; the others use `standard`: the owner
 decided Opus is enough for review lanes, so the `-strong` pools differ from
-the standard ones only by name. The final reviewer stays on `strong`.
+the standard ones only by name. The final reviewer uses `standard` too: the
+owner moved it to Opus after a dogfood review, so all of Code Review runs on
+Opus at most.
 
 For a rig-wide role override, add a patch to the city's `city.toml`. For
 example, this moves newly started Backend sessions in the `example` rig back

@@ -107,8 +107,8 @@ A file that fits none of these needs a new row here in the same change.
   not used. Reasoning effort is set per tier (and per role where needed) in the
   same file, never inherited from the operator's own harness settings. Default
   effort: strong high, standard high, cheap medium. Fable runs only the
-  Architect, the Design reviewer and the Code Review final reviewer; review
-  lanes run on Opus at most.
+  Architect and the Design reviewer; all of Code Review (lanes and the final
+  reviewer) runs on Opus at most.
 - **Strong plans, standard implements.** The architect runs on the strong tier. It
   writes the system design and assigns each full-flow unit to a fixed specialist:
   Backend, Frontend, Fullstack or Security. Assign Security when the unit

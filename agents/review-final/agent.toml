@@ -1,6 +1,6 @@
 description = "Code Review final reviewer: verifies specialist evidence and decides which findings are ready to publish."
 scope = "rig"
-option_defaults = { model = "strong" }
+option_defaults = { model = "standard" }
 min_active_sessions = 0
 max_active_sessions = 2
 wake_mode = "fresh"
