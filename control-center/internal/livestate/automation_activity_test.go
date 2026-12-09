@@ -98,6 +98,16 @@ func TestSweepOrder(t *testing.T) {
 	if _, err := c.SweepOrder(ctx, "review", "review-odd"); !errors.As(err, &up) {
 		t.Fatalf("unknown status must be upstream: %v", err)
 	}
+	// An automation that cannot choose its rig is a setting to fix, named as
+	// such, never "Gas City did not complete the request".
+	f.SetResponse("bulletfarm qa-sweep qa-two --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 2,
+		Stderr: "qa-sweep: qa-two: it names no rig and this city has more than one (demo, other): edit it and choose its rig"}})
+	_, err = c.SweepOrder(ctx, "qa", "qa-two")
+	var action *ActionError
+	if !errors.Is(err, ErrInvalidQaOrder) || !errors.As(err, &action) ||
+		action.Message != "Could not run the automation: it names no rig and this city has more than one (demo, other): edit it and choose its rig." {
+		t.Fatalf("rig problem: %#v", err)
+	}
 }
 
 func TestDispatchReviewPreviewsUnsavedSettings(t *testing.T) {

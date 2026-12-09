@@ -93,7 +93,7 @@ begin
       puts "##{item.fetch(:number)} #{item.fetch(:title)} #{item[:workflowId] || item.fetch(:url)}"
     end
   end
-rescue UsageError => e
+rescue UsageError, OrderRigError => e
   warn "review: #{e.message}"
   exit 2
 rescue SweepError, JSON::ParserError, ArgumentError, KeyError, SystemCallError => e

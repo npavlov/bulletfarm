@@ -91,3 +91,32 @@ it("shows the validated plan, driver and automatic source on feature history", a
   expect(screen.getByRole("table", { name: "QA acceptance results" })).toHaveTextContent("browser");
   expect(screen.getByRole("table", { name: "QA reports" })).toHaveTextContent("1 passed · 0 failed");
 });
+
+it("says a finished QA run of the same revision was closed when a start replaces it", async () => {
+  const report = { sourceRunId: "demo-1", qaRunId: "demo-qa2", headSha: "a".repeat(40), state: "running", closedQaRunId: "demo-qa1" };
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, opts?: RequestInit) => opts?.method === "POST"
+    ? Response.json(report) : Response.json({ sourceRunId: "demo-1", reports: [] })));
+  const user = userEvent.setup();
+  renderWithToasts(<ManualQA run="demo-1" title="Export records" />);
+  await user.click(await screen.findByRole("button", { name: "Start AI Manual QA…" }));
+  await user.click(screen.getByRole("button", { name: "Start QA" }));
+  expect(await screen.findByText(
+    "AI Manual QA of Export records started as run demo-qa2. Finished QA run demo-qa1 of the same revision was closed first.")).toBeVisible();
+});
+
+it("lists a report whose record is incomplete, naming the problem on that report only", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ sourceRunId: "demo-1", reports: [
+    { sourceRunId: "demo-1", qaRunId: "demo-new", headSha: "a".repeat(40), state: "done", summary: "All criteria passed.", criteria: [] },
+    { sourceRunId: "demo-1", qaRunId: "demo-old", headSha: "", state: "unknown",
+      recordProblem: "The record of QA run demo-old is incomplete: its QA state \"passed\" (bf.qa_state) is not a known state." },
+  ] })));
+  const user = userEvent.setup();
+  renderWithToasts(<ManualQA run="demo-1" />);
+  const reports = await screen.findByRole("table", { name: "QA reports" });
+  const old = within(reports).getByRole("link", { name: "demo-old" }).closest("tr") as HTMLElement;
+  expect(within(old).getByText("Unknown state")).toBeVisible();
+  expect(old).toHaveTextContent("Not recorded");
+  expect(screen.queryByText(/is incomplete/)).toBeNull();
+  await user.click(within(old).getByRole("button", { name: "Show" }));
+  expect(screen.getByText(/The record of QA run demo-old is incomplete: its QA state "passed"/)).toBeVisible();
+});

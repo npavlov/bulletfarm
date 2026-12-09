@@ -5,6 +5,7 @@ require 'open3'
 require 'fileutils'
 require 'tempfile'
 require 'uri'
+require_relative '../order/manage'
 
 class QASweepError < StandardError; end
 # The order names no rig bound in the city: the operator's setting to fix.
@@ -53,9 +54,7 @@ class QASweep
         checker = File.expand_path('../../lib/qa-orders.sh', __dir__)
         @order = JSON.parse(command({}, '/bin/bash', checker, 'json', path))
         return 'disabled' unless @order.fetch('enabled')
-        @rig = @order.fetch('rig')
-        @rig = @rigs.first if @rig.empty? && @rigs.one?
-        raise QASweepError, 'QA order must select a bound rig' unless @rigs.include?(@rig)
+        @rig = bound_rig
         @state = read_state
         started = 0
         failures = []
@@ -70,6 +69,13 @@ class QASweep
         "started #{started}"
       end
     end
+  end
+
+  # The rig the order runs in, or QAOrderRigError naming the setting to fix.
+  def bound_rig
+    reason = OrderRig.problem(@order.fetch('rig'), @rigs)
+    raise QAOrderRigError, "#{@name}: #{reason}" if reason
+    OrderRig.resolve(@order.fetch('rig'), @rigs)
   end
 
   def read_state
@@ -186,14 +192,7 @@ class QASweep
       dir.flock(File::LOCK_SH)
       @order = JSON.parse(command({}, '/bin/bash', File.expand_path('../../lib/qa-orders.sh', __dir__), 'json', path))
     end
-    @rig = @order.fetch('rig')
-    @rig = @rigs.first if @rig.empty? && @rigs.one?
-    unless @rigs.include?(@rig)
-      raise QAOrderRigError, if @rigs.empty? then 'no rig is bound in this city'
-                             elsif @rig.empty? then 'choose a rig: this city has more than one'
-                             else "no rig named #{@rig} is bound in this city"
-                             end
-    end
+    @rig = bound_rig
     @state = observed ? read_state : {}
     changes = forge('list-prs').map { |change| verdict(change) }
     {order: @name, enabled: @order.fetch('enabled'), forge: @order.fetch('forge'), host: @order.fetch('host'),
@@ -262,6 +261,10 @@ if $PROGRAM_NAME == __FILE__
     sweeper.quiet = json
     outcome = sweeper.run
     puts json ? JSON.generate(qa_sweep_result(ARGV.fetch(2), outcome, sweeper.started)) : "#{ARGV.fetch(2)}: #{outcome}"
+  rescue QAOrderRigError => e
+    # A setting to fix, not a forge or Gas City failure.
+    warn "qa-sweep: #{e.message}"
+    exit 2
   rescue QASweepError, JSON::ParserError, ArgumentError, KeyError, SystemCallError => e
     warn "qa-sweep: #{e.message}"
     exit 1

@@ -444,6 +444,7 @@ export const qaStateWords: Record<string, { word: string; tone: StateTone }> = {
   done: { word: "Done", tone: "ok" },
   blocked: { word: "Blocked", tone: "bad" },
   aborted: { word: "Aborted", tone: "bad" },
+  unknown: { word: "Unknown state", tone: "idle" },
 };
 
 export const criterionWords: Record<string, { word: string; tone: StateTone }> = {

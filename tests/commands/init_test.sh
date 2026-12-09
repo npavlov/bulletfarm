@@ -108,7 +108,13 @@ t_status "explicit unbound path cannot select the only rig" 1 env PATH="$S/bin:$
   "$T_ROOT/bin/bulletfarm" --city "$S/city" --rig "$S/extra" preflight
 t_contains "unbound path is identified" "no rig is bound at $S/extra" "$T_OUT"
 rig_cli() { PATH="$S/bin:$PATH" "$T_ROOT/bin/bulletfarm" --city "$S/city" rig "$@" </dev/null; }
+# An automation saved while the city had one rig names none. Binding a second
+# rig names the first in it, so it keeps running.
+mkdir -p "$S/city/orders"
+printf '[order]\ntrigger = "cooldown"\ninterval = "5m"\nexec = "gc bulletfarm qa-sweep qa-widget"\nenabled = true\n\n[qa]\nforge = "gitlab"\nrepository = "team/group/widget"\n' \
+  > "$S/city/orders/qa-widget.toml"
 t_status "add a second rig" 0 rig_cli add "$S/extra" --yes --repo example/extra
+t_eq "existing automations name the first rig" widget "$("$BASH" "$T_ROOT/lib/qa-orders.sh" json "$S/city/orders/qa-widget.toml" | jq -r .rig)"
 t_status "list selects gc JSON mode" 0 rig_cli list --json
 t_eq "list is a JSON document" "extra" "$(jq -r '.rigs[1].name' <<< "$T_OUT")"
 t_status "plain list" 0 rig_cli list

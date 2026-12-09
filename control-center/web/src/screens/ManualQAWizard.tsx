@@ -2,13 +2,14 @@ import { useState } from "react";
 import {
   createAutomation, editAutomation, verifyQaAutomation, type QaOrder, type QaSettings, type QaVerifyChange, type QaVerifyResult,
 } from "../api/automations";
-import { problem } from "../api/client";
+import { ApiError, problem } from "../api/client";
 import {
   Banner, Button, DataTable, Dialog, Disclosure, KeyValue, Link, Loader, Pill, Row, SegmentedControl, Stack, Text, TextField,
   type DataTableColumn,
 } from "../design-system";
 import {
-  changeWord, defaultInterval, everyWords, forgeWord, orderName, repositoryName, repositoryPlaceholder, shortOrderName, validOrderName,
+  changeWord, defaultInterval, everyWords, forgeWord, orderName, repositoryName, repositoryPlaceholder, repositoryProblem, rigNameProblem,
+  shortOrderName, validOrderName,
 } from "./automationWords";
 
 interface Props {
@@ -43,15 +44,21 @@ export function ManualQAWizard({ order, onClose, onSaved }: Props) {
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; detail?: string }>();
-  const [verified, setVerified] = useState<{ busy: boolean; result?: QaVerifyResult; error?: { message: string; detail?: string } }>({ busy: false });
+  // settings: the dry run refused the settings themselves (a repository or rig saving would refuse too), as opposed to
+  // a forge or Gas City failure that saving does not depend on.
+  const [verified, setVerified] = useState<{
+    busy: boolean; result?: QaVerifyResult; error?: { message: string; detail?: string; settings?: boolean };
+  }>({ busy: false });
   const name = order?.name ?? orderName("qa", typed);
   const validName = validOrderName("qa", name);
-  const validRepo = draft.repository.trim().length > 0;
+  const repoProblem = repositoryProblem(draft.forge, draft.repository);
+  const rigProblem = rigNameProblem(draft.rig);
   const set = (values: Partial<QaSettings>) => setDraft(old => ({ ...old, ...values }));
 
   function next() {
     setAttempted(true);
-    if (step === 0 && (!validName || !validRepo)) return;
+    if (step === 0 && (!validName || repoProblem || rigProblem)) return;
+    if (step === verifyStep && (verified.busy || verified.error?.settings)) return;
     if (step + 1 === verifyStep) void verify();
     setStep(step + 1);
   }
@@ -62,7 +69,7 @@ export function ManualQAWizard({ order, onClose, onSaved }: Props) {
     try {
       setVerified({ busy: false, result: await verifyQaAutomation(name, { ...draft, repository: draft.repository.trim() }) });
     } catch (e) {
-      setVerified({ busy: false, error: problem(e, "Could not verify the automation.") });
+      setVerified({ busy: false, error: { ...problem(e, "Could not verify the automation."), settings: e instanceof ApiError && e.code === "invalid_order" } });
     }
   }
 
@@ -85,7 +92,7 @@ export function ManualQAWizard({ order, onClose, onSaved }: Props) {
   const actions = <>
     <Button disabled={busy} onClick={onClose}>Cancel</Button>
     {step > 0 && <Button disabled={busy} onClick={() => setStep(step - 1)}>Back</Button>}
-    {!last && <Button tone="primary" onClick={next}>Continue</Button>}
+    {!last && <Button tone="primary" disabled={step === verifyStep && (verified.busy || !!verified.error?.settings)} onClick={next}>Continue</Button>}
     {last && !order && <Button disabled={busy} onClick={() => void save(true)}>Create and enable…</Button>}
     {last && <Button tone="primary" loading={busy} onClick={() => void save(false)}>{order ? "Save changes" : "Create automation"}</Button>}
   </>;
@@ -105,9 +112,10 @@ export function ManualQAWizard({ order, onClose, onSaved }: Props) {
           options={[{ value: "github", label: "GitHub" }, { value: "gitlab", label: "GitLab" }]}
           onChange={forge => set({ forge, host: draft.host === draft.forge + ".com" ? undefined : draft.host })} />
         <TextField label="Repository" value={draft.repository} onChange={repository => set({ repository })} required data
-          placeholder={repositoryPlaceholder(draft.forge)} error={attempted && !validRepo ? "Enter the repository path." : undefined} />
+          placeholder={repositoryPlaceholder(draft.forge)} error={attempted ? repoProblem : undefined} />
         <TextField label="Host" value={draft.host ?? ""} onChange={host => set({ host })} placeholder={draft.forge + ".com"} data />
-        <TextField label="Rig" value={draft.rig ?? ""} onChange={rig => set({ rig })} hint="Required in a city with more than one rig." data />
+        <TextField label="Rig" value={draft.rig ?? ""} onChange={rig => set({ rig })} data error={attempted ? rigProblem : undefined}
+          hint="The rig QA runs in. Left empty, the city's only rig is saved; a city with more than one rig needs it." />
         <TextField label="Description" value={draft.description ?? ""} onChange={description => set({ description })} />
       </Stack>}
       {step === 1 && <Stack>
@@ -121,7 +129,11 @@ export function ManualQAWizard({ order, onClose, onSaved }: Props) {
       {step === verifyStep && <Stack>
         <Text variant="muted">A dry run with these settings: it reads the open {changeWord(draft.forge)}s in {repo} on {forgeWord(draft.forge)} and says, for each, whether the next check would start AI Manual QA or why it would skip it. It starts nothing, saves nothing and spends no tokens.</Text>
         {verified.busy && <Loader label="Reading open changes" />}
-        {verified.error && <Banner tone="bad" focusOnChange detail={verified.error.detail}
+        {verified.error?.settings && <Banner tone="bad" focusOnChange detail={verified.error.detail}
+          action={<Button size="sm" onClick={() => setStep(0)}>Edit settings</Button>}>
+          {verified.error.message} Saving would be refused too: fix the setting, then verify again.
+        </Banner>}
+        {verified.error && !verified.error.settings && <Banner tone="bad" focusOnChange detail={verified.error.detail}
           action={<Button size="sm" onClick={() => void verify()}>Try again</Button>}>
           {verified.error.message} You can still save; the automation checks again on its interval.
         </Banner>}

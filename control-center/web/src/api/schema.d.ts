@@ -1421,10 +1421,17 @@ export interface components {
             sourceRunId: string;
             qaRunId: string;
             headSha: string;
-            /** @enum {string} */
-            state: "preparing" | "running" | "done" | "blocked" | "aborted";
+            /**
+             * @description unknown: the record holds no state or one this version does not know; recordProblem says which.
+             * @enum {string}
+             */
+            state: "preparing" | "running" | "done" | "blocked" | "aborted" | "unknown";
             summary?: string;
             blockedReason?: string;
+            /** @description What is wrong with this QA run's record when part of it cannot be read (an older format, a missing revision, an unreadable report or plan). The readable parts are still returned; the unreadable ones are left out. */
+            recordProblem?: string;
+            /** @description On a start: a finished QA run of the same revision that was still open and was closed before this new run started. */
+            closedQaRunId?: string;
             /** @description QA order that started this run */
             automationName?: string;
             changeNumber?: number;
@@ -2303,6 +2310,8 @@ export interface components {
         QaOrder: components["schemas"]["QaOrderSettings"] & {
             name: string;
             enabled: boolean;
+            /** @description A setting to fix before the automation can run, such as a rig that is not bound or no rig in a city with more than one. Absent when it can run. */
+            problem?: string;
             /**
              * Format: date-time
              * @description When this automation's most recent run finished, or started while it is still running. Absent when it has none.
@@ -2403,6 +2412,8 @@ export interface components {
             name: string;
             enabled: boolean;
             pauseReason?: string;
+            /** @description A setting to fix before the automation can run, such as a rig that is not bound or no rig in a city with more than one. Absent when it can run. */
+            problem?: string;
             /**
              * Format: date-time
              * @description When this automation's most recent run finished, or started while it is still running. Absent when it has none.

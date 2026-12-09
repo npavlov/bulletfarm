@@ -46,9 +46,9 @@ class ReviewSweep
         @since = Time.iso8601(@revision[ReviewOrders::RESUMED, 1]) if @revision.match?(ReviewOrders::RESUMED)
         @order = JSON.parse(command('/bin/bash', File.join(LIB, 'orders.sh'), 'json', path))
         return 'disabled' unless intent || @order.fetch('enabled')
-        @rig = @order.fetch('rig')
-        @rig = @rigs.first if @rig.empty? && @rigs.size == 1
-        raise SweepError, 'order must select a bound rig' unless @rigs.include?(@rig)
+        reason = OrderRig.problem(@order.fetch('rig'), @rigs)
+        raise OrderRigError, "#{@name}: #{reason}" if reason
+        @rig = OrderRig.resolve(@order.fetch('rig'), @rigs)
         @watch = %w[forge host repository].map { |key| @order.fetch(key).downcase }.join('/')
         intent ? manual_review(intent) : sweep
       end
@@ -297,6 +297,10 @@ if $PROGRAM_NAME == __FILE__
     sweeper.quiet = json
     outcome = sweeper.run
     puts json ? JSON.generate(review_sweep_result(ARGV.fetch(2), outcome, sweeper.started)) : "#{ARGV.fetch(2)}: #{outcome}"
+  rescue OrderRigError => e
+    # A setting to fix, not a forge or Gas City failure.
+    warn "review-sweep: #{e.message}"
+    exit 2
   rescue SweepError, JSON::ParserError, ArgumentError, KeyError, SystemCallError => e
     warn "review-sweep: #{e.message}"
     exit 1

@@ -130,6 +130,7 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
       <Text as="span" variant="small">
         {[forgeWord(row.order.forge), row.order.name, ...(row.kind === "review" ? [reviewModeWords((row.order as ReviewOrder).mode)] : [])].join(" · ")}
       </Text>
+      {row.order.problem && <Text as="span" variant="small">Cannot run: {row.order.problem}</Text>}
     </Stack> },
     { key: "trigger", label: "Trigger", hideBelow: "narrow", render: row => <Text as="span" variant="small">{triggerWords(row.kind, row.order)}</Text> },
     { key: "state", label: "Enabled", sortable: true, render: row => {
@@ -138,6 +139,7 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
         <Switch label="" accessibleLabel={`Enabled: ${automationTitle(row)}`} checked={row.order.enabled}
           stateWords={{ on: "On", off: "Off" }} disabled={pending === row.id} onChange={on => void toggle(row, on)} />
         {row.state === "paused" && <Pill tone={state.tone}>{state.word}</Pill>}
+        {row.order.problem && <Pill tone="bad">Cannot run</Pill>}
       </Row>;
     } },
     { key: "last", label: "Last activity", sortable: true, hideBelow: "narrow",

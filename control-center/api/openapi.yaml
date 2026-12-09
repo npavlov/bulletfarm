@@ -1941,9 +1941,18 @@ components:
         sourceRunId: { type: string }
         qaRunId: { type: string }
         headSha: { type: string }
-        state: { type: string, enum: [preparing, running, done, blocked, aborted] }
+        state:
+          type: string
+          enum: [preparing, running, done, blocked, aborted, unknown]
+          description: "unknown: the record holds no state or one this version does not know; recordProblem says which."
         summary: { type: string }
         blockedReason: { type: string }
+        recordProblem:
+          type: string
+          description: "What is wrong with this QA run's record when part of it cannot be read (an older format, a missing revision, an unreadable report or plan). The readable parts are still returned; the unreadable ones are left out."
+        closedQaRunId:
+          type: string
+          description: "On a start: a finished QA run of the same revision that was still open and was closed before this new run started."
         automationName: { type: string, description: QA order that started this run, when automatic. }
         changeNumber: { type: integer }
         changeUrl: { type: string }
@@ -2838,6 +2847,7 @@ components:
           properties:
             name: { type: string }
             enabled: { type: boolean }
+            problem: { type: string, description: "A setting to fix before the automation can run, such as a rig that is not bound or no rig in a city with more than one. Absent when it can run." }
             lastActivityAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: "When this automation's most recent run finished, or started while it is still running. Absent when it has none." }
             lastOutcome: { $ref: "#/components/schemas/AutomationOutcome" }
             lastRunId: { type: string, description: The run (bead id) of that most recent run. }
@@ -2944,6 +2954,7 @@ components:
             name: { type: string }
             enabled: { type: boolean }
             pauseReason: { type: string }
+            problem: { type: string, description: "A setting to fix before the automation can run, such as a rig that is not bound or no rig in a city with more than one. Absent when it can run." }
             lastActivityAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: "When this automation's most recent run finished, or started while it is still running. Absent when it has none." }
             lastOutcome: { $ref: "#/components/schemas/AutomationOutcome" }
             lastRunId: { type: string, description: The run (bead id) of that most recent run. }

@@ -7,7 +7,7 @@ import {
   Banner, Button, Checkbox, Dialog, Disclosure, KeyValue, Link, Loader, Row, SegmentedControl, Stack, TagInput, Text, TextField,
 } from "../design-system";
 import {
-  changeWord, defaultInterval, everyWords, forgeWord, orderName, repositoryName, repositoryPlaceholder, reviewModeWords, shortOrderName,
+  changeWord, defaultInterval, everyWords, forgeWord, orderName, repositoryName, repositoryPlaceholder, repositoryProblem, reviewModeWords, shortOrderName,
   validOrderName,
 } from "./automationWords";
 
@@ -49,14 +49,14 @@ export function CodeReviewWizard({ order, onClose, onSaved }: Props) {
   const [preview, setPreview] = useState<{ busy: boolean; result?: ReviewPreview; error?: { message: string; detail?: string } }>({ busy: false });
   const name = order?.name ?? orderName("review", typed);
   const validName = validOrderName("review", name);
-  const validRepo = draft.repository.trim().length > 0;
+  const repoProblem = repositoryProblem(draft.forge, draft.repository);
   const startsPosting = Boolean(order) && order?.mode !== "post" && draft.mode === "post";
   const set = (values: Partial<ReviewSettings>) => setDraft(old => ({ ...old, ...values }));
   const setFilters = (values: Partial<NonNullable<ReviewSettings["filters"]>>) => setDraft(old => ({ ...old, filters: { ...old.filters, ...values } }));
 
   function next() {
     setAttempted(true);
-    if (step === 0 && (!validName || !validRepo)) return;
+    if (step === 0 && (!validName || repoProblem)) return;
     if (step + 1 === verifyStep) void verify();
     setStep(step + 1);
   }
@@ -112,7 +112,7 @@ export function CodeReviewWizard({ order, onClose, onSaved }: Props) {
           options={[{ value: "github", label: "GitHub" }, { value: "gitlab", label: "GitLab" }]}
           onChange={forge => set({ forge, host: draft.host === draft.forge + ".com" ? undefined : draft.host })} />
         <TextField label="Repository" value={draft.repository} onChange={repository => set({ repository })} required data
-          placeholder={repositoryPlaceholder(draft.forge)} error={attempted && !validRepo ? "Enter the repository path." : undefined} />
+          placeholder={repositoryPlaceholder(draft.forge)} error={attempted ? repoProblem : undefined} />
         <TextField label="Host" value={draft.host ?? ""} onChange={host => set({ host })} placeholder={draft.forge + ".com"} data />
         <TextField label="Rig" value={draft.rig ?? ""} onChange={rig => set({ rig })} hint="Required in a city with more than one rig." data />
         <TextField label="Description" value={draft.description ?? ""} onChange={description => set({ description })} />

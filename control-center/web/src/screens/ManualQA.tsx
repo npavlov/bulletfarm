@@ -39,7 +39,8 @@ export function StartManualQADialog({ run, title = run, onClose, onStarted }: { 
     setError(undefined);
     try {
       const report = await runRequest<Report>(runPath(run, "qa"), { method: "POST" });
-      toast.show("ok", `AI Manual QA of ${title} started${report?.qaRunId ? ` as run ${report.qaRunId}` : ""}.`);
+      const closed = report?.closedQaRunId ? ` Finished QA run ${report.closedQaRunId} of the same revision was closed first.` : "";
+      toast.show("ok", `AI Manual QA of ${title} started${report?.qaRunId ? ` as run ${report.qaRunId}` : ""}.${closed}`);
       onStarted?.(report);
       onClose();
     } catch (e) {
@@ -117,6 +118,7 @@ export function QAReportDetail({ report }: { report: Report }) {
   const order = (c: Criterion) => c.result === "fail" ? 0 : c.result === "untested" ? 1 : 2;
   const criteria = [...(report.criteria ?? [])].sort((a, b) => order(a) - order(b));
   return <Stack>
+    {report.recordProblem && <Banner tone="bad">{report.recordProblem} The parts that could be read are shown.</Banner>}
     {report.blockedReason && <Banner tone="bad">{report.blockedReason}</Banner>}
     {report.summary && <Text>{report.summary}</Text>}
     {!!report.plan?.length && <DataTable label="QA test plan" rows={report.plan} columns={[
@@ -160,7 +162,7 @@ export function ManualQA({ run, title = run, onRework }: { run: string; title?: 
       {reports && reports.length > 0 && <DataTable label="QA reports" density="compact" rows={reports.map(r => ({ ...r, id: r.qaRunId }))} columns={[
         { key: "qaRunId", label: "QA run", render: r => <Link href={"#/runs/" + encodeURIComponent(r.qaRunId)}>{r.qaRunId}</Link> },
         { key: "state", label: "State", render: r => { const s = stateOf(r); return <Pill tone={s.tone}>{s.word}</Pill>; } },
-        { key: "headSha", label: "Tested revision", render: r => <Mono>{shortSha(r.headSha)}</Mono> },
+        { key: "headSha", label: "Tested revision", render: r => r.headSha ? <Mono>{shortSha(r.headSha)}</Mono> : "Not recorded" },
         { key: "results", label: "Results", render: r => counts(r) },
         { key: "automationName", label: "Started by", render: r => r.automationName ?? "Operator" },
         { key: "show", label: "Details", render: r => r.qaRunId === selected?.qaRunId ? "Shown below"

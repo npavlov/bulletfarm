@@ -21,3 +21,7 @@ from the rig's beads. Scheduled shows the city's native order list with its acti
 
 The JSON object takes forge, repository and optional watch settings, filters
 and caps with the same field names and values as the order file.
+Create, edit and enable name the order's rig: none given means the city's only
+rig; a city with several rigs needs one, and a rig that is not bound is
+refused with exit 2. `list --json` adds `problem` to an order that cannot run
+as saved (see docs/orders.md, "The order's rig").

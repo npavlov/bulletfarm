@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
@@ -40,6 +41,37 @@ func TestQADetailIncludesPinnedPlanAndVerifiedResults(t *testing.T) {
 	}
 	if detail.Qa.Plan[0].Id != "saved-value" || detail.Qa.Criteria[0].Result != "pass" || detail.Qa.Criteria[0].Evidence == "" {
 		t.Fatalf("QA evidence = %+v", detail.Qa)
+	}
+	if detail.Qa.RecordProblem != "" {
+		t.Fatalf("a complete record has no problem: %q", detail.Qa.RecordProblem)
+	}
+}
+
+// An older-format QA record (a state this version does not know, no tested
+// revision, a report naming another revision) still opens the run. The
+// unknown state reads as such, the unverifiable report is left out, and the
+// problem is named precisely rather than reported as a Gas City failure.
+func TestQADetailDegradesOnMalformedRecord(t *testing.T) {
+	report := `{"source_run_id":"feature-one","run_id":"qa-old","head_sha":"0123456789012345678901234567890123456789","summary":"All passed.","criteria":[]}`
+	root := runBead{ID: "qa-old", Meta: beadFields{"bf.qa_source": "feature-one", "bf.qa_state": "passed", "bf.qa_report": report}}
+	detail := apigen.RunDetail{Run: apigen.Run{Id: "qa-old", Kind: "qa"}}
+	if err := (&Client{}).setQADetail(&detail, root); err != nil {
+		t.Fatalf("a malformed record must not fail the run: %v", err)
+	}
+	qa := detail.Qa
+	if qa == nil || qa.State != apigen.ManualQAReportStateUnknown || qa.Summary == "All passed." || qa.Criteria != nil {
+		t.Fatalf("QA detail = %+v", qa)
+	}
+	for _, want := range []string{`QA run qa-old`, `"passed" (bf.qa_state)`, "no tested revision (bf.qa_head)", "report identity or revision differs"} {
+		if !strings.Contains(qa.RecordProblem, want) {
+			t.Fatalf("record problem %q lacks %q", qa.RecordProblem, want)
+		}
+	}
+
+	bad := runBead{ID: "qa-bad", Meta: beadFields{"bf.qa_source": "feature-one", "bf.qa_state": "done", "bf.qa_head": "0123456789012345678901234567890123456789", "bf.qa_report": "{"}}
+	detail = apigen.RunDetail{Run: apigen.Run{Id: "qa-bad", Kind: "qa"}}
+	if err := (&Client{}).setQADetail(&detail, bad); err != nil || detail.Qa.State != "done" || !strings.Contains(detail.Qa.RecordProblem, "QA report (bf.qa_report) cannot be read") {
+		t.Fatalf("unparsable report: err=%v detail=%+v", err, detail.Qa)
 	}
 }
 

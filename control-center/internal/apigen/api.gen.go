@@ -319,6 +319,7 @@ const (
 	ManualQAReportStateDone      ManualQAReportState = "done"
 	ManualQAReportStatePreparing ManualQAReportState = "preparing"
 	ManualQAReportStateRunning   ManualQAReportState = "running"
+	ManualQAReportStateUnknown   ManualQAReportState = "unknown"
 )
 
 // Valid indicates whether the value is a known member of the ManualQAReportState enum.
@@ -333,6 +334,8 @@ func (e ManualQAReportState) Valid() bool {
 	case ManualQAReportStatePreparing:
 		return true
 	case ManualQAReportStateRunning:
+		return true
+	case ManualQAReportStateUnknown:
 		return true
 	default:
 		return false
@@ -1715,7 +1718,10 @@ type ManualQAReport struct {
 	BlockedReason  string `json:"blockedReason,omitempty"`
 	ChangeNumber   int    `json:"changeNumber,omitempty"`
 	ChangeUrl      string `json:"changeUrl,omitempty"`
-	Criteria       []struct {
+
+	// ClosedQaRunId On a start: a finished QA run of the same revision that was still open and was closed before this new run started.
+	ClosedQaRunId string `json:"closedQaRunId,omitempty"`
+	Criteria      []struct {
 		Action         string                       `json:"action"`
 		Criterion      string                       `json:"criterion"`
 		Evidence       string                       `json:"evidence"`
@@ -1733,10 +1739,15 @@ type ManualQAReport struct {
 		Expected  string                   `json:"expected"`
 		Id        string                   `json:"id"`
 	} `json:"plan,omitempty"`
-	QaRunId     string              `json:"qaRunId"`
-	SourceRunId string              `json:"sourceRunId"`
-	State       ManualQAReportState `json:"state"`
-	Summary     string              `json:"summary,omitempty"`
+	QaRunId string `json:"qaRunId"`
+
+	// RecordProblem What is wrong with this QA run's record when part of it cannot be read (an older format, a missing revision, an unreadable report or plan). The readable parts are still returned; the unreadable ones are left out.
+	RecordProblem string `json:"recordProblem,omitempty"`
+	SourceRunId   string `json:"sourceRunId"`
+
+	// State unknown: the record holds no state or one this version does not know; recordProblem says which.
+	State   ManualQAReportState `json:"state"`
+	Summary string              `json:"summary,omitempty"`
 }
 
 // ManualQAReportCriteriaResult defines model for ManualQAReport.Criteria.Result.
@@ -1745,7 +1756,7 @@ type ManualQAReportCriteriaResult string
 // ManualQAReportPlanDriver defines model for ManualQAReport.Plan.Driver.
 type ManualQAReportPlanDriver string
 
-// ManualQAReportState defines model for ManualQAReport.State.
+// ManualQAReportState unknown: the record holds no state or one this version does not know; recordProblem says which.
 type ManualQAReportState string
 
 // ModelPrice USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places.
@@ -1973,8 +1984,11 @@ type QaOrder struct {
 	LastOutcome AutomationOutcome `json:"lastOutcome,omitempty"`
 
 	// LastRunId The run (bead id) of that most recent run.
-	LastRunId  string `json:"lastRunId,omitempty"`
-	Name       string `json:"name"`
+	LastRunId string `json:"lastRunId,omitempty"`
+	Name      string `json:"name"`
+
+	// Problem A setting to fix before the automation can run, such as a rig that is not bound or no rig in a city with more than one. Absent when it can run.
+	Problem    string `json:"problem,omitempty"`
 	Repository string `json:"repository"`
 	Rig        string `json:"rig,omitempty"`
 	Timeout    string `json:"timeout,omitempty"`
@@ -2226,14 +2240,17 @@ type ReviewOrder struct {
 	LastOutcome AutomationOutcome `json:"lastOutcome,omitempty"`
 
 	// LastRunId The run (bead id) of that most recent run.
-	LastRunId     string          `json:"lastRunId,omitempty"`
-	Mode          ReviewOrderMode `json:"mode,omitempty"`
-	Name          string          `json:"name"`
-	PauseReason   string          `json:"pauseReason,omitempty"`
-	Repository    string          `json:"repository"`
-	ReviewedLabel string          `json:"reviewed_label,omitempty"`
-	Rig           string          `json:"rig,omitempty"`
-	Timeout       string          `json:"timeout,omitempty"`
+	LastRunId   string          `json:"lastRunId,omitempty"`
+	Mode        ReviewOrderMode `json:"mode,omitempty"`
+	Name        string          `json:"name"`
+	PauseReason string          `json:"pauseReason,omitempty"`
+
+	// Problem A setting to fix before the automation can run, such as a rig that is not bound or no rig in a city with more than one. Absent when it can run.
+	Problem       string `json:"problem,omitempty"`
+	Repository    string `json:"repository"`
+	ReviewedLabel string `json:"reviewed_label,omitempty"`
+	Rig           string `json:"rig,omitempty"`
+	Timeout       string `json:"timeout,omitempty"`
 }
 
 // ReviewOrderForge defines model for ReviewOrder.Forge.
