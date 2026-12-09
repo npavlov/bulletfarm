@@ -183,7 +183,10 @@ EOF
       return
     fi
   fi
-  pass effort "every role starts with the model and effort listed; the operator's own effort settings do not apply"
+  # One summary for readers without the role lines (--json, the panel).
+  pass effort "every role starts with an explicit model and effort, not the operator's settings: $(printf '%s\n' "$table" \
+    | awk -F '\t' 'NF { k = $4 " " $5 ($6 != "" ? " (" $1 ")" : ""); if (!(k in n)) o[++c] = k; n[k]++ }
+        END { for (i = 1; i <= c; i++) printf "%s%s x%d", (i > 1 ? ", " : ""), o[i], n[o[i]] }')"
 }
 check_roles
 

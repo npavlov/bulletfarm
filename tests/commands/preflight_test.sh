@@ -123,6 +123,8 @@ t_eq "worktree base created" "yes" "$([ -d "$S/city/worktrees/widget" ] && echo 
 # cannot resolve the config, from gc's resolved config (city patches) when it can.
 t_contains "role line: architect" "role  architect                claude strong   claude-fable-5-2   effort high" "$T_OUT"
 t_contains "role line: integrator" "role  integrator               claude cheap    claude-sonnet-5-5  effort medium" "$T_OUT"
+t_contains "the effort check summarizes the roles" "ok    effort           every role starts with an explicit model and effort, not the operator's settings: claude-fable-5-2 high x" "$T_OUT"
+t_contains "and counts each model and effort" "claude-sonnet-5-5 medium x" "$T_OUT"
 t_eq "one role line per role" "$(ls "$T_ROOT"/agents/*/agent.toml | wc -l | tr -d ' ')" "$(printf '%s\n' "$T_OUT" | grep -c '^role  ')"
 cat > "$S/config.json" <<'EOF'
 {"config":{"Workspace":{"Provider":"claude"},"Agents":[
@@ -132,6 +134,7 @@ EOF
 t_status "resolved config" 0 run_preflight FAKE_GC_CONFIG="$S/config.json"
 t_contains "a city patch overrides a role's effort" "role  tester                   claude standard claude-opus-5-5    effort low (role override)" "$T_OUT"
 t_contains "a role on another harness" "role  integrator               codex  cheap    gpt-5.6-luna       effort medium" "$T_OUT"
+t_contains "the summary names an override" "claude-opus-5-5 low (tester) x1" "$T_OUT"
 t_status "json roles" 0 preflight_args FAKE_GC_CONFIG="$S/config.json" -- --json
 t_contains "json: a role" '{"role":"tester","harness":"claude","tier":"standard","model":"claude-opus-5-5","effort":"low","override":true}' "$T_OUT"
 t_contains "json: a tier effort" '{"role":"architect","harness":"claude","tier":"strong","model":"claude-fable-5-2","effort":"high","override":false}' "$T_OUT"
