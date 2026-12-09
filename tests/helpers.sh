@@ -67,14 +67,19 @@ t_done() {
   exit 1
 }
 
+# Build bulletfarm-cc into the scratch directory unless BULLETFARM_CC_BIN names
+# one. Gates validate receipts with it, and a checkout may have none built.
+t_build_control_center() {
+  [ -z "${BULLETFARM_CC_BIN:-}" ] || return 0
+  export BULLETFARM_CC_BIN="$T_SCRATCH/bulletfarm-cc"
+  (cd "$T_ROOT/control-center" && go build -o "$BULLETFARM_CC_BIN" ./cmd/bulletfarm-cc)
+}
+
 # Start the service for a disposable city and publish its loopback URL to
 # operator commands. The caller's EXIT trap should call t_stop_control_center.
 t_start_control_center() {
   local city="$1" rig="$2" port i
-  if [ -z "${BULLETFARM_CC_BIN:-}" ]; then
-    export BULLETFARM_CC_BIN="$T_SCRATCH/bulletfarm-cc"
-    (cd "$T_ROOT/control-center" && go build -o "$BULLETFARM_CC_BIN" ./cmd/bulletfarm-cc) || return 1
-  fi
+  t_build_control_center || return 1
   port="$(ruby --disable-gems -rsocket -e 'TCPServer.open("127.0.0.1", 0) { |s| puts s.addr[1] }')" || return 1
   export BULLETFARM_API_URL="http://127.0.0.1:$port"
   "$BULLETFARM_CC_BIN" serve -city "$city" -rig "$rig" -gc "${GC_BIN:-gc}" -listen "127.0.0.1:$port" > "$T_SCRATCH/service.log" 2>&1 &

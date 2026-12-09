@@ -59,6 +59,10 @@ bf_rig_exclude_store() {
 
 # bf_rig_restore_index RIG HEAD-BEFORE STAGED-BEFORE — after gc rig add, fail if
 # the rig's HEAD moved, and unstage what bd init staged for its (refused) commit.
+# In a rig with no commits there is no HEAD to reset to, so the path leaves the
+# index. gc appends to .gitignore after bd init staged it, and git rm --cached
+# refuses an entry that differs from both the file and HEAD unless forced; with
+# --cached, -f still leaves the working tree alone.
 bf_rig_restore_index() {
   local rig="$1" head_before="$2" staged_before="$3" head_after path
   head_after="$(git -C "$rig" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null || true)"
@@ -72,7 +76,7 @@ bf_rig_restore_index() {
     if [ -n "$head_after" ]; then
       git -C "$rig" reset -q -- "$path" || exit 1
     else
-      git -C "$rig" rm --cached -q -- "$path" || exit 1
+      git -C "$rig" rm --cached -f -q -- "$path" || exit 1
     fi
   done
 }

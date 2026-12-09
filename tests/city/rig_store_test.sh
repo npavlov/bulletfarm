@@ -134,6 +134,26 @@ t_contains "rig store pinned" "dolt.auto-commit: on" "$(cat "$S/full/.beads/conf
 preflight() { env PATH="$S/bin:/usr/bin:/bin" "$BASH" "$T_ROOT/commands/preflight/run.sh" --city "$S/fc" --rig demo "$@" 2>&1; }
 t_contains "preflight's rig-beads check passes" '{"name":"rig-beads","ok":true' "$(preflight --json)"
 
+# A rig with no commits (bf-cd0): bd init stages .gitignore, gc then appends to
+# it, and there is no HEAD to reset to. Setup still leaves no index entry of its
+# own, no commit, and keeps the operator's staged file.
+git init -q -b main "$S/empty" || exit 1
+printf 'notes\n' > "$S/empty/NOTES"; git -C "$S/empty" add NOTES
+t_status "full setup on a rig with no commits" 0 create --city "$S/ec" --rig-name demo --rig-path "$S/empty"
+t_eq "no commits: HEAD still unborn" "" "$(git -C "$S/empty" rev-parse -q --verify HEAD)"
+t_eq "no commits: only the operator's file is staged" NOTES "$(git -C "$S/empty" diff --cached --name-only)"
+t_eq "no commits: .gitignore untracked, store ignored" \
+  "$(printf 'A  NOTES\n?? .gitignore')" "$(git -C "$S/empty" status --porcelain=v1 --untracked-files=all)"
+t_contains "no commits: gc's entries in .gitignore" "/.agents/" "$(cat "$S/empty/.gitignore")"
+t_contains "no commits: rig store pinned" "dolt.auto-commit: on" "$(cat "$S/empty/.beads/config.yaml")"
+
+# The same with a .gitignore the operator had already written but not committed.
+git init -q -b main "$S/empty2" || exit 1
+printf 'build/\n' > "$S/empty2/.gitignore"
+t_status "full setup on a rig with no commits and its own .gitignore" 0 create --city "$S/ec2" --rig-name demo --rig-path "$S/empty2"
+t_eq "own .gitignore: nothing staged" "" "$(git -C "$S/empty2" diff --cached --name-only)"
+t_contains "own .gitignore: operator's rule kept" "build/" "$(cat "$S/empty2/.gitignore")"
+
 # A store gc commits anyway (here: staged with -f) is reported, not hidden.
 new_rig "$S/forced"
 t_status "a commit made by gc rig add fails setup" 1 env BF_STUB_FORCE=1 \
