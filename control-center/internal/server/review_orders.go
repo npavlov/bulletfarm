@@ -25,7 +25,7 @@ func (a *api) ListReviewOrders(ctx context.Context, req apigen.ListReviewOrdersR
 	for i := range orders {
 		orders[i].LastActivityAt, orders[i].LastOutcome, orders[i].LastRunId = livestate.LastActivity(runs[orders[i].Name])
 	}
-	return apigen.ListReviewOrders200JSONResponse{Orders: orders, ActivityUnavailable: unavailable}, nil
+	return apigen.ListReviewOrders200JSONResponse{Orders: orders, ActivityUnavailable: unavailable, Halted: a.cityHalt(ctx)}, nil
 }
 
 func (a *api) CreateReviewOrder(ctx context.Context, req apigen.CreateReviewOrderRequestObject) (apigen.CreateReviewOrderResponseObject, error) {

@@ -97,10 +97,30 @@ func (a *api) GetHealth(ctx context.Context, _ apigen.GetHealthRequestObject) (a
 		h.Storage = unavailableStorage(detail)
 	}
 
-	if !h.Gc.Ok || !h.City.Ok || !h.Store.Ok || h.Storage.Status != apigen.StorageOK {
+	if h.Gc.Ok {
+		h.Halted = a.cityHalt(ctx)
+	}
+	if a.readiness != nil {
+		h.Readiness = a.readiness.result()
+	}
+
+	if !h.Gc.Ok || !h.City.Ok || !h.Store.Ok || h.Storage.Status != apigen.StorageOK ||
+		h.Halted != nil || (h.Readiness != nil && !h.Readiness.Ready) {
 		h.Status = apigen.Degraded
 	}
 	return apigen.GetHealth200JSONResponse(h), nil
+}
+
+// cityHalt is why Gas City advances no work of the served rig now (a
+// stopped or suspended city, a suspended rig), nil when it does or when the
+// live-state source cannot tell.
+func (a *api) cityHalt(ctx context.Context) *apigen.CityHalt {
+	if reader, ok := a.source.(interface {
+		CityHalt(context.Context) *apigen.CityHalt
+	}); ok {
+		return reader.CityHalt(ctx)
+	}
+	return nil
 }
 
 // cityHealth reads the city's live state through gc. A gc that answers its

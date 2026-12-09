@@ -87,7 +87,7 @@ it("orders Active by attention, then by last update, and opens other runs with O
   const titles = within(table).getAllByRole("row").slice(1).map(row => within(row).getAllByRole("link")[0]?.textContent);
   expect(titles).toEqual(["claim-filter", "invoice-export", "receipt-retry", "audit-retention", "QA of team-calendar"]);
   const implementing = within(table).getAllByRole("row")[3] as HTMLElement;
-  expect(within(implementing).getByText("Hands (3 of 5 done)")).toBeVisible();
+  expect(within(implementing).getByText("Hands")).toBeVisible();
   // The detail's stages, compact: the stage the run is at in words, each stage named for assistive technology.
   const stages = within(implementing).getByRole("list", { name: "Stages of receipt-retry" });
   expect(within(stages).getAllByRole("listitem")).toHaveLength(3);
@@ -263,7 +263,7 @@ it("names Solo for a direct run and a failed step for a run whose workflow step 
   const rows = within(screen.getByRole("table", { name: "Active runs" })).getAllByRole("row").slice(1) as HTMLElement[];
   const byName = (name: string) => rows.find(row => within(row).queryByRole("link", { name })) as HTMLElement;
   expect(within(byName("direct-one")).getByText("Solo")).toBeVisible();
-  expect(within(byName("full-one")).getByText("Hands (1 of 2 done)")).toBeVisible();
+  expect(within(byName("full-one")).getByText("Hands")).toBeVisible();
   expect(within(byName("failed-one")).getByText("Step failed")).toHaveAttribute("data-tone", "bad");
   expect(within(byName("failed-one")).getByText("You: fix the failed step")).toBeVisible();
   expect(within(byName("failed-one")).queryByText("Implementing")).toBeNull();
@@ -288,4 +288,54 @@ it("counts a run whose gate waits for the operator under Needs you, as its detai
   expect(within(row).getByText("You: gate decision")).toBeVisible();
   expect(within(row).getByRole("link", { name: "Resolve gate" })).toHaveAttribute("href", "#/runs/search/verification");
   expect(within(row).queryByText("Implementing")).toBeNull();
+});
+
+it("says who advances a run from its recorded next action, as the run detail does, not from its phase", async () => {
+  const user = userEvent.setup();
+  const stages = [{ id: "design", label: "Design", state: "current" }, { id: "draft", label: "Draft", state: "pending" }];
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ runs: [
+    run("unheld", { flow: "full", stages, nextAction: { ...step("Planning", 1), waitingFor: "Gas City to start the next step; no agent session holds one", advanceBy: "Gas City" } }),
+    run("untaken", { flow: "direct", nextAction: { ...step("Implement", 2), waitingFor: "An agent session to take the step; none holds it yet",
+      advanceBy: "Gas City routes it to app/bulletfarm.solo" } }),
+    run("held", { flow: "full", phase: "planning", nextAction: { ...step("Plan", 3), holder: "app/bulletfarm.architect-1",
+      waitingFor: "The active assignment's receipt and verification", advanceBy: "app/bulletfarm.architect-1; Gas City confirms the transition" } }),
+  ] })));
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("tab", { name: "Active 3" }));
+  const rows = within(screen.getByRole("table", { name: "Active runs" })).getAllByRole("row").slice(1) as HTMLElement[];
+  const byName = (name: string) => rows.find(row => within(row).queryByRole("link", { name })) as HTMLElement;
+  expect(within(byName("unheld")).getByText("Gas City")).toBeVisible();
+  expect(within(byName("unheld")).queryByText("Architect")).toBeNull();
+  expect(within(byName("untaken")).getByText("Gas City routes it to app/bulletfarm.solo")).toBeVisible();
+  expect(within(byName("held")).getByText("Architect")).toBeVisible();
+});
+
+it("puts runs a stopped city or suspended rig holds up under Needs you and says how to resume", async () => {
+  const halted = { haltedBy: "rig_suspended", message: "Rig app is suspended: no agent starts on its work and its automations' runs do not advance.",
+    resume: "gc --city /home/dev/cities/demo rig resume app" };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ runs: [
+    run("stuck", { flow: "full", nextAction: { ...step("Implement", 1), state: "waiting", halted,
+      waitingFor: "Rig app is suspended", advanceBy: "Operator: run gc --city /home/dev/cities/demo rig resume app" } }),
+  ] })));
+  renderWithToasts(<Harness />);
+  const table = await screen.findByRole("table", { name: "Runs that need you" });
+  const row = within(table).getAllByRole("row")[1] as HTMLElement;
+  expect(within(row).getByText("Rig suspended")).toHaveAttribute("data-tone", "bad");
+  expect(within(row).getByText("You: resume the rig")).toBeVisible();
+  expect(screen.getByText(/Rig app is suspended: no agent starts/)).toBeVisible();
+  expect(screen.getByText(/rig resume app/)).toBeInTheDocument();
+});
+
+it("lists an aborted run as Aborted in Harvest, with no Inspect", async () => {
+  const user = userEvent.setup();
+  const aborted = run("dark-mode", { status: "closed", nextAction: { ...step("Run aborted", 5), state: "blocked",
+    waitingFor: "Nothing; abort was recorded", advanceBy: "Operator can inspect retained work or start another run" } });
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) =>
+    Response.json({ runs: String(input).includes("scope=finished") ? [aborted] : [] })));
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("tab", { name: /Harvest/ }));
+  const harvest = await screen.findByRole("table", { name: "Finished runs" });
+  const row = within(harvest).getAllByRole("row")[1] as HTMLElement;
+  expect(within(row).getByText("Aborted")).toBeVisible();
+  expect(within(row).queryByRole("link", { name: "Inspect" })).toBeNull();
 });

@@ -140,6 +140,8 @@ export function RunsList({ query }: { query: string }) {
     return [...closed, ...settled].sort((a, b) => time(b.updated) - time(a.updated));
   }, [harvest.runs, listed]);
   const feed = tab === "harvest" ? harvest : open;
+  // A stopped city or suspended rig holds up every run that waits for Gas City; the server reports it on each.
+  const halted = openRows?.find(row => row.nextAction?.halted)?.nextAction?.halted;
   const tabRows = tab === "harvest" ? harvestRows : tab === "needs-you" ? needsYouRows : openRows;
 
   const filtered = useMemo(() => {
@@ -194,7 +196,7 @@ export function RunsList({ query }: { query: string }) {
       // The run detail's stages, compact; the server derives both the same way.
       { key: "stages", label: "Stage", hideBelow: "narrow" as const, render: (row: RunRow) => row.stages?.length
         ? <Stepper label={`Stages of ${row.name}`} steps={row.stages} density="compact" /> : "—" },
-      { key: "waiting", label: "Waiting for", hideBelow: "narrow" as const, render: (row: RunRow) => waitingOwner(row, row.phase, row.flow) },
+      { key: "waiting", label: "Waiting for", hideBelow: "narrow" as const, render: (row: RunRow) => waitingOwner(row, row.phase) },
     ] : []),
     { key: "updated", label: tab === "harvest" ? "Finished" : "Updated", sortable: true, sortValue: (row: RunRow) => time(row.updated),
       render: (row: RunRow) => row.updated ? <Timestamp value={row.updated} /> : "—" },
@@ -229,8 +231,10 @@ export function RunsList({ query }: { query: string }) {
       onChange={next => update({ tab: next, state: undefined }, true)} />
     <TabPanel id={`runs-${tab}-panel`}>
       <Stack>
-        {feed.error && <Banner tone="bad" detail={feed.detail} action={<Button size="sm" onClick={feed.refresh}>Retry</Button>}>
+        {feed.error ? <Banner tone="bad" detail={feed.detail} action={<Button size="sm" onClick={feed.refresh}>Retry</Button>}>
           {tabRows ? "Showing runs as last read. " : ""}{feed.error}
+        </Banner> : halted && tab !== "harvest" && <Banner tone="bad" detail={halted.resume} detailLabel="Resume with">
+          {halted.message} Runs that wait for Gas City do not advance until it resumes.
         </Banner>}
         {tabRows && total === 0 && !filtering
           ? <EmptyState title={empty.title} action={tab === "active" ? <Button onClick={() => setNewRunOpen(true)}>New run</Button> : undefined}>{empty.text}</EmptyState>

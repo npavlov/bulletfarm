@@ -102,15 +102,16 @@ func questionsStage(meta beadFields) (apigen.RunStage, bool) {
 		stage.State, stage.Detail = stageSkipped, "not requested"
 		return stage, false
 	}
+	if count := meta["bf.questions_count"]; count != "" && count != "0" {
+		stage.Detail = count + " asked"
+	}
 	switch meta["bf.questions_state"] {
-	case "":
+	case "", "waiting":
+		// Not settled: clarify has not finished, or its questions wait for
+		// answers. Nothing after the questions has started.
 		return stage, true
 	case "none":
 		stage.Detail = "none asked"
-	default:
-		if count := meta["bf.questions_count"]; count != "" && count != "0" {
-			stage.Detail = count + " asked"
-		}
 	}
 	return stage, false
 }
@@ -133,10 +134,13 @@ func draftStage(meta beadFields, finished bool, closed string) apigen.RunStage {
 }
 
 // terminalState maps a stopped run phase to the state of the stage it
-// stopped in.
+// stopped in. An aborted run keeps the failed unit that blocked it.
 func terminalState(phase string, meta beadFields) (apigen.RunStageState, string, bool) {
 	switch {
 	case phase == "aborted" || meta["bf.abort_requested"] == "true":
+		if unit := meta["bf.blocked_unit"]; unit != "" {
+			return stageFailed, "unit " + unit + " failed, aborted", true
+		}
 		return stageFailed, "aborted", true
 	case phase == "failed":
 		return stageFailed, "failed", true
@@ -176,7 +180,9 @@ const (
 
 // unitProgress counts the planned units of the current generation from
 // their recorded beads: a unit is implemented once its Hand's verified head
-// is recorded (or the unit closed), and tested once its Tester closed it.
+// is recorded (or the unit closed), and tested once its Tester closed it. A
+// unit recorded failed, or skipped behind one, is neither, even after abort
+// closed its bead (lib/unit-failure.rb records both).
 type unitProgress struct {
 	total, implemented, testers, tested int
 	started                             string
@@ -193,9 +199,10 @@ func countUnits(units []apigen.Unit, related []runBead) unitProgress {
 		if !ok || row.Meta["bf.unit_paths"] == "" {
 			continue
 		}
-		closed := row.Status == "closed"
+		phase := row.Meta["bf.phase"]
+		closed := row.Status == "closed" && phase != "failed" && phase != "skipped"
 		p.total++
-		if closed || row.Meta["bf.hand_head"] != "" {
+		if closed || (row.Meta["bf.hand_head"] != "" && phase != "skipped") {
 			p.implemented++
 		}
 		if unit.Tester != nil && *unit.Tester {
@@ -297,6 +304,8 @@ func fullStages(detail *apigen.RunDetail, root runBead, related []runBead) []api
 // recorded artifacts prove it reached.
 func inferFullPosition(meta beadFields, early int, units unitProgress) int {
 	switch {
+	case early == fullQuestions:
+		return early
 	case meta["bf.unit_convoy"] != "" || meta["bf.build_workflow"] != "" || units.total > 0:
 		return units.position()
 	case meta["bf.design_sha256"] != "":
@@ -363,6 +372,8 @@ func directStages(detail *apigen.RunDetail, root runBead) []apigen.RunStage {
 
 func inferDirectPosition(meta beadFields, early int, tester bool) int {
 	switch {
+	case early == directQuestions:
+		return early
 	case meta["bf.solo_head"] != "" && tester:
 		return directTest
 	case meta["bf.solo_head"] != "":

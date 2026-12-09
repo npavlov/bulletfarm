@@ -198,6 +198,27 @@ func (e BudgetMeterStatus) Valid() bool {
 	}
 }
 
+// Defines values for CityHaltHaltedBy.
+const (
+	CityStopped   CityHaltHaltedBy = "city_stopped"
+	CitySuspended CityHaltHaltedBy = "city_suspended"
+	RigSuspended  CityHaltHaltedBy = "rig_suspended"
+)
+
+// Valid indicates whether the value is a known member of the CityHaltHaltedBy enum.
+func (e CityHaltHaltedBy) Valid() bool {
+	switch e {
+	case CityStopped:
+		return true
+	case CitySuspended:
+		return true
+	case RigSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClarifyingQuestionAnswerSource.
 const (
 	Default  ClarifyingQuestionAnswerSource = "default"
@@ -1464,6 +1485,20 @@ type BudgetMeterScope string
 // BudgetMeterStatus defines model for BudgetMeter.Status.
 type BudgetMeterStatus string
 
+// CityHalt Why Gas City advances no work of the served rig now, read from `gc status`: the city's controller is stopped, the city is suspended, or the rig is suspended. Absent while work can advance, and when the status could not be read.
+type CityHalt struct {
+	HaltedBy CityHaltHaltedBy `json:"haltedBy"`
+
+	// Message What is halted and what that stops, as a sentence.
+	Message string `json:"message"`
+
+	// Resume The command that lets work advance again, such as gc rig resume demo.
+	Resume string `json:"resume"`
+}
+
+// CityHaltHaltedBy defines model for CityHalt.HaltedBy.
+type CityHaltHaltedBy string
+
 // ClarifyingQuestion defines model for ClarifyingQuestion.
 type ClarifyingQuestion struct {
 	Answer       string                         `json:"answer,omitempty"`
@@ -1677,9 +1712,15 @@ type Health struct {
 	// City A read of the city's live state through gc (one bead from the
 	// rig's store). gc can answer its version while every read of the
 	// city fails; this is the check that notices.
-	City   DependencyStatus `json:"city"`
-	Gc     DependencyStatus `json:"gc"`
-	Status HealthStatus     `json:"status"`
+	City DependencyStatus `json:"city"`
+	Gc   DependencyStatus `json:"gc"`
+
+	// Halted Present when the city is stopped or suspended, or the served rig is suspended; `status` is then degraded.
+	Halted *CityHalt `json:"halted,omitempty"`
+
+	// Readiness The last finished run of the doctor and preflight checks (getReadiness), when one finished since the control center started. `status` is degraded while it is not ready.
+	Readiness *ReadinessResult `json:"readiness,omitempty"`
+	Status    HealthStatus     `json:"status"`
 
 	// Storage Point-in-time storage reads and bounded hourly growth samples. An unavailable area never turns a missing measurement into a healthy zero.
 	Storage StorageHealth    `json:"storage"`
@@ -2088,6 +2129,17 @@ type ReadinessCheck struct {
 	Ok   bool   `json:"ok"`
 }
 
+// ReadinessResult The outcome of the last finished doctor and preflight run.
+type ReadinessResult struct {
+	CheckedAt time.Time `json:"checkedAt"`
+
+	// Ready Every source ran and every check passed.
+	Ready bool `json:"ready"`
+
+	// Summary What failed, as a sentence; what passed when ready.
+	Summary string `json:"summary"`
+}
+
 // ReadinessSource defines model for ReadinessSource.
 type ReadinessSource struct {
 	// CheckedAt When `checks` were taken.
@@ -2388,10 +2440,13 @@ type Run struct {
 	NextAction RunNextAction `json:"nextAction,omitempty"`
 
 	// OrderName Review order used for a one-off or automation-triggered Code Review.
-	OrderName string   `json:"orderName,omitempty"`
-	Owned     bool     `json:"owned"`
-	Owner     string   `json:"owner,omitempty"`
-	Progress  Progress `json:"progress"`
+	OrderName string `json:"orderName,omitempty"`
+	Owned     bool   `json:"owned"`
+	Owner     string `json:"owner,omitempty"`
+
+	// Phase A Feature run's recorded lifecycle phase (bf.phase), the same as the run detail's `phase`, so the runs list names the run's state as its detail does whichever step an agent holds.
+	Phase    string   `json:"phase,omitempty"`
+	Progress Progress `json:"progress"`
 
 	// PublishedHead Exact published feature revision available to Manual QA.
 	PublishedHead string `json:"publishedHead,omitempty"`
@@ -2628,6 +2683,9 @@ type RunNextAction struct {
 
 	// Failure Present when a step of one of the run's current workflows finished with a failed outcome.
 	Failure *RunFailure `json:"failure,omitempty"`
+
+	// Halted Present when the run waits for Gas City or an agent and Gas City cannot advance it: the city is stopped or suspended, or the rig is suspended. The state is then waiting, and advanceBy names the command that resumes it.
+	Halted *CityHalt `json:"halted,omitempty"`
 
 	// Holder The agent session that holds the current step; empty when no session holds it.
 	Holder           string `json:"holder,omitempty"`
@@ -6637,8 +6695,11 @@ type ListQaOrdersResponseObject interface {
 
 type ListQaOrders200JSONResponse struct {
 	// ActivityUnavailable Why last activity could not be read; the orders are still listed. Empty when it was read.
-	ActivityUnavailable string    `json:"activityUnavailable,omitempty"`
-	Orders              []QaOrder `json:"orders"`
+	ActivityUnavailable string `json:"activityUnavailable,omitempty"`
+
+	// Halted Present when the city is stopped or suspended, or the rig is suspended; enabled automations do not run until it resumes.
+	Halted *CityHalt `json:"halted,omitempty"`
+	Orders []QaOrder `json:"orders"`
 }
 
 func (response ListQaOrders200JSONResponse) VisitListQaOrdersResponse(w http.ResponseWriter) error {
@@ -6976,8 +7037,11 @@ type ListReviewOrdersResponseObject interface {
 
 type ListReviewOrders200JSONResponse struct {
 	// ActivityUnavailable Why last activity could not be read; the orders are still listed. Empty when it was read.
-	ActivityUnavailable string        `json:"activityUnavailable,omitempty"`
-	Orders              []ReviewOrder `json:"orders"`
+	ActivityUnavailable string `json:"activityUnavailable,omitempty"`
+
+	// Halted Present when the city is stopped or suspended, or the rig is suspended; enabled automations do not run until it resumes.
+	Halted *CityHalt     `json:"halted,omitempty"`
+	Orders []ReviewOrder `json:"orders"`
 }
 
 func (response ListReviewOrders200JSONResponse) VisitListReviewOrdersResponse(w http.ResponseWriter) error {

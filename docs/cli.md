@@ -156,8 +156,13 @@ refusal returns 1, and an unavailable service returns 2 with a diagnostic.
 current database/artifact sizes, measured hourly growth, table/index sizes when
 available, backups and retention state. `--json` returns the same read model as
 the Health workspace and MCP `get_health`. Exit 1 means any dependency or
-storage read is degraded; unavailable metrics are described rather than shown
-as healthy zeroes.
+storage read is degraded, the city is stopped or suspended, the served rig is
+suspended (`gc status`; the line names the command that resumes it), or the
+last doctor and preflight run since the control center started did not pass;
+unavailable metrics are described rather than shown as healthy zeroes. A run
+that waits for Gas City while the city or rig is halted says so in `show`
+("Waiting for", "Can advance"), and `order list --activity` says enabled
+automations do not run.
 
 The Health workspace retains the confirmed backup, derived-history reset and
 stale-worktree cleanup controls. Their CLI equivalents remain `db backup`, `db

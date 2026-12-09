@@ -107,6 +107,26 @@ it("lists both kinds of rule in one table and filters them through the address",
   expect(screen.getByText(/^Live/)).toBeVisible();
 });
 
+it("says enabled rules do not run while the rig is suspended, and how to resume it", async () => {
+  const { request } = city([widgets], [storefront]);
+  const halted = { haltedBy: "rig_suspended", message: "Rig demo is suspended: no agent starts on its work and its automations' runs do not advance.",
+    resume: "gc --city /home/dev/cities/demo rig resume demo" };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const response = await request(url, init);
+    return /^\/api\/v1\/(review|qa)-orders$/.test(url) ? Response.json({ ...(await response.json()), halted }) : response;
+  }));
+  window.location.hash = "/automations/rules";
+  render(<App />);
+  const table = await screen.findByRole("table", { name: "Automation rules" });
+  const banner = (await screen.findByText(/Rig demo is suspended/)).closest("[role=alert]") as HTMLElement;
+  expect(banner).toHaveTextContent("Enabled automations do not run until it resumes.");
+  expect(within(banner).getByText(/rig resume demo/)).toBeInTheDocument();
+  const enabled = within(table).getByText("github.com/acme/widgets").closest("tr") as HTMLElement;
+  const disabled = within(table).getByText("acme/storefront").closest("tr") as HTMLElement;
+  expect(within(enabled).getByText("Not running")).toHaveAttribute("data-tone", "bad");
+  expect(within(disabled).queryByText("Not running")).toBeNull();
+});
+
 it("confirms before enabling, disables at once, and reports both in toasts", async () => {
   const user = userEvent.setup();
   const { state, request } = city([], [storefront]);

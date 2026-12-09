@@ -23,7 +23,7 @@ func (a *api) ListQaOrders(ctx context.Context, req apigen.ListQaOrdersRequestOb
 	for i := range orders {
 		orders[i].LastActivityAt, orders[i].LastOutcome, orders[i].LastRunId = livestate.LastActivity(runs[orders[i].Name])
 	}
-	return apigen.ListQaOrders200JSONResponse{Orders: orders, ActivityUnavailable: unavailable}, nil
+	return apigen.ListQaOrders200JSONResponse{Orders: orders, ActivityUnavailable: unavailable, Halted: a.cityHalt(ctx)}, nil
 }
 
 func (a *api) CreateQaOrder(ctx context.Context, req apigen.CreateQaOrderRequestObject) (apigen.CreateQaOrderResponseObject, error) {

@@ -18,7 +18,10 @@ else
     "  \(.changeRig)"' <<< "$context"
   jq -r 'def dependency($name): [$name, (if .ok then "ok" else "degraded" end), .version, .detail] | map(select(. != null and . != "")) | join("  ");
     def growth: if .available then "measured \(.deltaBytes) bytes across \(.samples) samples" else .detail end;
-    "Control center  \(.status)  \(.version)", (.gc | dependency("Gas City")), (.city // empty | dependency("Gas City reads")), (.store | dependency("SQLite")),
+    "Control center  \(.status)  \(.version)", (.gc | dependency("Gas City")), (.city // empty | dependency("Gas City reads")),
+    (.halted // empty | "Gas City halted  \(.message)  Resume: \(.resume)"),
+    (.readiness // empty | "Readiness  \(if .ready then "ready" else "not ready" end)  checked \(.checkedAt)  \(.summary)"),
+    (.store | dependency("SQLite")),
     "Storage  \(.storage.status)  \(.storage.checkedAt)",
     (if .storage.database.status == "ok" then "Database  \(.storage.database.sizeBytes) bytes total  \(.storage.database.mainBytes) main  \(.storage.database.walBytes) WAL  schema \(.storage.database.schemaVersion)"
      else "Database  \(.storage.database.status)  measurements unavailable  \(.storage.database.detail)" end),
