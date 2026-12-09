@@ -70,7 +70,8 @@ The **Action** column holds one contextual button:
 |---|---|---|
 | Awaiting answers | **Answer (3)** primary | Opens the Answer-questions dialog in place (safe: the dialog shows every question, and submitting it is the confirmation) |
 | Awaiting approval | **Review design** | Opens the run on Design & approval. No approve from the list: approval needs the design read and its digest pinned. |
-| Gate decision / Blocked | **Inspect** | Opens the run on Verification |
+| Gate decision | **Resolve gate** | Opens the run on Verification, where the gate is retried or skipped |
+| Blocked | **Inspect** | Opens the run on its blocking tab (Verification for a feature) |
 | Harvested with draft | **Open draft** (external, `Button` with `href`) | Goes to the PR/MR on the forge |
 | Anything else | **Open** | Opens the run on Progress |
 
@@ -140,7 +141,7 @@ Feature · Full · Manual approval · expens-cnu · specs/claim-status-filter ·
 | Awaiting answers | Answer questions | — | Copy id, Abort run |
 | Awaiting approval | Review design (switches tab); on the Design tab the panel holds Approve | — | Copy id, Abort run |
 | Gate decision | Resolve gate (switches to Verification) | — | Copy id, Abort run |
-| Blocked | Inspect (switches to the blocking tab) | Rework… | Copy id, Abort run |
+| Blocked | Inspect (switches to the blocking tab); the Next line offers Resume…, Resolve gate or Abort run…, whichever continues the run now. Rework reopens only a finished, published feature, so it is not offered on an open run. | — | Copy id, Abort run |
 | Running | — | — | Copy id, Open agent session, Abort run |
 | Harvested, draft open | Open draft ↗ | Start AI Manual QA…, Rework… | Copy id, Open terminal (local only) |
 | QA run done with failures | Send failures to rework… | Open source feature | Copy id |

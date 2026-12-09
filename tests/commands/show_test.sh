@@ -40,4 +40,27 @@ printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units
 FAKE
 t_status 'show offers resume' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
 t_contains 'resume line names the verb and its cost' 'Resume: bulletfarm resume demo-run  (publish; no tokens) Resume runs the publication gate again' "$T_OUT"
+
+# A gate that stopped for the operator: the header, the advice and a line
+# naming the commands that decide it, as the panel's Resolve gate does.
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[],"phase":"implementing","nextAction":{"state":"waiting","currentStep":"Gate decision","waitingFor":"Operator decision on the test gate for unit search-index, which stopped at attempt 1","advanceBy":"Operator: retry or skip the gate; Gas City owns the next transition","pendingGate":{"id":"it-1","step":"test","unit":"search-index","attempt":1,"status":"closed","controlId":"it-1"}},"gates":[{"id":"it-1","step":"test","unit":"search-index","attempt":1,"status":"closed","controlId":"it-1"}]}'
+FAKE
+t_status 'show names a gate decision' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
+t_contains 'gate decision in the header' 'demo-run  Inspect  [Gate decision]' "$T_OUT"
+t_contains 'operator advances it' 'Can advance: Operator: retry or skip the gate' "$T_OUT"
+t_contains 'gate decision commands' 'Gate decision: the test gate for unit search-index stopped at attempt 1; bulletfarm retry-gate demo-run it-1, or bulletfarm skip-gate demo-run it-1 --reason TEXT' "$T_OUT"
+
+# A blocked unit with nothing to resume or retry is aborted, never reworked:
+# rework reopens only a finished, published feature.
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open"},"units":[],"phase":"blocked","nextAction":{"state":"blocked","currentStep":"Blocked unit theme-toggle","waitingFor":"Resolution of the blocked receipt or failed unit","advanceBy":"Operator: inspect the unit and gate evidence and resolve the cause; resume and rework cannot continue a blocked unit, so abort the run and dispatch the spec again"}}'
+FAKE
+t_status 'show advises a blocked run' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
+t_contains 'blocked header' 'demo-run  Inspect  [blocked]' "$T_OUT"
+t_contains 'abort advice' 'Can advance: Operator: inspect the unit and gate evidence and resolve the cause; resume and rework cannot continue a blocked unit, so abort the run' "$T_OUT"
+t_not_contains 'no resume offer' 'Resume:' "$T_OUT"
+t_not_contains 'no gate decision' 'Gate decision:' "$T_OUT"
 t_done

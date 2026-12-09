@@ -2394,6 +2394,14 @@ components:
           allOf:
             - $ref: "#/components/schemas/RunResume"
           x-go-type-skip-optional-pointer: false
+        pendingGate:
+          description: >-
+            Present when a verification gate of an open run stopped and waits for the operator to
+            retry or skip it (retryGate or skipGate with its controlId). The runs list and the run
+            detail derive it from the same recorded workflow steps.
+          allOf:
+            - $ref: "#/components/schemas/RunGate"
+          x-go-type-skip-optional-pointer: false
     RunResume:
       type: object
       description: What resumeRun does for this run now.

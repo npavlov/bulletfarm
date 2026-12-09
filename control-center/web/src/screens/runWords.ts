@@ -105,7 +105,7 @@ export function runPhase(run: Run, detail?: Detail): RunPhase {
   if (step === "run_aborted") return "aborted";
   if (next?.failure && !closed && !step.startsWith("blocked_unit")) return "step_failed";
   if (step.startsWith("blocked_unit") || next?.state === "blocked" && !closed && kind === "feature") return "blocked";
-  if (!closed && (detail?.gates ?? []).some((gate) => gate.controlId)) return "gate_decision";
+  if (!closed && pendingGate(detail, run)) return "gate_decision";
   if (kind === "qa") {
     const state = detail?.qa?.state ?? step.replace(/^manual_qa_/, "");
     switch (state) {
@@ -222,6 +222,8 @@ export interface NextStep {
   failure?: Failure;
   /** What Resume does now, when the run can be resumed. */
   resume?: Resume;
+  /** The gate that waits for the operator's retry or skip, when one does. */
+  gate?: Gate;
 }
 
 type Failure = components["schemas"]["RunFailure"];
@@ -249,8 +251,27 @@ export function failedGate(detail: Detail | undefined): Gate | undefined {
 
 const agentPhases: readonly RunPhase[] = ["planning", "design_review", "implementing", "testing", "integrating"];
 
-export function pendingGate(detail?: Detail): Gate | undefined {
-  return (detail?.gates ?? []).find((gate) => gate.controlId);
+/**
+ * The gate that stopped and waits for the operator to retry or skip it: the
+ * detail's first gate with a controlId, else the one the server's next action
+ * names (the runs list has no gates, only that).
+ */
+export function pendingGate(detail?: Detail, run?: Run): Gate | undefined {
+  const next = detail?.nextAction ?? run?.nextAction;
+  if (detail?.run.status === "closed" || run?.status === "closed") return undefined;
+  return (detail?.gates ?? []).find((gate) => gate.controlId) ?? (next?.pendingGate?.controlId ? next.pendingGate : undefined);
+}
+
+/**
+ * What continues a blocked feature now, in the server's order: the resume it
+ * allows, else retrying or skipping its pending gate, else abort. Rework
+ * reopens only a finished, published feature, so it is never offered here.
+ */
+export function blockedAdvice(resume: Resume | undefined, gate: Gate | undefined): string {
+  if (resume) return resume.spendsTokens ? "You: fix the cause, then resume the run; its agent works again"
+    : "You: fix the cause, then resume the run to publish the verified work";
+  if (gate) return `You: inspect the evidence, then retry or skip the ${gate.step} gate${gate.unit ? ` for unit ${gate.unit}` : ""}`;
+  return "You: fix the cause, then abort the run and dispatch the spec again; resume and rework cannot continue a blocked unit";
 }
 
 /** A server sentence with bead ids and bookkeeping left out. */
@@ -272,7 +293,7 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
   const phase = runPhase(run, detail);
   const flow = detail?.flow;
   const units = run.progress.total > 0 ? ` (${run.progress.closed} of ${run.progress.total} units done)` : "";
-  const gate = pendingGate(detail);
+  const gate = pendingGate(detail, run);
   const next = detail?.nextAction ?? run.nextAction;
   const since = next?.lastTransitionAt || undefined;
   const auto = (role: string, sentence: string): NextStep => ({ sentence, advancedBy: role, yours: false, tone: "idle", title: "Next" });
@@ -309,18 +330,22 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
     case "awaiting_approval":
       return yours("The reviewed design waits for your approval.", "You: approve it or send it back to the Architect", "wait");
     case "gate_decision":
-      return yours(gate
+      return { ...yours(gate
         ? `The ${gate.step} gate${gate.unit ? ` for unit ${gate.unit}` : ""} stopped at attempt ${gate.attempt} and waits for you.`
-        : "A verification gate waits for your decision.", "You: retry or skip the gate", "bad");
+        : "A verification gate waits for your decision.", "You: retry or skip the gate", "bad"), ...(gate ? { gate } : {}) };
     case "blocked": {
       const unit = key(next?.currentStep).startsWith("blocked_unit") ? (next?.currentStep ?? "").replace(/^Blocked unit\s*/i, "").trim() : "";
       const reason = run.kind === "qa" ? detail?.qa?.blockedReason : "";
+      const resume = run.kind === "feature" ? next?.resume ?? undefined : undefined;
+      const blockedGate = run.kind === "feature" && !resume ? gate : undefined;
       return {
         ...yours(run.kind === "qa"
           ? `AI Manual QA is blocked${reason ? `: ${reason}` : "."}`
           : `${unit ? `Unit ${unit}` : "The run"} is blocked and waits for you.`,
-        run.kind === "qa" ? "You: inspect the evidence, then send failures to rework" : "You: inspect the unit and gate evidence, then request rework", "bad"),
+        run.kind === "qa" ? "You: fix the cause, then start AI Manual QA of the feature again" : blockedAdvice(resume, blockedGate), "bad"),
         ...(next?.failure ? { failure: next.failure } : {}),
+        ...(resume ? { resume } : {}),
+        ...(blockedGate ? { gate: blockedGate } : {}),
       };
     }
     case "preparing":

@@ -69,6 +69,17 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewLi
 	if err := c.addListFailures(ctx, shown, byID); err != nil {
 		return nil, nil, err
 	}
+	pending, err := c.listPendingGates(ctx, shown, byID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, row := range shown {
+		if gate := pending[row.ID]; gate != nil {
+			run := byID[row.ID]
+			addPendingGate(&run.NextAction, run, row.Meta, gate)
+			byID[row.ID] = run
+		}
+	}
 	outRuns := make([]apigen.Run, 0, len(byID))
 	for id, run := range byID {
 		if found[id] && run.Status == "closed" {

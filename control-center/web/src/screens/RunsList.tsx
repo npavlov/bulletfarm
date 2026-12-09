@@ -164,7 +164,8 @@ export function RunsList({ query }: { query: string }) {
       return <Button size="sm" onClick={() => setDialog({ kind: "answer", run: row })}>Answer</Button>;
     }
     if (row.phase === "awaiting_approval") return <Button size="sm" href={runHref(row, "design")}>Review design</Button>;
-    if (row.phase === "gate_decision" || row.phase === "blocked") {
+    if (row.phase === "gate_decision") return <Button size="sm" href={runHref(row, "verification")}>Resolve gate</Button>;
+    if (row.phase === "blocked") {
       return <Button size="sm" href={runHref(row, row.kind === "qa" ? "results" : row.kind === "review" ? "findings" : "verification")}>Inspect</Button>;
     }
     return <Button size="sm" href={runHref(row)}>Open</Button>;

@@ -167,7 +167,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		func(in apigen.DispatchRunJSONRequestBody) (string, any) { return "/api/v1/runs", in })
 	bind(server, api, "resume_run", "Continue a feature run from where it stopped, after fixing the cause. A run dispatch recorded but could not start (a failed dispatch names it) starts from its recorded settings. A run whose step failed gets only that step's remaining work: publication alone when the work was verified (no tokens), else that step's agent again. get_run's nextAction.resume says which applies and whether it spends tokens. Abort it with abort_run instead to discard it.", "POST",
 		func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/resume", nil })
-	bind(server, api, "list_runs", "List open runs and progress, with each run's confirmed next action (a failed step included). scope=finished lists the Harvest: closed Feature, AI Manual QA and Code Review runs, newest first. With featuresOnly, includeCompleted exposes finished published revisions for Manual QA.", "GET", func(in apigen.ListRunsParams) (string, any) {
+	bind(server, api, "list_runs", "List open runs and progress, with each run's confirmed next action (a failed step, or nextAction.pendingGate when a gate waits for retry_gate or skip_gate, included). scope=finished lists the Harvest: closed Feature, AI Manual QA and Code Review runs, newest first. With featuresOnly, includeCompleted exposes finished published revisions for Manual QA.", "GET", func(in apigen.ListRunsParams) (string, any) {
 		query := url.Values{}
 		if in.FeaturesOnly {
 			query.Set("featuresOnly", "true")
@@ -192,7 +192,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	})
 	bind(server, api, "get_agent", "Read an agent session and its current assignment.", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
 	bind(server, api, "stop_agent", "Suspend the selected active agent session.", "POST", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID) + "/stop", nil })
-	bind(server, api, "get_run", "Read a feature, QA or review run, its lifecycle stages, confirmed next action (with a failed step, its attempts and last gate error), units, gates and type-specific results.", "GET", func(in runView) (string, any) {
+	bind(server, api, "get_run", "Read a feature, QA or review run, its lifecycle stages, confirmed next action (with a failed step, its attempts and last gate error; the resume it allows; the gate that waits for retry_gate or skip_gate), units, gates and type-specific results.", "GET", func(in runView) (string, any) {
 		path := "/api/v1/runs/" + url.PathEscape(in.ID)
 		if in.ProgressOnly {
 			path += "?progressOnly=true"

@@ -17,7 +17,7 @@ done
 [ -n "$run" ] || { cat "$dir/help.md" >&2; exit 2; }
 result="$(bf_run_inspect ${options[@]+"${options[@]}"} "$run")"
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
-  jq -r '"\(.run.id)  \(.run.title)  [\(if .nextAction.failure then .nextAction.currentStep else (.phase // .run.status) end)]",
+  jq -r '"\(.run.id)  \(.run.title)  [\(if .nextAction.failure or .nextAction.pendingGate then .nextAction.currentStep else (.phase // .run.status) end)]",
     (if .flow then "Flow: \(.flow)" else empty end),
     (if .mode then "Dispatch mode: \(.mode)" else empty end),
     (if (.stages // []) | length > 0 then "Stages: " + ([.stages[] | .label + " " +
@@ -28,6 +28,7 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       (if .nextAction.holder then "Held by: \(.nextAction.holder)" else empty end),
       (.nextAction.failure // empty | "Failed step: \(.step)\(if .unit then " (unit \(.unit))" else "" end), attempt \(.attempts)\(if .maxAttempts then " of \(.maxAttempts)" else "" end)\(if .gateId then ", gate \(.gateId)" else "" end)"),
       (.run.id as $id | .nextAction.resume // empty | "Resume: bulletfarm resume \($id)  (\(.resumeStep); \(if .spendsTokens then "spends tokens" else "no tokens" end)) \(.summary)"),
+      (.run.id as $id | .nextAction.pendingGate // empty | "Gate decision: the \(.step) gate\(if .unit then " for unit \(.unit)" else "" end) stopped at attempt \(.attempt); bulletfarm retry-gate \($id) \(.controlId), or bulletfarm skip-gate \($id) \(.controlId) --reason TEXT"),
       (if .nextAction.lastTransition then "Last transition: \(.nextAction.lastTransition)" else empty end),
       (if .nextAction.lastTransitionAt then "Last transition at: \(.nextAction.lastTransitionAt)" else empty end) else empty end),
     "Tokens: \(.tokens // "unrecorded")", (.proposalUrl // empty),
