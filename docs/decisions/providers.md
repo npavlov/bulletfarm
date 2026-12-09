@@ -2,7 +2,8 @@
 
 Status: accepted. Verified against gc 1.5.1, bd 1.3.4, Claude Code 2.1.336 and
 Codex CLI 0.169.0. Claude tier mapping revised 2026-12-09 (bf-gjb), model ids
-checked with Claude Code 2.1.340.
+checked with Claude Code 2.1.340. Reasoning effort per tier added 2026-12-09
+(bf-aq3), verified with Claude Code 2.1.340 and Codex CLI 0.174.0.
 
 ## Decision
 
@@ -29,6 +30,12 @@ checked with Claude Code 2.1.340.
    (`claude-fable-5-2`), `standard` to Opus 5.5 (`claude-opus-5-5`) and
    `cheap` to Sonnet 5.5 (`claude-sonnet-5-5`). The Codex mapping is
    unchanged. See "Claude tier mapping" below.
+7. **Reasoning effort is part of the tier, set in the same file.** Each tier
+   starts its sessions with an explicit effort: `strong` high, `standard`
+   high, `cheap` medium, on both harnesses (owner decision, 2026-12-09). A
+   role that needs another effort names it in `option_defaults.effort`, in
+   the pack's `agent.toml` or a city patch. The operator's own harness
+   settings never apply to an agent. See "Reasoning effort" below.
 
 ## How the tier table works in gc
 
@@ -73,6 +80,128 @@ The model ids were checked by a one-line non-interactive call to each:
 `claude -p --model <id>` for `claude-fable-5-2`, `claude-opus-5-5`,
 `claude-sonnet-5-5` (current mapping); `codex exec --model <id>` for
 `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`.
+
+## Reasoning effort
+
+Before bf-aq3 every agent inherited gc's built-in effort option: `--effort
+max` for Claude Code and `-c model_reasoning_effort=xhigh` for Codex,
+whatever its tier, and a session could also pick up the operator's own
+settings. Cost and latency were not controlled.
+
+| Tier | Effort | Claude Code | Codex CLI |
+|---|---|---|---|
+| `strong` | high | `--effort high` | `-c model_reasoning_effort=high` |
+| `standard` | high | `--effort high` | `-c model_reasoning_effort=high` |
+| `cheap` | medium | `--effort medium` | `-c model_reasoning_effort=medium` |
+
+How it is wired in `providers.toml`, per harness:
+
+- Each tier's `flag_args` carry the model **and** the effort, so a role's
+  effort follows its tier wherever it runs, and gc's title generation (which
+  uses the `cheap` tier's flag_args) runs at the cheap effort too.
+- An `omit = true` entry drops gc's built-in `effort` option and with it the
+  built-in default (`max`, `xhigh`), which would otherwise be rendered for
+  every agent.
+- A second `effort` option, declared **after** the model option and with no
+  default, is the per-role override: values `low`, `medium`, `high`, `xhigh`,
+  `max`, rendered as `--effort <level>` or `-c model_reasoning_effort=<level>`.
+  gc renders options in declaration order, and both CLIs take the last value
+  they are given, so a role's override follows and beats its tier's effort.
+  The option is closed: a value it does not offer renders nothing (the tier's
+  effort stays), which is why it offers every level and `lib/tiers.sh` checks
+  the levels an agent names.
+- `[providers.claude] env = { CLAUDE_CODE_EFFORT_LEVEL = "" }`. gc 1.5.1 copies
+  `CLAUDE_CODE_EFFORT_LEVEL` from its own environment into every session
+  (`internal/processenv`), and Claude Code prefers that variable to
+  `--effort`. The provider's env layer comes after that copy; an empty value
+  reaches the session as unset.
+
+A role override, for every harness at once (the template's last block shows
+it commented):
+
+```toml
+[[patches.agent]]
+dir = "example"
+name = "bulletfarm.tester"
+option_defaults = { effort = "medium" }
+```
+
+`gc bulletfarm preflight` prints one `role` line per role with the harness,
+tier, model and effort a new session starts with, resolved through
+`gc config show --json` so city patches count (`--json`: a `roles` array).
+Its `effort` check fails when a role resolves no model or effort, or when the
+operator's Claude Code user settings (`$CLAUDE_CONFIG_DIR` or `~/.claude`,
+`settings.json`) set `env.CLAUDE_CODE_EFFORT_LEVEL`: Claude Code applies a
+settings env inside the process, over `--effort` and over the provider's pin.
+`lib/tiers.sh` refuses a tier without exactly one valid effort, a built-in
+effort option left in place, an override declared before the model option or
+given a default, a missing level, an `effort` in a provider's
+`option_defaults` (pruned by `omit`, so ignored), and a missing Claude pin.
+
+Verified (Claude Code 2.1.340; each request's effort read from the session
+transcript, where Claude Code records `output_config.effort`):
+
+| Launch | Effort sent |
+|---|---|
+| `--model claude-opus-5-5`, operator `modelSettings` effort `high` | high (the operator's setting) |
+| `--model claude-opus-5-5 --effort low`, same settings | low |
+| `--effort high`, `--settings '{"effortLevel":"low"}'` | high |
+| `--effort high --effort low` / `--effort low --effort high` | low / high (last wins) |
+| `--effort low`, `CLAUDE_CODE_EFFORT_LEVEL=max` in the environment | max |
+| `--effort low`, `CLAUDE_CODE_EFFORT_LEVEL=` (empty) | low |
+| `--effort high`, `--settings '{"env":{"CLAUDE_CODE_EFFORT_LEVEL":"low"}}'` | low |
+| `--effort low`, `CLAUDE_CODE_EFFORT_LEVEL=auto` | none (the model's default) |
+
+`CLAUDE_EFFORT` is not read by Claude Code. Codex CLI 0.174.0: `codex exec -c
+model_reasoning_effort=high -c model_reasoning_effort=low` reports `reasoning
+effort: low` (last wins, and the reverse order reports high) over the
+operator's `model_reasoning_effort` in `~/.codex/config.toml`; it accepts
+`xhigh` and `max`. Codex records each turn's effort in the rollout's
+`turn_context`.
+
+gc 1.5.1, in a supervisor-managed scratch city whose `[providers.claude]`
+`command` was a script recording its arguments and environment: the Architect
+launched with `--model claude-fable-5-2 --effort high`, the Integrator with
+`--model claude-sonnet-5-5 --effort medium`, gc's own maintenance pool with
+`--model claude-opus-5-5 --effort high` (the default tier), and a Tester
+patched to `effort = "low"` with `--model claude-opus-5-5 --effort high
+--effort low`; no `--effort max` appeared. With `CLAUDE_CODE_EFFORT_LEVEL =
+"max"` in `[workspace] env`, the session received `max` without the provider
+pin and no such variable with it.
+
+### Adopting effort in an existing city
+
+A city keeps the `providers.toml` it was created with, and its preflight
+fails the `tiers` check until the file has the effort settings. Either copy
+the rendered template over it (see "Adopting the mapping" below; this also
+takes the current model mapping), or edit `<city>/providers.toml` by hand:
+
+1. In `[providers.claude]`, after `option_defaults`, add
+   `env = { CLAUDE_CODE_EFFORT_LEVEL = "" }`.
+2. In both `[providers.claude]` and `[providers.codex]`, after the existing
+   `omit = true` model entry, add an entry that drops gc's effort option:
+
+   ```toml
+   [[providers.claude.options_schema]]   # [[providers.codex.options_schema]] for Codex
+   key = "effort"
+   omit = true
+   label = "Effort"
+   type = "select"
+   default = ""
+   choices = []
+   ```
+
+3. Append the effort to each tier's `flag_args`: `"--effort", "high"` (strong,
+   standard) and `"--effort", "medium"` (cheap) for Claude Code;
+   `"-c", "model_reasoning_effort=high"` / `"-c",
+   "model_reasoning_effort=medium"` for Codex.
+4. After each harness's "Model tier" entry, add the "Effort override" entry
+   from `city/providers.toml`.
+
+Then run `gc --city <city> bulletfarm preflight` and read the `role` lines.
+Sessions already running keep their effort; new sessions start with the
+configured one. A `[[patches.agent]]` block in the included
+`providers.toml` applies like one in `city.toml`.
 
 ## Claude tier mapping
 
@@ -167,7 +296,7 @@ operators configure the role's tier at the city level.
 | Sandboxed mode | `auto-edit` → `--permission-mode acceptEdits` (still prompts for shell) | `auto-edit` → `--sandbox workspace-write --ask-for-approval never` | Not used. Assumed (not tested): Codex's `workspace-write` sandbox blocks network by default, and agents reach each bead store's Dolt server over TCP, so a sandboxed Codex agent could not close its own bead. |
 | Default model | none; we set the tier | built-in default `gpt-5.5` is **refused for ChatGPT-account logins** ("not supported when using Codex with a ChatGPT account", verified) | The tier default replaces it. |
 | Model flag | `--model <id>` | `--model <id>` | Rendered from the tier. |
-| Reasoning effort | `--effort <tier>`; gc default `max` | `-c model_reasoning_effort=<tier>`; gc default `xhigh` | Left at gc's defaults; not tied to the model tier. |
+| Reasoning effort | `--effort <level>`; gc default `max`; `CLAUDE_CODE_EFFORT_LEVEL` beats the flag | `-c model_reasoning_effort=<level>`; gc default `xhigh` | Set per tier in the tier's `flag_args`, overridable per role; gc's default dropped and the Claude variable pinned empty. See "Reasoning effort". |
 | Project instructions file | `CLAUDE.md` | `AGENTS.md` | Not yet handled: the rig's rules must reach both (see AGENTS.md, "Reads every harness's rules"). |
 | Fresh session id | `--session-id <uuid>`: gc chooses the id up front | no such flag: the id is only known after start | Transcript lookup for Codex has to find the session after the fact. |
 | Resume | `--resume <id>` (flag), `--fork-session` | `codex resume <id>` (subcommand), no fork | Agents use `wake_mode = "fresh"`, so resume is not relied on. |

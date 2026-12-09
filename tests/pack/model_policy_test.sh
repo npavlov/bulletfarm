@@ -19,15 +19,34 @@ for entry in architect:strong design-reviewer:strong review-final:strong reviewe
   t_eq "default tier for ${entry%:*}" "${entry#*:}" "$(tier "${entry%:*}")"
 done
 
+# Effort follows the tier (owner decision: strong high, standard high, cheap
+# medium); no role starts without one, and none overrides its tier by default.
+. "$T_ROOT/lib/tiers.sh"
+effort_of() { bf_role_table "$T_ROOT" "$city" demo "$resolved" | awk -F '\t' -v r="$1" '$1 == r { print $5 "/" $6 }'; }
+for entry in architect:high review-final:high solo:high tester:high backend:high integrator:medium scout:medium review-triage:medium; do
+  t_eq "default effort for ${entry%:*}" "${entry#*:}/" "$(effort_of "${entry%:*}")"
+done
+t_eq 'every role resolves a model and an effort' "" \
+  "$(bf_role_table "$T_ROOT" "$city" demo "$resolved" | awk -F '\t' '$4 == "" || $5 == "" { print $1 }')"
+
 cat >> "$city/city.toml" <<'PATCH'
 [[patches.agent]]
 dir = "demo"
 name = "bulletfarm.implementer"
 option_defaults = { model = "cheap" }
+
+[[patches.agent]]
+dir = "demo"
+name = "bulletfarm.tester"
+option_defaults = { effort = "low" }
 PATCH
 resolved="$(config)" || exit 1
 t_eq 'city config sets the tier for the whole Hand role' cheap "$(tier implementer)"
 t_eq 'another role keeps its tier' strong "$(tier architect)"
+t_eq 'the moved Hand takes the cheap effort' medium/ "$(effort_of implementer)"
+t_eq 'a city patch overrides one role effort' low/low "$(effort_of tester)"
+t_eq 'the overridden role keeps its tier' standard "$(tier tester)"
+t_eq 'another role keeps its effort' high/ "$(effort_of solo)"
 
 # The scratch city's file store runs the native control loop without a
 # controller daemon, durable bead server, or model session.

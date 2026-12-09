@@ -1,22 +1,34 @@
-# Bullet Farm harnesses and model tiers.
+# Bullet Farm harnesses, model tiers and reasoning effort.
 #
 # THE ONE PLACE where a model id is written. Agents name a tier (strong,
 # standard, cheap) in option_defaults.model; this file maps each tier to a
-# concrete model for each harness. When a provider ships a new model, change
-# the id here and nothing else.
+# concrete model and a reasoning effort for each harness. When a provider
+# ships a new model, change the id here and nothing else.
+#
+# Effort is part of the tier: each tier's flag_args carry it next to the
+# model, so every agent session starts with an explicit effort and the
+# operator's own harness settings (Claude Code's effortLevel, Codex's
+# model_reasoning_effort in config.toml) never apply to it. Defaults: strong
+# high, standard high, cheap medium. A role that needs another effort than
+# its tier names it in option_defaults.effort; see "Per-role effort" at the
+# end of this file.
 #
 # This file is copied into every new city by city/create.sh and included from
 # its city.toml, so each city can choose its own models. `gc bulletfarm
 # preflight` (lib/tiers.sh) refuses a file that does not map every tier for
-# every harness, and refuses an agent that names anything but a tier.
+# every harness to a model and an effort, and refuses an agent that names
+# anything but a tier.
 #
 # How it works in gc: each harness keeps its built-in settings (base =
-# "builtin:<name>") and only the "model" option is replaced. The first entry
-# with omit = true drops the built-in model list; the second declares the
-# tiers as the only choices. With no flag_template the option is closed: a
-# value that is not a tier renders no --model flag at all. gc 1.5.1 does not
-# report that at config load (`gc config show --validate` passes), which is
-# why preflight checks it.
+# "builtin:<name>") and only the "model" and "effort" options are replaced.
+# The entries with omit = true drop the built-in ones (and the built-in
+# effort default: max for Claude Code, xhigh for Codex). The model option then
+# declares the tiers as the only choices. With no flag_template the option is
+# closed: a value that is not a tier renders no --model flag at all. gc 1.5.1
+# does not report that at config load (`gc config show --validate` passes),
+# which is why preflight checks it. The effort option is a per-role override
+# with no default, declared after the model option: gc renders options in
+# declaration order, and both harnesses take the last effort they are given.
 
 # --- Claude Code -----------------------------------------------------------
 [providers.claude]
@@ -25,6 +37,10 @@ options_schema_merge = "by_key"
 # Unattended runs: an agent in a worktree must never stop on a permission
 # prompt. The run's worktree is the isolation boundary.
 option_defaults = { permission_mode = "unrestricted" }
+# gc copies CLAUDE_CODE_EFFORT_LEVEL from its own environment into every
+# session, and Claude Code lets that variable beat --effort. Pinned empty here,
+# it is ignored and the tier's --effort applies.
+env = { CLAUDE_CODE_EFFORT_LEVEL = "" }
 # gc names a tier for the short title-generation call.
 title_model = "cheap"
 
@@ -32,6 +48,14 @@ title_model = "cheap"
 key = "model"
 omit = true
 label = "Model"
+type = "select"
+default = ""
+choices = []
+
+[[providers.claude.options_schema]]
+key = "effort"
+omit = true
+label = "Effort"
 type = "select"
 default = ""
 choices = []
@@ -46,9 +70,24 @@ type = "select"
 # written there is silently ignored.
 default = "standard"
 choices = [
-  { value = "strong", label = "Strong", flag_args = ["--model", "claude-fable-5-2"] },
-  { value = "standard", label = "Standard", flag_args = ["--model", "claude-opus-5-5"] },
-  { value = "cheap", label = "Cheap", flag_args = ["--model", "claude-sonnet-5-5"] },
+  { value = "strong", label = "Strong", flag_args = ["--model", "claude-fable-5-2", "--effort", "high"] },
+  { value = "standard", label = "Standard", flag_args = ["--model", "claude-opus-5-5", "--effort", "high"] },
+  { value = "cheap", label = "Cheap", flag_args = ["--model", "claude-sonnet-5-5", "--effort", "medium"] },
+]
+
+[[providers.claude.options_schema]]
+key = "effort"
+label = "Effort override"
+type = "select"
+# No default: a role without option_defaults.effort keeps its tier's effort.
+default = ""
+choices = [
+  { value = "", label = "Tier effort" },
+  { value = "low", label = "Low", flag_args = ["--effort", "low"] },
+  { value = "medium", label = "Medium", flag_args = ["--effort", "medium"] },
+  { value = "high", label = "High", flag_args = ["--effort", "high"] },
+  { value = "xhigh", label = "Extra high", flag_args = ["--effort", "xhigh"] },
+  { value = "max", label = "Max", flag_args = ["--effort", "max"] },
 ]
 
 # --- Codex CLI -------------------------------------------------------------
@@ -71,6 +110,14 @@ default = ""
 choices = []
 
 [[providers.codex.options_schema]]
+key = "effort"
+omit = true
+label = "Effort"
+type = "select"
+default = ""
+choices = []
+
+[[providers.codex.options_schema]]
 key = "model"
 label = "Model tier"
 type = "select"
@@ -80,7 +127,34 @@ type = "select"
 # written there is silently ignored.
 default = "standard"
 choices = [
-  { value = "strong", label = "Strong", flag_args = ["--model", "gpt-5.6-sol"] },
-  { value = "standard", label = "Standard", flag_args = ["--model", "gpt-5.6-terra"] },
-  { value = "cheap", label = "Cheap", flag_args = ["--model", "gpt-5.6-luna"] },
+  { value = "strong", label = "Strong", flag_args = ["--model", "gpt-5.6-sol", "-c", "model_reasoning_effort=high"] },
+  { value = "standard", label = "Standard", flag_args = ["--model", "gpt-5.6-terra", "-c", "model_reasoning_effort=high"] },
+  { value = "cheap", label = "Cheap", flag_args = ["--model", "gpt-5.6-luna", "-c", "model_reasoning_effort=medium"] },
 ]
+
+[[providers.codex.options_schema]]
+key = "effort"
+label = "Effort override"
+type = "select"
+# No default: a role without option_defaults.effort keeps its tier's effort.
+default = ""
+choices = [
+  { value = "", label = "Tier effort" },
+  { value = "low", label = "Low", flag_args = ["-c", "model_reasoning_effort=low"] },
+  { value = "medium", label = "Medium", flag_args = ["-c", "model_reasoning_effort=medium"] },
+  { value = "high", label = "High", flag_args = ["-c", "model_reasoning_effort=high"] },
+  { value = "xhigh", label = "Extra high", flag_args = ["-c", "model_reasoning_effort=xhigh"] },
+  { value = "max", label = "Max", flag_args = ["-c", "model_reasoning_effort=max"] },
+]
+
+# --- Per-role effort ---------------------------------------------------------
+# A role whose work needs another effort than its tier sets it here, for
+# every harness at once. Uncomment and name the rig and the role; for example
+# a lighter Tester on the `example` rig:
+#
+# [[patches.agent]]
+# dir = "example"
+# name = "bulletfarm.tester"
+# option_defaults = { effort = "medium" }
+#
+# `gc bulletfarm preflight` lists the model and effort every role starts with.

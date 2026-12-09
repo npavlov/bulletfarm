@@ -7,16 +7,19 @@
 #   2  preflight could not run: bad usage, or the city cannot be found
 #
 # Checks: gc and bd versions; the tier table and the agents' tiers; the
-# default harness CLI and Claude authentication; rig binding; .beads/ not
-# tracked by the rig's git; reachable, durability-pinned bead stores; a
-# confirmed project profile; a writable worktree base; the rig's forge
+# default harness CLI and Claude authentication; rig binding; the model and
+# effort every role starts with (one "role" line each, then the effort
+# check); .beads/ not tracked by the rig's git; reachable, durability-pinned
+# bead stores; a confirmed project profile; a writable worktree base; the
+# rig's forge
 # repository (forge-repo); the city's forge env file when present
 # (forge-env); and, in the environment gc gives a gate (HOME is the city, no
 # terminal, none of this shell's variables), the forge CLI login (forge) and
 # a dry-run push of the rig's HEAD to origin (forge-push).
 #
 # Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
-# {"city", "ready", "checks": [{"name", "ok", "detail"}]}); see docs/cli.md.
+# {"city", "ready", "checks": [{"name", "ok", "detail"}], "roles": [{"role",
+# "harness", "tier", "model", "effort", "override"}]}); see docs/cli.md.
 # --setup leaves out the project profile check, for setup's own preflight
 # (the profile is confirmed after the scout drafts it), and the push check
 # while the rig has no commit yet.
@@ -35,7 +38,7 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" -eq 1 ]; then
-  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 SETUP=0
@@ -141,6 +144,51 @@ else
   fail rig "$(sed 's/^bulletfarm: //' "$errf" | tr '\n' ';')"
 fi
 rm -f "$errf"
+
+# --- model and effort per role --------------------------------------------------
+# What a new session of each role starts with, resolved the way gc launches it
+# (city patches included), so the operator sees what every agent runs on
+# before a run spends a token.
+ROLES_JSON=""
+check_roles() {
+  local rig="" config table role harness tier model effort override missing="" claude=0 file level
+  [ "$RIG_OK" -eq 1 ] && rig="$BF_RIG_NAME"
+  config="$("$GC" --city "$CITY_DIR" config show --json 2>/dev/null)" || config=""
+  table="$(bf_role_table "$PACK_DIR" "$CITY_DIR" "$rig" "$config")"
+  while IFS="$(printf '\t')" read -r role harness tier model effort override; do
+    [ -n "$role" ] || continue
+    [ "$harness" = claude ] && claude=1
+    if [ -z "$model" ] || ! bf_effort_valid "$effort"; then
+      missing="${missing:+$missing, }$role"
+    fi
+    if [ "$BF_JSON" -eq 1 ]; then
+      ROLES_JSON="${ROLES_JSON:+$ROLES_JSON,}{\"role\":$(bf_json_str "$role"),\"harness\":$(bf_json_str "$harness"),\"tier\":$(bf_json_str "$tier"),\"model\":$(bf_json_str "$model"),\"effort\":$(bf_json_str "$effort"),\"override\":$(bf_json_bool "$([ -n "$override" ] && echo 1 || echo 0)")}"
+    else
+      printf 'role  %-24s %-6s %-8s %-18s effort %s%s\n' "$role" "${harness:--}" "${tier:--}" "${model:--}" "${effort:--}" \
+        "$([ -n "$override" ] && printf ' (role override)')"
+    fi
+  done <<EOF
+$table
+EOF
+  if [ -n "$missing" ]; then
+    fail effort "no model or no effort ($BF_EFFORTS) for: $missing; map every tier to a model and an effort in $CITY_DIR/providers.toml"
+    return
+  fi
+  # A settings env applies inside Claude Code and beats --effort.
+  if [ "$claude" -eq 1 ]; then
+    file="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+    level="$(bf_claude_effort_env "$file")"
+    if [ -n "$level" ]; then
+      fail effort "$file sets env.CLAUDE_CODE_EFFORT_LEVEL=$level, which Claude Code applies over --effort, so every Claude Code agent would run at $level; remove it from that file"
+      return
+    fi
+  fi
+  # One summary for readers without the role lines (--json, the panel).
+  pass effort "every role starts with an explicit model and effort, not the operator's settings: $(printf '%s\n' "$table" \
+    | awk -F '\t' 'NF { k = $4 " " $5 ($6 != "" ? " (" $1 ")" : ""); if (!(k in n)) o[++c] = k; n[k]++ }
+        END { for (i = 1; i <= c; i++) printf "%s%s x%d", (i > 1 ? ", " : ""), o[i], n[o[i]] }')"
+}
+check_roles
 
 # gc rewrites the rig store's files in <rig>/.beads: git must not track them.
 if [ "$RIG_OK" -eq 1 ]; then
@@ -305,8 +353,8 @@ fi
 READY=0
 [ "$FAILED" -eq 0 ] && READY=1
 if [ "$BF_JSON" -eq 1 ]; then
-  printf '{"city":%s,"ready":%s,"checks":[%s]}\n' \
-    "$(bf_json_str "$CITY_DIR")" "$(bf_json_bool "$READY")" "$CHECKS_JSON"
+  printf '{"city":%s,"ready":%s,"checks":[%s],"roles":[%s]}\n' \
+    "$(bf_json_str "$CITY_DIR")" "$(bf_json_bool "$READY")" "$CHECKS_JSON" "$ROLES_JSON"
 elif [ "$READY" -eq 1 ]; then
   printf 'preflight: ready\n'
 else

@@ -59,7 +59,7 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
   t_contains "solo is a rig agent" 'name = "solo"' "$show"
   t_contains "integrator is a rig agent" 'name = "integrator"' "$show"
   t_contains "agents are stamped with the rig" 'dir = "Widget-Shop"' "$show"
-  t_contains "tier flag rendered for codex" 'flag_args = ["--model", "gpt-5.6-luna"]' "$show"
+  t_contains "tier flag rendered for codex" 'flag_args = ["--model", "gpt-5.6-luna", "-c", "model_reasoning_effort=medium"]' "$show"
   t_not_contains "no duplicate import of the pack" "rigs.imports" "$show"
   t_status "commands discovered" 0 gc --city "$C" bulletfarm --help
   t_contains "preflight is a verb" "preflight" "$T_OUT"

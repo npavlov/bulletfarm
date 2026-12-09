@@ -7,7 +7,10 @@ reviewers and the setup scout are other tracks and are not covered here.
 Ground rules this follows (see `AGENTS.md`):
 
 - An agent names a **tier**, never a model; the city's `providers.toml` maps
-  `strong`, `standard` and `cheap` to models per harness.
+  `strong`, `standard` and `cheap` to models per harness, each with its
+  reasoning effort (high, high, medium). A role that needs another effort
+  sets `option_defaults.effort`; the operator's own effort settings never
+  apply. `bulletfarm preflight` lists each role's model and effort.
 - The tier is **fixed per role**. Every formula step routes to one known agent,
   and that agent's tier decides the model. Nothing in a design, a unit or a
   receipt names a tier or a model.

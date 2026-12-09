@@ -1,14 +1,23 @@
 # shellcheck shell=bash
-# lib/tiers.sh — model tiers and harnesses.
+# lib/tiers.sh — model tiers, reasoning effort and harnesses.
 #
-# Agents name a tier, never a model. The tier -> model table is the city's
-# providers.toml (template: city/providers.toml). This library is the check
-# that keeps both sides honest:
+# Agents name a tier, never a model. The tier -> model and effort table is the
+# city's providers.toml (template: city/providers.toml). This library is the
+# check that keeps both sides honest:
 #
 #   bf_tier_valid TIER            true for strong | standard | cheap
+#   bf_effort_valid LEVEL         true for low | medium | high | xhigh | max
 #   bf_harness_valid NAME         true for claude | codex
-#   bf_check_providers FILE       every harness maps exactly the tiers
-#   bf_check_agent_tiers PACKDIR  every agent names a known tier
+#   bf_check_providers FILE       every harness maps exactly the tiers, each
+#                                 to a model and an effort
+#   bf_check_agent_tiers PACKDIR  every agent names a known tier (and a known
+#                                 effort when it overrides its tier's)
+#   bf_tier_model FILE H TIER     the model id a tier starts on harness H
+#   bf_tier_effort FILE H TIER    the effort a tier starts with on harness H
+#   bf_role_table PACK CITY RIG [CONFIG_JSON]
+#                                 the model and effort every role starts with
+#   bf_claude_effort_env FILE     the CLAUDE_CODE_EFFORT_LEVEL a Claude Code
+#                                 settings file sets in its env, if any
 #   bf_harness_command FILE NAME  the program that starts a harness by hand
 #
 # Checks print one line per problem on stderr and return 1 if there was any.
@@ -21,6 +30,8 @@ BF_TIERS_SH=1
 
 BF_TIERS="strong standard cheap"
 BF_HARNESSES="claude codex"
+# gc's effort vocabulary; both harnesses accept every level.
+BF_EFFORTS="low medium high xhigh max"
 
 _bf_in_list() {
   # _bf_in_list WORD LIST...
@@ -33,12 +44,14 @@ _bf_in_list() {
 bf_tier_valid() { [ -n "${1:-}" ] && _bf_in_list "$1" $BF_TIERS; }
 # shellcheck disable=SC2086
 bf_harness_valid() { [ -n "${1:-}" ] && _bf_in_list "$1" $BF_HARNESSES; }
+# shellcheck disable=SC2086
+bf_effort_valid() { [ -n "${1:-}" ] && _bf_in_list "$1" $BF_EFFORTS; }
 
-# _bf_model_choices FILE HARNESS — print "value<TAB>flag_args" for each choice
-# of the model option of [providers.HARNESS], skipping the omit = true entry
-# that only removes the built-in list.
-_bf_model_choices() {
-  awk -v h="$2" '
+# _bf_option_choices FILE HARNESS KEY — print "value<TAB>flag_args" for each
+# choice of the KEY option of [providers.HARNESS], skipping the omit = true
+# entry that only removes the built-in one.
+_bf_option_choices() {
+  awk -v h="$2" -v k="$3" '
     function flush() {
       if (inopt && iskey && !omit) printf "%s", buf
       inopt = 0; iskey = 0; omit = 0; buf = ""
@@ -49,7 +62,7 @@ _bf_model_choices() {
       if (line == "[[providers." h ".options_schema]]") inopt = 1
       next
     }
-    inopt && /^[[:space:]]*key[[:space:]]*=[[:space:]]*"model"/ { iskey = 1; next }
+    inopt && $0 ~ "^[[:space:]]*key[[:space:]]*=[[:space:]]*\"" k "\"" { iskey = 1; next }
     inopt && /^[[:space:]]*omit[[:space:]]*=[[:space:]]*true/   { omit = 1; next }
     inopt && /value[[:space:]]*=/ {
       v = $0; sub(/.*value[[:space:]]*=[[:space:]]*"/, "", v); sub(/".*/, "", v)
@@ -62,16 +75,75 @@ _bf_model_choices() {
   ' "$1"
 }
 
-# _bf_provider_default_model FILE HARNESS — option_defaults.model of
-# [providers.HARNESS] (inline-table form), empty when unset.
-_bf_provider_default_model() {
+# _bf_model_choices FILE HARNESS — the tier choices of the model option.
+_bf_model_choices() { _bf_option_choices "$1" "$2" model; }
+
+# _bf_option_entries FILE HARNESS — one line per options_schema entry of
+# [providers.HARNESS], in declaration order: "key<TAB>omit<TAB>default",
+# omit being 1 for an omit = true entry and 0 otherwise.
+_bf_option_entries() {
   awk -v h="$2" '
+    function flush() { if (inopt) printf "%s\t%d\t%s\n", key, omit, d; inopt = 0; key = ""; omit = 0; d = "" }
+    /^[[:space:]]*\[/ {
+      flush()
+      line = $0; gsub(/[[:space:]]/, "", line)
+      if (line == "[[providers." h ".options_schema]]") inopt = 1
+      next
+    }
+    inopt && /^[[:space:]]*key[[:space:]]*=/ { key = $0; sub(/^[^"]*"/, "", key); sub(/".*$/, "", key); next }
+    inopt && /^[[:space:]]*omit[[:space:]]*=[[:space:]]*true/ { omit = 1; next }
+    inopt && /^[[:space:]]*default[[:space:]]*=/ { d = $0; sub(/^[^"]*"/, "", d); sub(/".*$/, "", d); next }
+    END { flush() }
+  ' "$1"
+}
+
+# _bf_flag_words FLAG_ARGS — the words of a TOML string array, one per line.
+_bf_flag_words() {
+  printf '%s\n' "$1" | sed 's/^[[:space:]]*\[//; s/\][[:space:]]*$//' | tr ',' '\n' \
+    | sed 's/^[[:space:]]*"//; s/"[[:space:]]*$//' | grep -v '^[[:space:]]*$' || true
+}
+
+# _bf_flag_model FLAG_ARGS — the id after --model.
+_bf_flag_model() { _bf_flag_words "$1" | awk 'prev == "--model" { print; exit } { prev = $0 }'; }
+
+# _bf_flag_efforts HARNESS FLAG_ARGS — every effort level the arguments set,
+# one per line, in the form HARNESS takes it: Claude Code `--effort LEVEL`,
+# Codex `-c model_reasoning_effort=LEVEL`.
+_bf_flag_efforts() {
+  _bf_flag_words "$2" | awk -v h="$1" '
+    h == "claude" && prev == "--effort" { print }
+    h == "codex" && prev == "-c" && /^model_reasoning_effort=/ { v = $0; sub(/^model_reasoning_effort=/, "", v); gsub(/"/, "", v); print v }
+    { prev = $0 }'
+}
+
+# _bf_effort_flag HARNESS — how the harness is given an effort, for messages.
+_bf_effort_flag() {
+  case "$1" in
+    codex) printf '%s' '-c model_reasoning_effort=<level>' ;;
+    *) printf '%s' '--effort <level>' ;;
+  esac
+}
+
+# bf_tier_model FILE HARNESS TIER / bf_tier_effort FILE HARNESS TIER — what
+# the tier's flag_args start a session with; empty when the file sets none.
+bf_tier_model() {
+  _bf_flag_model "$(_bf_model_choices "$1" "$2" | awk -F '\t' -v t="$3" '$1 == t { print $2; exit }')"
+}
+bf_tier_effort() {
+  _bf_flag_efforts "$2" "$(_bf_model_choices "$1" "$2" | awk -F '\t' -v t="$3" '$1 == t { print $2; exit }')" | tail -n 1
+}
+
+# _bf_provider_default FILE HARNESS KEY — option_defaults.KEY of
+# [providers.HARNESS] (inline-table form), empty when unset.
+_bf_provider_default() {
+  awk -v h="$2" -v k="$3" '
     /^[[:space:]]*\[/ { line = $0; gsub(/[[:space:]]/, "", line); inblock = (line == "[providers." h "]"); next }
-    inblock && /^[[:space:]]*option_defaults[[:space:]]*=/ && match($0, /model[[:space:]]*=[[:space:]]*"[^"]*"/) {
+    inblock && /^[[:space:]]*option_defaults[[:space:]]*=/ && match($0, "[{,[:space:]]" k "[[:space:]]*=[[:space:]]*\"[^\"]*\"") {
       m = substr($0, RSTART, RLENGTH); sub(/^[^"]*"/, "", m); sub(/"$/, "", m); print m; exit
     }
   ' "$1"
 }
+_bf_provider_default_model() { _bf_provider_default "$1" "$2" model; }
 
 # _bf_model_option_default FILE HARNESS — the `default` of the tier model
 # option (the entry without omit = true), empty when unset.
@@ -135,29 +207,121 @@ bf_check_providers() {
       bf_err "$file: [providers.$h] option_defaults.model ('$v') is ignored by gc; set the model option's default instead"
       bad=1
     fi
+    _bf_check_efforts "$file" "$h" || bad=1
   done
   return $bad
 }
 
-# _bf_agent_model FILE — print the option_defaults.model of one agent.toml,
+# _bf_check_efforts FILE HARNESS — every tier starts with exactly one valid
+# effort; gc's built-in effort option is omitted (its default would apply
+# to every tier) and replaced by a per-role override with no default that is
+# declared after the model option, so that its flag comes last.
+_bf_check_efforts() {
+  local file="$1" h="$2" bad=0 t args efforts n v entries
+  for t in $BF_TIERS; do
+    args="$(_bf_model_choices "$file" "$h" | awk -F '\t' -v t="$t" '$1 == t { print $2; exit }')"
+    [ -n "$args" ] || continue  # a missing tier is reported above
+    efforts="$(_bf_flag_efforts "$h" "$args")"
+    n="$(printf '%s' "$efforts" | grep -c . || true)"
+    if [ "$n" -ne 1 ]; then
+      bf_err "$file: [providers.$h] tier '$t' must set exactly one effort in its flag_args ($(_bf_effort_flag "$h"), one of: $BF_EFFORTS)"
+      bad=1
+    elif ! bf_effort_valid "$efforts"; then
+      bf_err "$file: [providers.$h] tier '$t' effort '$efforts' is not one of: $BF_EFFORTS"
+      bad=1
+    fi
+  done
+  entries="$(_bf_option_entries "$file" "$h")"
+  if ! printf '%s\n' "$entries" | awk -F '\t' '$1 == "effort" && $2 == 1 { f = 1 } END { exit !f }'; then
+    bf_err "$file: [providers.$h] has no omit = true entry for the effort option; gc's built-in effort default would replace the tiers' effort"
+    bad=1
+  fi
+  if ! printf '%s\n' "$entries" | awk -F '\t' '
+      $1 == "model" && $2 == 0 { m = NR }
+      $1 == "effort" && $2 == 0 { e = NR }
+      END { exit !(m && e && e > m) }'; then
+    bf_err "$file: [providers.$h] the effort override option must be declared after the model option, so that a role's effort comes after its tier's"
+    bad=1
+  fi
+  v="$(printf '%s\n' "$entries" | awk -F '\t' '$1 == "effort" && $2 == 0 { print $3; exit }')"
+  if [ -n "$v" ]; then
+    bf_err "$file: [providers.$h] the effort option's default '$v' would override every tier's effort; leave it empty"
+    bad=1
+  fi
+  while IFS="$(printf '\t')" read -r v args; do
+    [ -n "$v" ] || continue
+    if ! bf_effort_valid "$v"; then
+      bf_err "$file: [providers.$h] effort choice '$v' is not one of: $BF_EFFORTS"
+      bad=1
+    elif [ "$(_bf_flag_efforts "$h" "$args")" != "$v" ]; then
+      bf_err "$file: [providers.$h] effort choice '$v' must render $(_bf_effort_flag "$h" | sed "s/<level>/$v/")"
+      bad=1
+    fi
+  done <<EOF
+$(_bf_option_choices "$file" "$h" effort)
+EOF
+  # gc renders nothing for a value a closed option lacks, so a role naming a
+  # missing level would silently keep its tier's effort: offer every level.
+  for v in $BF_EFFORTS; do
+    if ! _bf_option_choices "$file" "$h" effort | cut -f1 | grep -qx "$v"; then
+      bf_err "$file: [providers.$h] the effort override option has no choice '$v'"
+      bad=1
+    fi
+  done
+  v="$(_bf_provider_default "$file" "$h" effort)"
+  if [ -n "$v" ]; then
+    bf_err "$file: [providers.$h] option_defaults.effort ('$v') is ignored by gc; set the effort in each tier's flag_args"
+    bad=1
+  fi
+  # gc copies CLAUDE_CODE_EFFORT_LEVEL from its own environment into every
+  # session, and Claude Code prefers it to --effort: the provider pins it empty.
+  if [ "$h" = claude ] && [ "$(_bf_provider_env "$file" "$h" CLAUDE_CODE_EFFORT_LEVEL)" != "set:" ]; then
+    bf_err "$file: [providers.$h] must pin env CLAUDE_CODE_EFFORT_LEVEL = \"\"; an inherited value would override every tier's effort"
+    bad=1
+  fi
+  return $bad
+}
+
+# _bf_provider_env FILE HARNESS KEY — "set:VALUE" when [providers.HARNESS]
+# sets env KEY (inline env = { ... } or a [providers.HARNESS.env] table), else
+# nothing.
+_bf_provider_env() {
+  awk -v h="$2" -v k="$3" '
+    function emit(s,   m) {
+      if (match(s, "(^|[{,[:space:]])" k "[[:space:]]*=[[:space:]]*\"[^\"]*\"")) {
+        m = substr(s, RSTART, RLENGTH); sub(/^[^"]*"/, "", m); sub(/"$/, "", m)
+        print "set:" m; exit
+      }
+    }
+    /^[[:space:]]*\[/ {
+      line = $0; gsub(/[[:space:]]/, "", line)
+      inblock = (line == "[providers." h "]"); intable = (line == "[providers." h ".env]"); next
+    }
+    inblock && /^[[:space:]]*env[[:space:]]*=/ { s = $0; sub(/^[^=]*=/, "", s); emit(s) }
+    intable { emit($0) }
+  ' "$1"
+}
+
+# _bf_agent_option FILE KEY — print option_defaults.KEY of one agent.toml,
 # inline-table or [option_defaults] form. Empty when unset.
-_bf_agent_model() {
-  awk '
+_bf_agent_option() {
+  awk -v k="$2" '
     /^[[:space:]]*option_defaults[[:space:]]*=/ {
-      if (match($0, /model[[:space:]]*=[[:space:]]*"[^"]*"/)) {
+      if (match($0, "[{,[:space:]]" k "[[:space:]]*=[[:space:]]*\"[^\"]*\"")) {
         m = substr($0, RSTART, RLENGTH); sub(/^[^"]*"/, "", m); sub(/"$/, "", m)
         print m; exit
       }
     }
     /^[[:space:]]*\[/ { intable = ($0 ~ /^[[:space:]]*\[option_defaults\][[:space:]]*$/); next }
-    intable && /^[[:space:]]*model[[:space:]]*=/ {
+    intable && $0 ~ "^[[:space:]]*" k "[[:space:]]*=" {
       m = $0; sub(/^[^"]*"/, "", m); sub(/".*$/, "", m); print m; exit
     }
   ' "$1"
 }
+_bf_agent_model() { _bf_agent_option "$1" model; }
 
 bf_check_agent_tiers() {
-  local pack="$1" bad=0 f role model found=0
+  local pack="$1" bad=0 f role model effort found=0
   for f in "$pack"/agents/*/agent.toml; do
     [ -f "$f" ] || continue
     found=1
@@ -170,12 +334,69 @@ bf_check_agent_tiers() {
       bf_err "agent '$role': model '$model' is not a tier ($BF_TIERS); agents name tiers, never models"
       bad=1
     fi
+    # Optional: a role that needs another effort than its tier's.
+    effort="$(_bf_agent_option "$f" effort)"
+    if [ -n "$effort" ] && ! bf_effort_valid "$effort"; then
+      bf_err "agent '$role': effort '$effort' is not one of: $BF_EFFORTS"
+      bad=1
+    fi
   done
   if [ "$found" -eq 0 ]; then
     bf_err "no agents found under $pack/agents"
     return 1
   fi
   return $bad
+}
+
+# bf_role_table PACK CITY RIG [CONFIG_JSON] — one line per pack role:
+# "role<TAB>harness<TAB>tier<TAB>model<TAB>effort<TAB>override", the model and
+# effort a new session of the role starts with. override is the role's own
+# effort when it replaces its tier's, else empty. CONFIG_JSON is the output of
+# `gc config show --json`, which includes the city's patches; without it (or
+# when it does not list the rig's roles) the pack's agent.toml files and the
+# default harness are read instead. A value that cannot be resolved is empty.
+bf_role_table() {
+  local pack="$1" city="$2" rig="$3" config="${4:-}" providers="$2/providers.toml"
+  local workspace f role resolved harness tier effort override model rows=""
+  workspace="$(bf_city_harness "$city" 2>/dev/null)"
+  if [ -n "$config" ]; then
+    rows="$(printf '%s' "$config" | jq -r --arg rig "$rig" '
+      (.config.Workspace.Provider // "") as $ws
+      | .config.Agents[]? | select(.Dir == $rig)
+      | [.Name, ((.Provider // "") | if . == "" then $ws else . end),
+         (.OptionDefaults.model // ""), (.OptionDefaults.effort // "")] | @tsv' 2>/dev/null)" || rows=""
+  fi
+  for f in "$pack"/agents/*/agent.toml; do
+    [ -f "$f" ] || continue
+    role="$(basename "$(dirname "$f")")"
+    resolved="$(printf '%s\n' "$rows" | awk -F '\t' -v r="$role" '$1 == r { print; exit }')"
+    if [ -n "$resolved" ]; then
+      harness="$(printf '%s' "$resolved" | cut -f2)"
+      tier="$(printf '%s' "$resolved" | cut -f3)"
+      override="$(printf '%s' "$resolved" | cut -f4)"
+    else
+      harness="$workspace"
+      tier="$(_bf_agent_model "$f")"
+      override="$(_bf_agent_option "$f" effort)"
+    fi
+    [ -n "$tier" ] || tier="$(_bf_model_option_default "$providers" "$harness" 2>/dev/null)"
+    model=""; effort=""
+    if bf_harness_valid "$harness" && bf_tier_valid "$tier" && [ -f "$providers" ]; then
+      model="$(bf_tier_model "$providers" "$harness" "$tier")"
+      effort="$(bf_tier_effort "$providers" "$harness" "$tier")"
+    fi
+    [ -z "$override" ] || effort="$override"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$role" "$harness" "$tier" "$model" "$effort" "$override"
+  done
+}
+
+# bf_claude_effort_env FILE — the non-empty CLAUDE_CODE_EFFORT_LEVEL that a
+# Claude Code settings file sets under "env". Claude Code applies a settings
+# env to its own process, and that variable beats --effort, so a value in the
+# operator's user settings would override the city's effort for every agent.
+bf_claude_effort_env() {
+  [ -f "$1" ] || return 0
+  jq -r '(.env // {}) | .CLAUDE_CODE_EFFORT_LEVEL // empty | strings' "$1" 2>/dev/null || true
 }
 
 # bf_city_harness CITY — the workspace provider selected at setup.
