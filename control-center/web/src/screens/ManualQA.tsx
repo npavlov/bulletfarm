@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { problem, type Problem } from "../api/client";
+import { useResource } from "../api/resource";
 import type { components } from "../api/schema";
 import {
   Banner, Button, ConfirmDialog, DataTable, EmptyState, KeyValue, Link, Loader, Mono, Panel, Pill, Stack, Text, useToast,
 } from "../design-system";
 import { postJson, runPath, runRequest } from "./runApi";
+import { runEvents } from "./runFeed";
 import { criterionWords, humanize, qaStateWords, shortSha } from "./runWords";
 
 type Report = components["schemas"]["ManualQAReport"];
@@ -134,34 +136,23 @@ export function QAReportDetail({ report }: { report: Report }) {
 
 /** AI Manual QA of a finished feature: its reports, start and send failures to rework. The QA tab. */
 export function ManualQA({ run, title = run, onRework }: { run: string; title?: string; onRework?(): void }) {
-  const [reports, setReports] = useState<Report[]>();
-  const [error, setError] = useState<Problem>();
+  // A QA run is a run: its reports change when a run changes on the event
+  // stream, with the slow safety-net poll (every 15 s while the stream is down).
+  const history = useResource<History>(runPath(run, "qa"), { failure: "Could not read the QA reports.", events: runEvents });
+  const reports = history.data?.reports;
+  const error = history.error ? problem(history.error, "Could not read the QA reports.") : undefined;
   const [starting, setStarting] = useState(false);
   const [reworking, setReworking] = useState<Report>();
   const [selectedId, setSelectedId] = useState("");
-  const [revision, setRevision] = useState(0);
   const active = reports?.some(r => r.state === "running" || r.state === "preparing");
-
-  useEffect(() => {
-    const controller = new AbortController();
-    runRequest<History>(runPath(run, "qa"), { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) { setReports(data.reports); setError(undefined); } })
-      .catch((e: Error) => { if (!controller.signal.aborted && e.name !== "AbortError") setError(problem(e, "Could not read the QA reports.")); });
-    return () => controller.abort();
-  }, [run, revision]);
-
-  // While a QA run is in motion, follow it.
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => { if (!document.hidden) setRevision(v => v + 1); }, 15_000);
-    return () => window.clearInterval(timer);
-  }, [active]);
 
   const selected = reports?.find(r => r.qaRunId === selectedId) ?? reports?.[0];
   const failed = selected?.criteria?.some(c => c.result === "fail");
   return <Panel title="AI Manual QA" actions={<Button size="sm" disabled={!reports || active} onClick={() => setStarting(true)}>Start AI Manual QA…</Button>}>
     <Stack>
-      {error && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry</Button>}>{error.message}</Banner>}
+      {error && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={history.refresh}>Retry</Button>}>
+        {reports ? "Showing the reports as last read. " : ""}{error.message}
+      </Banner>}
       {!reports && !error && <Loader label="Reading QA reports" />}
       {reports && reports.length === 0 && <EmptyState title="No QA reports" headingLevel={3}>
         Start AI Manual QA to have an agent exercise the published draft against the spec's acceptance criteria.
@@ -185,7 +176,7 @@ export function ManualQA({ run, title = run, onRework }: { run: string; title?: 
         {failed && <Button onClick={() => setReworking(selected)}>Send failed criteria to rework…</Button>}
       </>}
     </Stack>
-    {starting && <StartManualQADialog run={run} title={title} onClose={() => setStarting(false)} onStarted={() => setRevision(v => v + 1)} />}
+    {starting && <StartManualQADialog run={run} title={title} onClose={() => setStarting(false)} onStarted={history.refresh} />}
     {reworking && <QAReworkDialog report={reworking} title={title} onClose={() => setReworking(undefined)} onDone={onRework} />}
   </Panel>;
 }

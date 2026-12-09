@@ -18,6 +18,7 @@ import { PageTitleSlot } from "./screens/pageTitle";
 import { ReviewPauseBanners } from "./screens/ReviewPauseBanners";
 import { RunDetail } from "./screens/RunDetail";
 import { AutomationDetail } from "./screens/AutomationDetail";
+import { useFailingQaAutomationCount, useQuietAgentCount } from "./screens/attention";
 import { useNeedsYouCount } from "./screens/runFeed";
 import { RunsList } from "./screens/RunsList";
 import { Settings } from "./screens/Settings";
@@ -33,6 +34,16 @@ const sections = [
 ] as const;
 
 const runViews = "progress|questions|design|verification|changes|results|findings|tokens|environment|qa|feedback|terminal";
+
+/** The Automations count: paused Code Review rules and failing AI Manual QA rules, named by what they are. */
+function automationAttention(paused: number, failing: number): { count: number; countLabel: string } | undefined {
+  const count = paused + failing;
+  if (count === 0) return undefined;
+  const plural = count !== 1;
+  if (failing === 0) return { count, countLabel: plural ? "automations paused" : "automation paused" };
+  if (paused === 0) return { count, countLabel: plural ? "automations failing" : "automation failing" };
+  return { count, countLabel: "automations need attention" };
+}
 
 function decode(value: string): string {
   try { return decodeURIComponent(value); } catch { return ""; }
@@ -90,6 +101,8 @@ export function App() {
   const paused = useResource<{ orders: ReviewOrder[] }>(showcase ? "" : pausedReviewOrdersUrl,
     { failure: "Could not read paused automations.", events: ["order."] });
   const needsYou = useNeedsYouCount(!showcase);
+  const quietAgents = useQuietAgentCount(!showcase);
+  const failingQa = useFailingQaAutomationCount(!showcase);
   // A view may replace its route's title while it is shown: "Run not found".
   const [titleOverride, setTitleOverride] = useState<string>();
   const view = showcase ? { title: "Showcase", content: null } : viewOf(path, query, area);
@@ -101,12 +114,15 @@ export function App() {
   if (path === "showcase/screen") return <ExampleScreen />;
 
   const pausedOrders = paused.data?.orders?.filter(order => !order.enabled && order.pauseReason);
+  const automationCount = automationAttention(pausedOrders?.length ?? 0, failingQa ?? 0);
   // A count shows only something to act on; an unknown or zero count is left out.
   const tabs = sections.map(section => section.id === "runs" && needsYou
     ? { ...section, count: needsYou, countLabel: needsYou === 1 ? "run needs you" : "runs need you" }
-    : section.id === "automations" && pausedOrders?.length
-      ? { ...section, count: pausedOrders.length, countLabel: pausedOrders.length === 1 ? "automation paused" : "automations paused" }
-      : section);
+    : section.id === "agents" && quietAgents
+      ? { ...section, count: quietAgents, countLabel: quietAgents === 1 ? "agent needs attention" : "agents need attention" }
+      : section.id === "automations" && automationCount
+        ? { ...section, ...automationCount }
+        : section);
   // Focus moves to the new view on navigation, not when only the list's filters in the query change.
   return <ToastProvider><AppShell layout="workspace" tabs={tabs} focusKey={path} active={area || undefined} onNavigate={navigate}
     banner={<>{path !== "guzzoline/budgets" && <BudgetWarnings />}

@@ -48,22 +48,24 @@ func openRuns(f *gcexec.Fake, n int) []string {
 		f.Set(strings.Join(args, " "), "["+strings.Join(rows, ",")+"]")
 	}
 	f.Set(beadQuery+"--has-metadata-key bf.run_id --brief --skip-labels --created-after 2026-01-02T02:04:05Z", `{"issues":[`+strings.Join(units, ",")+`]}`)
+	f.Set(beadQuery+"--has-metadata-key bf.unit_id --brief --skip-labels --created-after 2026-01-02T02:04:05Z", `{"issues":[`+strings.Join(units, ",")+`]}`)
 	return ids
 }
 
 // The runs list costs the same few gc calls however many runs are open, and
 // never asks gc for convoy progress (one `gc convoy list` takes seconds).
-// Failed steps of every run's current workflow are one query, and the
-// gates that wait for the operator one more.
+// Failed steps of every run's current workflow are one query, the gates
+// that wait for the operator one more, and the unit records the stages are
+// derived from a last one.
 func TestListRunsCallsDoNotGrowWithRuns(t *testing.T) {
-	for _, tc := range []struct{ runs, calls int }{{1, 5}, {16, 5}, {50, 8}, {200, 8}} {
+	for _, tc := range []struct{ runs, calls int }{{1, 6}, {16, 6}, {50, 9}, {200, 9}} {
 		f := gcexec.NewFake()
 		openRuns(f, tc.runs)
 		runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(runs) != tc.runs || runs[0].Progress.Closed != 1 || runs[0].Progress.Total != 2 || runs[0].Kind != "feature" {
+		if len(runs) != tc.runs || runs[0].Progress.Closed != 1 || runs[0].Progress.Total != 2 || runs[0].Kind != "feature" || len(runs[0].Stages) == 0 {
 			t.Fatalf("%d runs: got %d, first %+v", tc.runs, len(runs), runs[0])
 		}
 		calls := f.Calls()

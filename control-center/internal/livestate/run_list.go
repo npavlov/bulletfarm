@@ -90,6 +90,49 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewLi
 	return outRuns, shown, nil
 }
 
+// listStages derives a listed run's stages with the run detail's own
+// derivation (runStages), from what the list has read: the root bead, the
+// convoy's members, the failed step and pending gate in its next action, and
+// the run's unit records (related, keyed bf.unit_id). Gate output, the QA
+// plan and the review report are not read, so a stage's qualifier can be
+// shorter than in the detail; its state is the same. nil for a legacy run
+// or one whose recorded metadata the detail would refuse.
+func listStages(run apigen.Run, row featureConvoy, related []runBead) []apigen.RunStage {
+	if run.Kind == "" || run.Kind == "legacy" {
+		return nil
+	}
+	root := row.runBead
+	detail := apigen.RunDetail{Run: run, NextAction: run.NextAction}
+	if row.Type == "convoy" {
+		detail.Units = row.units()
+	}
+	if gate := run.NextAction.PendingGate; gate != nil {
+		detail.Gates = []apigen.RunGate{*gate}
+	}
+	// A client without a city reads no report or plan file.
+	var metadataOnly Client
+	if metadataOnly.setTypeSpecificDetail(&detail, root) != nil {
+		return nil
+	}
+	setPlannedUnits(&detail, related, root.Meta["bf.rework_generation"])
+	setTrackUnits(&detail, related)
+	return runStages(&detail, root, related)
+}
+
+// addListStages sets the stages of the listed runs. related holds each run's
+// unit records by run id.
+func addListStages(runs []apigen.Run, shown []featureConvoy, related map[string][]runBead) {
+	rows := make(map[string]featureConvoy, len(shown))
+	for _, row := range shown {
+		rows[row.ID] = row
+	}
+	for i := range runs {
+		if row, ok := rows[runs[i].Id]; ok {
+			runs[i].Stages = listStages(runs[i], row, related[runs[i].Id])
+		}
+	}
+}
+
 func applyRunType(run *apigen.Run, row featureConvoy) {
 	meta := row.Meta
 	run.CreatedAt = row.Created

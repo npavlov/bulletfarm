@@ -1820,6 +1820,8 @@ export interface components {
             /** @description Exact published feature revision available to Manual QA. */
             publishedHead?: string;
             unitIds?: string[];
+            /** @description In the open runs list only: the run's lifecycle stages, derived as the run detail derives its `stages`, from the run bead, its unit records, its failed step and its pending gate. Each stage's state matches the detail; a detail qualifier that needs gate output or a report file is left out. Omitted for legacy runs, in the Harvest and inside a RunDetail, which carries its own `stages`. */
+            stages?: components["schemas"]["RunStage"][];
         };
         RunList: {
             runs: components["schemas"]["Run"][];
