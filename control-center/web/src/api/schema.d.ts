@@ -450,6 +450,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The city this control center is attached to and the rig it serves.
+         * @description The rig is chosen when the service starts (-rig, BULLETFARM_RIG, or the
+         *     city's only project rig) and cannot be switched while it runs;
+         *     `changeRig` says how to serve another. The city name comes from gc
+         *     when it answers, else from the city directory's name.
+         */
+        get: operations["getServiceContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rigs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the project rigs bound to the city (`bulletfarm rig list`).
+         * @description The city's own HQ store is not a project rig and is left out.
+         */
+        get: operations["listRigs"];
+        put?: never;
+        /**
+         * Bind a repository to the city with the non-interactive setup of `bulletfarm rig add --yes`.
+         * @description Runs the same setup as the CLI: checks the repository on the forge,
+         *     registers the rig with gc, records its Bullet Farm settings, runs the
+         *     setup preflight and, for a repository with commits and no project
+         *     profile, queues the setup scout (which spends tokens) to propose one.
+         *     Omitted settings take the CLI's defaults. It can take minutes; it is
+         *     not cancelled when the client goes away. A setup that fails after
+         *     registering leaves the rig bound: list the rigs to see.
+         */
+        post: operations["addRig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rigs/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Detach a rig from the city (`bulletfarm rig remove NAME`).
+         * @description Removes the city's binding and the rig's Bullet Farm settings. The
+         *     checkout, its bead store and its worktrees stay on disk. Detaching
+         *     the rig this control center serves leaves its views empty until the
+         *     service is restarted with another rig.
+         */
+        delete: operations["removeRig"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/readiness": {
         parameters: {
             query?: never;
@@ -710,6 +788,25 @@ export interface paths {
         put?: never;
         /** Run one sweep of an enabled AI Manual QA automation now. Starts QA for changes that became ready for review and spends tokens. */
         post: operations["sweepQaOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/qa-orders/{name}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dry run of an AI Manual QA automation, saved or given as unsaved settings: which open changes its next check would start QA on, and why it would skip the rest. Starts nothing, records nothing, writes nothing to the forge and spends no tokens. */
+        post: operations["verifyQaOrder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1626,6 +1723,71 @@ export interface components {
             /** Format: date-time */
             lastBackupAt?: string;
         };
+        ServiceContext: {
+            /** @description The city's name as gc reports it, else its directory's name. */
+            cityName: string;
+            /** @description The city directory on the host. */
+            cityPath: string;
+            /** @description The rig whose runs the panel shows. Absent when none is selected. */
+            rig?: string;
+            /**
+             * @description configured: named with -rig or BULLETFARM_RIG at start. sole: the
+             *     city's only project rig, chosen at start. none: no rig selected;
+             *     views read what gc finds without one.
+             * @enum {string}
+             */
+            rigSelection: "configured" | "sole" | "none";
+            /** @description One sentence for a person: the service serves one rig and how to serve another. */
+            changeRig: string;
+        };
+        RigList: {
+            cityName: string;
+            cityPath: string;
+            rigs: components["schemas"]["Rig"][];
+        };
+        Rig: {
+            name: string;
+            /** @description The repository checkout bound to the city. */
+            path: string;
+            defaultBranch?: string;
+            /** @description The rig's bead id prefix. */
+            prefix?: string;
+            /** @description gc has the rig suspended. */
+            suspended: boolean;
+            /** @description This control center serves the rig. */
+            served: boolean;
+        };
+        /** @description The inputs of `bulletfarm rig add PATH --yes`. Omitted settings take the CLI's defaults. */
+        RigSetup: {
+            /** @description The repository checkout: an absolute path or one under ~/ on the host. */
+            path: string;
+            /** @description Rig name (--name). Default: the checkout directory's name. */
+            name?: string;
+            /** @description --default-branch. Default: origin's HEAD, else the current branch. */
+            defaultBranch?: string;
+            /** @description --worktree-base. Default: <city>/worktrees/<name>. */
+            worktreeBase?: string;
+            /**
+             * @description --forge. Default: read from origin, else github.
+             * @enum {string}
+             */
+            forge?: "github" | "gitlab";
+            /** @description --host, the forge hostname. Default: origin's host, else github.com or gitlab.com. */
+            host?: string;
+            /** @description --repo, namespace/project. Default: read from origin. */
+            repository?: string;
+            /**
+             * @description --mode for feature runs. Default: manual.
+             * @enum {string}
+             */
+            runMode?: "manual" | "automatic";
+        };
+        RigAdded: {
+            /** @description The rig name that was requested; absent when the CLI default was used. */
+            name?: string;
+            /** @description The setup's output: its summary, preflight and the project profile. */
+            output: string;
+        };
         /** @description The doctor and preflight checks, run on demand and held in memory by the control center. */
         Readiness: {
             /** @description A run of the checks is in progress. */
@@ -2135,6 +2297,46 @@ export interface components {
             lastOutcome?: components["schemas"]["AutomationOutcome"];
             /** @description The run (bead id) of that most recent run. */
             lastRunId?: string;
+        };
+        QaOrderVerifyRequest: {
+            /** @description Unsaved settings to assess under this name, before they are saved. Left out, the saved automation is assessed. The saved automation's observations count only while it watches the same repository. */
+            settings?: components["schemas"]["QaOrderSettings"];
+        };
+        QaOrderVerifyResult: {
+            order: string;
+            /** @description Whether the automation is on. A disabled one is assessed as if it were enabled; it starts nothing until enabled. */
+            enabled: boolean;
+            forge: string;
+            host: string;
+            repository: string;
+            /** @description The rig QA would run in. */
+            rig: string;
+            /** @description No observation is recorded yet: the next check only records which changes are drafts. */
+            firstCheck: boolean;
+            /** @description One sentence for a person. */
+            message: string;
+            changes: components["schemas"]["QaVerifyChange"][];
+        };
+        QaVerifyChange: {
+            number: number;
+            title: string;
+            url: string;
+            headSha: string;
+            draft: boolean;
+            /**
+             * @description start: the next check would start AI Manual QA for this change; skip: it would not.
+             * @enum {string}
+             */
+            decision: "start" | "skip";
+            /**
+             * @description Why. ready_after_draft: an observed draft became ready (start). draft: still a draft. not_seen_as_draft: ready when first seen. no_transition: ready at the last check too. already_started: QA already started for this change at this revision. no_source_feature or ambiguous_source_feature: no single finished feature was published at this change and revision. invalid_change: the forge returned it incompletely.
+             * @enum {string}
+             */
+            cause: "ready_after_draft" | "draft" | "not_seen_as_draft" | "no_transition" | "already_started" | "no_source_feature" | "ambiguous_source_feature" | "invalid_change";
+            /** @description The cause as one sentence for a person. */
+            detail: string;
+            /** @description The finished feature run QA would test, when decision is start. */
+            sourceRunId?: string;
         };
         /**
          * @description How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
@@ -3176,6 +3378,120 @@ export interface operations {
             };
         };
     };
+    getServiceContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attached city and served rig. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceContext"];
+                };
+            };
+        };
+    };
+    listRigs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bound project rigs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigList"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    addRig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RigSetup"];
+            };
+        };
+        responses: {
+            /** @description The rig is bound. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RigAdded"];
+                };
+            };
+            /** @description The setup refused the settings or failed; `detail` holds its output. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    removeRig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rig is detached. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The rig cannot be detached (the city's own HQ) or the command refused. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No project rig of that name is bound to the city. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
     getReadiness: {
         parameters: {
             query?: never;
@@ -3804,6 +4120,42 @@ export interface operations {
                 };
             };
             /** @description The automation name is invalid or it does not exist. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    verifyQaOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QaOrderVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Every open change in the watched repository with the decision the next check would take. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QaOrderVerifyResult"];
+                };
+            };
+            /** @description The automation name or settings are invalid, it does not exist, or its rig is not bound. */
             400: {
                 headers: {
                     [name: string]: unknown;

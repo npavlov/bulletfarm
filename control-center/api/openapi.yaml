@@ -620,6 +620,92 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+  /api/v1/context:
+    get:
+      operationId: getServiceContext
+      tags: [system]
+      summary: The city this control center is attached to and the rig it serves.
+      description: |
+        The rig is chosen when the service starts (-rig, BULLETFARM_RIG, or the
+        city's only project rig) and cannot be switched while it runs;
+        `changeRig` says how to serve another. The city name comes from gc
+        when it answers, else from the city directory's name.
+      responses:
+        "200":
+          description: The attached city and served rig.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceContext" }
+  /api/v1/rigs:
+    get:
+      operationId: listRigs
+      tags: [system]
+      summary: List the project rigs bound to the city (`bulletfarm rig list`).
+      description: The city's own HQ store is not a project rig and is left out.
+      responses:
+        "200":
+          description: The bound project rigs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RigList" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+    post:
+      operationId: addRig
+      tags: [system]
+      summary: Bind a repository to the city with the non-interactive setup of `bulletfarm rig add --yes`.
+      description: |
+        Runs the same setup as the CLI: checks the repository on the forge,
+        registers the rig with gc, records its Bullet Farm settings, runs the
+        setup preflight and, for a repository with commits and no project
+        profile, queues the setup scout (which spends tokens) to propose one.
+        Omitted settings take the CLI's defaults. It can take minutes; it is
+        not cancelled when the client goes away. A setup that fails after
+        registering leaves the rig bound: list the rigs to see.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RigSetup" }
+      responses:
+        "201":
+          description: The rig is bound.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RigAdded" }
+        "400":
+          description: The setup refused the settings or failed; `detail` holds its output.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+  /api/v1/rigs/{name}:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$" }
+    delete:
+      operationId: removeRig
+      tags: [system]
+      summary: Detach a rig from the city (`bulletfarm rig remove NAME`).
+      description: |
+        Removes the city's binding and the rig's Bullet Farm settings. The
+        checkout, its bead store and its worktrees stay on disk. Detaching
+        the rig this control center serves leaves its views empty until the
+        service is restarted with another rig.
+      responses:
+        "204": { description: The rig is detached. }
+        "400":
+          description: The rig cannot be detached (the city's own HQ) or the command refused.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: No project rig of that name is bound to the city.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
   /api/v1/readiness:
     get:
       operationId: getReadiness
@@ -1059,6 +1145,36 @@ paths:
               schema: { $ref: "#/components/schemas/OrderSweepResult" }
         "400":
           description: The automation name is invalid or it does not exist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+  /api/v1/qa-orders/{name}/verify:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^qa-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
+    post:
+      operationId: verifyQaOrder
+      tags: [orders]
+      summary: >-
+        Dry run of an AI Manual QA automation, saved or given as unsaved settings: which open
+        changes its next check would start QA on, and why it would skip the rest. Starts nothing,
+        records nothing, writes nothing to the forge and spends no tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QaOrderVerifyRequest" }
+      responses:
+        "200":
+          description: Every open change in the watched repository with the decision the next check would take.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QaOrderVerifyResult" }
+        "400":
+          description: The automation name or settings are invalid, it does not exist, or its rig is not bound.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2140,6 +2256,66 @@ components:
         backupCount: { type: integer, format: int64, minimum: 0 }
         backupsBytes: { type: integer, format: int64, minimum: 0 }
         lastBackupAt: { type: string, format: date-time, x-go-type: "*time.Time" }
+    ServiceContext:
+      type: object
+      required: [cityName, cityPath, rigSelection, changeRig]
+      properties:
+        cityName: { type: string, description: "The city's name as gc reports it, else its directory's name." }
+        cityPath: { type: string, description: The city directory on the host. }
+        rig: { type: string, description: The rig whose runs the panel shows. Absent when none is selected. }
+        rigSelection:
+          type: string
+          description: |
+            configured: named with -rig or BULLETFARM_RIG at start. sole: the
+            city's only project rig, chosen at start. none: no rig selected;
+            views read what gc finds without one.
+          enum: [configured, sole, none]
+          x-enum-varnames: [RigSelectionConfigured, RigSelectionSole, RigSelectionNone]
+        changeRig: { type: string, description: "One sentence for a person: the service serves one rig and how to serve another." }
+    RigList:
+      type: object
+      required: [cityName, cityPath, rigs]
+      properties:
+        cityName: { type: string }
+        cityPath: { type: string }
+        rigs: { type: array, items: { $ref: "#/components/schemas/Rig" } }
+    Rig:
+      type: object
+      required: [name, path, suspended, served]
+      properties:
+        name: { type: string }
+        path: { type: string, description: The repository checkout bound to the city. }
+        defaultBranch: { type: string }
+        prefix: { type: string, description: The rig's bead id prefix. }
+        suspended: { type: boolean, description: gc has the rig suspended. }
+        served: { type: boolean, description: This control center serves the rig. }
+    RigSetup:
+      type: object
+      description: The inputs of `bulletfarm rig add PATH --yes`. Omitted settings take the CLI's defaults.
+      required: [path]
+      properties:
+        path: { type: string, minLength: 1, description: "The repository checkout: an absolute path or one under ~/ on the host." }
+        name: { type: string, description: "Rig name (--name). Default: the checkout directory's name." }
+        defaultBranch: { type: string, description: "--default-branch. Default: origin's HEAD, else the current branch." }
+        worktreeBase: { type: string, description: "--worktree-base. Default: <city>/worktrees/<name>." }
+        forge:
+          type: string
+          description: "--forge. Default: read from origin, else github."
+          enum: [github, gitlab]
+          x-enum-varnames: [RigForgeGitHub, RigForgeGitLab]
+        host: { type: string, description: "--host, the forge hostname. Default: origin's host, else github.com or gitlab.com." }
+        repository: { type: string, description: "--repo, namespace/project. Default: read from origin." }
+        runMode:
+          type: string
+          description: "--mode for feature runs. Default: manual."
+          enum: [manual, automatic]
+          x-enum-varnames: [RigRunManual, RigRunAutomatic]
+    RigAdded:
+      type: object
+      required: [output]
+      properties:
+        name: { type: string, description: The rig name that was requested; absent when the CLI default was used. }
+        output: { type: string, description: "The setup's output: its summary, preflight and the project profile." }
     Readiness:
       type: object
       description: The doctor and preflight checks, run on demand and held in memory by the control center.
@@ -2651,6 +2827,52 @@ components:
             lastActivityAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: "When this automation's most recent run finished, or started while it is still running. Absent when it has none." }
             lastOutcome: { $ref: "#/components/schemas/AutomationOutcome" }
             lastRunId: { type: string, description: The run (bead id) of that most recent run. }
+    QaOrderVerifyRequest:
+      type: object
+      properties:
+        settings:
+          allOf: [{ $ref: "#/components/schemas/QaOrderSettings" }]
+          x-go-type-skip-optional-pointer: false
+          description: "Unsaved settings to assess under this name, before they are saved. Left out, the saved automation is assessed. The saved automation's observations count only while it watches the same repository."
+    QaOrderVerifyResult:
+      type: object
+      required: [order, enabled, forge, host, repository, rig, firstCheck, message, changes]
+      properties:
+        order: { type: string }
+        enabled: { type: boolean, description: "Whether the automation is on. A disabled one is assessed as if it were enabled; it starts nothing until enabled." }
+        forge: { type: string }
+        host: { type: string }
+        repository: { type: string }
+        rig: { type: string, description: The rig QA would run in. }
+        firstCheck: { type: boolean, description: "No observation is recorded yet: the next check only records which changes are drafts." }
+        message: { type: string, description: One sentence for a person. }
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/QaVerifyChange" }
+    QaVerifyChange:
+      type: object
+      required: [number, title, url, headSha, draft, decision, cause, detail]
+      properties:
+        number: { type: integer }
+        title: { type: string }
+        url: { type: string }
+        headSha: { type: string }
+        draft: { type: boolean }
+        decision:
+          type: string
+          enum: [start, skip]
+          description: "start: the next check would start AI Manual QA for this change; skip: it would not."
+        cause:
+          type: string
+          enum: [ready_after_draft, draft, not_seen_as_draft, no_transition, already_started, no_source_feature, ambiguous_source_feature, invalid_change]
+          description: >-
+            Why. ready_after_draft: an observed draft became ready (start). draft: still a draft.
+            not_seen_as_draft: ready when first seen. no_transition: ready at the last check too.
+            already_started: QA already started for this change at this revision. no_source_feature
+            or ambiguous_source_feature: no single finished feature was published at this change and
+            revision. invalid_change: the forge returned it incompletely.
+        detail: { type: string, description: The cause as one sentence for a person. }
+        sourceRunId: { type: string, description: "The finished feature run QA would test, when decision is start." }
     AutomationOutcome:
       type: string
       description: "How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled."

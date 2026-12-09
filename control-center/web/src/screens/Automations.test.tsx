@@ -21,6 +21,18 @@ function city(review: Order[] = [], qa: Order[] = []) {
         ? { order: sweep[2], status: "started", message: "Started 1 review.", runs: [{ number: 7, runId: "rv-7" }] }
         : { order: sweep[2], status: "started", message: "No draft became ready for review since the last check.", runs: [] });
     }
+    const verify = /^\/api\/v1\/qa-orders\/([^/?]+)\/verify$/.exec(url);
+    if (verify) {
+      const body = JSON.parse(String(init.body));
+      return Response.json({ order: verify[1], enabled: false, forge: body.settings.forge, host: body.settings.forge + ".com",
+        repository: body.settings.repository, rig: "demo", firstCheck: false,
+        message: "Would start AI Manual QA for 1 of the 2 open pull requests.", changes: [
+          { number: 7, title: "Add export", url: "https://example.test/example/widgets/pull/7", headSha: "a".repeat(40), draft: false,
+            decision: "start", cause: "ready_after_draft", detail: "Became ready for review after this automation saw it as a draft.", sourceRunId: "demo-1" },
+          { number: 8, title: "Tidy styles", url: "https://example.test/example/widgets/pull/8", headSha: "b".repeat(40), draft: true,
+            decision: "skip", cause: "draft", detail: "Still a draft: QA can start once it becomes ready for review." },
+        ] });
+    }
     if (/^\/api\/v1\/qa-orders\/[^/?]+\/runs/.test(url)) {
       return Response.json({ runs: [
         { id: "qa-run-2", outcome: "running", startedAt: "2026-12-08T09:00:00Z", changeNumber: 12, changeUrl: "https://example.test/acme/storefront/-/merge_requests/12" },
@@ -166,7 +178,7 @@ it("creates a Code Review automation through the type picker and wizard dialogs,
 
 it("creates and enables an AI Manual QA automation from a wizard bookmark, then edits and removes it", async () => {
   const user = userEvent.setup();
-  const { state } = city();
+  const { state, request } = city();
   window.location.hash = "/automatizations/new/qa";
   render(<App />);
   const wizard = await screen.findByRole("dialog");
@@ -182,6 +194,22 @@ it("creates and enables an AI Manual QA automation from a wizard bookmark, then 
   await user.type(within(wizard).getByLabelText("Rig"), "demo");
   await user.click(within(wizard).getByRole("button", { name: "Continue" }));
   await user.type(within(wizard).getByLabelText(/Check every/), "10m");
+  await user.click(within(wizard).getByRole("button", { name: "Continue" }));
+  // Verify: a free dry run of the unsaved settings, before anything is saved.
+  expect(within(wizard).getByText("Step 3 of 4 · Verify")).toBeVisible();
+  expect(await within(wizard).findByText("Would start AI Manual QA for 1 of the 2 open pull requests.")).toBeVisible();
+  const dryRun = within(wizard).getByRole("table", { name: "Dry run of qa-example" });
+  const [, startRow, skipRow] = within(dryRun).getAllByRole("row");
+  expect(within(startRow as HTMLElement).getByRole("link", { name: /#7 Add export/ })).toBeVisible();
+  expect(startRow).toHaveTextContent("Starts QA");
+  expect(skipRow).toHaveTextContent("Skips");
+  expect(skipRow).toHaveTextContent("Still a draft");
+  const verify = request.mock.calls.find(([url]) => url === "/api/v1/qa-orders/qa-example/verify");
+  expect(JSON.parse(String(verify?.[1]?.body))).toEqual({ settings: { forge: "github", repository: "example/widgets", rig: "demo", interval: "10m" } });
+  expect(state.qa).toEqual([]);
+  await user.click(within(wizard).getByRole("button", { name: "Verify again" }));
+  expect(await within(wizard).findByText("Would start AI Manual QA for 1 of the 2 open pull requests.")).toBeVisible();
+  expect(request.mock.calls.filter(([url]) => url === "/api/v1/qa-orders/qa-example/verify")).toHaveLength(2);
   await user.click(within(wizard).getByRole("button", { name: "Continue" }));
   expect(within(wizard).getByText(/previously observed draft pull request/)).toBeVisible();
   await user.click(within(wizard).getByRole("button", { name: "Create and enable…" }));
@@ -202,6 +230,8 @@ it("creates and enables an AI Manual QA automation from a wizard bookmark, then 
   await user.click(within(edit).getByRole("button", { name: "Continue" }));
   await user.clear(within(edit).getByLabelText(/Check every/));
   await user.type(within(edit).getByLabelText(/Check every/), "15m");
+  await user.click(within(edit).getByRole("button", { name: "Continue" }));
+  expect(await within(edit).findByText("Would start AI Manual QA for 1 of the 2 open pull requests.")).toBeVisible();
   await user.click(within(edit).getByRole("button", { name: "Continue" }));
   await user.click(within(edit).getByRole("button", { name: "Save changes" }));
   expect(await screen.findByText("AI Manual QA for example/widgets saved.")).toBeVisible();

@@ -50,6 +50,7 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `setQaOrderEnabled` | `qa-order enable NAME` or `qa-order disable NAME` |
 | `sweepQaOrder` | `qa-sweep NAME --json` |
 | `listQaOrderRuns` | `qa-order runs NAME` |
+| `verifyQaOrder` | `qa-order verify NAME --settings JSON` |
 | `listOrders` | `order scheduled` |
 | `getUsage` | `tokens --from DAY --to DAY` |
 | `getUsageReport` | `tokens report [RUN]` |
@@ -67,6 +68,12 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `backUpDatabase` | `db backup DESTINATION` |
 | `resetDerivedHistory` | `db reset` |
 | `getHealth` | `health` |
+| `getReadiness` | `doctor --json` and `preflight --json` (last result) |
+| `runReadinessChecks` | `doctor` and `preflight` |
+| `getServiceContext` | `health` |
+| `listRigs` | `rig list` |
+| `addRig` | `rig add PATH --name NAME --default-branch BRANCH --worktree-base DIR --forge FORGE --host HOST --repo NAMESPACE/PROJECT --mode MODE --yes` |
+| `removeRig` | `rig remove NAME` |
 | `getNetwork` | `network status` |
 | `setNetwork` | `network local` or `network lan` |
 | `createPairing` | `pair` |
@@ -101,5 +108,16 @@ Two other HTTP operations support clients. A new device calls
 viewer serve only the local panel on the host: a paired device is refused and
 MCP has no terminal tool.
 
-Local setup and diagnostics have their own commands: `init`, `rig`,
-`profile`, `doctor`, `preflight` and `completion`.
+The panel names the attached city and the rig it serves in the navigation
+(`getServiceContext`; the CLI prints them with `health`). The control center
+serves one rig, chosen when it starts: `-rig NAME` or `BULLETFARM_RIG`, else
+the city's only project rig. It cannot switch rigs while it runs; to serve
+another, reinstall it with `bulletfarm-cc service install -city CITY -rig
+NAME`. Settings › Rigs lists, adds and removes the city's rigs with the same
+`rig` verb as the CLI: Add takes the non-interactive `rig add --yes` inputs
+(only the path is required), and Remove confirms what it detaches (the
+binding and the rig's settings) and what stays on disk (the checkout, its
+bead store and worktrees).
+
+Local setup and diagnostics have their own commands: `init`, `profile`,
+`doctor`, `preflight` and `completion`.

@@ -20,6 +20,7 @@ import { RunDetail } from "./screens/RunDetail";
 import { AutomationDetail } from "./screens/AutomationDetail";
 import { useFailingQaAutomationCount, useQuietAgentCount } from "./screens/attention";
 import { useNeedsYouCount } from "./screens/runFeed";
+import { serviceContextUrl, type ServiceContext } from "./screens/Rigs";
 import { RunsList } from "./screens/RunsList";
 import { Settings } from "./screens/Settings";
 import { RunSpend } from "./screens/Spend";
@@ -103,6 +104,8 @@ export function App() {
   const needsYou = useNeedsYouCount(!showcase);
   const quietAgents = useQuietAgentCount(!showcase);
   const failingQa = useFailingQaAutomationCount(!showcase);
+  // The attached city and served rig: fixed while the service runs, so read once.
+  const where = useResource<ServiceContext>(showcase ? "" : serviceContextUrl, { interval: 0, failure: "Could not read the city and rig." }).data;
   // A view may replace its route's title while it is shown: "Run not found".
   const [titleOverride, setTitleOverride] = useState<string>();
   const view = showcase ? { title: "Showcase", content: null } : viewOf(path, query, area);
@@ -124,7 +127,11 @@ export function App() {
         ? { ...section, ...automationCount }
         : section);
   // Focus moves to the new view on navigation, not when only the list's filters in the query change.
-  return <ToastProvider><AppShell layout="workspace" tabs={tabs} focusKey={path} active={area || undefined} onNavigate={navigate}
+  const context = where?.cityName ? [
+    { label: "City", value: where.cityName },
+    { label: "Rig", value: where.rig || "none selected", href: "#/settings/rigs" },
+  ] : undefined;
+  return <ToastProvider><AppShell layout="workspace" tabs={tabs} focusKey={path} active={area || undefined} onNavigate={navigate} context={context}
     banner={<>{path !== "guzzoline/budgets" && <BudgetWarnings />}
       {area !== "automations" && <ReviewPauseBanners orders={pausedOrders} onResumed={paused.refresh} />}</>}>
     <PageTitleSlot.Provider value={setTitleOverride}>

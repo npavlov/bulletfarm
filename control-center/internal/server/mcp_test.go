@@ -139,6 +139,9 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("bulletfarm answer bf-run-1 --defaults --by the operator (panel or MCP) --json", strings.Replace(questions, `"state":"waiting"`, `"state":"answered"`, 1))
 	f.Set("bulletfarm dispatch specs/example --mode manual --questions assume --json", `{"run_id":"bf-new","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1,"plan_workflow":"demo-plan"}`)
 	f.Set("bulletfarm order list --json", `{"orders":[]}`)
+	f.Set("bulletfarm rig list --json", rigListing)
+	f.Set("bulletfarm rig add --rig-path=/tmp/widgets --name=widgets --repo=example/widgets --yes", "Rig:            widgets (/tmp/widgets)\n")
+	f.Set("bulletfarm rig remove app", "")
 	f.Set("rig list --json", `{"ok":true,"rigs":[{"name":"app"}]}`)
 	f.Set("--rig app bd list --all --type convoy --metadata-field bf.rig=app --has-metadata-key bf.flow --brief --limit 0 --json", `[{"id":"feature-finished","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full"}}]`)
 	f.Set("--rig app bd show --include-dependents --json --id=feature-finished", `[{"id":"feature-finished","title":"Finished feature","status":"closed","metadata":{"bf.rig":"app","bf.flow":"full","bf.published_head":"0123456789abcdef0123456789abcdef01234567"}}]`)
@@ -191,8 +194,16 @@ func TestMCPOperatorActions(t *testing.T) {
 		}
 		return result
 	}
-	for _, name := range []string{"get_health", "list_runs", "list_orders", "list_review_orders", "list_qa_orders", "get_network", "create_pairing"} {
+	for _, name := range []string{"get_health", "list_runs", "list_orders", "list_review_orders", "list_qa_orders", "get_network", "create_pairing", "get_service_context", "list_rigs"} {
 		call(name, map[string]any{})
+	}
+	added := call("add_rig", map[string]any{"path": "/tmp/widgets", "name": "widgets", "repository": "example/widgets"})
+	if out, _ := json.Marshal(added.StructuredContent); !strings.Contains(string(out), "widgets (/tmp/widgets)") {
+		t.Fatalf("add_rig output: %s", out)
+	}
+	call("remove_rig", map[string]any{"name": "app"})
+	if result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "remove_rig", Arguments: map[string]any{"name": "demo-city"}}); err != nil || !result.IsError {
+		t.Fatalf("remove_rig of the HQ store: %v %+v", err, result)
 	}
 	completedResult := call("list_runs", map[string]any{"featuresOnly": true, "includeCompleted": true})
 	completedJSON, _ := json.Marshal(completedResult.StructuredContent)
@@ -348,6 +359,15 @@ func TestMCPOperatorActions(t *testing.T) {
 	qaRuns := call("list_qa_order_runs", map[string]any{"name": "qa-demo", "limit": 5})
 	if raw, _ := json.Marshal(qaRuns.StructuredContent); !strings.Contains(string(raw), `"id":"qa-run"`) {
 		t.Fatalf("list_qa_order_runs: %s", raw)
+	}
+	qaPreview := `{"order":"qa-demo","enabled":false,"forge":"github","host":"github.com","repository":"example/widgets","rig":"demo","firstCheck":false,"message":"Would start AI Manual QA for 1 of the 1 open pull request.","changes":[{"number":7,"title":"Add export","url":"https://example.org/7","headSha":"abc","draft":false,"decision":"start","cause":"ready_after_draft","detail":"Became ready.","sourceRunId":"demo-1"}]}`
+	f.Set("bulletfarm qa-order verify qa-demo --json", qaPreview)
+	f.Set(`bulletfarm qa-order verify qa-demo --settings {"forge":"github","repository":"example/widgets"} --json`, qaPreview)
+	for _, args := range []map[string]any{{"name": "qa-demo"}, qaArgs} {
+		verified := call("verify_qa_order", args)
+		if raw, _ := json.Marshal(verified.StructuredContent); !strings.Contains(string(raw), `"sourceRunId":"demo-1"`) {
+			t.Fatalf("verify_qa_order %v: %s", args, raw)
+		}
 	}
 	f.Set(`bulletfarm review --order review-draft --dry-run --settings {"caps":{},"filters":{},"forge":"github","repository":"example/widgets"} --json`,
 		`{"order":"review-draft","status":"preview","changes":[]}`)

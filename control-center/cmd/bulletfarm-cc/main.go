@@ -24,6 +24,7 @@ import (
 	"runtime"
 	"syscall"
 
+	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"github.com/npavlov/bulletfarm/control-center/internal/auth"
 	"github.com/npavlov/bulletfarm/control-center/internal/config"
 	"github.com/npavlov/bulletfarm/control-center/internal/discovery"
@@ -156,12 +157,15 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	} else {
 		log.Info("gc found", "version", v)
 	}
+	rig := server.RigContext{Name: source.Rig, Selection: apigen.RigSelectionConfigured}
 	if source.Rig == "" {
-		if rig, err := source.SoleRig(ctx); err != nil {
+		rig.Selection = apigen.RigSelectionNone
+		if sole, err := source.SoleRig(ctx); err != nil {
 			log.Warn("cannot list rigs; runs show without their metadata until -rig is set", "err", err)
-		} else if rig != "" {
-			source.Rig = rig
-			log.Info("rig selected", "rig", rig, "reason", "the city has one project rig")
+		} else if sole != "" {
+			source.Rig = sole
+			rig = server.RigContext{Name: sole, Selection: apigen.RigSelectionSole}
+			log.Info("rig selected", "rig", sole, "reason", "the city has one project rig")
 		} else {
 			log.Warn("no single project rig; pass -rig to show run types, sources and status")
 		}
@@ -203,6 +207,7 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	h := server.Handler(server.Options{BudgetChanged: budgetChanged, Network: cfg, LogPath: logPath, Source: source, Store: st, Devices: st, Broker: broker, UI: ui, Logger: log,
 		Authorizers: []auth.Authorizer{auth.Loopback{}, auth.Device{Store: st}},
 		Pairings:    &auth.Pairings{Devices: st},
+		Rig:         rig,
 	})
 	var stopDiscovery func()
 	defer func() {

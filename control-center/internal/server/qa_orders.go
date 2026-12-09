@@ -76,3 +76,28 @@ func (a *api) SetQaOrderEnabled(ctx context.Context, req apigen.SetQaOrderEnable
 	}
 	return apigen.SetQaOrderEnabled204Response{}, err
 }
+
+// VerifyQaOrder is the automation's dry run: nothing is started or written.
+func (a *api) VerifyQaOrder(ctx context.Context, req apigen.VerifyQaOrderRequestObject) (apigen.VerifyQaOrderResponseObject, error) {
+	source, ok := a.source.(interface {
+		VerifyQaOrder(context.Context, string, *apigen.QaOrderSettings) (apigen.QaOrderVerifyResult, error)
+	})
+	if !ok {
+		return nil, errors.New("QA automation dry run unavailable")
+	}
+	var settings *apigen.QaOrderSettings
+	if req.Body != nil {
+		settings = req.Body.Settings
+	}
+	result, err := source.VerifyQaOrder(ctx, req.Name, settings)
+	if errors.Is(err, livestate.ErrInvalidQaOrder) {
+		return apigen.VerifyQaOrder400JSONResponse(actionProblem("invalid_order", err)), nil
+	}
+	if errors.Is(err, livestate.ErrQaVerifyFailed) {
+		return apigen.VerifyQaOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(actionProblem("verify_failed", err))}, nil
+	}
+	if e, ok := upstream(err); ok {
+		return apigen.VerifyQaOrder502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
+	}
+	return apigen.VerifyQaOrder200JSONResponse(result), err
+}

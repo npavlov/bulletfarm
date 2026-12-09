@@ -265,6 +265,10 @@ observed draft becoming ready starts QA for its matching finished feature at
 the pinned published revision. Repeat delivery and later draft/ready cycles at
 the same head are deduplicated; a new revision is eligible after a new observed
 transition. A failed change is reported without starving later viable changes.
+`bulletfarm qa-order verify qa-NAME [--settings JSON] [--json]` is its dry run:
+each open PR/MR with whether the next sweep would start QA on it or why it
+would skip it. It writes nothing and spends no tokens; the panel wizard's
+Verify step and the `verify_qa_order` MCP tool use it.
 See [Orders and automations](orders.md#ai-manual-qa-orders).
 
 ### Automation activity and Run now

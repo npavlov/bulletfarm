@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoA11yViolations } from "../../test/a11y";
@@ -202,5 +202,26 @@ describe("AppShell", () => {
       </AppShell>,
     );
     await expectNoA11yViolations(container);
+  });
+
+  it("names where the panel works, linking a fact to where it is changed", async () => {
+    const { container } = render(
+      <AppShell tabs={sections} context={[{ label: "City", value: "north" }, { label: "Rig", value: "widgets", href: "#/settings/rigs" }]}>
+        <PageHeader title="RUNS" />
+      </AppShell>,
+    );
+    const bar = screen.getByRole("banner");
+    expect(within(bar).getByText("City").nextElementSibling).toHaveTextContent("north");
+    expect(within(bar).getByRole("link", { name: "widgets" })).toHaveAttribute("href", "#/settings/rigs");
+    await expectNoA11yViolations(container);
+  });
+
+  it("leaves the context out until it is known", () => {
+    render(
+      <AppShell tabs={sections} context={[]}>
+        <p>Body</p>
+      </AppShell>,
+    );
+    expect(screen.getByRole("banner").querySelector("dl")).toBeNull();
   });
 });

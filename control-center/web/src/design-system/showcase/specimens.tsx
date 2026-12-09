@@ -601,10 +601,11 @@ const core: Specimen[] = [
   },
   {
     name: "AppShell",
-    note: "The frame of every screen: mark, name, sections, theme, an optional banner, then the view.",
+    note: "The frame of every screen: mark, name, where the panel works (city and rig), sections, theme, an optional banner, then the view.",
     render: () => (
       <AppShell
         defaultActive="runs"
+        context={[{ label: "City", value: "north" }, { label: "Rig", value: "widgets", href: "#/showcase" }]}
         tabs={[
           { id: "runs", label: "Runs", count: 3 },
           { id: "witness", label: "Code Review" },
