@@ -1,12 +1,15 @@
 import { useState } from "react";
 import type { components } from "../api/schema";
-import { Button, DataTable, EmptyState, LogView, Panel, Pill, Stack, Timestamp } from "../design-system";
+import { Button, DataTable, EmptyState, LogView, Mono, Panel, Pill, Stack, Text, Timestamp } from "../design-system";
 import { GateActions } from "./GateActions";
 import { gateResultWord, gateStepWord } from "./runWords";
+import { verifiedCheckWord } from "./vocabulary";
 
 type Detail = components["schemas"]["RunDetail"];
 type Gate = NonNullable<Detail["gates"]>[number];
 type GateRow = Gate & { id: string; key: string; name: string };
+type Verified = NonNullable<Detail["verification"]>;
+type VerifiedRow = Verified["commands"][number] & { id: string };
 
 function rowKey(gate: Gate): string {
   return `${gate.unit || ""}/${gate.step}/${gate.round ?? 1}/${gate.attempt}/${gate.id}`;
@@ -35,6 +38,44 @@ function gateName(gate: Gate, rounds: ReadonlySet<string>): string {
   return rounds.has(`${gate.unit || ""}/${gate.step}`) ? `${step}, round ${gate.round ?? 1}` : step;
 }
 
+function verifiedDetail(row: VerifiedRow): string {
+  const notes = [
+    row.advisory && "Advisory",
+    row.checkResult === "failed" && row.exitCode != null && `Exit ${row.exitCode}`,
+    row.reason,
+  ].filter(Boolean);
+  return notes.length ? notes.join(" · ") : "—";
+}
+
+/** What the final gate verified on the run branch before publishing, and what it left to Manual QA. */
+function FinalVerification({ verification }: { verification: Verified }) {
+  const rows: VerifiedRow[] = verification.commands.map(command => ({ ...command, id: command.name }));
+  const left = [
+    ...verification.commands.filter(c => c.final && c.checkResult !== "passed")
+      .map(c => ({ id: c.name, criterion: c.verifies ? `${c.name} — ${c.verifies}` : c.name, reason: `Final check ${verifiedCheckWord(c.checkResult).word.toLowerCase()}` })),
+    ...verification.manualQa.map((item, index) => ({ id: `qa-${index}`, criterion: item.criterion, reason: item.reason })),
+  ];
+  return <Panel title="Final verification">
+    <Stack>
+      <Text variant="small">
+        Commands the final gate ran on <Mono>{verification.head.slice(0, 12)}</Mono>
+        {verification.recordedAt && <> · <Timestamp value={verification.recordedAt} /></>}
+      </Text>
+      <DataTable<VerifiedRow> label="Final verification commands" density="compact" rows={rows}
+        empty="The gate recorded no commands." columns={[
+          { key: "name", label: "Command", render: row => <Stack gap={1}><Text as="span">{row.name}</Text><Mono>{row.command}</Mono></Stack> },
+          { key: "verifies", label: "Verifies", render: row => row.verifies || (row.final ? "—" : "Project check") },
+          { key: "checkResult", label: "Result", render: row => { const word = verifiedCheckWord(row.checkResult); return <Pill tone={word.tone}>{word.word}</Pill>; } },
+          { key: "reason", label: "Detail", hideBelow: "narrow", render: verifiedDetail },
+        ]} />
+      {left.length > 0 && <DataTable label="Left to Manual QA" density="compact" rows={left} columns={[
+        { key: "criterion", label: "Left to Manual QA" },
+        { key: "reason", label: "Why" },
+      ]} />}
+    </Stack>
+  </Panel>;
+}
+
 /**
  * Gate attempts in the order the server recorded them, one panel for the run's own checks and
  * one per unit, every attempt's output on request, and the pending gate's decision: the Verification tab.
@@ -46,7 +87,9 @@ export function RunVerification({ run, detail, onChange }: { run: string; detail
     const pending = gates.find(gate => gate.controlId);
     return pending && hasOutput(pending) ? rowKey(pending) : "";
   });
+  const verification = detail.verification;
   if (gates.length === 0) {
+    if (verification) return <FinalVerification verification={verification} />;
     return <EmptyState title="No checks yet">Gate attempts appear here once a unit's checks run, with their output and any decision they wait for.</EmptyState>;
   }
   const rounds = new Set(gates.filter(gate => (gate.round ?? 1) > 1).map(gate => `${gate.unit || ""}/${gate.step}`));
@@ -57,6 +100,7 @@ export function RunVerification({ run, detail, onChange }: { run: string; detail
   }
   const firstPending = gates.find(gate => gate.controlId);
   return <Stack>
+    {verification && <FinalVerification verification={verification} />}
     {[...groups.entries()].map(([unit, unitGates], index) => {
       const title = unit ? `Unit ${unit}` : "Run checks";
       const rows: GateRow[] = unitGates.map(gate => ({ ...gate, key: rowKey(gate), id: rowKey(gate), name: gateName(gate, rounds) }));

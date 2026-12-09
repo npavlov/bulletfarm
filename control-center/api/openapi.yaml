@@ -2071,12 +2071,27 @@ components:
         surface_commands:
           type: object
           additionalProperties: { type: object, additionalProperties: { type: string } }
+        final_checks:
+          type: object
+          description: "Integration or contract checks the final gate runs on the whole run branch, by name ([final_checks.NAME])."
+          additionalProperties: { $ref: "#/components/schemas/ProfileFinalCheck" }
         environment:
           type: object
           x-go-type-skip-optional-pointer: false
           properties:
             health: { type: string }
             url: { type: string }
+    ProfileFinalCheck:
+      type: object
+      required: [command]
+      properties:
+        command: { type: string }
+        requires:
+          type: array
+          items: { type: string }
+          description: Prerequisite commands; the check can run on a host where each exits 0.
+        verifies: { type: string, description: What the check verifies, as the draft PR/MR and the run's verification state it. }
+        advisory: { type: boolean, description: "When its prerequisites do not hold, the final gate records the check as skipped instead of stopping." }
     ConfirmedProfile:
       type: object
       required: [profile, profile_sha256]
@@ -2100,7 +2115,8 @@ components:
         name: { type: string, description: "The operation, e.g. test or surface_commands.service.lint." }
         command: { type: string }
         exit_code: { type: integer, nullable: true, x-go-type-skip-optional-pointer: false }
-        outcome: { type: string, description: "passed, failed, timeout, or running for a start command still serving." }
+        outcome: { type: string, description: "passed, failed, timeout, running for a start command still serving, or unavailable for a final check whose prerequisites do not hold on this host." }
+        reason: { type: string, description: Why a final check was unavailable. }
         duration_ms: { type: integer, format: int64 }
         dirty: { type: array, items: { type: string }, description: Paths this command created, modified or deleted. }
     ProfileVerificationRun:
@@ -2613,6 +2629,10 @@ components:
         publishedHead:
           type: string
           description: Published feature revision available to Manual QA.
+        verification:
+          allOf: [{ $ref: "#/components/schemas/RunVerificationRecord" }]
+          x-go-type-skip-optional-pointer: false
+          description: What the final gate verified on the run branch; present once it ran its checks.
         nextAction:
           $ref: "#/components/schemas/RunNextAction"
         qa:
@@ -2630,6 +2650,44 @@ components:
             The panel, `bulletfarm show` and MCP `get_run` print the same list.
             Omitted when the run type is unknown.
           items: { $ref: "#/components/schemas/RunStage" }
+    RunVerificationRecord:
+      type: object
+      description: >-
+        The commands the final gate ran on the run branch before publishing (the profile's checks and its
+        final checks), each with its result, and the scenarios Testers left to Manual QA. Recorded by the
+        gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list.
+      required: [head, commands, manualQa]
+      properties:
+        head: { type: string, description: The run branch revision the commands ran on. }
+        recordedAt: { type: string, format: date-time, x-go-type: string }
+        commands:
+          type: array
+          items: { $ref: "#/components/schemas/RunVerifiedCommand" }
+        manualQa:
+          type: array
+          description: Criteria a Tester reserved for on-demand Manual QA.
+          items: { $ref: "#/components/schemas/RunManualQaItem" }
+    RunVerifiedCommand:
+      type: object
+      required: [name, command, final, advisory, checkResult]
+      properties:
+        name: { type: string, description: "The profile key, e.g. test, surface_commands.api.lint or final_checks.integration." }
+        command: { type: string }
+        final: { type: boolean, description: "A final check ([final_checks.NAME]) rather than one of the profile's regular checks." }
+        advisory: { type: boolean }
+        verifies: { type: string, description: What a final check verifies, from the profile. }
+        checkResult:
+          type: string
+          enum: [passed, failed, skipped]
+          description: "skipped: a final check whose prerequisites did not hold on the gate's host, or one not run because another could not."
+        exitCode: { type: integer, x-go-type-skip-optional-pointer: false }
+        reason: { type: string, description: Why a final check was skipped. }
+    RunManualQaItem:
+      type: object
+      required: [criterion, reason]
+      properties:
+        criterion: { type: string }
+        reason: { type: string }
     RunStage:
       type: object
       description: One lifecycle stage of a run, derived from recorded gc and beads state; never inferred from inactivity.

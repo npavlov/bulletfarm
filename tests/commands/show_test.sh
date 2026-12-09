@@ -86,4 +86,21 @@ FAKE
 t_status 'show a passed review' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-rv
 t_contains 'finished header' 'demo-rv  example/widgets #8  [Finished]' "$T_OUT"
 t_contains 'verdict word' 'Code Review: review-widgets  Approved' "$T_OUT"
+
+# What the final gate verified: each command with its result, what a final
+# check verifies, why one was skipped and what was left to Manual QA.
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"closed","kind":"feature"},"units":[],"flow":"direct","phase":"draft","verification":{"head":"0123456789abcdef0123","commands":[{"name":"test","command":"./scripts/check","final":false,"advisory":false,"checkResult":"passed","exitCode":0},{"name":"final_checks.integration","command":"./scripts/integration","final":true,"advisory":false,"verifies":"Database migrations","checkResult":"passed","exitCode":0},{"name":"final_checks.contract","command":"./scripts/contract","final":true,"advisory":true,"verifies":"The API contract","checkResult":"skipped","reason":"prerequisite ./ready failed (exit 1)"}],"manualQa":[{"criterion":"Export opens in a browser","reason":"needs a browser"}]}}'
+FAKE
+t_status 'show the verification' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
+t_contains 'the revision' 'Verification on 0123456789ab:' "$T_OUT"
+t_contains 'a project check' 'Check  passed  test  ./scripts/check' "$T_OUT"
+t_contains 'a final check and what it verifies' 'Check  passed  final_checks.integration  ./scripts/integration
+  Verifies: Database migrations' "$T_OUT"
+t_contains 'a skipped advisory check and why' 'Check  skipped  final_checks.contract (advisory)  ./scripts/contract
+  Verifies: The API contract
+  prerequisite ./ready failed (exit 1)' "$T_OUT"
+t_contains 'the skipped check is left to Manual QA' 'Left to Manual QA: final_checks.contract — The API contract' "$T_OUT"
+t_contains 'and the Tester scenario' 'Left to Manual QA: Export opens in a browser (needs a browser)' "$T_OUT"
 t_done

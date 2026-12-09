@@ -40,6 +40,32 @@ it("writes the form back as profile.toml, keeping per-area commands and the loca
   ].join("\n"));
 });
 
+it("keeps final checks through the form and lists them with their prerequisites", () => {
+  const withFinal: ParsedProfile = { ...parsed, final_checks: {
+    integration: { command: "./scripts/integration", requires: ["./scripts/runtime-ready"], verifies: "Database migrations" },
+    contract: { command: "./scripts/contract", advisory: true },
+  } };
+  const text = profileToml(formOf(withFinal));
+  expect(text).toContain([
+    "[final_checks.integration]",
+    'command = "./scripts/integration"',
+    'requires = ["./scripts/runtime-ready"]',
+    'verifies = "Database migrations"',
+    "",
+    "[final_checks.contract]",
+    'command = "./scripts/contract"',
+    "advisory = true",
+  ].join("\n"));
+  expect(readProfileToml(text)).toEqual({ parsed: withFinal });
+  expect(commandRows(withFinal).filter(row => row.name.startsWith("final_checks.")).map(row => `${row.name}|${row.scope}`)).toEqual([
+    "final_checks.integration|Final check · needs ./scripts/runtime-ready", "final_checks.contract|Final check, advisory",
+  ]);
+  expect(readProfileToml("schema = 1\nlanguages = []\n[surfaces]\na = [\"**\"]\n[commands]\n[final_checks.x]\nverifies = \"y\"\n").error)
+    .toBe("line 1: final_checks.x needs a command");
+  expect(readProfileToml("schema = 1\nlanguages = []\n[surfaces]\na = [\"**\"]\n[commands]\n[final_checks.x]\ncommand = \"y\"\nadvisory = \"no\"\n").error)
+    .toBe("line 8: advisory needs true or false");
+});
+
 it("lists commands in the order verification names them", () => {
   expect(commandRows(parsed).map(row => `${row.name}|${row.scope}`)).toEqual([
     "build|", "test|", "start|", "stop|", "surface_commands.service.test|service", "environment.health|Local build",

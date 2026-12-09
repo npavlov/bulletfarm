@@ -150,7 +150,18 @@ export function profileOutcomeWord(outcome: string, leftChanges = false): StateW
     case "running": return { word: "Kept running", tone: "ok" };
     case "failed": return { word: "Failed", tone: "bad" };
     case "timeout": return { word: "Timed out", tone: "bad" };
+    case "unavailable": return { word: "Unavailable here", tone: "wait" };
     default: return { word: humanize(outcome) || "Unknown", tone: "idle" };
+  }
+}
+
+/** A command the final gate ran on the run branch (bf.verification). */
+export function verifiedCheckWord(result: string): StateWord {
+  switch (result) {
+    case "passed": return { word: "Passed", tone: "ok" };
+    case "failed": return { word: "Failed", tone: "bad" };
+    case "skipped": return { word: "Skipped", tone: "wait" };
+    default: return { word: humanize(result) || "Unknown", tone: "idle" };
   }
 }
 

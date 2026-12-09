@@ -62,6 +62,29 @@ it("puts the pending gate's decision in the panel, opens its output and marks it
   expect(screen.getByRole("log", { name: "Unit api · Test, attempt 2" })).toHaveTextContent("suite failed");
 });
 
+it("states what the final gate verified, why a check was skipped and what was left to Manual QA", () => {
+  renderWithToasts(<RunVerification run="feature-one" onChange={vi.fn()} detail={{ run, units: [],
+    gates: [{ id: "i1", step: "integrate", attempt: 1, status: "closed", outcome: "pass" }],
+    verification: { head: "0123456789abcdef0123", recordedAt: "2026-01-02T03:04:05Z", commands: [
+      { name: "test", command: "./scripts/check", final: false, advisory: false, checkResult: "passed", exitCode: 0 },
+      { name: "final_checks.integration", command: "./scripts/integration", final: true, advisory: false, verifies: "Database migrations", checkResult: "passed", exitCode: 0 },
+      { name: "final_checks.contract", command: "./scripts/contract", final: true, advisory: true, verifies: "The API contract", checkResult: "skipped", reason: "prerequisite ./ready failed (exit 1)" },
+    ], manualQa: [{ criterion: "Export opens in a browser", reason: "needs a browser" }] } }} />);
+  const commands = screen.getByRole("region", { name: "Final verification commands" });
+  const rows = within(commands).getAllByRole("row").slice(1);
+  expect(rows).toHaveLength(3);
+  expect(within(rows[0] as HTMLElement).getByText("Project check")).toBeVisible();
+  expect(within(rows[1] as HTMLElement).getByText("Database migrations")).toBeVisible();
+  expect(within(rows[1] as HTMLElement).getByText("Passed")).toHaveAttribute("data-tone", "ok");
+  expect(within(rows[2] as HTMLElement).getByText("Skipped")).toHaveAttribute("data-tone", "wait");
+  expect(within(rows[2] as HTMLElement).getByText("Advisory · prerequisite ./ready failed (exit 1)")).toBeVisible();
+  const left = screen.getByRole("region", { name: "Left to Manual QA" });
+  expect(within(left).getByText("final_checks.contract — The API contract")).toBeVisible();
+  expect(within(left).getByText("Export opens in a browser")).toBeVisible();
+  // The gate attempts still follow.
+  expect(screen.getByRole("region", { name: "Gate attempts: Run checks" })).toBeVisible();
+});
+
 it("explains an empty verification history", () => {
   renderWithToasts(<RunVerification run="feature-one" onChange={vi.fn()} detail={{ run, units: [] }} />);
   expect(screen.getByRole("heading", { name: "No checks yet" })).toBeVisible();

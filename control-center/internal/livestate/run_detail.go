@@ -134,6 +134,7 @@ func (c *Client) prepareDetail(detail *apigen.RunDetail, root *runBead) (bool, e
 	detail.ProposalUrl = meta["bf.pr_url"]
 	detail.BaseCommit = meta["bf.implementation_base"]
 	detail.PublishedHead = meta["bf.published_head"]
+	detail.Verification = runVerification(meta["bf.verification"])
 	if detail.Run.Kind == "legacy" {
 		setRunNextAction(detail, *root, nil, nil)
 		return true, nil

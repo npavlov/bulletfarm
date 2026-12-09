@@ -1092,6 +1092,27 @@ func (e RunTerminalLaunchedOpen) Valid() bool {
 	}
 }
 
+// Defines values for RunVerifiedCommandCheckResult.
+const (
+	Failed  RunVerifiedCommandCheckResult = "failed"
+	Passed  RunVerifiedCommandCheckResult = "passed"
+	Skipped RunVerifiedCommandCheckResult = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the RunVerifiedCommandCheckResult enum.
+func (e RunVerifiedCommandCheckResult) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Passed:
+		return true
+	case Skipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ServiceContextRigSelection.
 const (
 	RigSelectionConfigured ServiceContextRigSelection = "configured"
@@ -1893,6 +1914,9 @@ type ParsedProfile struct {
 		Health string `json:"health,omitempty"`
 		Url    string `json:"url,omitempty"`
 	} `json:"environment,omitempty"`
+
+	// FinalChecks Integration or contract checks the final gate runs on the whole run branch, by name ([final_checks.NAME]).
+	FinalChecks     map[string]ProfileFinalCheck `json:"final_checks,omitempty"`
 	Languages       []string                     `json:"languages"`
 	Schema          int                          `json:"schema"`
 	SurfaceCommands map[string]map[string]string `json:"surface_commands,omitempty"`
@@ -1917,8 +1941,11 @@ type ProfileCommandResult struct {
 	// Name The operation, e.g. test or surface_commands.service.lint.
 	Name string `json:"name"`
 
-	// Outcome passed, failed, timeout, or running for a start command still serving.
+	// Outcome passed, failed, timeout, running for a start command still serving, or unavailable for a final check whose prerequisites do not hold on this host.
 	Outcome string `json:"outcome"`
+
+	// Reason Why a final check was unavailable.
+	Reason string `json:"reason,omitempty"`
 }
 
 // ProfileDiscovery defines model for ProfileDiscovery.
@@ -1939,6 +1966,19 @@ type ProfileEdit struct {
 
 	// Sha256 profile_sha256 of the profile being replaced.
 	Sha256 string `json:"sha256"`
+}
+
+// ProfileFinalCheck defines model for ProfileFinalCheck.
+type ProfileFinalCheck struct {
+	// Advisory When its prerequisites do not hold, the final gate records the check as skipped instead of stopping.
+	Advisory bool   `json:"advisory,omitempty"`
+	Command  string `json:"command"`
+
+	// Requires Prerequisite commands; the check can run on a host where each exits 0.
+	Requires []string `json:"requires,omitempty"`
+
+	// Verifies What the check verifies
+	Verifies string `json:"verifies,omitempty"`
 }
 
 // ProfileVerification defines model for ProfileVerification.
@@ -2599,6 +2639,9 @@ type RunDetail struct {
 	// Tokens Recorded tokens including cache reads and writes.
 	Tokens *int64 `json:"tokens,omitempty"`
 	Units  []Unit `json:"units"`
+
+	// Verification What the final gate verified on the run branch; present once it ran its checks.
+	Verification *RunVerificationRecord `json:"verification,omitempty"`
 }
 
 // RunDispatch defines model for RunDispatch.
@@ -2690,6 +2733,12 @@ type RunGate struct {
 // RunList defines model for RunList.
 type RunList struct {
 	Runs []Run `json:"runs"`
+}
+
+// RunManualQaItem defines model for RunManualQaItem.
+type RunManualQaItem struct {
+	Criterion string `json:"criterion"`
+	Reason    string `json:"reason"`
 }
 
 // RunNextAction Confirmed gc/beads state; never inferred from inactivity.
@@ -2830,6 +2879,43 @@ type RunTerminalSession struct {
 	// Worktree The run worktree the session starts in.
 	Worktree string `json:"worktree"`
 }
+
+// RunVerificationRecord The commands the final gate ran on the run branch before publishing (the profile's checks and its final checks), each with its result, and the scenarios Testers left to Manual QA. Recorded by the gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list.
+type RunVerificationRecord struct {
+	Commands []RunVerifiedCommand `json:"commands"`
+
+	// Head The run branch revision the commands ran on.
+	Head string `json:"head"`
+
+	// ManualQa Criteria a Tester reserved for on-demand Manual QA.
+	ManualQa   []RunManualQaItem `json:"manualQa"`
+	RecordedAt string            `json:"recordedAt,omitempty"`
+}
+
+// RunVerifiedCommand defines model for RunVerifiedCommand.
+type RunVerifiedCommand struct {
+	Advisory bool `json:"advisory"`
+
+	// CheckResult skipped: a final check whose prerequisites did not hold on the gate's host, or one not run because another could not.
+	CheckResult RunVerifiedCommandCheckResult `json:"checkResult"`
+	Command     string                        `json:"command"`
+	ExitCode    *int                          `json:"exitCode,omitempty"`
+
+	// Final A final check ([final_checks.NAME]) rather than one of the profile's regular checks.
+	Final bool `json:"final"`
+
+	// Name The profile key, e.g. test, surface_commands.api.lint or final_checks.integration.
+	Name string `json:"name"`
+
+	// Reason Why a final check was skipped.
+	Reason string `json:"reason,omitempty"`
+
+	// Verifies What a final check verifies
+	Verifies string `json:"verifies,omitempty"`
+}
+
+// RunVerifiedCommandCheckResult skipped: a final check whose prerequisites did not hold on the gate's host, or one not run because another could not.
+type RunVerifiedCommandCheckResult string
 
 // ServiceContext defines model for ServiceContext.
 type ServiceContext struct {
