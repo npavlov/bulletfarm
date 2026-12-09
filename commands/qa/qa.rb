@@ -345,6 +345,7 @@ class ManualQA < DesignFlow
         '. "$1/receipt.sh"; bf_receipt_check qa-planner "$2" "$3" "$4" "$5"',
         'qa-plan-receipt', File.join(@pack, 'lib'), tmp.path, qa, id, attempt.to_s)
       raise QAInfrastructureError, 'QA receipt checker is unavailable' if code.exitstatus == 75
+      raise "QA receipt checker: #{error.strip}" if code.exitstatus == 2
       raise "invalid QA plan receipt: #{error.strip}" unless code.exitstatus == (r['status'] == 'blocked' ? 3 : 0)
     end
     raise 'QA plan differs from the feature or published revision' unless r['source_run_id'] == @run && r['head_sha'] == m.fetch('bf.qa_head')
@@ -371,6 +372,7 @@ class ManualQA < DesignFlow
         '. "$1/receipt.sh"; bf_receipt_check manual-qa "$2" "$3" "$4" "$5"',
         'qa-receipt', File.join(@pack, 'lib'), tmp.path, qa, id, attempt.to_s)
       raise QAInfrastructureError, 'QA receipt checker is unavailable' if code.exitstatus == 75
+      raise "QA receipt checker: #{error.strip}" if code.exitstatus == 2
       raise "invalid QA receipt: #{error.strip}" unless code.exitstatus == (r['status'] == 'blocked' ? 3 : 0)
     end
     raise 'QA receipt differs from the feature or published revision' unless r['source_run_id'] == @run && r['head_sha'] == m.fetch('bf.qa_head')

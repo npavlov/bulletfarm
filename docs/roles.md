@@ -106,7 +106,10 @@ path its bead names. Then the role closes its step bead. The step's gate:
    `bulletfarm-cc check-receipt`. Gas City runs the gate without the
    installer's environment, so the installed gate script pins the binary its
    installer found (`BULLETFARM_CC_BIN`, else `bulletfarm-cc` on `PATH`, else
-   the pack's `bin/` or a checkout's `control-center/bin/`; `lib/receipt.sh`);
+   the pack's `bin/` or a checkout's `control-center/bin/`; `lib/cc-binary.sh`,
+   which every script that runs `bulletfarm-cc` uses). With no binary at all
+   the gate fails as a configuration error (exit 2, not the transient 75)
+   and its output says how to install one or set `BULLETFARM_CC_BIN`;
 2. checks the receipt against the world: files, commits, beads (per role
    below), and runs the profile's commands itself: a receipt is the role's
    account, never the verdict;
