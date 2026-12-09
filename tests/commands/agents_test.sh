@@ -22,6 +22,8 @@ case "$*" in
   '--rig demo session suspend demo-1 --json')
     echo "$*" >> "$BF_TEST_DIR/suspend"
     echo '{"ok":true,"action":"suspend","session_id":"demo-1","state":"suspended"}' ;;
+  'bd list --all --include-ephemeral --limit 0 --type session --id demo-1,demo-2 --json')
+    echo '[{"id":"demo-1","metadata":{"provider":"claude","command":"claude --model fixture-large --effort high --effort low"}}]' ;;
   *'bd list '*) echo '[]' ;;
   'config show --json') echo '{"config":{"Session":{"Socket":"demo-socket"},"Workspace":{"Name":"another"}}}' ;;
   *) exit 1 ;;
@@ -45,6 +47,10 @@ chmod +x "$GC_BIN" "$T_SCRATCH/bin/tmux"
 export PATH="$T_SCRATCH/bin:$PATH"
 t_status 'ls shows only selected rig sessions' 0 "$bf" agents list --json
 t_eq 'foreign session excluded' '["demo-1","demo-2"]' "$(jq -c '[.agents[].id]' <<< "$T_OUT")"
+t_eq 'configured model from the launch command' 'fixture-large configured low configured' "$(jq -r '.agents[0] | "\(.model) \(.modelSource) \(.effort) \(.effortSource)"' <<< "$T_OUT")"
+t_status 'list table' 0 "$bf" agents list
+t_contains 'model and effort columns' "demo-1	backend	active	fixture-large (configured)	low (configured)" "$T_OUT"
+t_contains 'unknown when gc recorded no launch command' "demo-2	tester	suspended	Unknown	Unknown" "$T_OUT"
 t_status 'state-filtered list through pack entry' 0 "$bf" agents list --state active --json
 t_eq 'only active returned' '["demo-1"]' "$(jq -c '[.agents[].id]' <<< "$T_OUT")"
 t_status 'unknown state fails at usage boundary' 2 "$bf" agents list --state missing

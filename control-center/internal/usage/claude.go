@@ -407,6 +407,9 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 	reader := bufio.NewReader(src)
 	var records []store.UsageRecord
 	role := strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")
+	// Claude Code records the effort it sent on each assistant record; the
+	// request record before a response carries it as output_config.effort.
+	requested := ""
 	for line := 1; ; line++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -421,7 +424,11 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 		}
 		var event struct {
 			Type, Timestamp string
-			Message         struct {
+			Effort          string
+			Params          struct {
+				OutputConfig struct{ Effort string } `json:"output_config"`
+			}
+			Message struct {
 				ID, Model string
 				Usage     *struct {
 					Input  int64 `json:"input_tokens"`
@@ -438,13 +445,16 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 			}
 			return nil, fmt.Errorf("invalid transcript JSON on line %d", line)
 		}
+		if event.Type == "api-request" {
+			requested = effortLevel(event.Params.OutputConfig.Effort)
+		}
 		if u := event.Message.Usage; event.Type == "assistant" && u != nil && event.Message.Model != "<synthetic>" {
 			at, err := time.Parse(time.RFC3339Nano, event.Timestamp)
 			if err != nil {
 				return nil, fmt.Errorf("invalid timestamp on line %d", line)
 			}
 			record := store.UsageRecord{SessionID: s.ID, SourceRef: event.Message.ID, Role: role, Harness: "claude", Provider: s.Provider, Model: event.Message.Model,
-				Input: u.Input, Output: u.Output, CacheRead: u.Read, CacheWrite: u.Write, OccurredAt: at}
+				Effort: cmp.Or(effortLevel(event.Effort), requested), Input: u.Input, Output: u.Output, CacheRead: u.Read, CacheWrite: u.Write, OccurredAt: at}
 			attribute(&record, claims)
 			records = append(records, record)
 		}
@@ -459,6 +469,17 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 // unattributed instead of guessing and potentially double counting a retry.
 // A response outside every claim stays unattributed here; once the session
 // has ended, Store.AttributeSessionOverhead decides it.
+// effortLevel is a recorded reasoning effort as Guzzoline keeps it: a level
+// name such as low, medium, high, xhigh or max. Anything else is not
+// recorded.
+func effortLevel(raw string) string {
+	level := strings.ToLower(strings.TrimSpace(raw))
+	if !store.EffortLevel(level) {
+		return ""
+	}
+	return level
+}
+
 func attribute(record *store.UsageRecord, claims []assignment) {
 	var active *assignment
 	for i := range claims {

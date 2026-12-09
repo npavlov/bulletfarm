@@ -12,10 +12,15 @@ import { useReportFreshness } from "./pageFreshness";
 import { usePageTitle } from "./pageTitle";
 
 type Usage = components["schemas"]["UsageGroup"];
-type By = "day" | "track" | "role" | "model" | "run";
+type By = "day" | "track" | "role" | "model" | "effort" | "run";
 const groups: readonly { value: By; label: string }[] = [
   { value: "day", label: "Day (UTC)" }, { value: "track", label: "Track" }, { value: "role", label: "Role" },
-  { value: "model", label: "Model" }, { value: "run", label: "Run or review" },
+  { value: "model", label: "Model" }, { value: "effort", label: "Reasoning effort" }, { value: "run", label: "Run or review" },
+];
+/** The reasoning efforts both harnesses record; "unrecorded" selects responses recorded without one. */
+const efforts: readonly { value: string; label: string }[] = [
+  { value: "", label: "All efforts" }, { value: "low", label: "low" }, { value: "medium", label: "medium" }, { value: "high", label: "high" },
+  { value: "xhigh", label: "xhigh" }, { value: "max", label: "max" }, { value: "unrecorded", label: "Not recorded" },
 ];
 
 interface Row extends Usage {
@@ -57,9 +62,10 @@ export function Spend({ query = "" }: { query?: string }) {
   const params = new URLSearchParams(query);
   const by = (groups.find(g => g.value === params.get("by"))?.value ?? "day") as By;
   const period = spendRange(params);
-  const window = (period.from ? `&from=${period.from}` : "") + (period.to ? `&to=${period.to}` : "");
+  const effort = efforts.find(e => e.value && e.value === params.get("effort"))?.value;
+  const window = (period.from ? `&from=${period.from}` : "") + (period.to ? `&to=${period.to}` : "") + (effort ? `&effort=${effort}` : "");
   const usage = useResource<Usage[]>(`/api/v1/usage?group=${by}${window}`, { failure: "Could not read spend." });
-  const view = { by: by === "day" ? undefined : by, range: period.range === "all" ? undefined : period.range,
+  const view = { by: by === "day" ? undefined : by, effort, range: period.range === "all" ? undefined : period.range,
     from: period.range === "custom" ? params.get("from") ?? undefined : undefined, to: period.range === "custom" ? params.get("to") ?? undefined : undefined };
   const update = (patch: Partial<typeof view>) => replaceQuery("guzzoline/spend", { ...view, ...patch });
   useReportFreshness([usage], "spend could not be read");
@@ -75,13 +81,15 @@ export function Spend({ query = "" }: { query?: string }) {
   return <Stack>
     {usage.error && !usage.data && <Banner tone="bad" detail={usage.error.detail}
       action={<Button size="sm" onClick={usage.refresh}>Retry</Button>}>{usage.error.message}</Banner>}
-    {usage.data && <Totals rows={usage.data} scope={period.words} />}
+    {usage.data && <Totals rows={usage.data} scope={effort ? `${period.words} · ${efforts.find(e => e.value === effort)?.label} effort` : period.words} />}
     {usage.data && by !== "run" && usage.data.length > 0 && <Panel>{chartFor(usage.data, title, by)}</Panel>}
     {(usage.data || !usage.error) && <DataTable label={`Spend by ${title}`} density="compact" loading={!usage.data} rows={rows} columns={columns}
-      empty={period.range === "all" ? "No measured usage yet. Spend appears once an agent's responses are recorded." : "No measured usage in this range."}
-      emptyAction={period.range !== "all" ? <Button size="sm" onClick={() => update({ range: undefined, from: undefined, to: undefined })}>Show all</Button> : undefined}
+      empty={period.range === "all" && !effort ? "No measured usage yet. Spend appears once an agent's responses are recorded."
+        : effort ? "No measured usage at this effort in this range." : "No measured usage in this range."}
+      emptyAction={period.range !== "all" || effort ? <Button size="sm" onClick={() => update({ range: undefined, from: undefined, to: undefined, effort: undefined })}>Show all</Button> : undefined}
       toolbar={<FilterBar summary={usage.data ? `${rows.length} ${rows.length === 1 ? "row" : "rows"}` : undefined}>
         <Select label="Break down by" options={groups} value={by} onChange={value => update({ by: value === "day" ? undefined : value })} />
+        <Select label="Effort" options={efforts} value={effort ?? ""} onChange={value => update({ effort: value || undefined })} />
         <SegmentedControl label="Range" size="sm" options={ranges} value={period.range}
           onChange={range => update(range === "custom"
             ? { range, from: period.from ?? utcDay(new Date(), 6), to: period.to ?? utcDay(new Date()) }

@@ -4,21 +4,36 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
 
-var ErrUsageGroup = errors.New("choose day, track, role, model, run or unit; unit requires a run")
+var ErrUsageGroup = errors.New("choose day, track, role, model, effort, run or unit; unit requires a run")
 
 // ErrUsageRange says a date range is not two UTC days in order.
 var ErrUsageRange = errors.New("give from and to as UTC days (YYYY-MM-DD), from not after to")
 
-// UsageFilter narrows usage to one run and to a range of UTC days, both inclusive.
+// ErrUsageEffort says an effort filter is not a level name.
+var ErrUsageEffort = errors.New("give effort as a level such as low, medium, high, xhigh or max, or unrecorded")
+
+var effortLevel = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+// EffortLevel reports whether a recorded reasoning effort is a level name
+// Guzzoline keeps and filters by.
+func EffortLevel(level string) bool { return effortLevel.MatchString(level) }
+
+// UsageFilter narrows usage to one run, to a range of UTC days, both
+// inclusive, and to one recorded reasoning effort. Effort UnrecordedEffort
+// selects responses whose transcript recorded no effort.
 type UsageFilter struct {
-	Run, From, To string
+	Run, From, To, Effort string
 }
+
+// UnrecordedEffort is the effort filter for responses recorded without one.
+const UnrecordedEffort = "unrecorded"
 
 func (f UsageFilter) valid() bool {
 	day := func(v string) bool {
@@ -51,6 +66,9 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 	if !f.valid() {
 		return nil, ErrUsageRange
 	}
+	if f.Effort != "" && !EffortLevel(f.Effort) {
+		return nil, ErrUsageEffort
+	}
 	run := f.Run
 	key, label, track := "", "k", "''"
 	// Role and unit groups list a session's out-of-claim responses (its
@@ -66,6 +84,9 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 		key, overhead = "u.role", "u.overhead<>0"
 	case "model":
 		key = "u.model"
+	case "effort":
+		key = "u.effort"
+		label = "CASE WHEN k='' THEN 'Not recorded' ELSE k END"
 	case "run":
 		key, track, order = "u.run_id", "min(u.track)", "cost DESC NULLS LAST, tokens DESC, k, ov"
 		label = `coalesce((SELECT nullif(repository,'')||' #'||change_number FROM reviews WHERE id=k AND k<>''), (SELECT nullif(title,'') FROM runs WHERE id=k), k)`
@@ -89,6 +110,14 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 		args = append(args, run)
 	}
 	// occurred_at is an RFC 3339 time or a bare day, so whole days compare as text.
+	if f.Effort != "" {
+		effort := f.Effort
+		if effort == UnrecordedEffort {
+			effort = ""
+		}
+		where = append(where, "u.effort=?")
+		args = append(args, effort)
+	}
 	if f.From != "" {
 		where = append(where, "u.occurred_at>=?")
 		args = append(args, f.From)

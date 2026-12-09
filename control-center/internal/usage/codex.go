@@ -3,6 +3,7 @@ package usage
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,11 +32,13 @@ type codexEvent struct {
 	Type      string
 	Source    string
 	Payload   struct {
-		Type       string
-		Model      string
-		ResponseID string `json:"response_id"`
-		Usage      *codexUsage
-		Info       struct {
+		Type            string
+		Model           string
+		Effort          string
+		ReasoningEffort string `json:"reasoning_effort"`
+		ResponseID      string `json:"response_id"`
+		Usage           *codexUsage
+		Info            struct {
 			Last *codexUsage `json:"last_token_usage"`
 		}
 	}
@@ -63,7 +66,7 @@ func readCodex(ctx context.Context, src io.Reader, s session, claims []assignmen
 	}
 
 	var direct, fallback []store.UsageRecord
-	model := ""
+	model, effort := "", ""
 	lines := bufio.NewReader(reader)
 	for line := 1; ; line++ {
 		if err := ctx.Err(); err != nil {
@@ -84,8 +87,13 @@ func readCodex(ctx context.Context, src io.Reader, s session, claims []assignmen
 			}
 			return nil, fmt.Errorf("invalid Codex rollout JSON on line %d", line)
 		}
-		if event.Type == "turn_context" && event.Payload.Model != "" {
-			model = event.Payload.Model
+		if event.Type == "turn_context" {
+			if event.Payload.Model != "" {
+				model = event.Payload.Model
+			}
+			// Each turn records the effort it runs with; a turn without one
+			// leaves the effort unrecorded rather than carrying the last.
+			effort = effortLevel(cmp.Or(event.Payload.Effort, event.Payload.ReasoningEffort))
 		}
 		var usage *codexUsage
 		var records *[]store.UsageRecord
@@ -118,6 +126,7 @@ func readCodex(ctx context.Context, src io.Reader, s session, claims []assignmen
 		if err != nil {
 			return nil, fmt.Errorf("Codex rollout line %d: %w", line, err)
 		}
+		record.Effort = effort
 		record.Role = strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")
 		attribute(&record, claims)
 		*records = append(*records, record)

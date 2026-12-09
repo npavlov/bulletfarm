@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -10,10 +11,12 @@ import (
 
 // UsageRecord is one model response in a harness session. SourceRef is the
 // stable response ID. Counters describe this response, not session totals.
+// Effort is the reasoning effort the harness recorded for the response,
+// empty when it recorded none.
 type UsageRecord struct {
 	SessionID, SourceRef                                string
 	RunID, UnitID, Role, Harness, Provider, Model, Tier string
-	AttemptID                                           string
+	Effort, AttemptID                                   string
 	Input, Output, CacheRead, CacheWrite                int64
 	OccurredAt                                          time.Time
 }
@@ -41,15 +44,15 @@ func (s *Store) RecordUsage(ctx context.Context, records []UsageRecord) error {
 	}
 	defer tx.Rollback()
 	stmt, err := tx.PrepareContext(ctx, `INSERT INTO token_usage
-		(session_id,source_ref,run_id,unit_id,role,harness,provider,model,tier,attempt_id,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,occurred_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		(session_id,source_ref,run_id,unit_id,role,harness,provider,model,effort,tier,attempt_id,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,occurred_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_id,source_ref) DO UPDATE SET
 		run_id=COALESCE(NULLIF(excluded.run_id,''),token_usage.run_id),unit_id=COALESCE(NULLIF(excluded.unit_id,''),token_usage.unit_id),
 		role=COALESCE(NULLIF(excluded.role,''),token_usage.role),tier=COALESCE(NULLIF(excluded.tier,''),token_usage.tier),
 		attempt_id=COALESCE(NULLIF(excluded.attempt_id,''),token_usage.attempt_id),
 		overhead=CASE WHEN excluded.attempt_id<>'' THEN 0 ELSE token_usage.overhead END,
 		provider=COALESCE(NULLIF(excluded.provider,''),token_usage.provider),harness=excluded.harness,
-		model=COALESCE(NULLIF(excluded.model,''),token_usage.model),
+		model=COALESCE(NULLIF(excluded.model,''),token_usage.model),effort=COALESCE(NULLIF(excluded.effort,''),token_usage.effort),
 		input_tokens=excluded.input_tokens,output_tokens=excluded.output_tokens,cache_read_tokens=excluded.cache_read_tokens,
 		cache_write_tokens=excluded.cache_write_tokens,occurred_at=excluded.occurred_at`)
 	if err != nil {
@@ -61,7 +64,7 @@ func (s *Store) RecordUsage(ctx context.Context, records []UsageRecord) error {
 			r.Input < 0 || r.Output < 0 || r.CacheRead < 0 || r.CacheWrite < 0 {
 			return fmt.Errorf("invalid usage observation for session %q response %q", r.SessionID, r.SourceRef)
 		}
-		_, err = stmt.ExecContext(ctx, r.SessionID, r.SourceRef, r.RunID, r.UnitID, r.Role, r.Harness, r.Provider, r.Model, r.Tier, r.AttemptID, r.Input, r.Output, r.CacheRead, r.CacheWrite, r.OccurredAt.UTC().Format(time.RFC3339Nano))
+		_, err = stmt.ExecContext(ctx, r.SessionID, r.SourceRef, r.RunID, r.UnitID, r.Role, r.Harness, r.Provider, r.Model, r.Effort, r.Tier, r.AttemptID, r.Input, r.Output, r.CacheRead, r.CacheWrite, r.OccurredAt.UTC().Format(time.RFC3339Nano))
 		if err != nil {
 			return err
 		}
@@ -219,6 +222,45 @@ func (s *Store) RecordTranscriptImport(ctx context.Context, t TranscriptImport) 
 		path=excluded.path,size=excluded.size,modified_at=excluded.modified_at,final=excluded.final,imported_at=excluded.imported_at`,
 		t.SessionID, t.Path, t.Size, t.ModifiedAt.UTC().Format(time.RFC3339Nano), t.Final, time.Now().UTC().Format(time.RFC3339Nano))
 	return err
+}
+
+// SessionSettings is the model and reasoning effort a session's responses
+// were recorded with. Either is empty when no recorded response names it.
+type SessionSettings struct{ Model, Effort string }
+
+// RecordedSessionSettings returns, for each of the given gc sessions with a
+// recorded response, the model of its latest response naming one and the
+// effort of its latest response naming one: what the session runs with now,
+// as its transcript recorded it.
+func (s *Store) RecordedSessionSettings(ctx context.Context, sessions []string) (map[string]SessionSettings, error) {
+	found := map[string]SessionSettings{}
+	if len(sessions) == 0 {
+		return found, nil
+	}
+	ids, err := json.Marshal(sessions)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.QueryContext(ctx, `WITH ids(id) AS (SELECT DISTINCT value FROM json_each(?))
+		SELECT id,
+			coalesce((SELECT model FROM token_usage WHERE session_id=ids.id AND model<>'' ORDER BY occurred_at DESC, id DESC LIMIT 1),''),
+			coalesce((SELECT effort FROM token_usage WHERE session_id=ids.id AND effort<>'' ORDER BY occurred_at DESC, id DESC LIMIT 1),'')
+		FROM ids`, string(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var settings SessionSettings
+		if err := rows.Scan(&id, &settings.Model, &settings.Effort); err != nil {
+			return nil, err
+		}
+		if settings != (SessionSettings{}) {
+			found[id] = settings
+		}
+	}
+	return found, rows.Err()
 }
 
 // RunTokens includes cached tokens. A nil result means nothing was observed.

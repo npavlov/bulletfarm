@@ -27,8 +27,8 @@ if [ "${1:-}" = report ]; then
       (.execution | [.runId,(if .formula != "" then .formula else ([.agents[].formula // "" | select(. != "")] | unique | join(",")) end),
       .usage.tokens,(.elapsedSeconds // "Unknown"),.handoffWaitSeconds,.unmeasuredHandoffs,
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
-    printf '%s\n' "$result" | jq -r '(["ATTEMPT","FORMULA","ROLE","MODEL","UNIT","OBSERVATIONS","TOKENS","HANDOFF WAIT S","EXECUTION S","TELEMETRY","USD"],
-      (.execution.agents[] | [.attemptId,(.formula // ""),(.role + (if .sessionOverhead then " (session overhead)" else "" end)),.model,.unitId,.usage.observations,.usage.tokens,
+    printf '%s\n' "$result" | jq -r '(["ATTEMPT","FORMULA","ROLE","MODEL","EFFORT","UNIT","OBSERVATIONS","TOKENS","HANDOFF WAIT S","EXECUTION S","TELEMETRY","USD"],
+      (.execution.agents[] | [.attemptId,(.formula // ""),(.role + (if .sessionOverhead then " (session overhead)" else "" end)),.model,(if (.effort // "") == "" then "Not recorded" else .effort end),.unitId,.usage.observations,.usage.tokens,
       (.handoffWaitSeconds // "Unknown"),(.executionSeconds // "Unknown"),.telemetryStatus,
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
   fi
@@ -38,6 +38,7 @@ group=day
 run=
 from=
 to=
+effort=
 day='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 while [ "$#" -gt 0 ]; do
   if [ "$#" -lt 2 ]; then cat "$dir/help.md" >&2; exit 2; fi
@@ -46,15 +47,17 @@ while [ "$#" -gt 0 ]; do
     --run) run="$2" ;;
     --from) [[ "$2" =~ $day ]] || { cat "$dir/help.md" >&2; exit 2; }; from="$2" ;;
     --to) [[ "$2" =~ $day ]] || { cat "$dir/help.md" >&2; exit 2; }; to="$2" ;;
+    --effort) [[ "$2" =~ ^[a-z][a-z0-9_-]{0,31}$ ]] || { cat "$dir/help.md" >&2; exit 2; }; effort="$2" ;;
     *) cat "$dir/help.md" >&2; exit 2 ;;
   esac
   shift 2
 done
-case "$group" in day|track|role|model|run) ;; unit) [ -n "$run" ] || { cat "$dir/help.md" >&2; exit 2; } ;; *) cat "$dir/help.md" >&2; exit 2 ;; esac
+case "$group" in day|track|role|model|effort|run) ;; unit) [ -n "$run" ] || { cat "$dir/help.md" >&2; exit 2; } ;; *) cat "$dir/help.md" >&2; exit 2 ;; esac
 query="group=$group"
 if [ -n "$run" ]; then query="$query&run=$(jq -rn --arg run "$run" '$run|@uri')"; fi
 if [ -n "$from" ]; then query="$query&from=$from"; fi
 if [ -n "$to" ]; then query="$query&to=$to"; fi
+if [ -n "$effort" ]; then query="$query&effort=$effort"; fi
 result="$(bf_api_request GET "/api/v1/usage?$query")"
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
 printf '%s\n' "$result" | jq -r 'if length==0 then "No recorded usage." else

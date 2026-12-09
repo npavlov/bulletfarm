@@ -146,9 +146,10 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	log.Info("store open", "path", st.Path)
 
 	source := &livestate.Client{
-		Runner:  gcexec.Exec{Binary: cfg.GCBinary, CityDir: cfg.CityDir, Logger: log},
-		CityDir: cfg.CityDir,
-		Rig:     cfg.Rig,
+		Runner:   gcexec.Exec{Binary: cfg.GCBinary, CityDir: cfg.CityDir, Logger: log},
+		CityDir:  cfg.CityDir,
+		Rig:      cfg.Rig,
+		Settings: st,
 	}
 	if v, err := source.GCVersion(ctx); err != nil {
 		// Not fatal: the UI shows the failure through /health and the

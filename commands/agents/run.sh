@@ -56,8 +56,11 @@ fi
 result="$("$binary" agents -city "$city" -rig "$rig" "$action" "$@")"
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
 case "$action" in
-  list) jq -r 'if (.agents | length)==0 then "No agent sessions." else
-    (["SESSION","ROLE","STATE","RUN","UNIT"], (.agents[] | [.id,.role,.state,.runId,.unitId])) | @tsv end' <<< "$result" ;;
+  # A model or effort is marked with where it was read: recorded or configured.
+  list) jq -r 'def setting(value; source): if (value // "") == "" then "Unknown" else value + " (" + source + ")" end;
+    if (.agents | length)==0 then "No agent sessions." else
+    (["SESSION","ROLE","STATE","MODEL","EFFORT","RUN","UNIT"],
+     (.agents[] | [.id,.role,.state,setting(.model; .modelSource),setting(.effort; .effortSource),.runId,.unitId])) | @tsv end' <<< "$result" ;;
   show) jq -r 'to_entries[] | select(.value != null and .value != "") | [.key,.value] | @tsv' <<< "$result" ;;
   stop) jq -r '[.id,.state] | @tsv' <<< "$result" ;;
 esac

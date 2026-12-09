@@ -7,13 +7,14 @@ import { formatCost, formatTokens, humanize } from "./runWords";
 
 type Detail = components["schemas"]["RunDetail"];
 type Group = components["schemas"]["UsageGroup"];
-type Grouping = "role" | "model" | "unit";
+type Grouping = "role" | "model" | "effort" | "unit";
 
-const titles: Record<Grouping, string> = { role: "By role", model: "By model", unit: "By unit" };
+const titles: Record<Grouping, string> = { role: "By role", model: "By model", effort: "By reasoning effort", unit: "By unit" };
+const columnTitles: Record<Grouping, string> = { role: "Role", model: "Model", effort: "Effort", unit: "Unit" };
 
-/** This run's measured tokens and cost, by role, model and unit: the Tokens tab. Read when the tab opens. */
+/** This run's measured tokens and cost, by role, model, reasoning effort and unit: the Tokens tab. Read when the tab opens. */
 export function RunTokens({ run, detail }: { run: string; detail: Detail }) {
-  const groupings: Grouping[] = detail.run.kind === "feature" ? ["role", "model", "unit"] : ["role", "model"];
+  const groupings: Grouping[] = detail.run.kind === "feature" ? ["role", "model", "effort", "unit"] : ["role", "model", "effort"];
   const [groups, setGroups] = useState<Partial<Record<Grouping, Group[]>>>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -57,7 +58,7 @@ export function RunTokens({ run, detail }: { run: string; detail: Detail }) {
         defaultSort={{ key: "tokens", direction: "descending" }}
         empty="No measured usage for this run yet."
         columns={[
-          { key: "label", label: grouping === "role" ? "Role" : grouping === "model" ? "Model" : "Unit",
+          { key: "label", label: columnTitles[grouping],
             render: group => overheadLabel(grouping === "role" ? humanize(group.label || group.key) : group.label || group.key, group.sessionOverhead) },
           { key: "tokens", label: "Tokens", numeric: true, sortable: true, render: group => formatTokens(group.tokens) },
           { key: "input", label: "Input", numeric: true, hideBelow: "narrow", render: group => formatTokens(group.input) },

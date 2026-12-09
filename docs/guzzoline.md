@@ -40,19 +40,61 @@ moves with it, so that backfill needs no transcript.
 ## Harness observations
 
 - **Claude Code** uses each assistant response's model and input, output,
-  cache-read and cache-write counters. Synthetic messages are excluded.
+  cache-read and cache-write counters. Synthetic messages are excluded. The
+  response's reasoning effort is the `effort` Claude Code writes on the
+  assistant record, else the `output_config.effort` of the request record
+  before it.
 - **Codex** prefers `token_usage_record` events, keyed by response ID. These are
   per-API-response observations and include requests such as automatic
   compaction that cumulative turn totals may omit. Older rollouts without those
   records use `last_token_usage` from each `token_count` event. Cumulative
   `total_token_usage` is never added to the report. Plain and zstd-compressed
-  rollout JSONL are supported.
+  rollout JSONL are supported. A response's model and reasoning effort are
+  those of the latest `turn_context` (`effort`, or `reasoning_effort` in
+  older rollouts); a turn that records no effort leaves its responses
+  without one rather than carrying the previous turn's.
 
 Codex input includes cached input, so the collector separates it into uncached
 input and cache-read buckets. Cache-write input is retained when the rollout
 provides it. A partial final JSON line from an active writer is left for the
 next import. Other malformed records and impossible counters are reported as
 collection errors rather than silently changed.
+
+## Reasoning effort
+
+Each response keeps the reasoning effort its harness recorded next to its
+model (`token_usage.effort`): a level such as `low`, `medium`, `high`,
+`xhigh` or `max`, or empty when the transcript recorded none. The effort a
+tier or role is configured with (`docs/decisions/providers.md`, "Reasoning
+effort") is what a session is launched with; the recorded effort is what was
+actually sent, which an operator's own Claude Code settings or environment
+can still change. Spend can be grouped by effort (`group=effort`, "Not
+recorded" for responses without one) and limited to one (`effort=<level>`,
+or `effort=unrecorded`) in the panel, `bulletfarm usage` and `get_usage`. The
+formula report splits an attempt's row by model and effort.
+
+The control center upgrade that added the column marks every transcript
+already imported as changed, so the next import reads each transcript still
+on disk once more and fills the effort of the responses it recorded earlier.
+Usage whose transcript is gone keeps no effort.
+
+### Agent sessions
+
+The Agents list and session detail (and `bulletfarm agents`, `list_agents`,
+`get_agent`) show the model and effort each session runs with, and where
+each was read (`modelSource`, `effortSource`):
+
+- `recorded`: the model and the effort of the session's latest imported
+  response that names one. The import runs every minute, so a session
+  shows its configured values until its first response is imported.
+- `configured`: read from the command gc launched the session with (the
+  session bead's `command`): Claude Code's `--model` and `--effort`, Codex's
+  `--model` and `-c model_reasoning_effort=`, the last value of each flag
+  winning, as the CLIs do.
+
+`bulletfarm agents` reads the recorded values from the control center's
+database, read-only, when it exists and is current; otherwise it shows the
+configured values only.
 
 ## Attribution and attempts
 
@@ -121,7 +163,8 @@ its attempts with their formulas. A specialist crew's convoy belongs to its
 run and is not a run of its own. Attempts recorded before formulas were fall
 back to the run's formula until the importer reads their claims again.
 
-Agent token and cost totals combine into the execution total, and executions
+An attempt that answered at more than one model or effort has one row for
+each. Agent token and cost totals combine into the execution total, and executions
 combine into the formula total. Run elapsed time uses the run's own start and
 finish, so concurrent or nested unit durations are not added as run wall time.
 For a run that executed several formulas, each formula's elapsed time runs

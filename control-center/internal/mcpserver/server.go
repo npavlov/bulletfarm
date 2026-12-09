@@ -140,13 +140,16 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		return "/api/v1/budgets?run=" + url.QueryEscape(in.Run), nil
 	})
 	bind(server, api, "set_budget", "Set a city or run token limit. Zero disables the limit; inherit restores the default for a named run.", "PUT", func(in apigen.BudgetChange) (string, any) { return "/api/v1/budgets", in })
-	bind(server, api, "get_usage", "Read recorded tokens and cost grouped by day, track, role, model, run or unit. Select a run to drill into units; from and to (UTC days, YYYY-MM-DD, inclusive) limit the dates.", "GET", func(in apigen.GetUsageParams) (string, any) {
+	bind(server, api, "get_usage", "Read recorded tokens and cost grouped by day, track, role, model, reasoning effort, run or unit. Select a run to drill into units; from and to (UTC days, YYYY-MM-DD, inclusive) limit the dates; effort (a level, or unrecorded) limits the responses to one recorded effort.", "GET", func(in apigen.GetUsageParams) (string, any) {
 		q := url.Values{}
 		if in.Group != "" {
 			q.Set("group", string(in.Group))
 		}
 		if in.Run != "" {
 			q.Set("run", in.Run)
+		}
+		if in.Effort != "" {
+			q.Set("effort", in.Effort)
 		}
 		if in.From != "" {
 			q.Set("from", in.From)
@@ -199,13 +202,13 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		}
 		return target, nil
 	})
-	bind(server, api, "list_agents", "List the Bullet Farm agent sessions on this rig.", "GET", func(in apigen.ListAgentsParams) (string, any) {
+	bind(server, api, "list_agents", "List the Bullet Farm agent sessions on this rig, with the model and reasoning effort each runs with (recorded from its responses, else configured in its launch command).", "GET", func(in apigen.ListAgentsParams) (string, any) {
 		if in.State == "" {
 			return "/api/v1/agents", nil
 		}
 		return "/api/v1/agents?state=" + url.QueryEscape(string(in.State)), nil
 	})
-	bind(server, api, "get_agent", "Read an agent session and its current assignment.", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
+	bind(server, api, "get_agent", "Read an agent session, its current assignment, and the model and reasoning effort it runs with (recorded or configured).", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
 	bind(server, api, "stop_agent", "Suspend the selected active agent session.", "POST", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID) + "/stop", nil })
 	bind(server, api, "get_run", "Read a feature, QA or review run, its lifecycle stages, confirmed next action (with a failed step, its attempts and last gate error; the resume it allows; the gate that waits for retry_gate or skip_gate), units, gates and type-specific results.", "GET", func(in runView) (string, any) {
 		path := "/api/v1/runs/" + url.PathEscape(in.ID)

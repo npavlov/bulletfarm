@@ -41,6 +41,26 @@ export function sessionNeedsAttention(state: string, lastActiveAt: string | unde
   return !Number.isNaN(at) && now - at > quietAfterMinutes * 60_000;
 }
 
+/** Where a session's model or effort was read: its recorded responses, or the command gc launched it with. */
+export type SettingSource = "recorded" | "configured";
+
+const sourceWords: Record<SettingSource, string> = { recorded: "recorded", configured: "configured at launch" };
+
+/** A session's model and effort sources in a few words, e.g. "recorded" or "model configured at launch, effort recorded". */
+export function settingSourceWords(modelSource?: SettingSource, effortSource?: SettingSource): string {
+  if (modelSource && effortSource && modelSource !== effortSource) {
+    return `model ${sourceWords[modelSource]}, effort ${sourceWords[effortSource]}`;
+  }
+  const source = modelSource ?? effortSource;
+  return source ? sourceWords[source] : "";
+}
+
+/** One value and its source: "high (recorded)", or "Unknown" when neither is known. */
+export function settingWord(value: string | undefined, source: SettingSource | undefined): string {
+  if (!value) return "Unknown";
+  return source ? `${value} (${sourceWords[source]})` : value;
+}
+
 /** Health reads and dependency checks. */
 export function healthWord(status: "ok" | "degraded" | "unavailable" | string): StateWord {
   if (status === "ok") return { word: "OK", tone: "ok" };
