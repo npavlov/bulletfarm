@@ -46,6 +46,16 @@ mkdir -p "$profile_dir"
 shasum -a 256 "$rig/.bulletfarm/profile.toml" | cut -d' ' -f1 > "$profile_dir/confirmed.sha256"
 engine() { gc --city "$city" --rig demo "$@"; }
 bf() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo "$@"; }
+# Run gc's native control for a step. gc records only action=fail; when the
+# gate does not pass, stop with the gate's own reason rather than fail later
+# on a step that never ran.
+native_gate() {
+  t_status "$1" 0 engine convoy control "$2"
+  t_contains "$1: action" 'action=pass' "$T_OUT"
+  case "$T_OUT" in *action=pass*) return 0 ;; esac
+  printf '  gate reason: %s\n' "$(engine bd show "$2" --json | jq -r '.[0].metadata["gc.attempt_log"] // "[]" | fromjson | map(.reason) | join("; ")')"
+  t_done
+}
 source_id="$(engine bd create 'Finished fixture' --type convoy --metadata '{"bf.flow":"direct","bf.phase":"draft","bf.rig":"demo","bf.spec_dir":"specs/change"}' --silent)" || exit 1
 t_status 'on-demand QA rejects an unfinished convoy' 1 bf qa "$source_id"
 reports="$city/.gc/bulletfarm/receipts/$source_id"; mkdir -p "$reports"
@@ -72,8 +82,7 @@ jq -n --arg source "$source_id" --arg qa "$qa" --arg head "$head" --arg id "$id"
    {id:"recorded-result",criterion:"The result is recorded.",driver:"http",action:"GET /result",expected:"The recorded result is returned."},
    {id:"keyboard-control",criterion:"Graphical control is keyboard accessible.",driver:"browser",action:"Focus and activate the control.",expected:"The control responds to keyboard input."}]}' > "$dest"
 engine bd close "$id" >/dev/null || exit 1
-t_status 'native QA gate validates the criterion-linked plan' 0 engine convoy control "$control"
-t_contains 'planning gate passed' 'action=pass' "$T_OUT"
+native_gate 'native QA gate validates the criterion-linked plan' "$control"
 rows="$(engine bd list --all --include-ephemeral --limit 0 --metadata-field "gc.root_bead_id=$root" --json)"
 id="$(jq -er '.[]|select(.metadata["gc.step_ref"]=="exercise.iteration.1")|.id' <<< "$rows")" || exit 1
 observed="$(drive recorded-result "$id" 1 GET /result)" || exit 1
@@ -87,8 +96,7 @@ jq -n --arg source "$source_id" --arg qa "$qa" --arg head "$head" --arg id "$id"
    {scenario_id:"recorded-result",criterion:"The result is recorded.",result:"pass",action:"GET /result",evidence:"200 recorded",interaction_ids:[$ref]},
    {scenario_id:"keyboard-control",criterion:"Graphical control is keyboard accessible.",result:"untested",action:"Checked Playwright MCP availability",evidence:"Playwright MCP is unavailable in this fixture."}]}' > "$dest"
 engine bd close "$id" >/dev/null || exit 1
-t_status 'native QA gate accepts evidence and releases preview' 0 engine convoy control "$control"
-t_contains 'gate passed' 'action=pass' "$T_OUT"
+native_gate 'native QA gate accepts evidence and releases preview' "$control"
 t_eq 'preview stopped' stopped "$(bf env status "$qa" --json | jq -r .state)"
 t_status 'feature history contains every result and original published head' 0 jq -e --arg head "$head" \
   '.reports[0] | .state=="done" and .headSha==$head and (.criteria|map(.result))==["pass","untested"]' <<< "$(bf qa reports "$source_id" --json)"

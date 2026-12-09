@@ -10,7 +10,7 @@ if [ "$action" = install ]; then
   mkdir -p "$gates" || exit 75
   tmp="$(mktemp "$gates/.design.XXXXXX")" || exit 75
   trap 'rm -f "$tmp"' EXIT
-  printf '#!/bin/bash\nexec /bin/bash %q check %q %q %q %q %q %q\n' "$dir/design-gate.sh" "$city" "$name" "$rig" "$base" "$run" "$generation" > "$tmp" &&
+  { printf '#!/bin/bash\n'; bf_gate_env; printf 'exec /bin/bash %q check %q %q %q %q %q %q\n' "$dir/design-gate.sh" "$city" "$name" "$rig" "$base" "$run" "$generation"; } > "$tmp" &&
     chmod 700 "$tmp" && mv -f "$tmp" "$gates/$run-$generation.sh" || exit 75
   printf '%s\n' "$gates/$run-$generation.sh"
   exit 0

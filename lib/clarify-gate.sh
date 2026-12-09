@@ -16,7 +16,7 @@ if [ "$action" = install ]; then
   mkdir -p "$gates" || exit 75
   tmp="$(mktemp "$gates/.clarify.XXXXXX")" || exit 75
   trap 'rm -f "$tmp"' EXIT
-  printf '#!/bin/bash\nexec /bin/bash %q check %q %q %q %q %q %q\n' "$dir/clarify-gate.sh" "$city" "$name" "$rig" "$base" "$run" "$role" > "$tmp" &&
+  { printf '#!/bin/bash\n'; bf_gate_env; printf 'exec /bin/bash %q check %q %q %q %q %q %q\n' "$dir/clarify-gate.sh" "$city" "$name" "$rig" "$base" "$run" "$role"; } > "$tmp" &&
     chmod 700 "$tmp" && mv -f "$tmp" "$gates/$run-$role.sh" || exit 75
   printf '%s\n' "$gates/$run-$role.sh"
   exit 0
