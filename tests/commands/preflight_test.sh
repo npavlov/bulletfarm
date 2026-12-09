@@ -6,6 +6,8 @@
 t_scratch
 S="$T_SCRATCH"
 PREFLIGHT="$T_ROOT/commands/preflight/run.sh"
+# The operator's own git configuration (helpers, URL rewrites) stays out.
+export GIT_CONFIG_GLOBAL="$S/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 # --- stubs ---------------------------------------------------------------------
 mkdir -p "$S/bin"
@@ -25,13 +27,33 @@ cat > "$S/bin/bd" <<'EOF'
 [ "$1" = version ] && { echo "bd version ${FAKE_BD_VERSION:-1.3.4} (test)"; exit 0; }
 exit 0
 EOF
+# The forge CLIs run in the gate's environment, where only GC_* and BEADS_*
+# variables pass: GC_TEST_AUTH_RC is the stub's answer. They record what they
+# saw.
 for cli in gh glab; do
   cat > "$S/bin/$cli" <<EOF
 #!/bin/sh
 echo "\$*" > "$S/$cli.args"
-exit \${FAKE_AUTH_RC:-0}
+printf 'home=%s config=%s token=%s\n' "\$HOME" "\${GH_CONFIG_DIR:-\${GLAB_CONFIG_DIR:-none}}" "\${GH_TOKEN:-none}" > "$S/$cli.env"
+exit \${GC_TEST_AUTH_RC:-0}
 EOF
 done
+# git as preflight runs it, with an https transport that fails with the
+# message in $S/push.error and records what it saw. git runs transports from
+# its exec path: a copy of the real one whose git-remote-https is the fake.
+real_git="$(command -v git)"
+mkdir -p "$S/exec"
+for f in "$("$real_git" --exec-path)"/*; do ln -s "$f" "$S/exec/"; done
+rm -f "$S/exec/git-remote-https"
+cat > "$S/exec/git-remote-https" <<EOF
+#!/bin/sh
+printf 'home=%s config=%s token=%s prompt=%s askpass=%s\n' "\$HOME" "\${GH_CONFIG_DIR:-none}" "\${GH_TOKEN:-none}" \
+  "\$GIT_TERMINAL_PROMPT" "\${GIT_ASKPASS:-none}" > "$S/push.env"
+cat "$S/push.error" >&2
+exit 128
+EOF
+printf '#!/bin/sh\nGIT_EXEC_PATH=%s exec %s "$@"\n' "$S/exec" "$real_git" > "$S/bin/git"
+chmod +x "$S/exec/git-remote-https"
 cat > "$S/bin/claude" <<'EOF'
 #!/bin/sh
 [ "$*" = 'auth status' ] || exit 3
@@ -44,7 +66,15 @@ chmod +x "$S/bin/"*
 # --- a city and a rig ------------------------------------------------------------
 mkdir -p "$S/rig"
 git -C "$S/rig" init -q
+git -C "$S/rig" -c user.name=Fixture -c user.email=fixture@example.invalid commit -q --allow-empty -m Seed
 git -C "$S/rig" remote add origin git@github.com:example/widget.git
+# Preflight pushes the rig's HEAD with --dry-run. Every forge URL this test
+# gives origin pushes to a local bare repository instead of the network.
+git init -q --bare "$S/remote.git"
+git init -q --bare "$S/bare.git"
+for url in git@github.com:example/widget.git https://forge.example.org/team/widget.git https://gitlab.example.org/team/widget.git; do
+  git -C "$S/rig" config --add url."$S/remote.git".pushInsteadOf "$url"
+done
 "$BASH" "$T_ROOT/city/create.sh" --render-only --city "$S/city" --rig-name widget --rig-path "$S/rig" >/dev/null
 mkdir -p "$S/city/.beads" "$S/rig/.beads"
 printf 'issue-prefix: hq\ndolt.auto-commit: on\n' > "$S/city/.beads/config.yaml"
@@ -74,7 +104,7 @@ preflight_args() {
 
 # Everything in order.
 t_status "ready" 0 run_preflight
-for check in gc-version bd-version tiers agent-tiers harness harness-auth rig store-city store-rig profile worktree-base forge-repo forge; do
+for check in gc-version bd-version tiers agent-tiers harness harness-auth rig store-city store-rig profile worktree-base forge-repo forge forge-push; do
   t_contains "check $check passes" "ok    $check" "$T_OUT"
 done
 t_contains "says ready" "preflight: ready" "$T_OUT"
@@ -104,7 +134,7 @@ t_contains "names the pin" "FAIL  store-rig        dolt.auto-commit is not pinne
 t_contains "city store still fine" "ok    store-city" "$T_OUT"
 printf 'issue-prefix: widget\ndolt.auto-commit: on\n' > "$S/rig/.beads/config.yaml"
 
-t_status "forge not logged in" 1 run_preflight FAKE_AUTH_RC=1
+t_status "forge not logged in" 1 run_preflight GC_TEST_AUTH_RC=1
 t_contains "says how to log in" "gh auth login --hostname github.com" "$T_OUT"
 
 t_status "forge override" 0 run_preflight BULLETFARM_FORGE=gitlab
@@ -124,6 +154,7 @@ t_contains "no origin message" "rig has no origin remote" "$T_OUT"
 # must come from the rig's settings before a run can publish.
 git -C "$S/rig" remote add origin "$S/bare.git"
 t_status "local origin without settings" 1 run_preflight
+t_contains "the local origin accepts the dry-run push" "ok    forge-push" "$T_OUT"
 t_contains "names the forge setting" "set rig.widget.forge in $S/city/.gc/bulletfarm.conf (or BULLETFARM_FORGE) to github or gitlab" "$T_OUT"
 conf="$S/city/.gc/bulletfarm.conf"
 git config --file "$conf" rig.widget.forge github
@@ -204,6 +235,58 @@ rm -f "$S/rig/.bulletfarm/profile.toml"
 t_status "profile missing from the checkout" 1 run_preflight
 t_contains "says it is missing" "confirmed rig profile is missing from the rig checkout" "$T_OUT"
 cp -f "$S/profile.bak" "$S/rig/.bulletfarm/profile.toml"
+
+# forge-push: the publication gate's push, as a dry run that writes nothing,
+# and the forge login, both in the environment gc gives a gate.
+t_eq "the dry runs wrote nothing" "" "$(git --git-dir "$S/remote.git" for-each-ref; git --git-dir "$S/bare.git" for-each-ref)"
+t_status "gates' forge login" 0 run_preflight GH_CONFIG_DIR="$S/shell-gh" GH_TOKEN=shell-token
+t_contains "the login is checked as gates see it" "ok    forge            gh logged in to github.com as gates see it (HOME=$S/city, gh configuration " "$T_OUT"
+t_contains "gh ran with HOME set to the city and without the shell's token" "home=$S/city config=" "$(cat "$S/gh.env")"
+t_contains "and without the shell's configuration directory" " token=none" "$(cat "$S/gh.env")"
+t_not_contains "the shell's configuration directory stays out" "shell-gh" "$(cat "$S/gh.env")"
+conf="$S/city/.gc/bulletfarm.conf"
+git config --file "$conf" rig.widget.forgeConfigDir "$S/operator-gh"
+t_status "the recorded CLI configuration" 0 run_preflight
+t_eq "gh reads the recorded configuration" "home=$S/city config=$S/operator-gh token=none" "$(cat "$S/gh.env")"
+t_status "gh not logged in as gates see it" 1 run_preflight GC_TEST_AUTH_RC=1
+t_contains "names the reason and the fixes" "gh is not logged in to github.com as gates see it: gc runs gates with HOME set to the city, so gh reads its login from $S/operator-gh (rig.widget.forgeConfigDir in $conf) and cannot read a login kept only in the keychain; run gh auth login --hostname github.com --insecure-storage, or put GH_TOKEN=<token> in $S/city/.gc/bulletfarm/forge.env (chmod 600)" "$T_OUT"
+
+git -C "$S/rig" remote set-url origin https://github.com/example/widget.git
+printf '%s\n' "remote: Invalid username or token. Password authentication is not supported for Git operations." \
+  "fatal: Authentication failed for 'https://github.com/example/widget.git/'" > "$S/push.error"
+t_status "push authentication refused" 1 run_preflight GH_TOKEN=shell-token GIT_ASKPASS=/usr/bin/false
+t_contains "names the push check" "FAIL  forge-push       origin refused to authenticate a push as gates push (remote: Invalid username or token." "$T_OUT"
+t_contains "says why the shell differs" "gates run with HOME set to the city, so they read no global git configuration and no keychain login" "$T_OUT"
+t_contains "names the rig-local helper" "git -C '$S/rig' config credential.https://github.com.helper '' && git -C '$S/rig' config --add credential.https://github.com.helper '!gh auth git-credential'" "$T_OUT"
+t_contains "names a login gates can read" "gh auth login --insecure-storage --hostname github.com" "$T_OUT"
+t_contains "names the forge env file" "GH_TOKEN=<token> in $S/city/.gc/bulletfarm/forge.env (chmod 600)" "$T_OUT"
+t_eq "the probe ran as a gate runs" "home=$S/city config=$S/operator-gh token=none prompt=0 askpass=none" "$(cat "$S/push.env")"
+
+# A token in the city's forge env file reaches the push and the forge CLI.
+env_file="$S/city/.gc/bulletfarm/forge.env"
+printf '# for gates\nGH_TOKEN=file-token\n' > "$env_file"
+chmod 644 "$env_file"
+t_status "a forge env file others can read" 1 run_preflight
+t_contains "is refused with the fix" "FAIL  forge-env        the forge env file $env_file is readable by other users; run: chmod 600 '$env_file'" "$T_OUT"
+t_contains "and the gate checks cannot use it" "FAIL  forge-push       the forge env file" "$T_OUT"
+chmod 600 "$env_file"
+t_status "the forge env file in use" 1 run_preflight
+t_contains "is reported" "ok    forge-env        gates read forge tokens from $env_file" "$T_OUT"
+t_eq "gh got the file's token" "home=$S/city config=$S/operator-gh token=file-token" "$(cat "$S/gh.env")"
+t_eq "and so did the push" "home=$S/city config=$S/operator-gh token=file-token prompt=0 askpass=none" "$(cat "$S/push.env")"
+t_not_contains "the token never reaches the output" "file-token" "$T_OUT"
+rm -f "$env_file"
+git config --file "$conf" --unset rig.widget.forgeConfigDir
+
+echo "fatal: unable to access 'https://github.com/example/widget.git/': Could not resolve host: github.com" > "$S/push.error"
+t_status "push unreachable" 1 run_preflight
+t_contains "other push failures are reported as they are" "FAIL  forge-push       a dry-run push to origin failed: fatal: unable to access" "$T_OUT"
+t_not_contains "without credential advice" "credential.https" "$T_OUT"
+git -C "$S/rig" remote set-url origin "$S/missing.git"
+t_status "a local origin that refuses the push" 1 run_preflight BULLETFARM_FORGE=github BULLETFARM_FORGE_REPO=example/widget
+t_contains "names the refusal" "FAIL  forge-push       a dry-run push to origin failed: fatal: '$S/missing.git' does not appear to be a git repository" "$T_OUT"
+git -C "$S/rig" remote set-url origin git@github.com:example/widget.git
+t_status "the push works again" 0 run_preflight
 
 # Cannot run at all: exit 2.
 t_status "no city" 2 run_preflight BULLETFARM_CITY_DIR="$S/nowhere"

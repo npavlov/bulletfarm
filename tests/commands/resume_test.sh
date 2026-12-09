@@ -1,6 +1,7 @@
 # Contract: `bulletfarm resume RUN` continues a feature run from the step that
-# failed. A publication that failed after the agent work passed its gate runs
-# the publication gate again on that verified revision, with no agent and no
+# failed. A publication that failed after the agent work passed its gate (a
+# forge setting, a push origin refused for its credentials) runs the
+# publication gate again on that verified revision, with no agent and no
 # second draft; a moved run branch is refused. A step whose agent work did not
 # pass starts that work again in a new workflow. A run dispatch did not start
 # goes back to dispatch. gc is the fixture fake, the forge the recorded GitHub
@@ -9,6 +10,8 @@
 t_scratch
 S="$T_SCRATCH"
 rig="$S/rig"; city="$S/city"; base="$S/trees"; remote="$S/remote.git"; run=demo-run
+# The operator's own git configuration (helpers, URL rewrites) stays out.
+export GIT_CONFIG_GLOBAL="$S/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 unset BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST BULLETFARM_RIG BULLETFARM_RIG_DIR \
   GC_RIG GC_RIG_ROOT GC_BEAD_ID
 export GC_BIN="$T_ROOT/tests/fixtures/pipeline/gc" BF_FIXTURE_DB="$S/beads.json" BULLETFARM_WORKTREE_BASE="$base"
@@ -109,6 +112,33 @@ t_eq 'still no draft' 0 "$(drafts)"
 patch --arg id "$new-publish" '.[$id].metadata |= del(.["gc.outcome"], .["gc.failure_class"], .["bf.gate_halted"])'
 
 git config --file "$conf" rig.demo.repository example-org/widgets
+
+# With the setting fixed, origin refuses the push's credentials, as the forge
+# did under the gc supervisor: the gate, run as gc runs it (with its recorded
+# evidence), halts the step; resume then publishes again without an agent.
+mkdir -p "$S/exec"
+cat > "$S/exec/git-remote-https" <<'EOF'
+#!/bin/sh
+echo 'remote: Invalid username or token. Password authentication is not supported for Git operations.' >&2
+echo "fatal: Authentication failed for 'https://fixture.invalid/example-org/widgets.git/'" >&2
+exit 128
+EOF
+chmod +x "$S/exec/git-remote-https"
+git -C "$rig" config remote.origin.pushurl https://fixture.invalid/example-org/widgets.git
+checked_gate() { GC_BEAD_ID="$new-publish" GIT_EXEC_PATH="$S/exec" /bin/bash "$T_ROOT/lib/final-gate.sh" check "$city" demo "$rig" "$base" "$run" publisher; }
+t_status 'a refused push halts the step (gc reads the halt on exit 75)' 75 checked_gate
+t_eq 'the gate evidence records exit 1' 1 "$(meta "$new-publish-gate" bf.gate_exit)"
+t_contains 'the evidence names git authentication' "git push authentication: origin refused the rig's git credentials" "$(meta "$new-publish-gate" bf.gate_stderr)"
+t_eq 'the attempt is a halted hard failure' hard/fail/true "$(meta "$new-publish" gc.failure_class)/$(meta "$new-publish" gc.outcome)/$(meta "$new-publish" bf.gate_halted)"
+t_eq 'nothing pushed, no draft' no/0 "$(git -C "$remote" rev-parse -q --verify "refs/heads/bulletfarm/run-$run" >/dev/null && echo yes || echo no)/$(drafts)"
+rm -f "$S/checks"
+fail_step "$new" publish
+t_status 'resume after the refused push' 0 bf resume "$run" --json
+t_eq 'publication only again, without tokens' publish/publish/false "$(jq -r '"\(.resumed)/\(.resumed_step)/\(.spends_tokens)"' <<< "$T_OUT")"
+new="$(meta demo-run bf.build_workflow)"
+t_eq 'round 2 publishes' demo-run-resume-2-workflow "$new"
+git -C "$rig" config --unset remote.origin.pushurl
+
 t_status 'with the setting fixed the publication gate publishes' 0 gate
 t_eq 'the full checks ran once' ran "$(cat "$S/checks")"
 t_eq 'the verified revision was pushed' "$head" "$(git -C "$remote" rev-parse "refs/heads/bulletfarm/run-$run")"
@@ -125,8 +155,8 @@ patch '.["demo-run"].status = "open" | .["demo-run"].metadata += {"bf.phase": "i
 fail_step demo-direct-2 solo
 t_status 'resume a failed Solo step' 0 bf resume "$run" --json
 t_eq 'Solo again, spending tokens' solo/true "$(jq -r '"\(.resumed)/\(.spends_tokens)"' <<< "$T_OUT")"
-t_eq 'a fresh direct assignment for round 2' demo-run-direct-resume-2-workflow "$(meta demo-run bf.build_workflow)"
-t_eq 'no questions are asked again' assume "$(meta demo-run-direct-resume-2-workflow gc.var.questions)"
+t_eq 'a fresh direct assignment for round 3' demo-run-direct-resume-3-workflow "$(meta demo-run bf.build_workflow)"
+t_eq 'no questions are asked again' assume "$(meta demo-run-direct-resume-3-workflow gc.var.questions)"
 
 # --- A direct run whose test step failed after Solo passed: only the Tester.
 patch '.["demo-run"].metadata += {"bf.tester": "true", "bf.phase": "testing", "bf.solo_head": "'"$head"'", "bf.build_workflow": "demo-direct-3"} |
@@ -149,7 +179,7 @@ t_status 'resume a failed integration' 0 bf resume "$run" --json
 t_eq 'the Integrator again' integrate/true "$(jq -r '"\(.resumed)/\(.spends_tokens)"' <<< "$T_OUT")"
 reintegrate="$(meta demo-run bf.build_workflow)"
 t_eq 'a reintegration workflow is current' bulletfarm-reintegrate "$(meta "$reintegrate" gc.formula_name)"
-t_eq 'one round per resume; refusals record none' 4 "$(meta demo-run bf.resume_generation)"
+t_eq 'one round per resume; refusals record none' 5 "$(meta demo-run bf.resume_generation)"
 
 # --- A full run whose planning failed: a new Architect revision.
 patch '.["demo-run"].metadata += {"bf.phase": "planning", "bf.plan_workflow": "demo-plan"} |

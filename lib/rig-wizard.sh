@@ -8,6 +8,7 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 . "$PACK_DIR/lib/rig-dir.sh"
 . "$PACK_DIR/lib/tiers.sh"
 . "$PACK_DIR/lib/city-dir.sh"
+. "$PACK_DIR/lib/rig-credentials.sh"
 setup_mode="$1"
 have_path=0
 bad() { bf_err "$setup_mode: $*"; exit 2; }
@@ -142,6 +143,22 @@ if [ "$setup_mode" = init ]; then
 fi
 mode="$(ask 'Run mode (manual or automatic)' "$mode_input")"
 case "$mode" in manual|automatic) ;; *) bad "expected manual or automatic" ;; esac
+# gc runs gates with HOME set to the city and no terminal: record where this
+# user's forge CLI keeps its login, and offer the forge CLI as the rig's own
+# git credential helper for an https origin (docs/forge.md, "Push
+# credentials").
+cli_config="$(bf_forge_cli_config_dir "$forge" '')" || cli_config=""
+login_note="${cli_config:-the forge CLI default}"
+push_host="" push_helper="" push_note="the rig's git credentials"
+helper="$(bf_rig_credential_helper "$forge")"
+if push_host="$(bf_rig_push_url_host "$rig")" && command -v "$(printf '%s' "${helper#!}" | cut -d' ' -f1)" >/dev/null 2>&1; then
+  if bf_rig_credentials_ready "$rig" "$push_host" "$forge"; then
+    push_note="$helper for $push_host (already configured)"
+  else
+    answer="$(ask "Push to $push_host with the forge CLI's login (rig-local git credential helper, yes or no)" yes)"
+    case "$answer" in y|Y|yes|YES|Yes) push_helper="$helper"; push_note="$helper for $push_host (rig-local)" ;; esac
+  fi
+fi
 
 cat <<SUMMARY
 City:           $city
@@ -152,6 +169,8 @@ Forge:          $forge ($host)
 Repository:     $repo
 Harness:        $harness
 Run mode:       $mode
+Forge login:    $login_note
+Git push:       $push_note
 SUMMARY
 if [ "$noninteractive" -eq 0 ]; then
   confirm='Bind this rig to the city?'
@@ -184,6 +203,9 @@ else
     bad "rig name or directory is already bound: $name ($rig)"
   fi
 fi
+if [ -n "$push_helper" ]; then
+  bf_rig_credentials_configure "$rig" "$push_host" "$forge" || { bf_err "cannot configure the git credential helper in $rig"; exit 1; }
+fi
 mkdir -p "$city/.gc"
 settings="$city/.gc/bulletfarm.conf"
 tmp="$(mktemp "$city/.gc/bulletfarm.conf.XXXXXX")"
@@ -194,6 +216,7 @@ git config --file "$tmp" "rig.$name.forge" "$forge"
 git config --file "$tmp" "rig.$name.host" "$host"
 git config --file "$tmp" "rig.$name.repository" "$repo"
 git config --file "$tmp" "rig.$name.runMode" "$mode"
+[ -z "$cli_config" ] || git config --file "$tmp" "rig.$name.forgeConfigDir" "$cli_config"
 if [ "$setup_mode" = add ]; then
   bf_register_rig "$city" "$name" "$rig" "$branch"
   mv -f "$tmp" "$settings"

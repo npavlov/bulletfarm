@@ -38,6 +38,7 @@ A rig's forge is configured in the city's settings file,
 | `rig.<name>.forge` | `github` or `gitlab` | `BULLETFARM_FORGE` |
 | `rig.<name>.repository` | GitHub `owner/name`; GitLab `group[/subgroup]/project`. `rig.<name>.repo` is read when `repository` is absent | `BULLETFARM_FORGE_REPO` |
 | `rig.<name>.host` | the forge's host name | `BULLETFARM_FORGE_HOST` |
+| `rig.<name>.forgeConfigDir` | the forge CLI's configuration directory, exported to gates as `GH_CONFIG_DIR` or `GLAB_CONFIG_DIR` (see [push credentials](#push-credentials)); setup records it | `BULLETFARM_FORGE_CONFIG_DIR` |
 
 A value that is neither set nor in the environment comes from the rig's
 `origin` remote: its host, its path, and the forge the host implies
@@ -64,7 +65,92 @@ verified run branch, with no agent work and at most one draft. A forge or networ
 or opening the draft is still temporary (exit 75) and retried.
 
 Authentication is the CLI's own: `gh auth login` / `glab auth login`, or the
-tokens they read (`GH_TOKEN`, `GITLAB_TOKEN`, ...).
+tokens they read (`GH_TOKEN`, `GITLAB_TOKEN`, ...). Gates do not run in the
+operator's shell, so what a gate can read differs; see the next section.
+
+### Push credentials
+
+Gas City runs a gate's exec check in a reduced environment: `HOME` is the
+city directory and only `PATH`, `TMPDIR` and the `GC_*` and `BEADS_*`
+variables pass. A forge call or `git push` that works in the operator's
+shell can therefore fail in the publication gate:
+
+- gh and glab look for their configuration under the city and find no login
+  (`To get started with GitHub CLI, please run: gh auth login`);
+- git reads no global configuration, so a global credential helper (the
+  system keychain, or what `gh auth setup-git` wrote) does not apply, and an
+  https push fails (`Invalid username or token`);
+- a login kept only in the macOS keychain, which is found through `HOME`, is
+  out of reach;
+- the shell's exported tokens and terminal are not there.
+
+An ssh push URL works when the key comes from ssh-agent (ssh finds the home
+directory from the password database, not from `HOME`).
+
+What Bullet Farm does about it (`lib/forge-env.sh`, `lib/rig-credentials.sh`):
+
+- **The CLI's configuration directory.** Every forge call (`lib/forge.sh`)
+  and the publication gate's push export `GH_CONFIG_DIR` (GitHub) or
+  `GLAB_CONFIG_DIR` (GitLab): `rig.<name>.forgeConfigDir` from the city's
+  settings, which setup records from the operator's environment; else the
+  variable already set; else the CLI's default under `XDG_CONFIG_HOME` or
+  the user's home from the password database. The login there must be
+  readable from a file: `gh auth login --insecure-storage` (gh keeps its
+  token in the keychain by default), or glab's default storage.
+- **The city's forge env file**, `<city>/.gc/bulletfarm/forge.env`, holds
+  tokens for gates, as an alternative to the CLI's login:
+
+  ```bash
+  # chmod 600; keys: GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN
+  # GITHUB_ENTERPRISE_TOKEN GITLAB_TOKEN GL_TOKEN
+  GH_TOKEN=<token>
+  ```
+
+  It lives in the city, outside every repository. It must be a regular file
+  owned by the user with no group or other permission bits; otherwise every
+  forge call and the push stop with a configuration error that names the
+  fix (the gate halts; values never reach a message). Forge calls and the
+  push export its tokens.
+- **The rig's own credential helper.** For an https origin, git in the gate
+  needs a helper in the rig's own configuration. The forge CLI's helper
+  reads the CLI's login or the exported token:
+
+  ```bash
+  git -C <rig> config credential.https://github.com.helper ''
+  git -C <rig> config --add credential.https://github.com.helper '!gh auth git-credential'
+  # GitLab: '!glab auth git-credential' for the GitLab host
+  ```
+
+  The empty value first drops the helpers configured before it (system and
+  global), so the operator's shell also asks only the forge CLI and a stale
+  keychain token there cannot hide a difference.
+
+Where each part is checked or set:
+
+- **Setup.** `bulletfarm init` and `bulletfarm rig add` record
+  `rig.<name>.forgeConfigDir` and offer to write the rig-local helper when
+  origin's push URL is https, the forge CLI is on `PATH` and the rig does not
+  already ask only that helper. `--yes` accepts the offer.
+- **Preflight** runs its `forge` (`gh auth status`) and `forge-push` checks
+  in the environment gc gives a gate (`bf_gate_sandbox`: `HOME` is the city,
+  only `PATH`, `TMPDIR`, `GC_*` and `BEADS_*` pass, no terminal), with the
+  same configuration directory and forge env file. `forge-push` pushes the
+  rig's HEAD to `refs/heads/bulletfarm/preflight-check` with
+  `git push --dry-run`, which authenticates for the push and writes nothing.
+  A failure names the cause and the fixes above. `forge-env` reports the
+  forge env file when one exists. The gate's `PATH` is the supervisor's,
+  which preflight cannot see: it uses its own.
+- **The publication gate** pushes with `GIT_TERMINAL_PROMPT=0`. A refused
+  authentication (`Authentication failed`, `Invalid username or token`,
+  `could not read Username`, HTTP 401/403, `Permission denied (publickey)`),
+  a forge that refuses the CLI's login while opening the draft
+  (`lib/forge.sh` exit 4) and an unsafe forge env file are hard failures:
+  the gate exits 1, halts the step (`lib/gate-halt.rb`) so gc does not retry
+  it, and names the cause. The role gate recorded the verified revision
+  (`bf.verified_head`) before the push, so after fixing the credentials
+  `bulletfarm resume RUN` runs only the publication gate on that revision:
+  no agent works and no tokens are spent. Any other push failure stays
+  temporary (exit 75).
 
 ## Calling it
 

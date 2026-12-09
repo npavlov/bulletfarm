@@ -1,13 +1,18 @@
 # Contract: lib/pipeline-final.rb resolves the forge from the run, then the
 # rig's settings, and checks it before the project checks and the push. A
 # configuration error is a hard failure (exit 1, the attempt marked so gc
-# fails the step once); a forge or network error stays temporary (exit 75).
+# fails the step once); so is a push origin refuses for its credentials, a
+# forge that refuses the CLI's login, and an unsafe forge env file. The push
+# carries the forge CLI's configuration and the city's forge tokens. A forge
+# or network error stays temporary (exit 75).
 # gc is the fixture fake, the forge the recorded GitHub fake, the remote a
 # local bare repository, so the rig's origin names no forge at all.
 . "$(dirname "$0")/../helpers.sh"
 t_scratch
 S="$T_SCRATCH"
 rig="$S/rig"; city="$S/city"; base="$S/trees"; remote="$S/remote.git"; run=demo-run
+# The operator's own git configuration (helpers, URL rewrites) stays out.
+export GIT_CONFIG_GLOBAL="$S/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 unset BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST BULLETFARM_RIG BULLETFARM_RIG_DIR \
   BULLETFARM_WORKTREE_BASE GC_RIG GC_RIG_ROOT
 export GC_BIN="$T_ROOT/tests/fixtures/pipeline/gc" BF_FIXTURE_DB="$S/beads.json" GC_BEAD_ID=demo-solo
@@ -17,6 +22,7 @@ export BF_FORGE_RETRIES=0 BF_FORGE_SLEEP=true
 mkdir -p "$S/bin" "$S/forge" "$S/responses"
 cp -Rf "$T_ROOT/tests/fixtures/forge/github/." "$S/responses/"
 printf '@gateway POST repos/example-org/widgets/pulls bad-gateway.http\n' >> "$S/responses/routes"
+printf '@unauthorized POST repos/example-org/widgets/pulls auth.http\n' >> "$S/responses/routes"
 cat > "$S/bin/gh" <<STUB
 #!/bin/bash
 export BF_FAKE_DIR="$S/responses" BF_FAKE_STATE="$S/forge"
@@ -91,6 +97,72 @@ unset BF_FAKE_SCENARIO
 t_contains 'reports the forge error' 'final gate unavailable' "$T_OUT"
 t_eq 'checks ran before the push' ran "$(cat "$S/checks")"
 t_eq 'transient error is not a hard failure' '' "$(meta demo-solo gc.failure_class)"
+
+# Origin refuses the push's credentials, as it did for a gate gc ran with
+# HOME set to the city: a hard failure that names the cause and the fix, after
+# the role gate recorded the verified revision. The push carries the forge
+# CLI's recorded configuration and the city's forge tokens for the rig's
+# credential helper. The push URL is https, its transport a fake that git
+# runs from GIT_EXEC_PATH.
+mkdir -p "$S/exec"
+cat > "$S/exec/git-remote-https" <<EOF
+#!/bin/sh
+printf 'prompt=%s config=%s token=%s\n' "\$GIT_TERMINAL_PROMPT" "\${GH_CONFIG_DIR:-none}" "\${GH_TOKEN:-none}" > "$S/push.env"
+printf '%b' "\$FAKE_PUSH_ERROR" >&2
+exit 128
+EOF
+chmod +x "$S/exec/git-remote-https"
+git -C "$rig" config remote.origin.pushurl https://fixture.invalid/example-org/widgets.git
+git --git-dir "$remote" update-ref -d "refs/heads/bulletfarm/run-$run"  # pushed by the gateway case
+git config --file "$conf" rig.demo.forgeConfigDir "$S/operator-gh"
+printf 'GH_TOKEN=file-token\n' > "$city/.gc/bulletfarm/forge.env" && chmod 600 "$city/.gc/bulletfarm/forge.env"
+push_gate() { GIT_EXEC_PATH="$S/exec" FAKE_PUSH_ERROR="$1" gate; }
+reset_run
+t_status 'refused push authentication is a hard failure' 1 push_gate \
+  "remote: Invalid username or token. Password authentication is not supported for Git operations.\nfatal: Authentication failed for 'https://fixture.invalid/example-org/widgets.git/'\n"
+t_contains 'names the authentication refusal' "git push authentication: origin refused the rig's git credentials (remote: Invalid username or token." "$T_OUT"
+t_contains 'says no retry follows' 'will not be retried' "$T_OUT"
+t_contains 'names the cause' "Gas City runs this gate with HOME set to the city and no terminal" "$T_OUT"
+t_contains 'names where credentials come from' "rig.<name>.forgeConfigDir or a token in $city/.gc/bulletfarm/forge.env" "$T_OUT"
+t_contains 'names preflight' 'bulletfarm preflight checks the forge login and the push the way this gate runs them' "$T_OUT"
+t_contains 'offers the publication-only resume' "bulletfarm resume $run: it publishes the verified revision and no agent works again" "$T_OUT"
+t_eq 'the push had no prompt, and the forge credentials' "prompt=0 config=$S/operator-gh token=file-token" "$(cat "$S/push.env")"
+t_not_contains 'the token never reaches the output' 'file-token' "$T_OUT"
+t_eq 'nothing was pushed' no "$(pushed)"
+t_eq 'the checks ran before the push' ran "$(cat "$S/checks")"
+t_not_contains 'no draft was opened' 'POST repos/example-org/widgets/pulls' "$(cat "$S/forge/calls" 2>/dev/null)"
+t_eq 'attempt halted as a hard failure' hard/fail/true "$(meta demo-solo gc.failure_class)/$(meta demo-solo gc.outcome)/$(meta demo-solo bf.gate_halted)"
+t_contains 'failure reason names git authentication' 'git push authentication' "$(meta demo-solo gc.failure_reason)"
+t_eq 'the verified revision is recorded for resume' "$head" "$(meta demo-run bf.verified_head)"
+t_eq 'run stays open' open "$(jq -r '."demo-run".status' "$BF_FIXTURE_DB")"
+
+# An unsafe forge env file is a setting to fix: halted, nothing pushed.
+chmod 644 "$city/.gc/bulletfarm/forge.env"
+reset_run
+t_status 'a forge env file others can read is a hard failure' 1 push_gate 'unused'
+t_contains 'names the file and the fix' "chmod 600 '$city/.gc/bulletfarm/forge.env'" "$T_OUT"
+t_eq 'halted' hard/true "$(meta demo-solo gc.failure_class)/$(meta demo-solo bf.gate_halted)"
+rm -f "$city/.gc/bulletfarm/forge.env"
+git config --file "$conf" --unset rig.demo.forgeConfigDir
+
+# Any other push failure may pass on a later attempt: exit 75, no halt.
+reset_run
+t_status 'an unreachable origin stays an infrastructure failure' 75 push_gate \
+  "fatal: unable to access 'https://fixture.invalid/example-org/widgets.git/': Could not resolve host: fixture.invalid\n"
+t_contains 'reports the push failure' 'final gate unavailable: git push to origin failed (128): fatal: unable to access' "$T_OUT"
+t_eq 'not a hard failure' '' "$(meta demo-solo gc.failure_class)"
+git -C "$rig" config --unset remote.origin.pushurl
+
+# The forge refuses the CLI's credentials while opening the draft: also a
+# hard failure, with the same publication-only resume.
+reset_run
+export BF_FAKE_SCENARIO=unauthorized
+t_status 'a refused forge login is a hard failure' 1 gate
+unset BF_FAKE_SCENARIO
+t_contains 'names forge authentication' 'final gate: forge authentication: ' "$T_OUT"
+t_contains 'offers the publication-only resume again' "bulletfarm resume $run: it publishes the verified revision" "$T_OUT"
+t_eq 'halted' hard/true "$(meta demo-solo gc.failure_class)/$(meta demo-solo bf.gate_halted)"
+git --git-dir "$remote" update-ref -d "refs/heads/bulletfarm/run-$run"
 
 # The repository from the rig's settings publishes the draft.
 reset_run

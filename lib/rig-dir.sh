@@ -123,14 +123,17 @@ bf_rig_dir() {
   (cd "$dir" && pwd)
 }
 
-# bf_resolve_rig CITY_DIR — set BF_RIG_NAME, BF_RIG_DIR, BF_WORKTREE_BASE.
+# bf_resolve_rig CITY_DIR — set BF_RIG_NAME, BF_RIG_DIR, BF_WORKTREE_BASE, and
+# export BULLETFARM_FORGE_CONFIG_DIR (rig.<name>.forgeConfigDir) and
+# BULLETFARM_FORGE_ENV (the city's forge env file) unless already set.
 bf_resolve_rig() {
   local city="$1"
   BF_RIG_NAME="$(bf_rig_name "$city")" || return 1
   BF_RIG_DIR="$(bf_rig_dir "$city" "$BF_RIG_NAME")" || return 1
-  local settings="$city/.gc/bulletfarm.conf" base="" forge="" host="" repo=""
+  local settings="$city/.gc/bulletfarm.conf" base="" forge="" host="" repo="" cli_config=""
   if [ -f "$settings" ]; then
     base="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.worktreeBase")" || [ "$?" -eq 1 ] || return 1
+    cli_config="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.forgeConfigDir")" || [ "$?" -eq 1 ] || return 1
     host="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.host")" || [ "$?" -eq 1 ] || return 1
     forge="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.forge")" || [ "$?" -eq 1 ] || return 1
     repo="$(git config --file "$settings" --get "rig.$BF_RIG_NAME.repository")" || [ "$?" -eq 1 ] || return 1
@@ -143,7 +146,11 @@ bf_resolve_rig() {
   BF_RIG_FORGE="${BULLETFARM_FORGE:-$forge}"
   BF_RIG_FORGE_REPO="${BULLETFARM_FORGE_REPO:-$repo}"
   BF_RIG_FORGE_HOST="${BULLETFARM_FORGE_HOST:-$host}"
-  export BF_RIG_NAME BF_RIG_DIR BF_WORKTREE_BASE
+  # Where the forge CLI's login is and the city's forge tokens, for forge
+  # calls run with HOME set to the city (lib/forge-env.sh).
+  BULLETFARM_FORGE_CONFIG_DIR="${BULLETFARM_FORGE_CONFIG_DIR:-$cli_config}"
+  BULLETFARM_FORGE_ENV="${BULLETFARM_FORGE_ENV:-$city/.gc/bulletfarm/forge.env}"
+  export BF_RIG_NAME BF_RIG_DIR BF_WORKTREE_BASE BULLETFARM_FORGE_CONFIG_DIR BULLETFARM_FORGE_ENV
 }
 
 # bf_rig_forge — after bf_resolve_rig, the rig's forge in BF_FORGE_KIND,

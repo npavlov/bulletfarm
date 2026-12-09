@@ -22,6 +22,8 @@
 #   bf_forge_remove_label NUMBER LABEL
 #   bf_forge_open_draft SOURCE TITLE BODY_FILE [TARGET]
 #   bf_forge_read_issue NUMBER                title, body, labels
+#   bf_forge_exec CMD...                      CMD with the forge's credentials
+#                                             (lib/forge-env.sh); no JSON
 #
 # Exit codes: 0 ok, 1 other error, 2 usage or configuration, 3 not found,
 # 4 authentication or permission, 5 rate limited after bounded retries.
@@ -42,6 +44,8 @@ BF_FORGE_SH=1
 
 # shellcheck source=lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+# shellcheck source=lib/forge-env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/forge-env.sh"
 
 BF_FORGE_MARKER="bulletfarm-review"
 
@@ -116,7 +120,24 @@ _bf_forge_setup() {
     _bf_forge_usage "$_BF_CLI not found on PATH (needed for forge '$_BF_FORGE')"
     return
   fi
+  # A gate runs with HOME set to the city: point the CLI at the operator's
+  # configuration and load the city's forge tokens (lib/forge-env.sh).
+  local city="${BULLETFARM_CITY_DIR:-${GC_CITY_PATH:-${GC_CITY:-}}}" env_file="${BULLETFARM_FORGE_ENV:-}"
+  if [ -z "$env_file" ] && [ -n "$city" ] && [ -f "$city/city.toml" ]; then
+    env_file="$(bf_forge_env_path "$city")"
+  fi
+  if ! bf_forge_env_apply "$_BF_FORGE" "${BULLETFARM_FORGE_CONFIG_DIR:-}" "$env_file"; then
+    _bf_forge_usage "$BF_FORGE_ENV_ERROR"
+    return
+  fi
 }
+
+# bf_forge_exec CMD... — run CMD with the forge CLI's credentials as every
+# forge call has them: the publication gate's push, whose credential helper
+# is the forge CLI. Exit 2 when the forge selection or the forge env file is
+# unusable, else CMD's status.
+_bf_forge_exec_impl() { "$@"; }
+bf_forge_exec() { _bf_forge_run _bf_forge_exec_impl "$@"; }
 
 # _bf_forge_run IMPL ARGS... — run one operation in a subshell with its own
 # temp directory, so its state never leaks into the caller.
