@@ -19,6 +19,7 @@ it("drills into attempts and shows missing telemetry and the handoff proxy", asy
         agents:[
           {attemptId:"attempt-1",sessionId:"worker",unitId:"storage",role:"backend",harness:"codex",provider:"codex",model:"cheap",tier:"cheap",telemetryStatus:"measured",claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:5,executionSeconds:30,usage:{...summary,observations:1,tokens:15}},
           {attemptId:"attempt-2",sessionId:"worker",unitId:"storage",role:"backend",harness:"codex",provider:"codex",model:"cheap",tier:"cheap",telemetryStatus:"measured",claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:7,executionSeconds:30,usage:{...summary,observations:2,tokens:25}},
+          {attemptId:"attempt-2",sessionId:"worker",unitId:"storage",role:"backend",harness:"codex",provider:"codex",model:"cheap",tier:"cheap",sessionOverhead:true,telemetryStatus:"measured",claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:null,executionSeconds:null,usage:{...summary,observations:1,tokens:4}},
           {attemptId:"attempt-silent",sessionId:"worker",unitId:"integrate",role:"integrator",harness:"",provider:"",model:"",tier:"cheap",telemetryStatus:"missing",claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:null,executionSeconds:null,usage:{...summary,observations:0,tokens:0,costMicrousd:0,unpriced:0}},
         ]} : null});
   });
@@ -32,6 +33,7 @@ it("drills into attempts and shows missing telemetry and the handoff proxy", asy
   await user.selectOptions(screen.getByLabelText("Formula execution"),"run-1");
   expect(await screen.findByText("attempt-1")).toBeVisible();
   expect(screen.getByText("attempt-2")).toBeVisible();
+  expect(screen.getByText("attempt-2 · session overhead")).toBeVisible();
   expect(screen.getByText("Missing")).toBeVisible();
   expect(screen.getByRole("link",{name:"run-1"})).toHaveAttribute("href","#/runs/run-1");
   expect(screen.getAllByRole("link",{name:"worker"})[0]).toHaveAttribute("href","#/agents/worker");

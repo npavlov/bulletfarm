@@ -28,7 +28,7 @@ if [ "${1:-}" = report ]; then
       .usage.tokens,(.elapsedSeconds // "Unknown"),.handoffWaitSeconds,.unmeasuredHandoffs,
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
     printf '%s\n' "$result" | jq -r '(["ATTEMPT","FORMULA","ROLE","MODEL","UNIT","OBSERVATIONS","TOKENS","HANDOFF WAIT S","EXECUTION S","TELEMETRY","USD"],
-      (.execution.agents[] | [.attemptId,(.formula // ""),.role,.model,.unitId,.usage.observations,.usage.tokens,
+      (.execution.agents[] | [.attemptId,(.formula // ""),(.role + (if .sessionOverhead then " (session overhead)" else "" end)),.model,.unitId,.usage.observations,.usage.tokens,
       (.handoffWaitSeconds // "Unknown"),(.executionSeconds // "Unknown"),.telemetryStatus,
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
   fi
@@ -59,5 +59,5 @@ result="$(bf_api_request GET "/api/v1/usage?$query")"
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
 printf '%s\n' "$result" | jq -r 'if length==0 then "No recorded usage." else
   (["ID","GROUP","TRACK","INPUT","OUTPUT","CACHE READ","CACHE WRITE","TOTAL","USD"],
-   (.[] | [.key,.label,.track,.input,.output,.cacheRead,.cacheWrite,.tokens,
+   (.[] | [.key,(.label + (if .sessionOverhead then " (session overhead)" else "" end)),.track,.input,.output,.cacheRead,.cacheWrite,.tokens,
    (if .costMicrousd==null then "Unpriced" else (.costMicrousd / 1000000) end)])) | @tsv end'

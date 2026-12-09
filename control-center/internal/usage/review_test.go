@@ -30,7 +30,7 @@ func reviewFixture(t *testing.T) (*gcexec.Fake, string, []string) {
 	writeFile(t, transcripts[1], `{"type":"assistant","timestamp":"2026-02-01T10:08:00Z","message":{"id":"final-1","model":"opus-fixture","usage":{"input_tokens":30,"output_tokens":9}}}
 `)
 	f := gcexec.NewFake()
-	f.Set("session list --state all --json", `{"ok":true,"sessions":[]}`)
+	f.Set("session list --state all --json", `{"_cache_age_s":0,"sessions":[]}`)
 	f.Set(sessionBeadsCmd, `[
 	  {"id":"gc-lane","status":"closed","metadata":{"template":"ledger/bulletfarm.reviewer","provider":"claude","session_key":"k-lane","work_dir":"/srv/reviews/rv-7"}},
 	  {"id":"gc-final","status":"closed","metadata":{"template":"ledger/bulletfarm.review-final","provider":"claude","session_key":"k-final","work_dir":"/srv/reviews/rv-7"}}]`)
@@ -62,20 +62,24 @@ func TestImportAttributesCodeReviewToTheReviewBead(t *testing.T) {
 	tests := []struct {
 		source, run, unit, role, model, tier string
 		tokens                               int64
+		overhead                             bool
 	}{
-		{"lane-0", "", "", "reviewer", "sonnet-fixture", "", 5},
-		{"lane-1", "rv-7", "correctness", "reviewer", "sonnet-fixture", "standard", 113},
-		{"lane-2", "rv-7", "correctness", "reviewer", "sonnet-fixture", "standard", 27},
-		{"final-1", "rv-7", "final", "review-final", "opus-fixture", "strong", 39},
+		// Before the claim, in a session that claimed only this lane: the
+		// lane's session overhead.
+		{"lane-0", "rv-7", "correctness", "reviewer", "sonnet-fixture", "standard", 5, true},
+		{"lane-1", "rv-7", "correctness", "reviewer", "sonnet-fixture", "standard", 113, false},
+		{"lane-2", "rv-7", "correctness", "reviewer", "sonnet-fixture", "standard", 27, false},
+		{"final-1", "rv-7", "final", "review-final", "opus-fixture", "strong", 39, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.source, func(t *testing.T) {
 			var run, unit, role, model, tier string
 			var tokens int64
-			err := st.DB.QueryRow(`SELECT run_id,unit_id,role,model,tier,input_tokens+output_tokens+cache_read_tokens+cache_write_tokens
-				FROM token_usage WHERE source_ref=?`, tc.source).Scan(&run, &unit, &role, &model, &tier, &tokens)
-			if err != nil || run != tc.run || unit != tc.unit || role != tc.role || model != tc.model || tier != tc.tier || tokens != tc.tokens {
-				t.Fatalf("got %s/%s/%s/%s/%s %d (%v)", run, unit, role, model, tier, tokens, err)
+			var overhead bool
+			err := st.DB.QueryRow(`SELECT run_id,unit_id,role,model,tier,input_tokens+output_tokens+cache_read_tokens+cache_write_tokens,overhead<>0
+				FROM token_usage WHERE source_ref=?`, tc.source).Scan(&run, &unit, &role, &model, &tier, &tokens, &overhead)
+			if err != nil || run != tc.run || unit != tc.unit || role != tc.role || model != tc.model || tier != tc.tier || tokens != tc.tokens || overhead != tc.overhead {
+				t.Fatalf("got %s/%s/%s/%s/%s %d overhead %v (%v)", run, unit, role, model, tier, tokens, overhead, err)
 			}
 		})
 	}
@@ -83,7 +87,7 @@ func TestImportAttributesCodeReviewToTheReviewBead(t *testing.T) {
 	if err := st.DB.QueryRow(`SELECT COUNT(*) FROM usage_attempts WHERE run_id='rv-7' AND formula LIKE 'bulletfarm-review%'`).Scan(&attempts); err != nil || attempts != 2 {
 		t.Fatalf("attempts under the review: %d %v", attempts, err)
 	}
-	if tokens, err := st.RunTokens(ctx, "rv-7"); err != nil || tokens == nil || *tokens != 179 {
+	if tokens, err := st.RunTokens(ctx, "rv-7"); err != nil || tokens == nil || *tokens != 184 {
 		t.Fatalf("run tokens: %v %v", tokens, err)
 	}
 	if tokens, err := st.RunTokens(ctx, "cv-7"); err != nil || tokens != nil {
@@ -125,7 +129,7 @@ func TestImportBackfillsReviewUsageRecordedUnderTheConvoy(t *testing.T) {
 	_ = st.DB.QueryRow(`SELECT COUNT(*) FROM token_usage WHERE run_id='rv-7'`).Scan(&moved)
 	_ = st.DB.QueryRow(`SELECT COUNT(*) FROM token_usage WHERE run_id='cv-7'`).Scan(&left)
 	_ = st.DB.QueryRow(`SELECT COUNT(*) FROM usage_attempts WHERE reattribute<>0 OR run_id<>'rv-7'`).Scan(&marked)
-	if moved != 3 || left != 0 || marked != 0 {
+	if moved != 4 || left != 0 || marked != 0 {
 		t.Fatalf("moved %d, left %d, still marked %d", moved, left, marked)
 	}
 	claims := countCalls(f, list+"--has-metadata-key gc.session_id --json")

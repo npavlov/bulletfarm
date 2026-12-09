@@ -9,14 +9,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const row = { track: "Code Review", tokens: 13, input: 13, output: 0, cacheRead: 0, cacheWrite: 0, unpriced: 1, costMicrousd: null };
+const row = { track: "Code Review", sessionOverhead: false, tokens: 13, input: 13, output: 0, cacheRead: 0, cacheWrite: 0, unpriced: 1, costMicrousd: null };
 
 function stub() {
   const fetch = vi.fn(async (url: string) => {
     const params = new URL(url, "http://localhost").searchParams;
     const group = params.get("group");
     if (group === "run") return Response.json([{ ...row, key: "review-7", label: "example/repo #7" }]);
-    if (group === "unit" && params.get("run") === "review-7") return Response.json([{ ...row, key: "triage", label: "Triage assignment" }]);
+    if (group === "unit" && params.get("run") === "review-7") return Response.json([{ ...row, key: "triage", label: "Triage assignment" },
+      { ...row, key: "triage", label: "Triage assignment", sessionOverhead: true, tokens: 4 }]);
     return Response.json([{ ...row, key: "2026-01-01", label: "2026-01-01", costMicrousd: 2_500_000, unpriced: 0 }]);
   });
   vi.stubGlobal("fetch", fetch);
@@ -43,6 +44,7 @@ it("shows one run's units with a back link to the run breakdown", async () => {
   stub();
   render(<RunSpend id="review-7" />);
   expect(await screen.findByRole("cell", { name: "Triage assignment" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "Triage assignment · session overhead" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Back to Guzzoline" })).toHaveAttribute("href", "#/guzzoline/spend?by=run");
   expect(screen.getByRole("link", { name: "Open run" })).toHaveAttribute("href", "#/runs/review-7");
 });

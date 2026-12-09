@@ -70,7 +70,7 @@ func TestImportEndedSessionInRigPathWithSpace(t *testing.T) {
 `)
 
 	f := gcexec.NewFake()
-	f.Set("session list --state all --json", `{"ok":true,"sessions":[{"id":"gc-live","rig":"demo","provider":"claude","template":"demo/bulletfarm.design-reviewer","state":"active"}]}`)
+	f.Set("session list --state all --json", `{"_cache_age_s":0,"sessions":[{"id":"gc-live","rig":"demo","provider":"claude","template":"demo/bulletfarm.design-reviewer","state":"active"}]}`)
 	f.Set(sessionBeadsCmd, `[
 	  {"id":"gc-ended","status":"closed","closed_at":"2026-01-01T01:10:00Z","metadata":{"template":"demo/bulletfarm.architect","provider":"claude","session_key":"`+key+`","work_dir":"/srv/rigs/demo platform copy","canonical_pool_slot":1}},
 	  {"id":"gc-live","status":"open","metadata":{"template":"demo/bulletfarm.design-reviewer","provider":"claude","work_dir":"/srv/rigs/demo platform copy"}},
@@ -159,7 +159,7 @@ func TestEndedSessionWithoutClaimsIsNotFinal(t *testing.T) {
 	writeFile(t, filepath.Join(projects, "-srv-demo", "k1.jsonl"),
 		`{"type":"assistant","timestamp":"2026-01-01T01:00:00Z","message":{"id":"m","model":"fixture","usage":{"input_tokens":1}}}`+"\n")
 	f := gcexec.NewFake()
-	f.Set("session list --state all --json", `{"ok":true,"sessions":[]}`)
+	f.Set("session list --state all --json", `{"_cache_age_s":0,"sessions":[]}`)
 	f.Set(sessionBeadsCmd, `[{"id":"gc-a","status":"closed","metadata":{"template":"demo/bulletfarm.tester","provider":"claude","session_key":"k1","work_dir":"/srv/demo"}}]`)
 	if err := Import(ctx, f, "demo", st); err == nil || !strings.Contains(err.Error(), "claims for rig demo") {
 		t.Fatalf("missing claims not reported: %v", err)
@@ -195,6 +195,70 @@ func TestListSessionsContinuesWithOneSource(t *testing.T) {
 	f = gcexec.NewFake()
 	if _, err := listSessions(ctx, f); err == nil {
 		t.Fatal("no session source reported no error")
+	}
+}
+
+// gc 1.5.1 answers `session list --json` without an "ok" field; only an
+// explicit failure or an answer without sessions is an error.
+func TestListedSessionsAnswerShapes(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name, answer, fail string
+		want               []session
+	}{
+		{name: "gc 1.5.1", answer: `{"_cache_age_s":0,"sessions":[{"id":"gc-a","template":"demo/bulletfarm.review-triage","state":"closed","work_dir":"/srv/demo"},{"id":"gc-b","template":"bd.dog","state":"active"}]}`,
+			want: []session{{ID: "gc-a", Template: "demo/bulletfarm.review-triage", Rig: "demo", WorkDir: "/srv/demo", Closed: true}, {ID: "gc-b", Template: "bd.dog"}}},
+		{name: "ok envelope", answer: `{"ok":true,"sessions":[]}`, want: []session{}},
+		{name: "explicit failure", answer: `{"ok":false,"error":{"code":"unavailable","message":"session store offline"}}`, fail: "session store offline"},
+		{name: "failure without detail", answer: `{"ok":false}`, fail: "gc reported failure"},
+		{name: "no sessions", answer: `{"_cache_age_s":0}`, fail: "no sessions"},
+		{name: "not JSON", answer: `session list: oops`, fail: "invalid character"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := gcexec.NewFake()
+			f.Set("session list --state all --json", tc.answer)
+			got, err := listedSessions(ctx, f)
+			if tc.fail != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.fail) {
+					t.Fatalf("error %v, want %q", err, tc.fail)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("sessions %+v, want %+v", got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Fatalf("session %d: %+v, want %+v", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// A gc 1.5.1 session list with every session known imports without a
+// failure, so a real failure is the only thing that reaches the log.
+func TestImportAcceptsGC151SessionList(t *testing.T) {
+	ctx := context.Background()
+	claudeHome(t)
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "usage.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	f := gcexec.NewFake()
+	f.Set("session list --state all --json", `{"_cache_age_s":0,"sessions":[{"id":"gc-dog","template":"bd.dog","state":"closed"}]}`)
+	f.Set(sessionBeadsCmd, `[]`)
+	if err := Import(ctx, f, "", st); err != nil {
+		t.Fatalf("gc 1.5.1 session list reported as a failure: %v", err)
+	}
+	f.Set("session list --state all --json", `{"ok":false,"error":{"message":"city not running"}}`)
+	if err := Import(ctx, f, "", st); err == nil || !strings.Contains(err.Error(), "city not running") {
+		t.Fatalf("real failure hidden: %v", err)
 	}
 }
 
