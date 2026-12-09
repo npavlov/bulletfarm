@@ -115,6 +115,27 @@ export function repositoryPlaceholder(forge: string | undefined): string {
   return forge === "gitlab" ? "group/project" : "owner/name";
 }
 
+/**
+ * Why a repository path cannot be saved, or undefined when it can. The same rule as the pack's order checker
+ * (lib/orders.sh, lib/qa-orders.sh), so the wizard refuses what saving would refuse.
+ */
+export function repositoryProblem(forge: string | undefined, repository: string): string | undefined {
+  const path = repository.trim();
+  if (!path) return "Enter the repository path.";
+  const segments = path.split("/");
+  if (!/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)+$/.test(path) || segments.some(s => s === "." || s === "..") || path.endsWith(".git")) {
+    return `Use ${repositoryPlaceholder(forge)}: letters, digits, '.', '_' and '-' between slashes, without .git or a URL.`;
+  }
+  if (forge !== "gitlab" && segments.length !== 2) return "On GitHub a repository is owner/name.";
+  return undefined;
+}
+
+/** Why a rig name cannot be saved, or undefined when it can (an empty one is allowed). Same rule as the order checker. */
+export function rigNameProblem(rig: string | undefined): string | undefined {
+  const name = rig ?? "";
+  return !name || /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name) ? undefined : "Use the name of a bound rig: letters, digits, - and _.";
+}
+
 /** A rule's name without its kind prefix, as the wizard asks for it: "widgets" for review-widgets. */
 export function shortOrderName(kind: AutomationKind, name: string): string {
   const prefix = kind === "review" ? "review-" : "qa-";

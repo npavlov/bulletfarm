@@ -34,23 +34,52 @@ class ManualQA < DesignFlow
                    .sort_by { |row| [row['created_at'].to_s, row.fetch('id')] }.reverse
   end
 
+  STATES = %w[preparing running done blocked aborted].freeze
+
+  # A QA run as the panel, CLI and MCP read it. A record that is incomplete
+  # or in an older format still reads: an unknown state is reported as
+  # "unknown", a part that cannot be read is left out, and recordProblem says
+  # exactly what is wrong with the record.
   def view(row)
-    m = row.fetch('metadata')
-    out = {'sourceRunId'=>@run, 'qaRunId'=>row.fetch('id'), 'headSha'=>m.fetch('bf.qa_head'), 'state'=>m.fetch('bf.qa_state')}
+    m = row['metadata'].is_a?(Hash) ? row['metadata'] : {}
+    problems = []
+    state = m['bf.qa_state'].to_s
+    unless STATES.include?(state)
+      problems << (state.empty? ? 'no QA state (bf.qa_state) is recorded' : "its QA state #{state.inspect} (bf.qa_state) is not a known state")
+      state = 'unknown'
+    end
+    head = m['bf.qa_head'].to_s
+    problems << 'no tested revision (bf.qa_head) is recorded' if head.empty?
+    out = {'sourceRunId'=>@run, 'qaRunId'=>row.fetch('id'), 'headSha'=>head, 'state'=>state}
     out['automationName'] = m['bf.qa_order'] if m['bf.qa_order']
     out['changeNumber'] = m['bf.qa_change_number'].to_i if m['bf.qa_change_number']
     out['changeUrl'] = m['bf.qa_change_url'] if m['bf.qa_change_url']
-    if (plan = m['bf.qa_plan']) && plan == File.join(qa_dir(row.fetch('id')), 'plan.json') &&
-       File.file?(plan) && !File.symlink?(plan) && Digest::SHA256.file(plan).hexdigest == m['bf.qa_plan_sha256']
-      out['plan'] = JSON.parse(File.binread(plan)).fetch('scenarios', [])
+    begin
+      if (plan = m['bf.qa_plan']) && plan == File.join(qa_dir(row.fetch('id')), 'plan.json') &&
+         File.file?(plan) && !File.symlink?(plan) && Digest::SHA256.file(plan).hexdigest == m['bf.qa_plan_sha256']
+        scenarios = JSON.parse(File.binread(plan)).fetch('scenarios', [])
+        raise 'scenarios are not a list' unless scenarios.is_a?(Array)
+        out['plan'] = scenarios
+      end
+    rescue StandardError => e
+      problems << "its QA plan cannot be read (#{e.message})"
     end
     out['summary'] = m['bf.qa_message'] if m['bf.qa_message']
     if (raw = m['bf.qa_report'])
-      report = raw.is_a?(String) ? JSON.parse(raw) : raw
-      out['summary'] = report.fetch('summary')
-      out['criteria'] = report['criteria'] if report.key?('criteria')
-      out['blockedReason'] = report['blocked_reason'] if report.key?('blocked_reason')
+      begin
+        report = raw.is_a?(String) ? JSON.parse(raw) : raw
+        raise 'not an object' unless report.is_a?(Hash)
+        summary = report.fetch('summary')
+        criteria = report['criteria']
+        raise 'criteria are not a list' unless criteria.nil? || criteria.is_a?(Array)
+        out['summary'] = summary
+        out['criteria'] = criteria if criteria
+        out['blockedReason'] = report['blocked_reason'] if report.key?('blocked_reason')
+      rescue StandardError => e
+        problems << "its QA report (bf.qa_report) cannot be read (#{e.message})"
+      end
     end
+    out['recordProblem'] = "The record of QA run #{row.fetch('id')} is incomplete: #{problems.join('; ')}." unless problems.empty?
     out
   end
 
@@ -205,8 +234,9 @@ class ManualQA < DesignFlow
         raise 'Manual QA requires a finished feature with a published revision on this rig'
       end
       active = runs.find { |row| row['status'] != 'closed' && row.dig('metadata','bf.qa_head') == sha }
+      closed = nil
       if active
-        unless automation.empty?
+        unless automation.empty? || %w[done blocked].include?(active.dig('metadata', 'bf.qa_state'))
           existing = active.fetch('metadata')
           automation.each do |key, value|
             raise 'active QA run belongs to another automation or change' if existing[key] && existing[key].to_s != value
@@ -217,13 +247,17 @@ class ManualQA < DesignFlow
         state = active.dig('metadata', 'bf.qa_state')
         return view(active) if state == 'running'
         if %w[done blocked].include?(state)
-          command(*@bd, 'close', active.fetch('id'), '--reason', 'Complete recorded QA result')
-          return view(active)
+          # A finished result left open. Once the new run's checks pass it is
+          # closed and a new run starts: the answer names both, never the old
+          # run as if it had just started. A refused start changes nothing.
+          closed = active.fetch('id')
+          active = nil
         end
       end
       qa = active && active.fetch('id')
       unless qa
         pin = validate(sha, m)
+        command(*@bd, 'close', closed, '--reason', 'Complete recorded QA result') if closed
         attrs = {'bf.rig'=>@name, 'bf.qa_source'=>@run, 'bf.qa_head'=>sha, 'bf.qa_state'=>'preparing'}.merge(automation)
         # QA builds the feature's published commit with the profile the feature ran with.
         attrs['bf.profile_sha256'] = pin if pin
@@ -250,9 +284,11 @@ class ManualQA < DesignFlow
         rescue StandardError
           nil # The start failure is the one to report.
         end
-        raise QAStartError.new(qa, e.message)
+        raise QAStartError.new(qa, closed ? "#{e.message} (finished QA run #{closed} was closed first)" : e.message)
       end
-      view(record(qa))
+      out = view(record(qa))
+      out['closedQaRunId'] = closed if closed
+      out
     end
   end
 
@@ -431,7 +467,9 @@ if $PROGRAM_NAME == __FILE__
       reports = state.fetch('reports') { [state] }
       puts "No Manual QA runs for #{source}." if reports.empty?
       reports.each do |report|
+        puts "Closed finished Manual QA #{report['closedQaRunId']} before starting a new run." if report['closedQaRunId']
         puts "Manual QA #{report.fetch('qaRunId')}  #{report.fetch('state')}  #{report.fetch('headSha')}"
+        puts report['recordProblem'] if report['recordProblem']
         puts report['summary'] if report['summary']
         puts report['blockedReason'] if report['blockedReason']
         report.fetch('criteria', []).each do |entry|

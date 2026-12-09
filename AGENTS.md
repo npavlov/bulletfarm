@@ -209,6 +209,10 @@ A file that fits none of these needs a new row here in the same change.
   `[review]` holds the rest, and `lib/orders.sh` is the one checker. Order
   files are validated, then renamed into place: one unparsable order file makes
   gc drop every order in the city.
+- **An automation names its rig.** Saving or enabling a review or QA order
+  pins the city's only rig when none is given and refuses an unbound rig;
+  `bulletfarm rig add` pins existing orders before binding a second rig. An
+  order that cannot run is a setting to fix (exit 2), not a Gas City failure.
 
 ## Control center, network and MCP
 

@@ -24,6 +24,10 @@ function city(review: Order[] = [], qa: Order[] = []) {
     const verify = /^\/api\/v1\/qa-orders\/([^/?]+)\/verify$/.exec(url);
     if (verify) {
       const body = JSON.parse(String(init.body));
+      if (body.settings.rig === "nosuchrig") {
+        return Response.json({ error: "invalid_order",
+          message: "Could not verify the automation: no rig named nosuchrig is bound in this city (bound: demo)." }, { status: 400 });
+      }
       return Response.json({ order: verify[1], enabled: false, forge: body.settings.forge, host: body.settings.forge + ".com",
         repository: body.settings.repository, rig: "demo", firstCheck: false,
         message: "Would start AI Manual QA for 1 of the 2 open pull requests.", changes: [
@@ -472,4 +476,45 @@ it("filters History by rule on the server, through the address", async () => {
   expect(window.location.hash).toBe("#/automations/history?rule=review-other");
   await waitFor(() => expect(request.mock.calls.some(([url]) => url === "/api/v1/review-history?limit=50&offset=0&order=review-other")).toBe(true));
   expect(await screen.findByText("No reviews by this rule.")).toBeVisible();
+});
+
+it("refuses an invalid repository at the first step and a setting Verify refused, as saving would", async () => {
+  const user = userEvent.setup();
+  const { state, request } = city();
+  window.location.hash = "/automations/new/qa";
+  render(<App />);
+  const wizard = await screen.findByRole("dialog");
+  await user.type(within(wizard).getByRole("textbox", { name: /^Name/ }), "x2");
+  const repository = within(wizard).getByRole("textbox", { name: /^Repository/ });
+  await user.type(repository, "not a repo");
+  await user.click(within(wizard).getByRole("button", { name: "Continue" }));
+  expect(within(wizard).getByText("Step 1 of 4 · Repository")).toBeVisible();
+  expect(within(wizard).getByText(/Use owner\/name: letters, digits/)).toBeVisible();
+  await user.clear(repository);
+  await user.type(repository, "example/widgets/extra");
+  await user.click(within(wizard).getByRole("button", { name: "Continue" }));
+  expect(within(wizard).getByText("On GitHub a repository is owner/name.")).toBeVisible();
+  await user.clear(repository);
+  await user.type(repository, "example/widgets");
+  await user.type(within(wizard).getByLabelText("Rig"), "nosuchrig");
+  await user.click(within(wizard).getByRole("button", { name: "Continue" }));
+  await user.click(within(wizard).getByRole("button", { name: "Continue" }));
+  // The dry run refused the settings: saving would be refused too, so Verify does not offer to continue.
+  expect(await within(wizard).findByText(/no rig named nosuchrig is bound in this city.*Saving would be refused too/)).toBeVisible();
+  expect(within(wizard).queryByText(/You can still save/)).toBeNull();
+  expect(within(wizard).getByRole("button", { name: "Continue" })).toBeDisabled();
+  await user.click(within(wizard).getByRole("button", { name: "Edit settings" }));
+  expect(within(wizard).getByText("Step 1 of 4 · Repository")).toBeVisible();
+  expect(request.mock.calls.some(([url, init]) => url === "/api/v1/qa-orders/qa-x2" && init?.method === "POST")).toBe(false);
+  expect(state.qa).toEqual([]);
+});
+
+it("marks an automation that cannot run with the setting to fix", async () => {
+  city([], [{ ...storefront, problem: "It names no rig and this city has more than one (demo, other): edit it and choose its rig." }]);
+  window.location.hash = "/automations/rules";
+  render(<App />);
+  const table = await screen.findByRole("table");
+  const row = (await within(table).findByText("qa-storefront", { exact: false })).closest("tr") as HTMLElement;
+  expect(within(row).getByText("Cannot run")).toHaveAttribute("data-tone", "bad");
+  expect(row).toHaveTextContent("Cannot run: It names no rig and this city has more than one (demo, other)");
 });

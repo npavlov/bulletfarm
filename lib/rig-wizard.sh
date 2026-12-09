@@ -218,6 +218,15 @@ git config --file "$tmp" "rig.$name.repository" "$repo"
 git config --file "$tmp" "rig.$name.runMode" "$mode"
 [ -z "$cli_config" ] || git config --file "$tmp" "rig.$name.forgeConfigDir" "$cli_config"
 if [ "$setup_mode" = add ]; then
+  # An automation that names no rig runs in the city's only rig. Name that rig
+  # in each such order before a second rig makes it ambiguous.
+  only="$(bf_site_rigs "$city" | cut -f1)"
+  if [ -n "$only" ] && [ "$(printf '%s\n' "$only" | wc -l | tr -d ' ')" = 1 ] && [ -d "$city/orders" ]; then
+    ruby --disable-gems "$PACK_DIR/commands/order/pin-rig.rb" "$city/orders" "$only" || {
+      bf_err "could not name rig $only in the city's automations; fix the order files in $city/orders and add the rig again"
+      exit 1
+    }
+  fi
   bf_register_rig "$city" "$name" "$rig" "$branch"
   mv -f "$tmp" "$settings"
   env -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE "$PACK_DIR/bin/bulletfarm" --city "$city" --rig "$name" preflight --setup

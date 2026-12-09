@@ -15,6 +15,7 @@ printf '%s\n' "\$*" >> "$S/gc.log"
 case " \$* " in
   *" bd show "*) jq -c --arg id "\$7" '[.[\$id] // empty]' "$S/beads.json" ;;
   *" bd create "*) echo widget-qa1 ;;
+  *" bd list "*"bf.qa_source="*) cat "$S/qa-runs.json" 2>/dev/null || echo '[]' ;;
   *" bd "*) echo '[]' ;;
 esac
 EOF
@@ -98,4 +99,43 @@ t_not_contains 'the run is not closed as blocked' ' bd close ' "$(cat "$S/gc.log
 t_contains 'the failure is recorded on the run' 'bf.qa_message' "$(grep ' bd update widget-qa1 ' "$S/gc.log")"
 t_eq 'no QA worktree' 1 "$(trees)"
 t_eq 'the existing branch is untouched' "$plain" "$(git -C "$rig" rev-parse bulletfarm/run-widget-qa1)"
+
+# A finished QA result of the same revision left open (here: blocked). Start
+# does not answer with that old run as if QA had started. A start the checks
+# refuse leaves it untouched; otherwise it is closed and a new run is
+# recorded, and the answer names both.
+jq -n --arg head "$head" '[{id:"widget-old",status:"open",created_at:"2026-12-01T10:00:00Z",
+  metadata:{"bf.qa_source":"widget-src","bf.qa_head":$head,"bf.qa_state":"blocked"}}]' > "$S/qa-runs.json"
+source_row full
+: > "$S/gc.log"
+t_status 'a refused start beside a blocked QA run' 1 qa
+t_not_contains 'leaves the blocked run open' 'bd close widget-old' "$(cat "$S/gc.log")"
+t_eq 'and records no new run' 0 "$(created)"
+source_row direct
+: > "$S/gc.log"
+t_status 'a start beside a blocked QA run of the same revision' 1 qa
+t_contains 'closes the blocked run' 'bd close widget-old' "$(cat "$S/gc.log")"
+t_eq 'records a new run instead of returning the old one' 1 "$(created)"
+t_contains 'the failure names the closed run' 'finished QA run widget-old was closed first' "$T_OUT"
+t_contains 'and the new run' 'qa: run widget-qa1 did not start.' "$T_OUT"
+
+# An older-format QA record (an unknown state, no tested revision) does not
+# make the feature's QA reports unreadable: it reads as unknown, and the
+# problem is named on that report alone.
+jq -n --arg head "$head" '[
+  {id:"widget-old",status:"closed",created_at:"2026-11-01T10:00:00Z",metadata:{"bf.qa_source":"widget-src","bf.qa_state":"passed"}},
+  {id:"widget-new",status:"closed",created_at:"2026-12-01T10:00:00Z",metadata:{"bf.qa_source":"widget-src","bf.qa_head":$head,"bf.qa_state":"done",
+    "bf.qa_report":({summary:"All criteria passed.",criteria:[]}|tojson)}}]' > "$S/qa-runs.json"
+reports() {
+  env -u GC_CITY -u GC_CITY_PATH -u GC_RIG -u GC_RIG_ROOT -u BULLETFARM_RIG_DIR GC_BIN="$S/bin/gc" BULLETFARM_WORKTREE_BASE="$base" \
+    "$BASH" "$T_ROOT/bin/bulletfarm" --city "$city" --rig widget qa reports widget-src "$@"
+}
+report_field() { printf '%s' "$T_OUT" | jq -r --arg id "$1" ".reports[]|select(.qaRunId==\$id)|$2"; }
+t_status 'reports read despite a malformed record' 0 reports --json
+t_eq 'the malformed record reads as unknown' 'unknown' "$(report_field widget-old .state)"
+t_contains 'naming its state' '"passed" (bf.qa_state)' "$(report_field widget-old .recordProblem)"
+t_contains 'and the missing revision' 'no tested revision (bf.qa_head)' "$(report_field widget-old .recordProblem)"
+t_eq 'the other report is intact' 'done/All criteria passed./null' "$(report_field widget-new '"\(.state)/\(.summary)/\(.recordProblem)"')"
+t_status 'text reports read too' 0 reports
+t_contains 'text names the record problem' 'The record of QA run widget-old is incomplete' "$T_OUT"
 t_done

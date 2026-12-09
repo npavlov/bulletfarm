@@ -8,6 +8,40 @@ require 'time'
 
 class UsageError < StandardError; end
 class OrderError < StandardError; end
+# The order names no rig it can run in: a setting the operator must fix.
+class OrderRigError < OrderError; end
+
+# The rig an automation runs in. Saving an order names its rig: one without a
+# rig is pinned to the city's only rig, so binding a second rig later does not
+# leave it ambiguous. An older order that names none still runs while the
+# city has exactly one rig.
+module OrderRig
+  NAME = /\A[A-Za-z0-9][A-Za-z0-9_-]*\z/
+
+  # Bound rig names from bf_site_rigs output ("name<TAB>path" lines).
+  def self.names(text)
+    text.to_s.lines.map { |line| line.chomp.split("\t", 2).first.to_s }.reject(&:empty?)
+  end
+
+  # nil when an order with this rig setting can run, else what to fix.
+  def self.problem(rig, rigs)
+    rig = rig.to_s
+    return 'no rig is bound in this city' if rigs.empty?
+    if rig.empty?
+      return nil if rigs.one?
+      return "it names no rig and this city has more than one (#{rigs.join(', ')}): edit it and choose its rig"
+    end
+    return nil if rigs.include?(rig)
+    "no rig named #{rig} is bound in this city (bound: #{rigs.join(', ')})"
+  end
+
+  # The rig the order runs in, or OrderRigError naming the setting to fix.
+  def self.resolve(rig, rigs)
+    reason = problem(rig, rigs)
+    raise OrderRigError, reason if reason
+    rig.to_s.empty? ? rigs.first : rig.to_s
+  end
+end
 
 class ReviewOrders
   PAUSED = /^# bulletfarm-auto-paused: ([^\r\n]+)$/
@@ -15,16 +49,22 @@ class ReviewOrders
   CHECKER = File.expand_path('../../lib/orders.sh', __dir__)
   QA_CHECKER = File.expand_path('../../lib/qa-orders.sh', __dir__)
 
-  def initialize(dir, kind = 'review')
+  # rigs: the city's bound rig names. Given, saving and enabling check the
+  # order's rig against them and list reports an order that cannot run.
+  def initialize(dir, kind = 'review', rigs: nil)
     raise UsageError, 'unknown order kind' unless %w[review qa].include?(kind)
     @dir = dir
     @kind = kind
     @prefix = "#{kind}-"
     @checker = kind == 'qa' ? QA_CHECKER : CHECKER
+    @rigs = rigs
   end
 
-  def check(*args)
-    output, status = Open3.capture2('/bin/bash', @checker, *args)
+  # The checker's errors name the file the operator wrote, never the private
+  # staging directory a change is validated in.
+  def check(*args, stage: nil)
+    output, error, status = Open3.capture3('/bin/bash', @checker, *args)
+    $stderr.write(stage ? error.gsub(stage + '/', '') : error)
     exit status.exitstatus unless status.success?
     output
   end
@@ -59,6 +99,9 @@ class ReviewOrders
     end
 
     JSON.parse(check('json-dir', @dir)).each do |record|
+      if checks_rigs? && (problem = OrderRig.problem(record['rig'], @rigs))
+        record['problem'] = "#{problem[0].upcase}#{problem[1..]}."
+      end
       next if record['enabled']
       reason = File.read(record.fetch('file'))[PAUSED, 1]
       record['pause_reason'] = reason if reason
@@ -111,23 +154,82 @@ class ReviewOrders
                 else
                   current
                 end
-      # gc scans only top-level TOML. Staging beneath orders/ also ensures
-      # the final rename stays on the same filesystem.
-      Dir.mktmpdir(".#{@kind}-stage-", @dir) do |stage|
-        Dir.glob(File.join(@dir, "#{@prefix}*.toml")).each do |other|
-          File.symlink(other, File.join(stage, File.basename(other))) unless other == path
-        end
-        candidate = File.join(stage, File.basename(path))
+      install(path, exists) do |candidate, stage|
         File.write(candidate, content)
-        check('validate', candidate)
+        check('validate', candidate, stage: stage)
+        content = with_rig(name, candidate, content, stage) if %w[create edit enable].include?(action)
         content = with_pause_state(content, current, action, pause_reason)
-        File.write(candidate, set_enabled(content, enabled))
-        check('validate-dir', stage)
-        File.chmod(File.stat(path).mode & 0777, candidate) if exists
-        File.rename(candidate, path)
-        true
+        set_enabled(content, enabled)
       end
     end
+  end
+
+  # Pins every order of this kind that names no rig to RIG, each validated
+  # with every other order and renamed into place. Run before a city gains
+  # its second rig, while RIG is the only one they can mean.
+  def pin_rig(rig)
+    raise UsageError, "invalid rig name #{rig.inspect}" unless OrderRig::NAME.match?(rig.to_s)
+    return [] unless File.directory?(@dir)
+    File.open(@dir) do |lock|
+      lock.flock(File::LOCK_EX)
+      Dir.glob(File.join(@dir, "#{@prefix}*.toml")).sort.map do |path|
+        next if File.symlink?(path) || !File.file?(path)
+        next unless JSON.parse(check('json', path)).fetch('rig').to_s.empty?
+        current = File.read(path)
+        install(path, true) { set_rig(current, rig) }
+        File.basename(path, '.toml')
+      end.compact
+    end
+  end
+
+  # Writes a change through a private staging directory: the block returns
+  # the new content of the candidate, which is validated with every other
+  # order of this kind before it is renamed over PATH. Call with the
+  # directory lock held. gc scans only top-level TOML. Staging beneath
+  # orders/ also ensures the final rename stays on the same filesystem.
+  def install(path, exists)
+    Dir.mktmpdir(".#{@kind}-stage-", @dir) do |stage|
+      Dir.glob(File.join(@dir, "#{@prefix}*.toml")).each do |other|
+        File.symlink(other, File.join(stage, File.basename(other))) unless other == path
+      end
+      candidate = File.join(stage, File.basename(path))
+      content = yield candidate, stage
+      File.write(candidate, content)
+      check('validate-dir', stage, stage: stage)
+      File.chmod(File.stat(path).mode & 0777, candidate) if exists
+      File.rename(candidate, path)
+      true
+    end
+  end
+
+  def checks_rigs?
+    @rigs && !@rigs.empty?
+  end
+
+  # The order's content naming the rig it runs in. One that names none is
+  # pinned to the city's only rig; one that cannot run is refused.
+  def with_rig(name, candidate, content, stage)
+    return content unless checks_rigs?
+    rig = JSON.parse(check('json', candidate, stage: stage)).fetch('rig').to_s
+    reason = OrderRig.problem(rig, @rigs)
+    raise OrderRigError, "#{name}: #{reason}" if reason
+    rig.empty? ? set_rig(content, @rigs.first) : content
+  end
+
+  # CONTENT with its [review] or [qa] table's rig set to RIG.
+  def set_rig(content, rig)
+    raise UsageError, "invalid rig name #{rig.inspect}" unless OrderRig::NAME.match?(rig.to_s)
+    table = false
+    content.lines.map do |line|
+      if line =~ /^\s*\[\s*([\w.]+)\s*\]/
+        table = Regexp.last_match(1) == @kind
+        table ? "#{line.chomp}\nrig = #{JSON.generate(rig)}\n" : line
+      elsif table && line =~ /^\s*rig\s*=/
+        ''
+      else
+        line
+      end
+    end.join
   end
 
   # The enabled flag remains the engine switch. The adjacent comments travel
@@ -190,7 +292,9 @@ end
 if $PROGRAM_NAME == __FILE__
   begin
     dir, json, action, *args = ARGV
-    manager = ReviewOrders.new(dir, ENV.fetch('BF_ORDER_KIND', 'review'))
+    # The run scripts pass the city's bound rigs (bf_site_rigs output).
+    rigs = ENV.key?('BF_ORDER_RIGS') ? OrderRig.names(ENV['BF_ORDER_RIGS']) : nil
+    manager = ReviewOrders.new(dir, ENV.fetch('BF_ORDER_KIND', 'review'), rigs: rigs)
     if action == 'list'
       raise UsageError, 'expected list [--paused-only]' unless args.empty? || args == ['--paused-only']
       manager.list(json == '1', paused_only: !args.empty?)
@@ -198,7 +302,7 @@ if $PROGRAM_NAME == __FILE__
       raise UsageError, '--json is supported only by order list' if json == '1'
       manager.change(action, args.shift, args)
     end
-  rescue UsageError, JSON::ParserError, SystemCallError => e
+  rescue UsageError, OrderRigError, JSON::ParserError, SystemCallError => e
     warn "order: #{e.message}"
     exit 2
   rescue OrderError => e

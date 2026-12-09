@@ -41,7 +41,10 @@ names a setting to fix; exit 1 is a forge or beads failure.
 
 Settings contain `forge`, `repository`, optional `host`, `rig`, `description`,
 `interval`, and `timeout`. Creation always saves the automation disabled; edits
-preserve its enabled state. Changes are validated with every other QA order,
+preserve its enabled state. Create, edit and enable name the order's rig: none
+given means the city's only rig; a city with several rigs needs one, and a rig
+that is not bound is refused with exit 2. `list --json` adds `problem` to an
+order that cannot run as saved (see docs/orders.md, "The order's rig"). Changes are validated with every other QA order,
 then atomically renamed into the city's `orders/` directory.
 
 The same repository may have one Code Review order and one QA order. Duplicate

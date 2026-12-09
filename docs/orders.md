@@ -122,8 +122,8 @@ repository = "acme/storefront"
 rig = "demo"
 ```
 
-`host` is optional and defaults to `github.com` or `gitlab.com`; an empty `rig`
-uses the city's only rig. Intervals range from 1 minute to 24 hours and timeouts
+`host` is optional and defaults to `github.com` or `gitlab.com`; `rig` follows
+[The order's rig](#the-orders-rig). Intervals range from 1 minute to 24 hours and timeouts
 from 10 seconds to 1 hour. `lib/qa-orders.sh` applies the same strict TOML
 subset, order-name rules and atomic-write requirements as review orders.
 
@@ -264,12 +264,29 @@ which is what gc parses.
 | `repository` | string | required | GitHub: `owner/name`. GitLab: `group[/subgroup...]/project`. Each part uses only letters, digits, `.`, `_` and `-`. No URL, no `.git` suffix, no `.` or `..` parts. This is the value `lib/forge.sh` takes. |
 | `host` | string | `github.com` / `gitlab.com` | For GitHub Enterprise or self-hosted GitLab: a host name with an optional `:port`, without a scheme or path. |
 | `mode` | string | `"report"` | `"post"`: the review gate posts findings and the reviewed label to the PR/MR. `"report"`: findings are recorded in review history and nothing is written to the forge. Reviewers never write to the forge in either mode. |
-| `rig` | string | `""` | The rig whose Bullet Farm agents run the reviews and whose checkout they read. Empty means the city's only rig, and the sweep fails if the city has several. Letters, digits, `-` and `_`. |
+| `rig` | string | `""` | The rig whose Bullet Farm agents run the reviews and whose checkout they read. Letters, digits, `-` and `_`. See [The order's rig](#the-orders-rig). |
 | `reviewed_label` | string | `"ai-reviewed"` | In post mode, the gate adds this label after posting. The sweep skips any PR/MR that carries it, in either mode. A person can therefore add it to stop a review. 1–50 characters, no comma, no leading or trailing space. |
 
 Two orders in one city may not watch the same repository: the same `forge`,
 the same host (after defaults) and the same `repository`, compared without
 regard to case. `bf_order_validate_dir` checks this across the directory.
+
+### The order's rig
+
+An automation runs in one rig, and its saved file names it. Create, edit and
+enable (CLI, panel and MCP alike) check `rig` against the rigs bound in the
+city: an order that names no rig is saved naming the city's only rig; in a
+city with several rigs it must name one; a rig that is not bound is refused
+(exit 2, naming the setting). Disable and remove never need a rig.
+
+`bulletfarm rig add` keeps existing automations running: before it binds a
+second rig, it names the first rig in every review and QA order that names
+none (`commands/order/pin-rig.rb`), each validated with every other order and
+renamed into place. An older order that still names no rig runs while the city
+has one rig. Once it has several, `order list` and `qa-order list` report the
+order's `problem`, the panel marks it "Cannot run", and its sweep and Run now
+stop with exit 2 naming the setting to fix, before any forge or beads call.
+Edit the automation and choose its rig.
 
 ### `[review.filters]`: which PRs/MRs qualify
 

@@ -58,11 +58,21 @@ func (c *Client) setTypeSpecificDetail(detail *apigen.RunDetail, root runBead) e
 	}
 }
 
+// setQADetail reads a QA run's record. A record that is incomplete or in an
+// older format still opens the run: an unknown state reads as "unknown", a
+// part that fails its checks is left out, and RecordProblem names what is
+// wrong. None of these is a Gas City failure.
 func (c *Client) setQADetail(detail *apigen.RunDetail, root runBead) error {
 	m := root.Meta
+	var problems []string
 	state := apigen.ManualQAReportState(m["bf.qa_state"])
-	if !state.Valid() {
-		return asUpstream("Manual QA state", fmt.Errorf("unknown state %q", state))
+	if !state.Valid() || state == apigen.ManualQAReportStateUnknown {
+		if state == "" {
+			problems = append(problems, "no QA state (bf.qa_state) is recorded")
+		} else {
+			problems = append(problems, fmt.Sprintf("its QA state %q (bf.qa_state) is not a known state", string(state)))
+		}
+		state = apigen.ManualQAReportStateUnknown
 	}
 	qa := apigen.ManualQAReport{
 		SourceRunId:    m["bf.qa_source"],
@@ -73,62 +83,87 @@ func (c *Client) setQADetail(detail *apigen.RunDetail, root runBead) error {
 		AutomationName: m["bf.qa_order"],
 		ChangeUrl:      m["bf.qa_change_url"],
 	}
+	if qa.HeadSha == "" {
+		problems = append(problems, "no tested revision (bf.qa_head) is recorded")
+	}
 	qa.ChangeNumber, _ = strconv.Atoi(m["bf.qa_change_number"])
 	if raw := m["bf.qa_report"]; raw != "" {
-		var report struct {
-			SourceRunID   string          `json:"source_run_id"`
-			RunID         string          `json:"run_id"`
-			HeadSHA       string          `json:"head_sha"`
-			Summary       string          `json:"summary"`
-			BlockedReason string          `json:"blocked_reason"`
-			Criteria      json.RawMessage `json:"criteria"`
-		}
-		if err := json.Unmarshal([]byte(raw), &report); err != nil {
-			return asUpstream("Manual QA report", err)
-		}
-		if report.SourceRunID != qa.SourceRunId || report.RunID != root.ID || report.HeadSHA != qa.HeadSha {
-			return asUpstream("Manual QA report", errors.New("report identity or revision differs from its run"))
-		}
-		qa.Summary = report.Summary
-		qa.BlockedReason = report.BlockedReason
-		if len(report.Criteria) > 0 && string(report.Criteria) != "null" {
-			if err := json.Unmarshal(report.Criteria, &qa.Criteria); err != nil {
-				return asUpstream("Manual QA criteria", err)
-			}
+		if err := qaReport(&qa, raw, root.ID); err != nil {
+			problems = append(problems, fmt.Sprintf("its QA report (bf.qa_report) cannot be read (%v)", err))
 		}
 	}
 	if path := m["bf.qa_plan"]; path != "" && m["bf.qa_plan_sha256"] != "" && c.CityDir != "" && runName.MatchString(root.ID) {
 		dir := filepath.Join(c.CityDir, ".gc", "bulletfarm", "receipts", root.ID)
-		raw, found, err := readRunArtifact(path, dir)
-		if err != nil {
-			return asUpstream("Manual QA plan", err)
+		if err := qaPlan(&qa, path, dir, m["bf.qa_plan_sha256"], root.ID); err != nil {
+			problems = append(problems, fmt.Sprintf("its QA plan cannot be read (%v)", err))
 		}
-		if found {
-			digest := sha256.Sum256(raw)
-			if !strings.EqualFold(hex.EncodeToString(digest[:]), m["bf.qa_plan_sha256"]) {
-				return asUpstream("Manual QA plan", errors.New("validated plan digest differs from the recorded digest"))
-			}
-			var plan struct {
-				SourceRunID string          `json:"source_run_id"`
-				RunID       string          `json:"run_id"`
-				HeadSHA     string          `json:"head_sha"`
-				Scenarios   json.RawMessage `json:"scenarios"`
-			}
-			if err := json.Unmarshal(raw, &plan); err != nil {
-				return asUpstream("Manual QA plan", err)
-			}
-			if plan.SourceRunID != qa.SourceRunId || plan.RunID != root.ID || plan.HeadSHA != qa.HeadSha {
-				return asUpstream("Manual QA plan", errors.New("plan identity or revision differs from its run"))
-			}
-			if len(plan.Scenarios) > 0 && string(plan.Scenarios) != "null" {
-				if err := json.Unmarshal(plan.Scenarios, &qa.Plan); err != nil {
-					return asUpstream("Manual QA plan scenarios", err)
-				}
-			}
-		}
+	}
+	if len(problems) > 0 {
+		qa.RecordProblem = fmt.Sprintf("The record of QA run %s is incomplete: %s.", root.ID, strings.Join(problems, "; "))
 	}
 	detail.Qa = &qa
 	detail.PublishedHead = qa.HeadSha
+	return nil
+}
+
+// qaReport adds a QA run's recorded report. Nothing is added unless the
+// report parses and names this run, its source and its revision.
+func qaReport(qa *apigen.ManualQAReport, raw, id string) error {
+	var report struct {
+		SourceRunID   string          `json:"source_run_id"`
+		RunID         string          `json:"run_id"`
+		HeadSHA       string          `json:"head_sha"`
+		Summary       string          `json:"summary"`
+		BlockedReason string          `json:"blocked_reason"`
+		Criteria      json.RawMessage `json:"criteria"`
+	}
+	if err := json.Unmarshal([]byte(raw), &report); err != nil {
+		return err
+	}
+	if report.SourceRunID != qa.SourceRunId || report.RunID != id || report.HeadSHA != qa.HeadSha {
+		return errors.New("report identity or revision differs from its run")
+	}
+	read := apigen.ManualQAReport{}
+	if len(report.Criteria) > 0 && string(report.Criteria) != "null" {
+		if err := json.Unmarshal(report.Criteria, &read.Criteria); err != nil {
+			return fmt.Errorf("criteria: %w", err)
+		}
+	}
+	qa.Criteria = read.Criteria
+	qa.Summary = report.Summary
+	qa.BlockedReason = report.BlockedReason
+	return nil
+}
+
+// qaPlan adds a QA run's validated plan when its file is the recorded one.
+func qaPlan(qa *apigen.ManualQAReport, path, dir, sum, id string) error {
+	raw, found, err := readRunArtifact(path, dir)
+	if err != nil || !found {
+		return err
+	}
+	digest := sha256.Sum256(raw)
+	if !strings.EqualFold(hex.EncodeToString(digest[:]), sum) {
+		return errors.New("validated plan digest differs from the recorded digest")
+	}
+	var plan struct {
+		SourceRunID string          `json:"source_run_id"`
+		RunID       string          `json:"run_id"`
+		HeadSHA     string          `json:"head_sha"`
+		Scenarios   json.RawMessage `json:"scenarios"`
+	}
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		return err
+	}
+	if plan.SourceRunID != qa.SourceRunId || plan.RunID != id || plan.HeadSHA != qa.HeadSha {
+		return errors.New("plan identity or revision differs from its run")
+	}
+	read := apigen.ManualQAReport{}
+	if len(plan.Scenarios) > 0 && string(plan.Scenarios) != "null" {
+		if err := json.Unmarshal(plan.Scenarios, &read.Plan); err != nil {
+			return fmt.Errorf("scenarios: %w", err)
+		}
+	}
+	qa.Plan = read.Plan
 	return nil
 }
 

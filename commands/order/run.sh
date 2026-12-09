@@ -3,6 +3,7 @@ set -u
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$dir/../../lib/cli.sh"
 . "$dir/../../lib/city-dir.sh"
+. "$dir/../../lib/rig-dir.sh"
 bf_cli_parse "$@" || exit 2
 set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 if [ "$BF_HELP" = 1 ]; then cat "$dir/help.md"; exit 0; fi
@@ -26,4 +27,4 @@ if [ "${1:-}" = scheduled ]; then
   fi
   exit $?
 fi
-exec ruby --disable-gems "$dir/manage.rb" "$city/orders" "$BF_JSON" "$@"
+BF_ORDER_RIGS="$(bf_site_rigs "$city")" exec ruby --disable-gems "$dir/manage.rb" "$city/orders" "$BF_JSON" "$@"

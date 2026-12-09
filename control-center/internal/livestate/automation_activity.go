@@ -153,6 +153,11 @@ func (c *Client) SweepOrder(ctx context.Context, kind, name string) (apigen.Orde
 	if errors.As(err, &exit) && strings.Contains(exit.Stderr, "No such file") {
 		return result, rejectedf(ErrUnknownOrder, "no automation named %s", name)
 	}
+	// Exit 2 with the verb's own refusal names a setting to fix, such as a
+	// rig that is not bound: the operator's to fix, not a Gas City failure.
+	if errors.As(err, &exit) && exit.ExitCode == 2 && packRefusal(exit.Stderr, verb) {
+		return result, refused(invalid, "Could not run the automation", op, exit)
+	}
 	if err == nil && (!result.Status.Valid() || result.Order != name || result.Runs == nil) {
 		return result, asUpstream(op, errors.New("incomplete sweep result"))
 	}
