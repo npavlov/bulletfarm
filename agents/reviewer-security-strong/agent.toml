@@ -1,6 +1,6 @@
 description = "Security Reviewer: independently reviews trust boundaries, access decisions, sensitive data and untrusted input."
 scope = "rig"
-option_defaults = { model = "strong" }
+option_defaults = { model = "standard" }
 min_active_sessions = 0
 max_active_sessions = 4
 wake_mode = "fresh"

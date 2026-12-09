@@ -12,7 +12,7 @@ config() { gc --city "$city" config show --json 2>/dev/null; }
 resolved="$(config)" || exit 1
 tier() { printf '%s' "$resolved" | jq -er --arg role "$1" '[.config.Agents[] | select(.Dir=="demo" and .Name==$role) | .OptionDefaults.model] | if length==1 then first else error("missing or ambiguous role") end'; }
 # Strong plans and reviews, standard implements, cheap assists.
-for entry in architect:strong design-reviewer:strong review-final:strong reviewer-strong:strong reviewer-security-strong:strong \
+for entry in architect:strong design-reviewer:strong review-final:strong reviewer-strong:standard reviewer-security-strong:standard \
   backend:standard frontend:standard fullstack:standard security:standard implementer:standard \
   solo:standard tester:standard qa-planner:standard manual-qa:standard reviewer:standard reviewer-security:standard \
   integrator:cheap scout:cheap review-triage:cheap reviewer-cheap:cheap reviewer-security-cheap:cheap unit-root:cheap; do

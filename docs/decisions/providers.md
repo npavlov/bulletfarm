@@ -211,8 +211,8 @@ configured one. A `[[patches.agent]]` block in the included
 
 | Tier | Claude model | Roles |
 |---|---|---|
-| `strong` | Fable 5.2, `claude-fable-5-2` | Architect, Design Reviewer, Code Review final reviewer, `reviewer-strong`, `reviewer-security-strong` |
-| `standard` | Opus 5.5, `claude-opus-5-5` | Hands (Backend, Frontend, Fullstack, Security and the legacy `implementer` pool), Solo, Tester, QA planner, Manual QA, `reviewer`, `reviewer-security` |
+| `strong` | Fable 5.2, `claude-fable-5-2` | Architect, Design Reviewer, Code Review final reviewer |
+| `standard` | Opus 5.5, `claude-opus-5-5` | Hands (Backend, Frontend, Fullstack, Security and the legacy `implementer` pool), Solo, Tester, QA planner, Manual QA, `reviewer`, `reviewer-security`, `reviewer-strong`, `reviewer-security-strong` |
 | `cheap` | Sonnet 5.5, `claude-sonnet-5-5` | Integrator, setup Scout, Code Review triage, `reviewer-cheap`, `reviewer-security-cheap`, the suspended `unit-root` parking pool, gc's title generation |
 
 Rationale:
@@ -273,7 +273,9 @@ Integrator, Scout and Code Review triage use `cheap`. Code Review triage assigns
 non-security lanes to the fixed `reviewer-cheap`, `reviewer` or
 `reviewer-strong` pool before a review starts. Security uses the corresponding
 `reviewer-security-cheap`, `reviewer-security` or `reviewer-security-strong`
-pool. These pools use `cheap`, `standard` and `strong` respectively.
+pool. The cheap pools use `cheap`; the others use `standard`: the owner
+decided Opus is enough for review lanes, so the `-strong` pools differ from
+the standard ones only by name. The final reviewer stays on `strong`.
 
 For a rig-wide role override, add a patch to the city's `city.toml`. For
 example, this moves newly started Backend sessions in the `example` rig back
