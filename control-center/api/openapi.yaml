@@ -620,6 +620,35 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+  /api/v1/readiness:
+    get:
+      operationId: getReadiness
+      tags: [system]
+      summary: Read the last doctor and preflight checks and whether a run of them is in progress. Runs nothing.
+      description: |
+        Each source keeps the checks of its last finished run, with the time
+        they were taken, while a new run is in progress. Nothing is recorded
+        before the first runReadinessChecks after the control center starts.
+      responses:
+        "200":
+          description: The last readiness result and the run in progress, if any.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
+    post:
+      operationId: runReadinessChecks
+      tags: [system]
+      summary: Start `bulletfarm doctor` and `gc bulletfarm preflight` for the city and rig; follow them with getReadiness.
+      description: |
+        Returns at once. Preflight can take tens of seconds: it reads both
+        bead stores and probes the forge as the gates would. A request while
+        a run is in progress joins that run.
+      responses:
+        "202":
+          description: The checks are running; `running` is true.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
   /api/v1/runs:
     post:
       operationId: dispatchRun
@@ -1619,10 +1648,11 @@ components:
         override: { type: boolean, description: True when using a named run's own limit. }
     UsageGroup:
       type: object
-      required: [key, label, track, tokens, input, output, cacheRead, cacheWrite, costMicrousd, unpriced]
+      required: [key, label, track, sessionOverhead, tokens, input, output, cacheRead, cacheWrite, costMicrousd, unpriced]
       properties:
         key: { type: string }
         label: { type: string }
+        sessionOverhead: { type: boolean, description: "Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it." }
         track: { type: string, description: Track for a run or unit group. }
         tokens: { type: integer, format: int64 }
         input: { type: integer, format: int64 }
@@ -1669,9 +1699,10 @@ components:
         usage: { $ref: "#/components/schemas/UsageSummary" }
     AgentUsage:
       type: object
-      required: [attemptId, sessionId, unitId, role, harness, provider, model, tier, formula, telemetryStatus, claimedAt, closedAt, firstUsageAt, lastUsageAt, handoffWaitSeconds, executionSeconds, usage]
+      required: [attemptId, sessionId, unitId, role, harness, provider, model, tier, formula, sessionOverhead, telemetryStatus, claimedAt, closedAt, firstUsageAt, lastUsageAt, handoffWaitSeconds, executionSeconds, usage]
       properties:
         attemptId: { type: string, description: Claimed iteration bead. Empty for legacy or ambiguously attributed observations. }
+        sessionOverhead: { type: boolean, description: "The session's responses outside its one claim (session start, closing turn), attributed to the claim's run and role. Such a row has no claim timing, handoff or execution interval." }
         formula: { type: string, description: "The workflow formula the attempt ran in, else the run's; empty when neither is known." }
         sessionId: { type: string }
         unitId: { type: string }
@@ -2109,6 +2140,44 @@ components:
         backupCount: { type: integer, format: int64, minimum: 0 }
         backupsBytes: { type: integer, format: int64, minimum: 0 }
         lastBackupAt: { type: string, format: date-time, x-go-type: "*time.Time" }
+    Readiness:
+      type: object
+      description: The doctor and preflight checks, run on demand and held in memory by the control center.
+      required: [running, sources]
+      properties:
+        running: { type: boolean, description: A run of the checks is in progress. }
+        startedAt: { type: string, format: date-time, x-go-type: "*time.Time", description: When the run in progress, or the last one, started. }
+        checkedAt: { type: string, format: date-time, x-go-type: "*time.Time", description: When the last run finished. Absent before the first. }
+        ready: { type: boolean, x-go-type: "*bool", description: Every source ran and every check passed in the last finished run. Absent before the first. }
+        sources: { type: array, items: { $ref: "#/components/schemas/ReadinessSource" } }
+    ReadinessSource:
+      type: object
+      required: [id, label, command, state, checks]
+      properties:
+        id: { type: string, enum: [doctor, preflight], x-enum-varnames: [ReadinessDoctor, ReadinessPreflight] }
+        label: { type: string }
+        command: { type: string, description: "The CLI equivalent, e.g. bulletfarm doctor." }
+        state: { $ref: "#/components/schemas/ReadinessState" }
+        checkedAt: { type: string, format: date-time, x-go-type: "*time.Time", description: When `checks` were taken. }
+        detail: { type: string, description: Why the verb could not run (state unavailable), with its output. }
+        checks: { type: array, items: { $ref: "#/components/schemas/ReadinessCheck" } }
+    ReadinessState:
+      type: string
+      description: |
+        notRun: never run since the control center started. running: a run is
+        in progress; `checks` are still the last run's. ready: every check
+        passed. notReady: at least one check failed. unavailable: the verb
+        could not run (bad usage, city not found, gc failed), see `detail`.
+      enum: [notRun, running, ready, notReady, unavailable]
+      x-enum-varnames: [ReadinessNotRun, ReadinessRunning, ReadinessReady, ReadinessNotReady, ReadinessUnavailable]
+    ReadinessCheck:
+      type: object
+      required: [name, ok, detail, fix]
+      properties:
+        name: { type: string, description: "The verb's check name, e.g. gc, forge-auth, store-rig, forge-push." }
+        ok: { type: boolean }
+        detail: { type: string, description: What the check found. Preflight states its remedy here. }
+        fix: { type: string, description: A suggested fix for a failed check, when the verb gives one apart from `detail`. Empty for a passed check. }
     DependencyStatus:
       type: object
       required: [ok]
@@ -2247,6 +2316,15 @@ components:
         unitIds:
           type: array
           items: { type: string }
+        stages:
+          type: array
+          description: >-
+            In the open runs list only: the run's lifecycle stages, derived as the run detail derives
+            its `stages`, from the run bead, its unit records, its failed step and its pending gate.
+            Each stage's state matches the detail; a detail qualifier that needs gate output or a
+            report file is left out. Omitted for legacy runs, in the Harvest and inside a RunDetail,
+            which carries its own `stages`.
+          items: { $ref: "#/components/schemas/RunStage" }
     RunList:
       type: object
       required: [runs]

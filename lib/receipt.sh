@@ -2,15 +2,40 @@
 # Validate a role's artifact offline, including the identity of its gc attempt.
 BF_RECEIPT_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
+# bf_cc_binary — print the absolute path of the bulletfarm-cc that validates
+# receipts: BULLETFARM_CC_BIN when set (and only it), else bulletfarm-cc on
+# PATH, else the copy an installed pack keeps beside bin/bulletfarm, else a
+# checkout's build. Status 1 when there is none.
+bf_cc_binary() {
+  local found="" candidate
+  if [ -n "${BULLETFARM_CC_BIN:-}" ]; then
+    found="$(command -v "$BULLETFARM_CC_BIN")" || return 1
+  elif ! found="$(command -v bulletfarm-cc)"; then
+    for candidate in "${BF_RECEIPT_LIB%/*}/bin/bulletfarm-cc" "${BF_RECEIPT_LIB%/*}/control-center/bin/bulletfarm-cc"; do
+      if [ -f "$candidate" ] && [ -x "$candidate" ]; then found="$candidate"; break; fi
+    done
+    [ -n "$found" ] || return 1
+  fi
+  case "$found" in /*) ;; *) found="$PWD/$found" ;; esac
+  printf '%s\n' "$found"
+}
+
+# bf_gate_env — print the line an installed gate script starts with so that
+# its check finds the bulletfarm-cc its installer found. Gas City runs a
+# gate's exec check with only PATH, TMPDIR, GC_* and BEADS_* passed (see
+# docs/forge.md), so BULLETFARM_CC_BIN and the installer's PATH do not reach
+# it. Prints nothing when there is no binary: the check then reports it.
+bf_gate_env() {
+  local binary
+  binary="$(bf_cc_binary)" || return 0
+  printf 'export BULLETFARM_CC_BIN=%q\n' "$binary"
+}
+
 bf_receipt_check() {
   [ "$#" -eq 5 ] || { echo 'expected ROLE FILE RUN BEAD ATTEMPT' >&2; return 75; }
-  local role="$1" receipt="$2" run="$3" bead="$4" attempt="$5" rc=0
-  local binary="${BULLETFARM_CC_BIN:-bulletfarm-cc}"
+  local role="$1" receipt="$2" run="$3" bead="$4" attempt="$5" rc=0 binary
   [[ "$role" =~ ^[a-z][a-z0-9-]*$ ]] || return 75
-  if [ -z "${BULLETFARM_CC_BIN:-}" ] && ! command -v "$binary" >/dev/null; then
-    binary="$BF_RECEIPT_LIB/../control-center/bin/bulletfarm-cc"
-  fi
-  command -v "$binary" >/dev/null || { echo 'receipt validation requires bulletfarm-cc' >&2; return 75; }
+  binary="$(bf_cc_binary)" || { echo 'receipt validation requires bulletfarm-cc (set BULLETFARM_CC_BIN or put it on PATH)' >&2; return 75; }
   # The clarify step is shared by the architect and solo, so its schema is
   # shared too; every other role has its own.
   local schema="$BF_RECEIPT_LIB/../agents/$role/receipt.schema.json"

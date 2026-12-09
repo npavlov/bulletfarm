@@ -154,6 +154,42 @@ func (c *Client) getRigRun(ctx context.Context, id string, projection runProject
 	return detail, nil
 }
 
+// unitRecords reads the records of the given open runs that carry key, in
+// one query limited to records created since the oldest of those runs, and
+// groups them by bf.run_id. It reads nothing for no runs.
+func (c *Client) unitRecords(ctx context.Context, rows []featureConvoy, key string) (map[string][]runBead, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	open := make(map[string]bool, len(rows))
+	var oldest time.Time
+	dated := true
+	for _, row := range rows {
+		open[row.ID] = true
+		created, err := time.Parse(time.RFC3339, row.Created)
+		if err != nil {
+			dated = false
+		} else if oldest.IsZero() || created.Before(oldest) {
+			oldest = created
+		}
+	}
+	filters := []string{"--has-metadata-key", key, "--brief", "--skip-labels"}
+	if dated {
+		filters = append(filters, "--created-after", oldest.Add(-unitWindow).UTC().Format(time.RFC3339))
+	}
+	related, err := c.runBeads(ctx, filters...)
+	if err != nil {
+		return nil, err
+	}
+	byRun := map[string][]runBead{}
+	for _, row := range related {
+		if id := row.Meta["bf.run_id"]; open[id] {
+			byRun[id] = append(byRun[id], row)
+		}
+	}
+	return byRun, nil
+}
+
 // unitWindow is how long before its run a unit record may be dated, to
 // allow for clocks that disagree.
 const unitWindow = time.Hour
@@ -191,39 +227,23 @@ func (c *Client) RunsAndUnits(ctx context.Context) ([]apigen.Run, []apigen.Unit,
 	for _, run := range runs {
 		open[run.Id] = true
 	}
-	var roots []featureConvoy
-	var oldest time.Time
-	dated := true
+	var listed, roots []featureConvoy
 	for _, row := range shown {
-		// Review intakes are not convoys and, as before, have no units here.
-		if !open[row.ID] || row.Type != "convoy" {
+		if !open[row.ID] {
 			continue
 		}
-		roots = append(roots, row)
-		created, err := time.Parse(time.RFC3339, row.Created)
-		if err != nil {
-			dated = false
-		} else if oldest.IsZero() || created.Before(oldest) {
-			oldest = created
+		listed = append(listed, row)
+		// Review intakes are not convoys and, as before, have no units here.
+		if row.Type == "convoy" {
+			roots = append(roots, row)
 		}
 	}
-	if len(roots) == 0 {
-		return runs, nil, nil
-	}
-	filters := []string{"--has-metadata-key", "bf.run_id", "--brief", "--skip-labels"}
-	if dated {
-		filters = append(filters, "--created-after", oldest.Add(-unitWindow).UTC().Format(time.RFC3339))
-	}
-	related, err := c.runBeads(ctx, filters...)
+	byRun, err := c.unitRecords(ctx, listed, "bf.run_id")
 	if err != nil {
 		return nil, nil, err
 	}
-	byRun := map[string][]runBead{}
-	for _, row := range related {
-		if id := row.Meta["bf.run_id"]; open[id] {
-			byRun[id] = append(byRun[id], row)
-		}
-	}
+	// The stream's runs carry the stages the list shows, so a stage change is a run change.
+	addListStages(runs, shown, byRun)
 	var units []apigen.Unit
 	for _, row := range roots {
 		detail := apigen.RunDetail{Run: row.summary(nil), Units: row.units()}

@@ -102,7 +102,11 @@ path its bead names. Then the role closes its step bead. The step's gate:
 
 1. validates the receipt against `agents/<role>/receipt.schema.json` (JSON
    Schema 2020-12; the schemas avoid anything a `jq` checker could not
-   express, so a gate does not need a schema library);
+   express, so a gate does not need a schema library) with
+   `bulletfarm-cc check-receipt`. Gas City runs the gate without the
+   installer's environment, so the installed gate script pins the binary its
+   installer found (`BULLETFARM_CC_BIN`, else `bulletfarm-cc` on `PATH`, else
+   the pack's `bin/` or a checkout's `control-center/bin/`; `lib/receipt.sh`);
 2. checks the receipt against the world: files, commits, beads (per role
    below), and runs the profile's commands itself: a receipt is the role's
    account, never the verdict;

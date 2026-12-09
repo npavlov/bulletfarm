@@ -13,7 +13,10 @@ covers every Bullet Farm session in the city, open or closed: `gc session list`
 names the open ones, and the session beads in the city store
 (`gc bd list --type session`) also keep the provider, session key and work
 directory of sessions that have ended. Pool sessions usually close as soon as
-their work is done, so closed sessions are the common case.
+their work is done, so closed sessions are the common case. gc 1.5.1 answers
+`gc session list --json` without an `ok` field; only an explicit
+`{"ok":false}`, an answer without a `sessions` list or a failed command is
+reported as an import failure.
 
 A Claude session's transcript is `<key>.jsonl` in its project directory under
 `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`). Claude names that
@@ -30,7 +33,9 @@ read again. A later change is re-read; a transcript deleted afterwards keeps
 its recorded usage. Resetting derived history forgets these markers, so the
 next import reads every transcript still on disk again. To backfill usage
 that an older control center missed, restart it: the first import reads every
-session the city still records.
+session the city still records. An attempt whose formula or run must be read
+from its claim again is filled from the claims alone, and its recorded usage
+moves with it, so that backfill needs no transcript.
 
 ## Harness observations
 
@@ -56,9 +61,45 @@ session covers its timestamp. The claim supplies run, unit, attempt and tier,
 and its workflow root supplies the formula (`gc.formula_name`); the session
 template supplies the role and the response supplies the model. A claim that
 names a run is gc's record that the run exists, so an active run's usage is
-reported before the run reaches the history. Ambiguous and out-of-claim usage,
-and usage naming a run that no claim, active run or history knows, remains in
-the unattributed bucket. It is never discarded or assigned speculatively.
+reported before the run reaches the history. Ambiguous usage, and usage
+naming a run that no claim, active run or history knows, remains in the
+unattributed bucket. It is never discarded or assigned speculatively.
+
+## Session overhead
+
+A pooled session answers outside its claim too: it starts a few seconds
+before `gc.claimed_at`, and it answers a closing turn after the claimed step
+has closed. When the session claimed exactly one step in its whole life,
+those responses belong to that claim's run, unit and role, with its tier, and
+are recorded as that run and role's **session overhead**: they name the
+claim's attempt and carry a flag (`token_usage.overhead`), so they move with
+the attempt when its run is read again. A session that claimed two or more
+steps, or whose one claim names no run, leaves its out-of-claim responses
+unattributed, since they cannot be placed without guessing.
+
+A session is decided once it has ended and its final import read every claim
+gc holds for it; a live session's out-of-claim responses stay unattributed
+until then. The decision runs over every ended session at each import, so
+usage an older control center left unattributed moves at the next import
+without its transcript being read again.
+
+Session overhead counts in the run's total, its budget and every grouping
+that includes the run. Groupings by role or unit, and a run's attempts in the
+formula report, show it as its own line next to the claimed work
+(`sessionOverhead` in the API and MCP; "session overhead" in the panel and
+"(session overhead)" in `bulletfarm usage`). It has no claim timing, so it
+neither measures a handoff or an execution nor counts as an unmeasured one.
+
+A Code Review run is its review bead, the ID the panel, CLI and MCP show.
+Every review step names it in `bf.review_id`, and the importer attributes the
+step's usage to it; the step's `bf.run_id` names the convoy gc cooked the
+review workflow from, which is not a run. The unit is the lane (`correctness`,
+`security`, ...) or phase (`triage`, `final`, `publish`), the role is the
+reviewer's session template. A review step's token budget meters the same
+review run. Usage an older control center recorded under the convoy moves to
+the review when the control center upgrades: from the review history at once,
+and from the steps' claims at the next import for reviews not in the history
+yet.
 
 The claim bead ID distinguishes retries in a pooled session. Attempts are
 stored even when no response was observed, allowing reports to distinguish

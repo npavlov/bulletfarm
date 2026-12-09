@@ -329,23 +329,51 @@ it("says before Start that the rig's project profile is not confirmed", async ()
   expect(request).not.toHaveBeenCalled();
 });
 
-it("chooses the only Code Review automation and checks the change before dispatch", async () => {
+it("checks the change before dispatch: a number needs an automation, a pasted URL needs none", async () => {
   const user = userEvent.setup();
   const request = vi.fn(async (url: string) => url === "/api/v1/review-orders"
-    ? Response.json({ orders: [{ name: "review-widgets", host: "github.com", repository: "example-org/widgets", enabled: true }] })
+    ? Response.json({ orders: [{ name: "review-widgets", host: "github.com", forge: "github", repository: "example-org/widgets", enabled: true }] })
     : Response.json({ status: "started", changes: [{ beadId: "review-new" }] }));
   stubFetch(request);
   render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
   await chooseType("Code Review");
-  expect(await screen.findByRole("combobox", { name: /Automation/ })).toHaveValue("review-widgets");
+  const automation = await screen.findByRole("combobox", { name: /Automation/ });
+  expect(automation).toHaveValue("");
   const change = screen.getByRole("textbox", { name: /Pull or merge request/ });
   await user.type(change, "abc");
   expect(change).toHaveAccessibleDescription("Enter a positive change number, such as 12, or the change's full URL.");
   expect(screen.getByRole("button", { name: "Review run" })).toBeDisabled();
   await user.clear(change);
   await user.type(change, "12");
+  expect(change).toHaveAccessibleDescription("A change number needs an automation: choose one, or paste the change's full URL.");
+  expect(screen.getByRole("button", { name: "Review run" })).toBeDisabled();
+  await user.selectOptions(automation, "review-widgets");
   expect(screen.getByRole("button", { name: "Review run" })).toBeEnabled();
+  await user.selectOptions(automation, "");
   await user.clear(change);
   await user.type(change, "https://github.com/example-org/widgets/pull/12");
+  expect(automation).toHaveAccessibleDescription("review-widgets watches this repository and reviews it.");
   expect(screen.getByRole("button", { name: "Review run" })).toBeEnabled();
+});
+
+it("reviews a pasted pull request URL without choosing an automation, as `bulletfarm review URL` does", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  const request = vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"
+    ? Response.json({ order: "review-widgets", status: "started", changes: [{ number: 7, title: "Add export", url: "https://github.com/example/widgets/pull/7", headSha: "abc", beadId: "review-url" }] })
+    : Response.json({ orders: [
+      { name: "review-widgets", repository: "example/widgets", forge: "github", enabled: true },
+      { name: "review-gadgets", repository: "example/gadgets", forge: "github", enabled: true },
+    ] }));
+  stubFetch(request);
+  render(<NewRun onClose={() => undefined} onStarted={started} />);
+  await chooseType("Code Review");
+  await user.type(await screen.findByRole("textbox", { name: /Pull or merge request/ }), "https://github.com/example/widgets/pull/7");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  expect(screen.getByText("review-widgets — example/widgets (watches this repository)")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Start review" }));
+  const posts = request.mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(posts).toHaveLength(1);
+  expect(JSON.parse(String(posts[0]?.[1]?.body))).toEqual({ change: "https://github.com/example/widgets/pull/7", dryRun: false });
+  expect(started).toHaveBeenCalledWith("review-url");
 });

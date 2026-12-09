@@ -3,7 +3,7 @@ import { useResource } from "../api/resource";
 import type { components } from "../api/schema";
 import {
   Banner, Button, DataTable, EmptyState, FilterBar, Freshness, Link, Menu, Mono, PageHeader, Pill, Row, Select, Stack, TabPanel, Tabs,
-  Text, Timestamp, useToast, type DataTableColumn, type DataTableSort, type MenuItem,
+  Stepper, Text, Timestamp, useToast, type DataTableColumn, type DataTableSort, type MenuItem,
 } from "../design-system";
 import { AbortRunDialog } from "./AbortRun";
 import { StartManualQADialog } from "./ManualQA";
@@ -191,6 +191,9 @@ export function RunsList({ query }: { query: string }) {
       </Text>
     </Stack> },
     ...(tab !== "harvest" ? [
+      // The run detail's stages, compact; the server derives both the same way.
+      { key: "stages", label: "Stage", hideBelow: "narrow" as const, render: (row: RunRow) => row.stages?.length
+        ? <Stepper label={`Stages of ${row.name}`} steps={row.stages} density="compact" /> : "—" },
       { key: "waiting", label: "Waiting for", hideBelow: "narrow" as const, render: (row: RunRow) => waitingOwner(row, row.phase, row.flow) },
     ] : []),
     { key: "updated", label: tab === "harvest" ? "Finished" : "Updated", sortable: true, sortValue: (row: RunRow) => time(row.updated),

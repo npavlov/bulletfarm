@@ -6,6 +6,7 @@ import { renderWithToasts as render } from "../test/render";
 import { Health } from "./Health";
 
 type HealthRead = operations["getHealth"]["responses"][200]["content"]["application/json"];
+type Readiness = operations["getReadiness"]["responses"][200]["content"]["application/json"];
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,6 +47,13 @@ function fixture(): HealthRead {
 
 function okWorktrees(stale: { path: string; branch: string; run_id: string; unit_id: string }[]) {
   return Response.json({ worktrees: stale });
+}
+
+function notRun(): Readiness {
+  return { running: false, sources: [
+    { id: "doctor", label: "Doctor", command: "bulletfarm doctor", state: "notRun", checks: [] },
+    { id: "preflight", label: "Preflight", command: "gc bulletfarm preflight", state: "notRun", checks: [] },
+  ] };
 }
 
 it("shows measured storage and backs up the database from the header", async () => {
@@ -144,7 +152,8 @@ it("names degraded database statistics and unavailable artifact reads", async ()
   health.storage.maintenance.backupCount = 0;
   health.storage.maintenance.backupsBytes = 0;
   health.storage.maintenance.lastBackupAt = undefined;
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/health" ? Response.json(health) : okWorktrees([])));
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/health" ? Response.json(health)
+    : url === "/api/v1/readiness" ? Response.json(notRun()) : okWorktrees([])));
   const view = render(<Health tab="storage" />);
   expect(await screen.findByText("dbstat is not compiled into this SQLite driver")).toBeVisible();
   expect(screen.getByText(/session artifact permission denied/)).toBeVisible();
@@ -164,7 +173,8 @@ it("reports Gas City reads failing even when gc answers its version", async () =
   const health = fixture();
   health.status = "degraded";
   health.city = { ok: false, detail: "Gas City could not be read: gc bd list: exit status 1: gc: controller unreachable" };
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/health" ? Response.json(health) : okWorktrees([])));
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/health" ? Response.json(health)
+    : url === "/api/v1/readiness" ? Response.json(notRun()) : okWorktrees([])));
   render(<Health tab="readiness" />);
   const table = await screen.findByRole("table", { name: "Readiness checks" });
   const row = within(table).getByText("Gas City reads").closest("tr");
@@ -216,4 +226,84 @@ it("announces the initial loading state", () => {
   render(<Health tab="storage" />);
   expect(screen.getByText("Loading service and storage health")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Refresh now" })).toBeNull();
+});
+
+it("runs doctor and preflight on demand, shows progress and toasts the outcome", async () => {
+  const user = userEvent.setup();
+  let readiness = notRun();
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/v1/health") return Response.json(fixture());
+    if (url === "/api/v1/readiness" && init?.method === "POST") {
+      readiness = { ...readiness, running: true, startedAt: new Date().toISOString(),
+        sources: readiness.sources.map(source => ({ ...source, state: "running" as const })) };
+      return Response.json(readiness, { status: 202 });
+    }
+    if (url === "/api/v1/readiness") return Response.json(readiness);
+    return okWorktrees([]);
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(<Health tab="readiness" />);
+  expect(await screen.findByText(/Not run since the control center started/)).toBeVisible();
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+
+  await user.click(screen.getByRole("button", { name: "Run checks" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/readiness", { method: "POST" });
+  expect(await screen.findByText(/Running doctor and preflight: 0 of 2 finished/)).toBeVisible();
+  expect(screen.getByRole("button", { name: /Running checks/ })).toBeDisabled();
+
+  const checkedAt = new Date().toISOString();
+  readiness = { running: false, ready: false, startedAt: readiness.startedAt, checkedAt, sources: [
+    { id: "doctor", label: "Doctor", command: "bulletfarm doctor", state: "notReady", checkedAt, checks: [
+      { name: "gc", ok: true, detail: "1.5.1", fix: "" },
+      { name: "forge-auth", ok: false, detail: "github login unavailable", fix: "Run gh auth login" },
+    ] },
+    { id: "preflight", label: "Preflight", command: "gc bulletfarm preflight", state: "notReady", checkedAt, checks: [
+      { name: "forge-push", ok: false, detail: "origin refused to authenticate a push as gates push", fix: "" },
+    ] },
+  ] };
+  expect(await screen.findByText("2 checks failed: doctor forge-auth, preflight forge-push.", {}, { timeout: 4000 })).toBeVisible();
+  const table = screen.getByRole("table", { name: "Doctor and preflight checks" });
+  const auth = within(table).getByText("forge-auth").closest("tr");
+  const push = within(table).getByText("forge-push").closest("tr");
+  if (!auth || !push) throw new Error("check rows missing");
+  expect(within(auth).getByText("Failed")).toBeVisible();
+  expect(within(auth).getByText("Run gh auth login")).toBeVisible();
+  expect(within(push).getByText("origin refused to authenticate a push as gates push")).toBeVisible();
+  expect(within(push).getByText("Stated in the message.")).toBeVisible();
+  expect(within(table).getByText("gc").closest("tr")).toHaveTextContent("Passed");
+  expect(screen.getAllByText("Not ready")).toHaveLength(2);
+  expect(screen.queryByText(/Running doctor and preflight/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Run checks" })).toBeEnabled();
+});
+
+it("says which verb could not run and keeps its output under technical details", async () => {
+  const user = userEvent.setup();
+  const checkedAt = "2026-01-01T01:00:00Z";
+  const readiness: Readiness = { running: false, ready: false, startedAt: checkedAt, checkedAt, sources: [
+    { id: "doctor", label: "Doctor", command: "bulletfarm doctor", state: "ready", checkedAt, checks: [{ name: "gc", ok: true, detail: "1.5.1", fix: "" }] },
+    { id: "preflight", label: "Preflight", command: "gc bulletfarm preflight", state: "unavailable", checkedAt, checks: [],
+      detail: "gc bulletfarm preflight: exit status 2\nbulletfarm: no city found" },
+  ] };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/health" ? Response.json(fixture())
+    : url === "/api/v1/readiness" ? Response.json(readiness) : okWorktrees([])));
+  render(<Health tab="readiness" />);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Preflight could not run.");
+  await user.click(within(alert).getByText("Technical details"));
+  expect(within(alert).getByText(/no city found/)).toBeVisible();
+  expect(screen.getByText("Could not run")).toBeVisible();
+  expect(screen.getByText("Ready")).toBeVisible();
+});
+
+it("toasts a refused start", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/v1/health") return Response.json(fixture());
+    if (url === "/api/v1/readiness" && init?.method === "POST") return Response.json({ error: "internal", message: "Readiness checks are unavailable." }, { status: 500 });
+    if (url === "/api/v1/readiness") return Response.json(notRun());
+    return okWorktrees([]);
+  }));
+  render(<Health tab="readiness" />);
+  await user.click(await screen.findByRole("button", { name: "Run checks" }));
+  expect(await screen.findByText("Readiness checks are unavailable.")).toBeVisible();
 });

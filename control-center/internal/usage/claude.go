@@ -36,7 +36,14 @@ func (c claim) value(key string) string {
 // CurrentAssignment identifies the work a live session is holding.
 type CurrentAssignment struct{ Bead, Run, Unit string }
 
+// work is the run and unit a claim worked for. A Code Review step names its
+// review bead in bf.review_id: that bead is the run the panel, CLI and MCP
+// show, while the step's bf.run_id is the convoy gc cooked the review
+// workflow from. Its unit is the lane or phase (triage, final, publish).
 func (c claim) work(member claim) CurrentAssignment {
+	if review := c.value("bf.review_id"); review != "" {
+		return CurrentAssignment{c.ID, review, c.value("bf.unit_id")}
+	}
 	run, unit := c.value("bf.run_id"), c.value("bf.unit_id")
 	if (run == "" || run == member.value("bf.run_id")) && (unit == "" || unit == member.value("bf.unit_id")) {
 		run = cmp.Or(run, member.value("bf.run_id"))
@@ -255,9 +262,10 @@ func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store
 		}
 		return claims
 	}
-	// Attempts recorded before formulas were: their claims give the formula
+	// Attempts recorded before formulas were, or before a review's steps were
+	// attributed to its review bead: their claims give the formula and run
 	// even though the transcript need not be read again.
-	missingFormula, err := st.SessionsMissingFormula(ctx)
+	awaiting, err := st.SessionsAwaitingClaims(ctx)
 	if err != nil {
 		failures = append(failures, err)
 	}
@@ -272,8 +280,8 @@ func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store
 				continue
 			}
 			if done {
-				if missingFormula[s.ID] {
-					if err := backfillFormulas(ctx, st, s, rigClaimsOf(s.Rig)); err != nil {
+				if awaiting[s.ID] {
+					if err := backfillClaims(ctx, st, s, rigClaimsOf(s.Rig)); err != nil {
 						failures = append(failures, fmt.Errorf("session %s: %w", s.ID, err))
 					}
 				}
@@ -285,6 +293,13 @@ func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store
 			failures = append(failures, fmt.Errorf("session %s: %w", s.ID, err))
 		}
 	}
+	// An ended session that claimed one step in its life spent its responses
+	// outside that claim (startup, the closing turn) on that step's run: they
+	// become the run and role's session overhead. Decided over every ended
+	// session at once, so usage recorded as unattributed earlier moves too.
+	if _, err := st.AttributeSessionOverhead(ctx); err != nil {
+		failures = append(failures, fmt.Errorf("session overhead: %w", err))
+	}
 	return errors.Join(failures...)
 }
 
@@ -294,17 +309,19 @@ type rigClaims struct {
 	complete  bool
 }
 
-// backfillFormulas gives a finished session's attempts the formula of their
-// workflow from the claims gc still holds. Once the rig's claims were read
-// completely, attempts whose claim is gone keep none and are not retried.
-func backfillFormulas(ctx context.Context, st *store.Store, s session, claims rigClaims) error {
+// backfillClaims gives a finished session's attempts the formula of their
+// workflow and the run they worked for from the claims gc still holds;
+// recording an attempt moves its recorded usage to that run. Once the rig's
+// claims were read completely, attempts whose claim is gone keep what they
+// have and are not looked up again.
+func backfillClaims(ctx context.Context, st *store.Store, s session, claims rigClaims) error {
 	if err := st.RecordAttempts(ctx, sessionAttempts(s, claims.bySession[s.ID])); err != nil {
 		return err
 	}
 	if !claims.complete {
 		return nil
 	}
-	return st.FormulasResolved(ctx, s.ID)
+	return st.ClaimsResolved(ctx, s.ID)
 }
 
 // finalImportCurrent reports whether a closed session's transcript was
@@ -340,6 +357,11 @@ func importSession(ctx context.Context, r gcexec.Runner, s session, claims []ass
 	attempts := sessionAttempts(s, claims)
 	if err := st.RecordAttempts(ctx, attempts); err != nil {
 		return err
+	}
+	if claimsComplete {
+		if err := st.ClaimsResolved(ctx, s.ID); err != nil {
+			return err
+		}
 	}
 	transcript, err := locateTranscript(ctx, r, s)
 	if err != nil && s.Closed && claimsComplete && len(attempts) == 0 {
@@ -435,6 +457,8 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 
 // attribute assigns only a uniquely matching claim. Overlapping claims stay
 // unattributed instead of guessing and potentially double counting a retry.
+// A response outside every claim stays unattributed here; once the session
+// has ended, Store.AttributeSessionOverhead decides it.
 func attribute(record *store.UsageRecord, claims []assignment) {
 	var active *assignment
 	for i := range claims {

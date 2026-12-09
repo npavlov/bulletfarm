@@ -16,6 +16,7 @@ import {
   SegmentedControl,
   Select,
   Stack,
+  Text,
   TextField,
   type RunTypeCardKind,
 } from "../design-system";
@@ -31,7 +32,29 @@ type Profile = components["schemas"]["ProjectProfile"];
 /** A change to review: a positive number (#12 or 12) or the change's full http(s) URL. */
 function validChange(value: string): boolean {
   const text = value.trim();
-  return /^#?[1-9][0-9]*$/.test(text) || /^https?:\/\/\S+$/i.test(text);
+  return /^#?[1-9][0-9]*$/.test(text) || changeUrl(text);
+}
+
+/** A pasted pull or merge request URL, which names its repository: it needs no automation chosen. */
+function changeUrl(value: string): boolean {
+  return /^https?:\/\/\S+$/i.test(value.trim());
+}
+
+/**
+ * The automation that watches a pasted change's repository, as the CLI's
+ * `bulletfarm review URL` finds it: the same host and repository path.
+ * Undefined when the URL names no GitHub pull or GitLab merge request, or no
+ * automation watches it; the server then decides and says why.
+ */
+function watchingOrder(orders: readonly ReviewOrder[] | undefined, value: string): ReviewOrder | undefined {
+  let url: URL;
+  try { url = new URL(value.trim()); } catch { return undefined; }
+  const match = /^\/(.+?)\/(?:pull|-\/merge_requests)\/[1-9][0-9]*\/?$/.exec(url.pathname);
+  if (!match?.[1]) return undefined;
+  const repository = match[1].toLowerCase();
+  const host = url.host.toLowerCase();
+  return orders?.find(order => order.repository.toLowerCase() === repository
+    && (order.host || (order.forge === "gitlab" ? "gitlab.com" : "github.com")).toLowerCase() === host);
 }
 
 const unconfirmedProfile = "The rig's project profile is not confirmed, so a feature cannot start yet. Review, verify and approve it in Settings › Project first.";
@@ -49,7 +72,7 @@ const runTypes = [
   },
   {
     kind: "review",
-    description: "Review one pull or merge request using an existing Code Review automation.",
+    description: "Review one pull or merge request with the Code Review automation that watches its repository.",
     result: "Verified findings recorded for the selected change.",
   },
 ] as const;
@@ -116,16 +139,14 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   const selectedFeature = eligibleFeatures.find(run => run.id === sourceFeature);
   const selectedOrder = orders?.find(item => item.name === order);
   const reading = stage === "details" && ((kind === "qa" && !features) || (kind === "review" && !orders)) && !readError;
-  const changeError = change.trim() && !validChange(change) ? "Enter a positive change number, such as 12, or the change's full URL." : undefined;
+  const pastedUrl = changeUrl(change);
+  const changeError = change.trim() && !validChange(change) ? "Enter a positive change number, such as 12, or the change's full URL."
+    : change.trim() && !pastedUrl && !selectedOrder ? "A change number needs an automation: choose one, or paste the change's full URL." : undefined;
+  // A pasted URL names its repository: the automation watching it reviews it, as with `bulletfarm review URL`.
+  const matchedOrder = !selectedOrder && pastedUrl ? watchingOrder(orders, change) : undefined;
   const canReview = kind === "feature" ? Boolean(spec.trim()) && !unconfirmed
     : kind === "qa" ? Boolean(selectedFeature)
-      : kind === "review" ? Boolean(selectedOrder && change.trim()) && !changeError : false;
-
-  // One automation is the only choice: choose it.
-  const onlyOrder = orders?.length === 1 ? orders[0]?.name : undefined;
-  useEffect(() => {
-    if (onlyOrder && !order) setOrder(onlyOrder);
-  }, [onlyOrder, order]);
+      : kind === "review" ? Boolean(change.trim()) && !changeError : false;
 
   function reviewDetails() {
     if (!canReview || busy) return;
@@ -177,9 +198,9 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
         url = `/api/v1/runs/${encodeURIComponent(selectedFeature.id)}/qa`;
         payload = {};
       } else if (kind === "review") {
-        if (!selectedOrder || !change.trim()) throw new Error("Choose a Code Review automation and a pull or merge request.");
+        if (!change.trim() || (!selectedOrder && !pastedUrl)) throw new Error("Paste a pull or merge request URL, or choose an automation and enter a change number.");
         url = "/api/v1/reviews/dispatch";
-        payload = { order: selectedOrder.name, change: change.trim(), dryRun: false };
+        payload = { ...(selectedOrder ? { order: selectedOrder.name } : {}), change: change.trim(), dryRun: false };
       }
       const response = await fetch(url, kind === "qa" ? { method: "POST" } : {
         method: "POST",
@@ -254,7 +275,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
         )}
         {stage === "type" && (
           <>
-            <p>Choose the work to start. You can review every setting before anything is dispatched.</p>
+            <Text>Choose the work to start. You can review every setting before anything is dispatched.</Text>
             <Grid min="sm">
               {runTypes.map(item => (
                 <RunTypeCard key={item.kind} {...item} selected={kind === item.kind} onSelect={() => setKind(item.kind)} />
@@ -308,24 +329,26 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
               <EmptyState title="No automations" action={<Button onClick={() => {
                 onClose();
                 window.location.hash = "/automations/new/code-review";
-              }}>New Code Review automation</Button>}>Create a Code Review automation first; this one-off run uses its repository and reviewers without changing it.</EmptyState>
+              }}>New Code Review automation</Button>}>Create a Code Review automation for the repository first; this one-off run uses its reviewers without changing it.</EmptyState>
             )}
             {!!orders?.length && (
               <>
-                <Select label="Automation" placeholder="Choose an automation" value={order} disabled={busy} onChange={setOrder}
-                  options={orders.map(item => ({ value: item.name, label: `${item.name} — ${item.repository}` }))} required />
-                <TextField label="Pull or merge request" hint="Enter a positive change number or its full URL." error={changeError} value={change} onChange={setChange} disabled={busy} required />
+                <TextField label="Pull or merge request" hint="Paste the change's full URL, or enter its number and choose the automation below."
+                  error={changeError} value={change} onChange={setChange} disabled={busy} required />
+                <Select label="Automation" value={order} disabled={busy} onChange={setOrder}
+                  hint={pastedUrl && !order ? (matchedOrder ? `${matchedOrder.name} watches this repository and reviews it.` : "The automation that watches the change's repository reviews it.") : undefined}
+                  options={[{ value: "", label: "Watching the change's repository" }, ...orders.map(item => ({ value: item.name, label: `${item.name} — ${item.repository}` }))]} />
               </>
             )}
           </>
         )}
         {stage === "confirm" && kind && (
           <>
-            <p>{leftBehind
+            <Text>{leftBehind
               ? kind === "qa"
                 ? `Manual QA run ${leftBehind} was recorded but did not start. Retry to start it again, or abort it to discard it.`
                 : `Run ${leftBehind} was recorded with these settings but did not start. Resume it to finish starting it, or abort it to discard it.`
-              : "Confirm these settings to start the run. Nothing has been dispatched yet."}</p>
+              : "Confirm these settings to start the run. Nothing has been dispatched yet."}</Text>
             <KeyValue items={kind === "feature" ? [
               { label: "Run type", value: typeNames[kind] },
               { label: "Specification", value: spec.trim(), data: true },
@@ -339,7 +362,8 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
               { label: "Published revision", value: selectedFeature?.publishedHead, data: true },
             ] : [
               { label: "Run type", value: typeNames[kind] },
-              { label: "Automation", value: `${selectedOrder?.name} — ${selectedOrder?.repository}` },
+              { label: "Automation", value: selectedOrder ? `${selectedOrder.name} — ${selectedOrder.repository}`
+                : matchedOrder ? `${matchedOrder.name} — ${matchedOrder.repository} (watches this repository)` : "The one that watches this repository" },
               { label: "Pull or merge request", value: change.trim(), data: true },
             ]} />
           </>

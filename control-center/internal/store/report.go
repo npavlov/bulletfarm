@@ -24,6 +24,9 @@ type usageRow struct {
 	// formula is the workflow formula the response was made in: its
 	// attempt's, else its run's.
 	formula string
+	// overhead marks a response outside the session's one claim (session
+	// start, closing turn): it names that claim's attempt but is kept apart.
+	overhead bool
 }
 
 type attemptRow struct {
@@ -318,10 +321,12 @@ func attemptSpan(attempts []attemptRow) *int64 {
 	return secondsPointer(last.Sub(first))
 }
 
+// reportRuns are the runs in the history. A Code Review run is its review
+// bead, the ID its usage is recorded under.
 func (s *Store) reportRuns(ctx context.Context) (map[string]*runRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,formula,title,started_at,finished_at FROM runs
 		UNION ALL
-		SELECT coalesce(nullif(convoy_id,''),id),'Code Review',repository||' #'||change_number,'',reviewed_at
+		SELECT id,'Code Review',repository||' #'||change_number,'',reviewed_at
 		FROM reviews ORDER BY 1`)
 	if err != nil {
 		return nil, err
@@ -342,7 +347,7 @@ func (s *Store) reportRuns(ctx context.Context) (map[string]*runRow, error) {
 
 func (s *Store) reportUsage(ctx context.Context) ([]usageRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,session_id,source_ref,run_id,unit_id,role,harness,provider,model,tier,attempt_id,
-		input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_microusd,occurred_at FROM token_usage ORDER BY id`)
+		input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_microusd,occurred_at,overhead<>0 FROM token_usage ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +357,7 @@ func (s *Store) reportUsage(ctx context.Context) ([]usageRow, error) {
 		var row usageRow
 		var occurred string
 		if err := rows.Scan(&row.id, &row.session, &row.source, &row.run, &row.unit, &row.role, &row.harness, &row.provider,
-			&row.model, &row.tier, &row.attempt, &row.input, &row.output, &row.cacheRead, &row.cacheWrite, &row.legacyCost, &occurred); err != nil {
+			&row.model, &row.tier, &row.attempt, &row.input, &row.output, &row.cacheRead, &row.cacheWrite, &row.legacyCost, &occurred, &row.overhead); err != nil {
 			return nil, err
 		}
 		row.occurred, err = time.Parse(time.RFC3339Nano, occurred)
@@ -414,6 +419,7 @@ func reportPrices(prices []apigen.ModelPrice) map[string]priceRate {
 
 type agentKey struct {
 	attempt, session, unit, role, harness, provider, model, tier, formula string
+	overhead                                                              bool
 }
 
 type agentBuild struct {
@@ -441,7 +447,7 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 	}
 	for _, row := range run.records {
 		key := agentKey{attempt: row.attempt, session: row.session, unit: row.unit, role: row.role,
-			harness: row.harness, provider: row.provider, model: row.model, tier: row.tier, formula: row.formula}
+			harness: row.harness, provider: row.provider, model: row.model, tier: row.tier, formula: row.formula, overhead: row.overhead}
 		agent := agents[agentMapKey(key)]
 		if agent == nil {
 			agent = &agentBuild{key: key}
@@ -449,6 +455,11 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 		}
 		agent.aggregate.add(row, prices)
 		agent.first, agent.last = extendWindow(agent.first, agent.last, row.occurred)
+		if row.overhead {
+			// Session overhead lies outside the claim: it neither times the
+			// attempt's handoff and execution nor counts as unmeasured.
+			continue
+		}
 		if row.attempt != "" {
 			window := windows[row.attempt]
 			window.first, window.last = extendWindow(window.first, window.last, row.occurred)
@@ -476,17 +487,27 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 	}
 	sort.Strings(keys)
 	costKnown := true
+	// Agents sort by their claim; an attempt's session overhead follows it.
+	placed := make([]placedAgent, 0, len(keys))
 	for _, key := range keys {
 		build := agents[key]
 		attempt, hasAttempt := attemptByID[build.key.attempt]
 		window := windows[build.key.attempt]
+		claimed := ""
+		if hasAttempt {
+			claimed = formatReportTime(attempt.claimed)
+		}
+		if build.key.overhead {
+			hasAttempt, window = false, attemptWindow{}
+		}
 		first, last := build.first, build.last
 		if hasAttempt {
 			first, last = window.first, window.last
 		}
 		agent := apigen.AgentUsage{AttemptId: build.key.attempt, SessionId: build.key.session, UnitId: build.key.unit,
 			Role: build.key.role, Harness: build.key.harness, Provider: build.key.provider, Model: build.key.model,
-			Tier: build.key.tier, Formula: build.key.formula, TelemetryStatus: apigen.TelemetryMeasured, Usage: build.aggregate.finish()}
+			Tier: build.key.tier, Formula: build.key.formula, SessionOverhead: build.key.overhead,
+			TelemetryStatus: apigen.TelemetryMeasured, Usage: build.aggregate.finish()}
 		if agent.Usage.Observations == 0 {
 			agent.TelemetryStatus = apigen.TelemetryMissing
 		}
@@ -506,7 +527,7 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 		if hasAttempt && window.hasUsage && attempt.hasClosed && !attempt.closed.Before(window.first) {
 			agent.ExecutionSeconds = secondsPointer(attempt.closed.Sub(window.first))
 		}
-		execution.Agents = append(execution.Agents, agent)
+		placed = append(placed, placedAgent{agent, claimed})
 		combineUsage(&execution.Usage, agent.Usage, &costKnown)
 	}
 
@@ -526,21 +547,38 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 	}
 	execution.UnmeasuredHandoffs += int64(len(legacyWindows))
 	execution.UnmeasuredExecutions += int64(len(legacyWindows))
-	sort.SliceStable(execution.Agents, func(i, j int) bool {
-		a, b := execution.Agents[i], execution.Agents[j]
-		if a.ClaimedAt != b.ClaimedAt {
-			return a.ClaimedAt < b.ClaimedAt
+	sort.SliceStable(placed, func(i, j int) bool {
+		a, b := placed[i], placed[j]
+		if a.claimed != b.claimed {
+			return a.claimed < b.claimed
 		}
 		if a.AttemptId != b.AttemptId {
 			return a.AttemptId < b.AttemptId
 		}
+		if a.SessionOverhead != b.SessionOverhead {
+			return b.SessionOverhead
+		}
 		return a.Model < b.Model
 	})
+	for _, p := range placed {
+		execution.Agents = append(execution.Agents, p.AgentUsage)
+	}
 	return execution
 }
 
+// placedAgent is an agent row with the claim time it sorts by; a session
+// overhead row has no claim timing of its own but sorts with its claim.
+type placedAgent struct {
+	apigen.AgentUsage
+	claimed string
+}
+
 func agentMapKey(key agentKey) string {
-	return key.attempt + "\x00" + key.session + "\x00" + key.unit + "\x00" + key.role + "\x00" + key.harness + "\x00" + key.provider + "\x00" + key.model + "\x00" + key.tier + "\x00" + key.formula
+	overhead := ""
+	if key.overhead {
+		overhead = "overhead"
+	}
+	return key.attempt + "\x00" + key.session + "\x00" + key.unit + "\x00" + key.role + "\x00" + key.harness + "\x00" + key.provider + "\x00" + key.model + "\x00" + key.tier + "\x00" + key.formula + "\x00" + overhead
 }
 
 func extendWindow(first, last, value time.Time) (time.Time, time.Time) {

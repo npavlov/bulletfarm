@@ -229,6 +229,24 @@ it("counts the runs that need the operator on the Runs navigation item, and leav
   expect(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: "Runs" })).toBeVisible();
 });
 
+it("counts quiet agents and paused or failing automations on their navigation items", async () => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const session = (id: string, lastActiveAt: string) => ({ id, name: id, role: "hands", rig: "app", state: "active", template: "hands", lastActiveAt });
+  const review = { name: "review-widgets", forge: "github", repository: "acme/widgets", enabled: false, pauseReason: "3 consecutive review failures" };
+  const qa = (name: string, enabled: boolean, lastOutcome: string) => ({ name, forge: "github", repository: "acme/widgets", enabled, lastOutcome });
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/v1/agents?state=active") return Response.json({ agents: [session("quiet", ago(40)), session("busy", ago(1))] });
+    if (url === "/api/v1/qa-orders") return Response.json({ orders: [qa("qa-blocked", true, "blocked"), qa("qa-off", false, "blocked"), qa("qa-ok", true, "finished")] });
+    if (url.startsWith("/api/v1/review-orders")) return Response.json({ orders: [review] });
+    return Response.json(url === "/api/v1/runs" ? { runs: [] } : []);
+  }));
+  window.location.hash = "/settings";
+  render(<App />);
+  const nav = screen.getByRole("navigation", { name: "Sections" });
+  expect(await within(nav).findByRole("link", { name: "Agents 1 agent needs attention" })).toHaveAttribute("href", "#/agents");
+  expect(await within(nav).findByRole("link", { name: "Automations 2 automations need attention" })).toBeVisible();
+});
+
 it("titles the document for the page shown, a not-found page included", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (url.startsWith("/api/v1/runs/no-such-run")) return Response.json({ message: 'No run with id "no-such-run".' }, { status: 404 });

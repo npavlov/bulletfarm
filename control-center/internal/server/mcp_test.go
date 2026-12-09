@@ -117,6 +117,9 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("bulletfarm changes bf-run-1 --path main.go --context 20 --json", `{"runId":"bf-run-1","state":"ready","baseCommit":"abc","worktree":"/tmp/run","headCommit":"def","branch":"bulletfarm/run-bf-run-1","totals":{"files":1,"added":1,"removed":1},"files":[{"path":"main.go","oldPath":"","status":"modified","binary":false,"added":1,"removed":1,"scope":"uncommitted"}],"selected":{"path":"main.go","oldPath":"","status":"modified","binary":false,"added":1,"removed":1,"scope":"uncommitted","patch":"@@ -1,20 +1,20 @@\n-old\n+new\n"}}`)
 	f.Set("bulletfarm worktree list-stale --json", `{"worktrees":[]}`)
 	f.Set("bulletfarm worktree clean-stale", "")
+	f.Set("bulletfarm doctor --json", `{"ready":true,"checks":[{"name":"gc","ok":true,"detail":"1.5.1","fix":""}]}`)
+	f.SetResponse("bulletfarm preflight --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1,
+		Stdout: []byte(`{"city":"/tmp/city","ready":false,"checks":[{"name":"forge-push","ok":false,"detail":"origin refused to authenticate a push"}]}`)}})
 	digest := strings.Repeat("a", 64)
 	f.Set("bulletfarm review-fixes bf-run-1 --json", `{"runId":"bf-run-1","changeUrl":"https://example.invalid/pr/1","headSha":"abc","snapshot":"`+digest+`","comments":[{"id":"gitlab-note:23","author":"reviewer","body":"Handle empty results."}]}`)
 	f.Set("bulletfarm review-fixes bf-run-1 --snapshot "+digest+" --comment gitlab-note:23 --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"","plan_generation":1}`)
@@ -210,6 +213,27 @@ func TestMCPOperatorActions(t *testing.T) {
 	var healthRead apigen.Health
 	if err := json.Unmarshal(healthJSON, &healthRead); err != nil || healthRead.Storage.Database.SizeBytes == 0 || len(healthRead.Storage.Artifacts.Groups) != 4 {
 		t.Fatalf("Health storage read model missing from MCP: %s, %v", healthJSON, err)
+	}
+	started := call("run_readiness_checks", map[string]any{})
+	startedJSON, _ := json.Marshal(started.StructuredContent)
+	var startedRead apigen.Readiness
+	if err := json.Unmarshal(startedJSON, &startedRead); err != nil || len(startedRead.Sources) != 2 || startedRead.StartedAt == nil {
+		t.Fatalf("run_readiness_checks did not report the run: %s, %v", startedJSON, err)
+	}
+	var readiness apigen.Readiness
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		readJSON, _ := json.Marshal(call("get_readiness", map[string]any{}).StructuredContent)
+		if err := json.Unmarshal(readJSON, &readiness); err != nil {
+			t.Fatal(err)
+		}
+		if !readiness.Running || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if readiness.Running || readiness.Ready == nil || *readiness.Ready || readiness.Sources[1].State != apigen.ReadinessNotReady ||
+		readiness.Sources[1].Checks[0].Name != "forge-push" {
+		t.Fatalf("get_readiness after the run: %+v", readiness)
 	}
 	for _, name := range []string{"get_run_environment", "start_run_environment", "stop_run_environment"} {
 		call(name, map[string]any{"id": "bf-run-1"})

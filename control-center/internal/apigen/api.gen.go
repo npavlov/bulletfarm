@@ -468,6 +468,51 @@ func (e QaOrderSettingsForge) Valid() bool {
 	}
 }
 
+// Defines values for ReadinessSourceId.
+const (
+	ReadinessDoctor    ReadinessSourceId = "doctor"
+	ReadinessPreflight ReadinessSourceId = "preflight"
+)
+
+// Valid indicates whether the value is a known member of the ReadinessSourceId enum.
+func (e ReadinessSourceId) Valid() bool {
+	switch e {
+	case ReadinessDoctor:
+		return true
+	case ReadinessPreflight:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReadinessState.
+const (
+	ReadinessNotReady    ReadinessState = "notReady"
+	ReadinessNotRun      ReadinessState = "notRun"
+	ReadinessReady       ReadinessState = "ready"
+	ReadinessRunning     ReadinessState = "running"
+	ReadinessUnavailable ReadinessState = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the ReadinessState enum.
+func (e ReadinessState) Valid() bool {
+	switch e {
+	case ReadinessNotReady:
+		return true
+	case ReadinessNotRun:
+		return true
+	case ReadinessReady:
+		return true
+	case ReadinessRunning:
+		return true
+	case ReadinessUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewDispatchResultStatus.
 const (
 	ReviewDispatchResultStatusPreview ReviewDispatchResultStatus = "preview"
@@ -1176,17 +1221,20 @@ type AgentUsage struct {
 	Formula string `json:"formula"`
 
 	// HandoffWaitSeconds Observable claim-to-first-response wait; null when either endpoint is unavailable.
-	HandoffWaitSeconds *int64                    `json:"handoffWaitSeconds"`
-	Harness            string                    `json:"harness"`
-	LastUsageAt        string                    `json:"lastUsageAt"`
-	Model              string                    `json:"model"`
-	Provider           string                    `json:"provider"`
-	Role               string                    `json:"role"`
-	SessionId          string                    `json:"sessionId"`
-	TelemetryStatus    AgentUsageTelemetryStatus `json:"telemetryStatus"`
-	Tier               string                    `json:"tier"`
-	UnitId             string                    `json:"unitId"`
-	Usage              UsageSummary              `json:"usage"`
+	HandoffWaitSeconds *int64 `json:"handoffWaitSeconds"`
+	Harness            string `json:"harness"`
+	LastUsageAt        string `json:"lastUsageAt"`
+	Model              string `json:"model"`
+	Provider           string `json:"provider"`
+	Role               string `json:"role"`
+	SessionId          string `json:"sessionId"`
+
+	// SessionOverhead The session's responses outside its one claim (session start, closing turn), attributed to the claim's run and role. Such a row has no claim timing, handoff or execution interval.
+	SessionOverhead bool                      `json:"sessionOverhead"`
+	TelemetryStatus AgentUsageTelemetryStatus `json:"telemetryStatus"`
+	Tier            string                    `json:"tier"`
+	UnitId          string                    `json:"unitId"`
+	Usage           UsageSummary              `json:"usage"`
 }
 
 // AgentUsageTelemetryStatus defines model for AgentUsage.TelemetryStatus.
@@ -1811,6 +1859,65 @@ type QuestionAnswers struct {
 	Defaults bool `json:"defaults,omitempty"`
 }
 
+// Readiness The doctor and preflight checks, run on demand and held in memory by the control center.
+type Readiness struct {
+	// CheckedAt When the last run finished. Absent before the first.
+	CheckedAt *time.Time `json:"checkedAt,omitempty"`
+
+	// Ready Every source ran and every check passed in the last finished run. Absent before the first.
+	Ready *bool `json:"ready,omitempty"`
+
+	// Running A run of the checks is in progress.
+	Running bool              `json:"running"`
+	Sources []ReadinessSource `json:"sources"`
+
+	// StartedAt When the run in progress
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+}
+
+// ReadinessCheck defines model for ReadinessCheck.
+type ReadinessCheck struct {
+	// Detail What the check found. Preflight states its remedy here.
+	Detail string `json:"detail"`
+
+	// Fix A suggested fix for a failed check
+	Fix string `json:"fix"`
+
+	// Name The verb's check name, e.g. gc, forge-auth, store-rig, forge-push.
+	Name string `json:"name"`
+	Ok   bool   `json:"ok"`
+}
+
+// ReadinessSource defines model for ReadinessSource.
+type ReadinessSource struct {
+	// CheckedAt When `checks` were taken.
+	CheckedAt *time.Time       `json:"checkedAt,omitempty"`
+	Checks    []ReadinessCheck `json:"checks"`
+
+	// Command The CLI equivalent, e.g. bulletfarm doctor.
+	Command string `json:"command"`
+
+	// Detail Why the verb could not run (state unavailable)
+	Detail string            `json:"detail,omitempty"`
+	Id     ReadinessSourceId `json:"id"`
+	Label  string            `json:"label"`
+
+	// State notRun: never run since the control center started. running: a run is
+	// in progress; `checks` are still the last run's. ready: every check
+	// passed. notReady: at least one check failed. unavailable: the verb
+	// could not run (bad usage, city not found, gc failed), see `detail`.
+	State ReadinessState `json:"state"`
+}
+
+// ReadinessSourceId defines model for ReadinessSource.Id.
+type ReadinessSourceId string
+
+// ReadinessState notRun: never run since the control center started. running: a run is
+// in progress; `checks` are still the last run's. ready: every check
+// passed. notReady: at least one check failed. unavailable: the verb
+// could not run (bad usage, city not found, gc failed), see `detail`.
+type ReadinessState string
+
 // ReviewDispatchRequest defines model for ReviewDispatchRequest.
 type ReviewDispatchRequest struct {
 	// Change Pull/merge request URL or a positive change number.
@@ -2030,7 +2137,10 @@ type Run struct {
 
 	// SourceUrl Source specification or pull/merge request URL when recorded.
 	SourceUrl string `json:"sourceUrl,omitempty"`
-	Status    string `json:"status"`
+
+	// Stages In the open runs list only: the run's lifecycle stages, derived as the run detail derives its `stages`, from the run bead, its unit records, its failed step and its pending gate. Each stage's state matches the detail; a detail qualifier that needs gate output or a report file is left out. Omitted for legacy runs, in the Harvest and inside a RunDetail, which carries its own `stages`.
+	Stages []RunStage `json:"stages,omitempty"`
+	Status string     `json:"status"`
 
 	// Target The target branch, when the convoy has one.
 	Target  string   `json:"target,omitempty"`
@@ -2461,7 +2571,10 @@ type UsageGroup struct {
 	Key          string `json:"key"`
 	Label        string `json:"label"`
 	Output       int64  `json:"output"`
-	Tokens       int64  `json:"tokens"`
+
+	// SessionOverhead Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it.
+	SessionOverhead bool  `json:"sessionOverhead"`
+	Tokens          int64 `json:"tokens"`
 
 	// Track Track for a run or unit group.
 	Track string `json:"track"`
@@ -2802,6 +2915,12 @@ type ServerInterface interface {
 	// Run one sweep of an enabled AI Manual QA automation now. Starts QA for changes that became ready for review and spends tokens.
 	// (POST /api/v1/qa-orders/{name}/sweep)
 	SweepQaOrder(w http.ResponseWriter, r *http.Request, name string)
+	// Read the last doctor and preflight checks and whether a run of them is in progress. Runs nothing.
+	// (GET /api/v1/readiness)
+	GetReadiness(w http.ResponseWriter, r *http.Request)
+	// Start `bulletfarm doctor` and `gc bulletfarm preflight` for the city and rig; follow them with getReadiness.
+	// (POST /api/v1/readiness)
+	RunReadinessChecks(w http.ResponseWriter, r *http.Request)
 	// Completed Code Review reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(w http.ResponseWriter, r *http.Request, params ListReviewHistoryParams)
@@ -3752,6 +3871,50 @@ func (siw *ServerInterfaceWrapper) SweepQaOrder(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SweepQaOrder(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReadiness operation middleware
+func (siw *ServerInterfaceWrapper) GetReadiness(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReadiness(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunReadinessChecks operation middleware
+func (siw *ServerInterfaceWrapper) RunReadinessChecks(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunReadinessChecks(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5217,6 +5380,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/qa-orders/{name}/enabled", wrapper.SetQaOrderEnabled)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/qa-orders/{name}/runs", wrapper.ListQaOrderRuns)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/qa-orders/{name}/sweep", wrapper.SweepQaOrder)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/readiness", wrapper.GetReadiness)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/readiness", wrapper.RunReadinessChecks)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-history", wrapper.ListReviewHistory)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-orders", wrapper.ListReviewOrders)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/review-orders/{name}", wrapper.RemoveReviewOrder)
@@ -6218,6 +6383,38 @@ type SweepQaOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
 func (response SweepQaOrder502JSONResponse) VisitSweepQaOrderResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetReadinessRequestObject struct {
+}
+
+type GetReadinessResponseObject interface {
+	VisitGetReadinessResponse(w http.ResponseWriter) error
+}
+
+type GetReadiness200JSONResponse Readiness
+
+func (response GetReadiness200JSONResponse) VisitGetReadinessResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RunReadinessChecksRequestObject struct {
+}
+
+type RunReadinessChecksResponseObject interface {
+	VisitRunReadinessChecksResponse(w http.ResponseWriter) error
+}
+
+type RunReadinessChecks202JSONResponse Readiness
+
+func (response RunReadinessChecks202JSONResponse) VisitRunReadinessChecksResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -7520,6 +7717,12 @@ type StrictServerInterface interface {
 	// Run one sweep of an enabled AI Manual QA automation now. Starts QA for changes that became ready for review and spends tokens.
 	// (POST /api/v1/qa-orders/{name}/sweep)
 	SweepQaOrder(ctx context.Context, request SweepQaOrderRequestObject) (SweepQaOrderResponseObject, error)
+	// Read the last doctor and preflight checks and whether a run of them is in progress. Runs nothing.
+	// (GET /api/v1/readiness)
+	GetReadiness(ctx context.Context, request GetReadinessRequestObject) (GetReadinessResponseObject, error)
+	// Start `bulletfarm doctor` and `gc bulletfarm preflight` for the city and rig; follow them with getReadiness.
+	// (POST /api/v1/readiness)
+	RunReadinessChecks(ctx context.Context, request RunReadinessChecksRequestObject) (RunReadinessChecksResponseObject, error)
 	// Completed Code Review reviews, most recent first.
 	// (GET /api/v1/review-history)
 	ListReviewHistory(ctx context.Context, request ListReviewHistoryRequestObject) (ListReviewHistoryResponseObject, error)
@@ -8505,6 +8708,54 @@ func (sh *strictHandler) SweepQaOrder(w http.ResponseWriter, r *http.Request, na
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SweepQaOrderResponseObject); ok {
 		if err := validResponse.VisitSweepQaOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetReadiness operation middleware
+func (sh *strictHandler) GetReadiness(w http.ResponseWriter, r *http.Request) {
+	var request GetReadinessRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetReadiness(ctx, request.(GetReadinessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetReadiness")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetReadinessResponseObject); ok {
+		if err := validResponse.VisitGetReadinessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RunReadinessChecks operation middleware
+func (sh *strictHandler) RunReadinessChecks(w http.ResponseWriter, r *http.Request) {
+	var request RunReadinessChecksRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RunReadinessChecks(ctx, request.(RunReadinessChecksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RunReadinessChecks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RunReadinessChecksResponseObject); ok {
+		if err := validResponse.VisitRunReadinessChecksResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

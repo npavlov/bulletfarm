@@ -1,0 +1,11 @@
+-- 1 marks a session's response made outside its claim: the session start
+-- before the claim, and the closing turn after the claimed step closed. Such
+-- a response belongs to the run, unit and role of the session's claim when
+-- the session claimed exactly one step in its life; it carries that claim's
+-- attempt_id so it follows the attempt when its run is read again, and the
+-- reports show it as that run and role's session overhead, apart from the
+-- claimed work. The importer decides a session once it has ended and its
+-- claims were read completely; responses already recorded as unattributed
+-- are decided at the next import, and every other out-of-claim response stays
+-- unattributed.
+ALTER TABLE token_usage ADD COLUMN overhead INTEGER NOT NULL DEFAULT 0;

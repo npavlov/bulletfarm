@@ -137,7 +137,10 @@ A file that fits none of these needs a new row here in the same change.
   same tier. Nothing moves to a stronger model on its own.
 - **Every token is attributed** to run → unit → role → model, for both
   harnesses. Guzzoline reports spend by formula and by participating agent
-  within a formula execution, with visibility into handoff costs.
+  within a formula execution, with visibility into handoff costs. A session's
+  responses outside its claim (before the claim, the closing turn) are that
+  run and role's session overhead, shown as their own line, when the session
+  claimed exactly one step in its life; otherwise they stay unattributed.
 
 ## Pipeline
 
@@ -210,8 +213,8 @@ A file that fits none of these needs a new row here in the same change.
 ## Control center, network and MCP
 
 - **Feature parity.** Every operator action exists in the CLI, the panel and
-  MCP. A feature is not done until all three have it. The one exception is the
-  terminal.
+  MCP. A feature is not done until all three have it. The exceptions are the
+  terminal, `init` (creating a city) and `completion` (shell completion).
 - **The terminal is local only.** The only hands-on surface is a plain tmux
   session in a run's worktree. The panel shows it in a browser tab (and can
   still open it in the host's terminal app), but only to the local identity on
@@ -326,6 +329,9 @@ scratch city before building on it):
 - A plain step stores its full reference in `gc.step_id`.
 - `bd list` hides type `gate` unless `--type gate` is given.
 - An exec check's path must be under the city.
+- An exec check runs with `HOME` set to the city and only `PATH`, `TMPDIR`,
+  `GC_*` and `BEADS_*` passed. What a gate needs from its installer's
+  environment (e.g. `BULLETFARM_CC_BIN`) goes into the installed gate script.
 - bd refuses to close an issue that has an open blocker.
 - A step's control starts another attempt after any check that did not
   pass, until `gc.max_attempts`, whatever the failure class. A gate stops a

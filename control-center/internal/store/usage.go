@@ -47,6 +47,7 @@ func (s *Store) RecordUsage(ctx context.Context, records []UsageRecord) error {
 		run_id=COALESCE(NULLIF(excluded.run_id,''),token_usage.run_id),unit_id=COALESCE(NULLIF(excluded.unit_id,''),token_usage.unit_id),
 		role=COALESCE(NULLIF(excluded.role,''),token_usage.role),tier=COALESCE(NULLIF(excluded.tier,''),token_usage.tier),
 		attempt_id=COALESCE(NULLIF(excluded.attempt_id,''),token_usage.attempt_id),
+		overhead=CASE WHEN excluded.attempt_id<>'' THEN 0 ELSE token_usage.overhead END,
 		provider=COALESCE(NULLIF(excluded.provider,''),token_usage.provider),harness=excluded.harness,
 		model=COALESCE(NULLIF(excluded.model,''),token_usage.model),
 		input_tokens=excluded.input_tokens,output_tokens=excluded.output_tokens,cache_read_tokens=excluded.cache_read_tokens,
@@ -93,6 +94,14 @@ func (s *Store) RecordAttempts(ctx context.Context, attempts []UsageAttempt) err
 		return err
 	}
 	defer stmt.Close()
+	// The claim is gc's record of the run an attempt worked for: responses
+	// already assigned to the attempt follow it when that run is corrected.
+	follow, err := tx.PrepareContext(ctx, `UPDATE token_usage SET run_id=?,unit_id=COALESCE(NULLIF(?,''),unit_id)
+		WHERE attempt_id=? AND session_id=? AND (run_id<>? OR (?<>'' AND unit_id<>?))`)
+	if err != nil {
+		return err
+	}
+	defer follow.Close()
 	for _, a := range attempts {
 		if a.ID == "" || a.SessionID == "" || a.ClaimedAt.IsZero() || (!a.ClosedAt.IsZero() && a.ClosedAt.Before(a.ClaimedAt)) {
 			return fmt.Errorf("invalid usage attempt %q for session %q", a.ID, a.SessionID)
@@ -106,15 +115,22 @@ func (s *Store) RecordAttempts(ctx context.Context, attempts []UsageAttempt) err
 		if err != nil {
 			return err
 		}
+		if a.RunID != "" {
+			if _, err = follow.ExecContext(ctx, a.RunID, a.UnitID, a.ID, a.SessionID, a.RunID, a.UnitID, a.UnitID); err != nil {
+				return err
+			}
+		}
 	}
 	return tx.Commit()
 }
 
-// SessionsMissingFormula returns the sessions with an attempt recorded
-// before formulas were, so the importer can fill them from gc's claims even
-// when the session's transcript need not be read again.
-func (s *Store) SessionsMissingFormula(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT session_id FROM usage_attempts WHERE formula IS NULL`)
+// SessionsAwaitingClaims returns the sessions with an attempt recorded before
+// formulas were, or marked to have its run read from its claim again (a Code
+// Review step recorded under its workflow's convoy), so the importer can fill
+// them from gc's claims even when the session's transcript need not be read
+// again.
+func (s *Store) SessionsAwaitingClaims(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT session_id FROM usage_attempts WHERE formula IS NULL OR reattribute<>0`)
 	if err != nil {
 		return nil, err
 	}
@@ -130,12 +146,39 @@ func (s *Store) SessionsMissingFormula(ctx context.Context) (map[string]bool, er
 	return missing, rows.Err()
 }
 
-// FormulasResolved records that every claim gc still holds for a session
-// has been read: its attempts still without a formula keep none, and are not
-// looked up again.
-func (s *Store) FormulasResolved(ctx context.Context, sessionID string) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE usage_attempts SET formula='' WHERE session_id=? AND formula IS NULL`, sessionID)
+// ClaimsResolved records that every claim gc still holds for a session has
+// been read: its attempts still without a formula keep none, attempts whose
+// claim is gone keep their run, and neither is looked up again.
+func (s *Store) ClaimsResolved(ctx context.Context, sessionID string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE usage_attempts SET formula=coalesce(formula,''),reattribute=0
+		WHERE session_id=? AND (formula IS NULL OR reattribute<>0)`, sessionID)
 	return err
+}
+
+// AttributeSessionOverhead assigns a session's out-of-claim responses (the
+// start before its claim, the closing turn after the claimed step closed) to
+// the run, unit and tier of its claim, marked as session overhead, when the
+// session claimed exactly one step in its life and that claim names a run.
+// Only sessions imported after they ended with every claim read qualify
+// (usage_transcripts.final), so a live session is decided once it ends and
+// its claims are final. Responses of any other session stay unattributed.
+// It returns the number of responses moved out of the unattributed bucket.
+func (s *Store) AttributeSessionOverhead(ctx context.Context) (int64, error) {
+	res, err := s.DB.ExecContext(ctx, `WITH single AS (
+			SELECT session_id, min(id) id, min(run_id) run_id, min(unit_id) unit_id, min(tier) tier
+			FROM usage_attempts GROUP BY session_id HAVING count(*)=1
+		)
+		UPDATE token_usage SET run_id=single.run_id, unit_id=single.unit_id, attempt_id=single.id, overhead=1,
+			tier=CASE WHEN token_usage.tier<>'' THEN token_usage.tier WHEN single.tier<>'' THEN single.tier
+				ELSE coalesce((SELECT c.tier FROM token_usage c WHERE c.attempt_id=single.id AND c.overhead=0 AND c.tier<>'' LIMIT 1),'') END
+		FROM single
+		WHERE token_usage.session_id=single.session_id AND token_usage.run_id='' AND token_usage.attempt_id=''
+			AND single.run_id<>''
+			AND token_usage.session_id IN (SELECT session_id FROM usage_transcripts WHERE final<>0)`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // TranscriptImport is the file state of a session's transcript when it was

@@ -65,8 +65,13 @@ func listFake(convoys, shown []string, show, reviews, failed string) *gcexec.Fak
 	f.Set("--rig app bd show --include-dependents --json "+strings.Join(ids, " "), show)
 	f.Set("--rig app bd list --all --include-ephemeral --status closed --metadata-field gc.outcome=fail --brief --limit 0 --json", firstNonempty(failed, "[]"))
 	f.Set("--rig app "+pendingChecksQuery, "[]")
+	f.Set("--rig app "+undatedUnitsQuery, "[]")
 	return f
 }
+
+// undatedUnitsQuery reads the listed runs' unit records, for their stages,
+// when a listed run has no creation time to bound the query.
+const undatedUnitsQuery = "bd list --all --include-ephemeral --include-gates --limit 0 --json --has-metadata-key bf.unit_id --brief --skip-labels"
 
 // pendingChecksQuery lists the rig's open exec checks, the runs list's one
 // read for gates that wait for the operator.

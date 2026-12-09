@@ -26,7 +26,10 @@ const step = (currentStep: string, minutes: number) => ({ state: "active", curre
 const openRuns = [
   run("claim-filter", { nextAction: step("Awaiting answers", 2) }),
   run("invoice-export", { nextAction: step("Awaiting approval", 6) }),
-  run("receipt-retry", { nextAction: step("Implementing", 1), progress: { closed: 3, total: 5 } }),
+  run("receipt-retry", { nextAction: step("Implementing", 1), progress: { closed: 3, total: 5 }, stages: [
+    { id: "design", label: "Design", state: "done" }, { id: "implement", label: "Implement", state: "current", detail: "3/5 units" },
+    { id: "draft", label: "Draft", state: "pending" },
+  ] }),
   run("audit-retention", { nextAction: step("Planning", 3) }),
   run("qa-calendar", { kind: "qa", title: "QA of team-calendar", status: "in_progress", source: "Feature team-calendar", nextAction: step("Manual qa running", 4) }),
 ];
@@ -85,6 +88,11 @@ it("orders Active by attention, then by last update, and opens other runs with O
   expect(titles).toEqual(["claim-filter", "invoice-export", "receipt-retry", "audit-retention", "QA of team-calendar"]);
   const implementing = within(table).getAllByRole("row")[3] as HTMLElement;
   expect(within(implementing).getByText("Hands (3 of 5 done)")).toBeVisible();
+  // The detail's stages, compact: the stage the run is at in words, each stage named for assistive technology.
+  const stages = within(implementing).getByRole("list", { name: "Stages of receipt-retry" });
+  expect(within(stages).getAllByRole("listitem")).toHaveLength(3);
+  expect(within(implementing).getByText("Implement 3/5 units")).toBeVisible();
+  expect(within(table).getAllByRole("row")[1]).toHaveTextContent("—");
   expect(within(implementing).getByRole("link", { name: "Open" })).toHaveAttribute("href", "#/runs/receipt-retry");
   expect(within(table).getByText("QA agent")).toBeVisible();
 });
@@ -267,7 +275,10 @@ it("counts a run whose gate waits for the operator under Needs you, as its detai
     run("claim-filter", { nextAction: step("Awaiting answers", 2) }),
     run("search", { flow: "full", progress: { closed: 0, total: 1 }, nextAction: { ...step("Gate decision", 3), state: "waiting",
       waitingFor: "Operator decision on the test gate for unit search-index, which stopped at attempt 1", advanceBy: "Operator: retry or skip the gate", pendingGate } }),
-    run("receipt-retry", { nextAction: step("Implementing", 1), progress: { closed: 3, total: 5 } }),
+    run("receipt-retry", { nextAction: step("Implementing", 1), progress: { closed: 3, total: 5 }, stages: [
+    { id: "design", label: "Design", state: "done" }, { id: "implement", label: "Implement", state: "current", detail: "3/5 units" },
+    { id: "draft", label: "Draft", state: "pending" },
+  ] }),
   ] })));
   renderWithToasts(<Harness />);
   const table = await screen.findByRole("table", { name: "Runs that need you" });

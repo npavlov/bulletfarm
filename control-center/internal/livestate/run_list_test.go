@@ -26,6 +26,7 @@ func TestListRunsIdentifiesTypesSourcesAndLegacyMetadata(t *testing.T) {
 		{"id":"bf-legacy","title":"Older run","status":"open","metadata":{}},
 		{"id":"bf-synth","title":"input convoy for bf-feature-plan-1","status":"open","metadata":{"gc.synthetic":"true"}}
 	]`)
+	f.Set("--rig app "+undatedUnitsQuery, "[]")
 	runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +49,40 @@ func TestListRunsIdentifiesTypesSourcesAndLegacyMetadata(t *testing.T) {
 	}
 	if runs[3].SourceUrl != "https://github.com/example/widgets/pull/7" || runs[3].OrderName != "review-widgets" {
 		t.Fatalf("review = %+v", runs[3])
+	}
+}
+
+// A listed run carries the stages its run detail shows, derived the same way
+// from the run bead and its unit records; a legacy run has none.
+func TestListRunsCarriesStages(t *testing.T) {
+	feature := `{"id":"demo-f","title":"Feature: export","status":"open","issue_type":"convoy","metadata":{"bf.flow":"full","bf.mode":"automatic",` +
+		`"bf.questions":"assume","bf.plan_generation":1,"bf.phase":"implementing","bf.design_sha256":"d1"}}`
+	qa := `{"id":"demo-q","title":"Manual QA: export","status":"open","issue_type":"convoy","metadata":{"bf.qa_source":"demo-f","bf.qa_state":"running","bf.qa_plan":"plan.json"}}`
+	legacy := `{"id":"demo-l","title":"Older run","status":"open","issue_type":"convoy","metadata":{}}`
+	f := listFake([]string{`{"id":"demo-f","status":"open"}`, `{"id":"demo-l","status":"open"}`, `{"id":"demo-q","status":"open"}`},
+		[]string{"demo-f", "demo-l", "demo-q"}, "["+feature+","+legacy+","+qa+"]", "", "")
+	f.Set("--rig app "+undatedUnitsQuery, `{"issues":[
+		{"id":"u-api","status":"closed","metadata":{"bf.run_id":"demo-f","bf.unit_id":"api","bf.unit_paths":"[\"api\"]","bf.implementation_role":"backend","bf.tester":"false"}},
+		{"id":"u-ui","status":"open","metadata":{"bf.run_id":"demo-f","bf.unit_id":"ui","bf.unit_paths":"[\"ui\"]","bf.implementation_role":"frontend","bf.tester":"true","bf.hand_head":"abc"}},
+		{"id":"q-plan","status":"closed","metadata":{"bf.run_id":"demo-q","bf.unit_id":"qa-plan","bf.role":"qa-planner"}}
+	]}`)
+	runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, run := range runs {
+		got[run.Id] = renderStages(run.Stages)
+	}
+	want := map[string]string{
+		"demo-f": "questions=skipped(not requested) design=done(revision 1) design_review=done approval=skipped(automatic) implement=done(2/2 units) test=current(0/1 units) integrate=pending draft=pending",
+		"demo-q": "plan=done exercise=current report=pending",
+		"demo-l": "",
+	}
+	for id, stages := range want {
+		if got[id] != stages {
+			t.Errorf("%s stages\n got: %s\nwant: %s", id, got[id], stages)
+		}
 	}
 }
 

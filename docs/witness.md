@@ -51,7 +51,8 @@ The triage check validates `triage.json`, chooses the matching fixed-tier
 pool and cooks `bulletfarm-review-lanes` with the selected lanes enabled.
 Gas City compiles only those steps and can schedule them in parallel. It
 attaches their workflow root as a blocking dependency of the independent
-final reviewer. All steps attribute usage to the initial review convoy.
+final reviewer. Every step names the review bead in `bf.review_id`, and its
+usage is attributed to that review run by lane or phase (see `guzzoline.md`).
 Reviewers write `findings/LANE.json` outside the read-only input directory.
 The checker binds each receipt to its lane and head and records its digest
 on the intake. An empty findings array is a completed review. A blocked
