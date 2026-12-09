@@ -147,4 +147,19 @@ t_not_contains "URL credentials never enter output" "sample-credential" "$T_OUT"
 git -C "$S/rig" remote set-url origin git@github.com:group/widget.git
 t_status "SCP origin and explicit repository override" 0 cli --yes --city "$S/override" --rig-path "$S/rig" --repo newer/widget
 t_eq "override wins" newer/widget "$(git config --file "$S/override/.gc/bulletfarm.conf" rig.rig.repository)"
+# An https origin: setup makes the forge CLI's login the rig's git credentials,
+# which the gc supervisor's push can use (docs/forge.md, "Push credentials").
+git -C "$S/rig" remote set-url origin https://github.com/group/widget.git
+export GIT_CONFIG_GLOBAL="$S/global.gitconfig" GIT_CONFIG_NOSYSTEM=1  # the operator's own helpers stay out
+git config --file "$GIT_CONFIG_GLOBAL" credential.helper osxkeychain
+creds_cli() { GH_CONFIG_DIR="$S/operator-gh" cli "$@"; }
+t_status "https origin gets the forge CLI's credential helper" 0 creds_cli --yes --city "$S/creds" --rig-path "$S/rig"
+t_contains "summary names the helper" 'Git push:       !gh auth git-credential for github.com (rig-local)' "$T_OUT"
+t_contains "summary names the forge login" "Forge login:    $S/operator-gh" "$T_OUT"
+t_eq "setup records where gh keeps its login, for gates" "$S/operator-gh" \
+  "$(git config --file "$S/creds/.gc/bulletfarm.conf" rig.rig.forgeConfigDir)"
+t_eq "rig-local helper replaces the others" "$(printf '\n!gh auth git-credential')" \
+  "$(git -C "$S/rig" config --local --get-all credential.https://github.com.helper)"
+t_status "a configured helper is kept" 0 cli --yes --city "$S/creds-again" --rig-path "$S/rig"
+t_contains "and not offered again" 'Git push:       !gh auth git-credential for github.com (already configured)' "$T_OUT"
 t_done

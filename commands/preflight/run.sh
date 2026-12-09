@@ -10,12 +10,16 @@
 # default harness CLI and Claude authentication; rig binding; .beads/ not
 # tracked by the rig's git; reachable, durability-pinned bead stores; a
 # confirmed project profile; a writable worktree base; the rig's forge
-# repository (forge-repo) and forge CLI login (gh or glab).
+# repository (forge-repo); the city's forge env file when present
+# (forge-env); and, in the environment gc gives a gate (HOME is the city, no
+# terminal, none of this shell's variables), the forge CLI login (forge) and
+# a dry-run push of the rig's HEAD to origin (forge-push).
 #
 # Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
 # {"city", "ready", "checks": [{"name", "ok", "detail"}]}); see docs/cli.md.
 # --setup leaves out the project profile check, for setup's own preflight
-# (the profile is confirmed after the scout drafts it).
+# (the profile is confirmed after the scout drafts it), and the push check
+# while the rig has no commit yet.
 #
 # Environment: BULLETFARM_CITY_DIR, BULLETFARM_RIG, BULLETFARM_RIG_DIR,
 # BULLETFARM_WORKTREE_BASE (see lib/city-dir.sh and lib/rig-dir.sh), and
@@ -31,7 +35,7 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" -eq 1 ]; then
-  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 SETUP=0
@@ -211,6 +215,26 @@ if [ "$RIG_OK" -eq 1 ]; then
   bf_rig_forge
   host="$BF_FORGE_HOSTNAME"
   forge="$BF_FORGE_KIND"
+  # The forge login and the push are checked the way a gate runs them.
+  # shellcheck source=lib/rig-credentials.sh
+  . "$PACK_DIR/lib/rig-credentials.sh"
+  FORGE_ENV="$BULLETFARM_FORGE_ENV"
+  GATE_CLI_CONFIG="${BULLETFARM_FORGE_CONFIG_DIR:-}"
+  GATE_CLI_DIR="$(unset GH_CONFIG_DIR GLAB_CONFIG_DIR XDG_CONFIG_HOME; bf_forge_cli_config_dir "$forge" "$GATE_CLI_CONFIG" 2>/dev/null)"
+  # gate_probe VERB ARGS... — rig-credentials.sh VERB in the gate's
+  # environment; its output in GATE_OUT, its status in GATE_RC.
+  gate_probe() {
+    GATE_OUT="$(bf_gate_sandbox "$CITY_DIR" /bin/bash "$PACK_DIR/lib/rig-credentials.sh" "$@" 2>&1)"
+    GATE_RC=$?
+    return "$GATE_RC"
+  }
+  if [ -e "$FORGE_ENV" ] || [ -L "$FORGE_ENV" ]; then
+    if problem="$(bf_forge_env_load "$FORGE_ENV" || printf '%s' "$BF_FORGE_ENV_ERROR")" && [ -z "$problem" ]; then
+      pass forge-env "gates read forge tokens from $FORGE_ENV"
+    else
+      fail forge-env "$problem"
+    fi
+  fi
   setting="rig.$BF_RIG_NAME.forge in $BF_RIG_SETTINGS"
   case "$forge" in
     github) cli=gh ;;
@@ -239,18 +263,42 @@ if [ "$RIG_OK" -eq 1 ]; then
   if [ -n "$cli" ]; then
     if ! command -v "$cli" >/dev/null 2>&1; then
       fail forge "$forge needs '$cli', which is not on PATH"
+    elif gate_probe auth-status "$cli" "$host" "$forge" "$GATE_CLI_CONFIG" "$FORGE_ENV"; then
+      pass forge "$cli logged in${host:+ to $host} as gates see it (HOME=$CITY_DIR, $cli configuration ${GATE_CLI_DIR:-unknown})"
+    elif [ "$GATE_RC" = 97 ]; then
+      fail forge "$GATE_OUT"
     else
-      if [ -n "$host" ]; then
-        set -- auth status --hostname "$host"
-      else
-        set -- auth status
-      fi
-      if "$cli" "$@" >/dev/null 2>&1; then
-        pass forge "$cli logged in${host:+ to $host}"
-      else
-        fail forge "$cli is not logged in${host:+ to $host} (run: $cli auth login${host:+ --hostname $host})"
-      fi
+      token=GH_TOKEN; [ "$cli" = gh ] || token=GITLAB_TOKEN
+      storage=""; [ "$cli" != gh ] || storage=' --insecure-storage'
+      fail forge "$cli is not logged in${host:+ to $host} as gates see it: gc runs gates with HOME set to the city, so $cli reads its login from ${GATE_CLI_DIR:-its default directory} (rig.$BF_RIG_NAME.forgeConfigDir in $BF_RIG_SETTINGS) and cannot read a login kept only in the keychain; run $cli auth login${host:+ --hostname $host}$storage, or put $token=<token> in $FORGE_ENV (chmod 600)"
     fi
+  fi
+fi
+
+# --- forge push ------------------------------------------------------------------
+# The publication gate pushes the run branch to the rig's origin. Preflight
+# pushes the rig's HEAD the same way with --dry-run, which authenticates and
+# writes nothing, in the environment gc gives a gate (bf_gate_sandbox: HOME is
+# the city, no terminal, none of this shell's variables). Setup runs before a
+# fresh repository's first commit, which has nothing to push yet.
+if [ "$RIG_OK" -eq 1 ]; then
+  if [ "$SETUP" -eq 1 ] && ! git -C "$BF_RIG_DIR" rev-parse -q --verify 'HEAD^{commit}' >/dev/null 2>&1; then
+    :
+  else
+    gate_probe push-probe "$BF_RIG_DIR" "$forge" "$GATE_CLI_CONFIG" "$FORGE_ENV"
+    case "$GATE_RC" in
+      0) pass forge-push "origin accepts a push from the rig as gates push (dry run to $BF_PUSH_PROBE_REF)" ;;
+      3) fail forge-push "the rig has no commit to test a push with; commit to it, then run preflight again" ;;
+      4) fail forge-push "the rig has no origin remote; the publication gate pushes the run branch to origin" ;;
+      97) fail forge-push "$GATE_OUT" ;;
+      *)
+        line="$(bf_push_failure_line "$GATE_OUT")"
+        if bf_push_auth_failure "$GATE_OUT"; then
+          fail forge-push "origin refused to authenticate a push as gates push (${line:-no output}): $(bf_rig_credentials_advice "$BF_RIG_DIR" "$forge" "$FORGE_ENV")"
+        else
+          fail forge-push "a dry-run push to origin failed: ${line:-no output}"
+        fi ;;
+    esac
   fi
 fi
 

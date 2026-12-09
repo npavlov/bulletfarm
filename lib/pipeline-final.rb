@@ -3,6 +3,26 @@ require_relative 'gate-halt'
 
 class GateRejected < StandardError; end
 
+# Origin refused the push's credentials: a person must give the gate
+# credentials it can read. The messages are those lib/rig-credentials.sh matches for
+# preflight's push check (BF_PUSH_AUTH_PATTERN).
+class PushAuthError < StandardError
+  PATTERN = Regexp.new(['authentication failed', 'invalid username or (password|token)',
+    'could not read (username|password)', 'terminal prompts disabled', 'password authentication is not supported',
+    'http basic: access denied', 'permission denied \(publickey', 'returned error: 40[13]',
+    'permission to [^ ]+ denied', 'bad credentials', 'not allowed to push'].join('|'), Regexp::IGNORECASE)
+
+  def self.match?(text)
+    PATTERN.match?(text)
+  end
+
+  # The line worth reporting, without credentials a URL may carry.
+  def self.line(text)
+    lines = text.lines.map(&:strip).reject(&:empty?)
+    (lines.find { |l| PATTERN.match?(l) } || lines.find { |l| l.match?(/\A(fatal|error):/) } || lines.last || 'no output').gsub(%r{://[^/@\s]*@}, '://')
+  end
+end
+
 class RunGate < DesignFlow
   def reject(message)
     raise GateRejected, message
@@ -61,6 +81,22 @@ class RunGate < DesignFlow
       command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
   end
 
+  # Push the verified revision to the run branch on origin. gc runs this gate
+  # with HOME set to the city and no terminal: git reads only the rig's own
+  # configuration, and its credential helper (the forge CLI) gets the CLI
+  # configuration and tokens every forge call gets (lib/forge-env.sh). A
+  # refused authentication is a setting only a person can fix; any other push
+  # failure may pass on a later attempt.
+  def push(head)
+    out, err, status = forge_shell('bf_forge_exec', 'git', '-C', @tree, 'push', 'origin', "#{head}:refs/heads/#{@branch}",
+                                   env: {'GIT_TERMINAL_PROMPT' => '0', 'GCM_INTERACTIVE' => 'never'})
+    return if status.success?
+    text = "#{err}\n#{out}"
+    raise ForgeConfigError, err.strip if status.exitstatus == 2 && out.start_with?('{"error"')
+    raise PushAuthError, PushAuthError.line(text) if PushAuthError.match?(text)
+    raise "git push to origin failed (#{status.exitstatus}): #{PushAuthError.line(text)}"
+  end
+
   def publish(title, body, head)
     reject("gate #{@meta['bf.unverified_gate']} was skipped; this run has unverified work") if @meta['bf.unverified_gate']
     raise 'expected a regular draft description file' unless File.file?(body) && !File.symlink?(body) && File.size?(body)
@@ -73,7 +109,7 @@ class RunGate < DesignFlow
         draft['state'] == 'open' && draft['source_branch'] == @branch && draft['target_branch'] == field('target') &&
         draft['url'] == field('pr_url') && [base, head].include?(draft['head_sha'])
     end
-    command('git', '-C', @tree, 'push', 'origin', "#{head}:refs/heads/#{@branch}")
+    push(head)
     draft ||= forge('bf_forge_open_draft', @branch, title, body, field('target'))
     raise 'forge returned an invalid draft link' unless draft['url'].to_s.match?(/\Ahttps?:\/\//) && draft['number'].is_a?(Integer)
     update('pr_url' => draft.fetch('url'), 'pr_number' => draft.fetch('number'), 'published_head' => head, 'phase' => 'draft')
@@ -195,8 +231,12 @@ class RunGate < DesignFlow
   rescue GateRejected => e
     warn "final gate: #{e.message}"
     1
-  rescue ForgeConfigError => e
-    reason = "forge configuration: #{e.message}"
+  rescue ForgeConfigError, PushAuthError, ForgeAuthError => e
+    reason = case e
+             when PushAuthError then "git push authentication: origin refused the rig's git credentials (#{e.message})"
+             when ForgeAuthError then "forge authentication: #{e.message}"
+             else "forge configuration: #{e.message}"
+             end
     begin
       gate.halt(reason)
     rescue StandardError => mark
@@ -204,8 +244,14 @@ class RunGate < DesignFlow
       return 75
     end
     warn "final gate: #{reason}"
-    warn 'final gate: no draft was opened and this step will not be retried. ' \
-      "Fix the setting, then continue the run with bulletfarm resume #{run}."
+    warn 'final gate: no draft was opened and this step will not be retried. ' +
+      (e.is_a?(ForgeConfigError) ? "Fix the setting, then continue the run with bulletfarm resume #{run}." :
+        'Gas City runs this gate with HOME set to the city and no terminal: git reads only the rig\'s own ' \
+        'configuration and no keychain login, and the forge CLI finds its login through rig.<name>.forgeConfigDir ' \
+        "or a token in #{File.join(city, '.gc/bulletfarm/forge.env')}. Give the gate credentials it can read " \
+        '(bulletfarm preflight checks the forge login and the push the way this gate runs them, and names the ' \
+        "commands), then continue the run with bulletfarm resume #{run}: it publishes the verified revision and " \
+        'no agent works again.')
     1
   rescue StandardError => e
     warn "final gate unavailable: #{e.message}"

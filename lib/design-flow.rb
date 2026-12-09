@@ -9,6 +9,9 @@ require_relative 'clarify'
 
 # The forge configuration cannot be used: a person must change a setting.
 class ForgeConfigError < StandardError; end
+# The forge refused the CLI's credentials (lib/forge.sh exit 4). Callers that
+# do not handle it treat it as any other forge error.
+class ForgeAuthError < StandardError; end
 
 # The run convoy is the authority for planning. A native human gate blocks
 # closure of the run while the operator reads the editable design.
@@ -35,9 +38,22 @@ class DesignFlow
   # rig's settings, then its origin remote. Exit 2 from the resolver or from
   # lib/forge.sh means the configuration is unusable, which no retry repairs.
   def forge(*args)
+    out, err, status = forge_shell(*args)
+    unless status.success?
+      message = err.strip.empty? ? "forge #{args.first} failed (#{status.exitstatus})" : err.strip
+      raise ForgeConfigError, message if status.exitstatus == 2
+      raise ForgeAuthError, message if status.exitstatus == 4
+      raise message
+    end
+    JSON.parse(out)
+  end
+
+  # Run a lib/forge.sh function for the run's forge: [stdout, stderr, status].
+  # Forge calls carry the forge CLI's credentials (lib/forge-env.sh).
+  def forge_shell(*args, env: {})
     target_env = {'BULLETFARM_FORGE' => @meta['bf.forge'], 'BULLETFARM_FORGE_REPO' => @meta['bf.forge_repo'],
                   'BULLETFARM_FORGE_HOST' => @meta['bf.forge_host']}.reject { |_, v| v.to_s.empty? }
-    out, err, status = Open3.capture3(target_env, '/bin/bash', '-c', '
+    Open3.capture3(target_env.merge(env), '/bin/bash', '-c', '
         . "$1/rig-dir.sh"; . "$1/forge.sh"
         export BULLETFARM_RIG="$3" BULLETFARM_RIG_DIR="$4"
         bf_resolve_rig "$2" || exit 2
@@ -45,13 +61,7 @@ class DesignFlow
         problem="$(bf_rig_forge_check)" || { printf "%s\n" "$problem" >&2; exit 2; }
         bf_forge_use "$BF_FORGE_KIND" "$BF_FORGE_REPOSITORY" "$BF_FORGE_HOSTNAME"
         shift 4; "$@"
-      ', 'run-forge', __dir__, @city, @name, @rig, *args)
-    unless status.success?
-      message = err.strip.empty? ? "forge #{args.first} failed (#{status.exitstatus})" : err.strip
-      raise ForgeConfigError, message if status.exitstatus == 2
-      raise message
-    end
-    JSON.parse(out)
+      ', 'run-forge', __dir__, @city, @name, @rig, *args, stdin_data: '')
   end
 
   def record(id)
