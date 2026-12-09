@@ -1,8 +1,15 @@
-import { ApiError, apiError } from "../api/client";
+import { ApiError, apiError, isAbort } from "../api/client";
 
 /** One call to the run API. Throws an ApiError carrying the server's message and detail. */
 export async function runRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, init);
+  let response: Response;
+  try {
+    response = await fetch(path, init);
+  } catch (error) {
+    // The browser's own words ("Failed to fetch") are kept as detail only.
+    if (isAbort(error)) throw error;
+    throw new ApiError("The control center could not be reached.", 0, "network", error instanceof Error ? error.message : String(error));
+  }
   let body: unknown = undefined;
   try {
     body = await response.json();

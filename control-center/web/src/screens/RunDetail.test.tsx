@@ -242,6 +242,22 @@ it("shows only the tabs whose data exists for a feature, in a fixed order", asyn
   ]);
 });
 
+it("shows the run's tabs with its detail, before the questions read answers", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const stages = [
+    { id: "questions", label: "Questions", state: "done", detail: "1 asked" },
+    { id: "design", label: "Design", state: "waiting", detail: "revision 1" },
+  ];
+  // The questions read never answers.
+  vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/questions") ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({ ...approval, stages }))));
+  renderWithToasts(<Harness />);
+  const tabs = await screen.findByRole("tablist", { name: "Run views" });
+  await vi.waitFor(() => expect(within(tabs).getAllByRole("tab").length).toBeGreaterThan(1));
+  expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual([
+    "Progress", "Questions", "Design & approval", "Verification", "Changed files", "Tokens", "Local build", "Terminal",
+  ]);
+});
+
 it("hides design and draft tabs for a direct run and falls back to Progress for a tab it does not have", async () => {
   window.history.replaceState(null, "", "/#/runs/expens-a91/design");
   stub({ ...approval, flow: "direct", phase: "implementing", nextAction: undefined }, url => url.endsWith("/questions")

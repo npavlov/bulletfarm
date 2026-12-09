@@ -69,7 +69,7 @@ export function RunVerification({ run, detail, onChange }: { run: string; detail
             { key: "name", label: "Step" },
             { key: "attempt", label: "Attempt", numeric: true },
             { key: "outcome", label: "Result", render: gate => { const result = gateResultWord(gate); return <Pill tone={result.tone}>{result.word}</Pill>; } },
-            { key: "recordedAt", label: "Recorded", hideBelow: "narrow", render: gate => gate.recordedAt ? <Timestamp value={gate.recordedAt} /> : "—" },
+            { key: "recordedAt", label: "Recorded", hideBelow: "narrow", render: gate => gate.recordedAt ? <Timestamp value={gate.recordedAt} /> : "Not recorded" },
             { key: "infrastructureRetries", label: "Infrastructure retries", render: gate => gate.infrastructureRetries || 0, numeric: true, hideBelow: "narrow" },
             { key: "operator", label: "Operator", render: operatorNote, hideBelow: "narrow" },
             { key: "output", label: "Output", render: gate => !hasOutput(gate) ? "—"

@@ -52,9 +52,13 @@ function toRow(kind: AutomationKind, order: ReviewOrder | QaOrder): RuleRow {
   };
 }
 
-/** When a rule last ran and how that went; "Never" before its first run, "Unavailable" when the beads could not be read. */
+/**
+ * When a rule last started a run and how that went, "Unavailable" when the beads could not be read.
+ * Activity is the runs it started: a check that found nothing to start records none, so a rule that has
+ * only checked says "No run started" rather than "Never", which read as if it had never checked.
+ */
 export function LastActivity({ order, unavailable }: { order: ReviewOrder | QaOrder; unavailable?: boolean }) {
-  if (!order.lastActivityAt) return <Text as="span" variant="small">{unavailable ? "Unavailable" : "Never"}</Text>;
+  if (!order.lastActivityAt) return <Text as="span" variant="small">{unavailable ? "Unavailable" : "No run started"}</Text>;
   const outcome = automationOutcomeWord(order.lastOutcome ?? "");
   return <Row gap={2} wrap={false}>
     <Pill tone={outcome.tone}>{outcome.word}</Pill>

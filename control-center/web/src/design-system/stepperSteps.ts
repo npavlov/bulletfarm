@@ -32,6 +32,21 @@ export function currentStep<T extends StepperStep>(steps: readonly T[]): T | und
   return steps.find((step) => active.has(step.state));
 }
 
+/**
+ * A stage and its detail in words: "Implement 3/5 units". A detail that
+ * already starts with the stage's name ("integrate failed after 3 of 3
+ * attempts") stands alone, capitalised, so the name is not said twice.
+ */
+function stepText(step: StepperStep): string {
+  if (!step.detail) return step.label;
+  const label = step.label.toLowerCase();
+  const detail = step.detail.trim();
+  if (detail.toLowerCase().startsWith(label) && !/[a-z0-9]/i.test(detail.charAt(label.length))) {
+    return detail.charAt(0).toUpperCase() + detail.slice(1);
+  }
+  return `${step.label} ${detail}`;
+}
+
 /** "Implement 3/5 units", "Approval · needs you", "Done" or "Not started". */
 export function summarizeSteps(steps: readonly StepperStep[]): string {
   const step = currentStep(steps);
@@ -40,6 +55,6 @@ export function summarizeSteps(steps: readonly StepperStep[]): string {
       ? "Done"
       : "Not started";
   }
-  const text = step.detail ? `${step.label} ${step.detail}` : step.label;
+  const text = stepText(step);
   return step.state === "current" ? text : `${text} · ${stepStateWords[step.state]}`;
 }

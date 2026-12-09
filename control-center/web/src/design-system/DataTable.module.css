@@ -74,6 +74,19 @@
   text-align: right;
 }
 
+/* Prose columns wrap, so the table fits its container instead of scrolling past them. */
+.th[data-wrap="true"],
+.td[data-wrap="true"] {
+  min-width: var(--bf-column-sm);
+  max-width: var(--bf-measure);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.td[data-wrap="true"] {
+  vertical-align: top;
+}
+
 .th[data-align="start"],
 .td[data-align="start"] {
   text-align: left;

@@ -476,7 +476,7 @@ const core: Specimen[] = [
   },
   {
     name: "DataTable",
-    note: "Sortable columns, numbers right-aligned in the data face, compact density, empty state with an action, a toolbar, loading, and a column hidden on phones. Scrolls inside itself.",
+    note: "Sortable columns, numbers right-aligned in the data face, compact density, empty state with an action, a toolbar, loading, a column hidden on phones, and prose columns that wrap. Scrolls inside itself.",
     render: () => (
       <Stack>
         <DataTable label="Units of run 0413" columns={unitColumns} rows={unitRows} />
@@ -492,6 +492,23 @@ const core: Specimen[] = [
           emptyAction={<Button size="sm">Clear filters</Button>}
         />
         <DataTable label="Units loading" columns={unitColumns} rows={[]} loading />
+        <DataTable
+          label="Checks with wrapping prose"
+          density="compact"
+          columns={[
+            { key: "name", label: "Check" },
+            { key: "detail", label: "Message", wrap: true },
+            { key: "fix", label: "Suggested fix", wrap: true },
+          ]}
+          rows={[
+            {
+              id: "effort",
+              name: "role effort",
+              detail: "every role starts with an explicit model and effort: tier-strong high x5, tier-standard high x11, tier-cheap medium x3, and one role without an effort",
+              fix: "Set an effort for that role in providers.toml, then run the checks again.",
+            },
+          ]}
+        />
       </Stack>
     ),
   },

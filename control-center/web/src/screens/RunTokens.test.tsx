@@ -50,3 +50,24 @@ it("lists a role's session overhead on its own line, counted in the run's tokens
   expect(within(roles).getByText("Reviewer · session overhead")).toBeVisible();
   expect(screen.getByText("3,500")).toBeVisible();
 });
+
+it("says the control center could not be reached in words, and adds no banner while the page already says so", async () => {
+  const detail = { run: { id: "demo-3", kind: "feature" as const, title: "Export", status: "open", owned: true, progress: { closed: 0, total: 0 } }, units: [] };
+  const fetch = vi.fn(async (): Promise<Response> => { throw new TypeError("Failed to fetch"); });
+  vi.stubGlobal("fetch", fetch);
+  const { rerender } = render(<RunTokens run="demo-3" detail={detail} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("The control center could not be reached.");
+  // The browser's own words stay under Technical details.
+  expect(screen.getByText("Failed to fetch")).not.toBeVisible();
+
+  rerender(<RunTokens run="demo-3" detail={detail} pageProblem />);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Token usage is read again once the control center answers.")).toBeVisible();
+
+  // Once the page reads the run again, so does the tab.
+  fetch.mockImplementation(async () => Response.json([]));
+  const calls = fetch.mock.calls.length;
+  rerender(<RunTokens run="demo-3" detail={detail} />);
+  expect(await screen.findByText("Not measured")).toBeVisible();
+  expect(fetch.mock.calls.length).toBeGreaterThan(calls);
+});

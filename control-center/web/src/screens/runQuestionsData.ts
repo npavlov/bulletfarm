@@ -9,6 +9,18 @@ export function hasQuestions(data: Questions | undefined): boolean {
   return Boolean(data && Array.isArray(data.questions) && (data.questions.length > 0 || data.state === "waiting"));
 }
 
+type Stage = components["schemas"]["RunStage"];
+
+/**
+ * The run's stages say it asked questions: its Questions stage waits for
+ * answers, or finished with some asked. Used until the questions themselves
+ * are read, so the run's tabs show at once instead of after that read.
+ */
+export function stagesAskedQuestions(stages: readonly Stage[] | undefined): boolean {
+  const stage = stages?.find(item => item.id === "questions");
+  return stage?.state === "waiting" || (stage?.state === "done" && /^[1-9][0-9]* asked/.test(stage.detail ?? ""));
+}
+
 export function askerWord(data: Questions | undefined): string {
   return data?.role === "solo" ? "Solo" : "Architect";
 }

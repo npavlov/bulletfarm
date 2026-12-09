@@ -357,7 +357,7 @@ it("shows each rule's last activity and runs a sweep now after a confirmation th
   const table = await screen.findByRole("table", { name: "Automation rules" });
   expect(within(table).getByRole("columnheader", { name: /Last activity/ })).toBeVisible();
   expect(await within(table).findByText("Failed")).toHaveAttribute("data-tone", "bad");
-  expect(within(table).getByText("Never")).toBeVisible();
+  expect(within(table).getByText("No run started")).toBeVisible();
   expect(within(table).getByRole("link", { name: "github.com/acme/widgets" })).toHaveAttribute("href", "#/automations/rules/review-widgets");
   await user.click(screen.getByRole("button", { name: "Actions for Code Review for github.com/acme/widgets" }));
   await user.click(screen.getByRole("menuitem", { name: "Run now…" }));

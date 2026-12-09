@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"github.com/npavlov/bulletfarm/control-center/internal/config"
@@ -84,10 +86,107 @@ func TestListRigs(t *testing.T) {
 		t.Fatalf("rigs %+v", got)
 	}
 
-	f.SetResponse("bulletfarm rig list --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1, Stderr: "gc: controller unreachable"}})
+	// The context read and a second list within the cache's life share that one gc call.
+	var svc apigen.ServiceContext
+	getJSON(t, srv.URL+"/api/v1/context", &svc)
+	getJSON(t, srv.URL+"/api/v1/rigs", &got)
+	if n := countCalls(f, "bulletfarm rig list --json"); n != 1 || svc.CityName != "demo-city" || len(got.Rigs) != 1 {
+		t.Fatalf("gc rig list ran %d times; context %+v, rigs %+v", n, svc, got)
+	}
+
+	unreadable := newFake()
+	unreadable.SetResponse("bulletfarm rig list --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1, Stderr: "gc: controller unreachable"}})
+	srv = newRigServer(t, unreadable, "app", apigen.RigSelectionConfigured, "/tmp/demo-city")
 	var problem apigen.Error
 	if code := getJSON(t, srv.URL+"/api/v1/rigs", &problem); code != http.StatusBadGateway || problem.Error != "gc_unavailable" {
 		t.Fatalf("unreadable: %d %+v", code, problem)
+	}
+	// A failed read is not cached: the next request asks gc again.
+	getJSON(t, srv.URL+"/api/v1/rigs", &problem)
+	if n := countCalls(unreadable, "bulletfarm rig list --json"); n != 2 {
+		t.Fatalf("failed read retried %d times", n)
+	}
+}
+
+// slowRunner holds `gc bulletfarm rig list` until released, as a city whose
+// rig list takes seconds does.
+type slowRunner struct {
+	*gcexec.Fake
+	release chan struct{}
+}
+
+func (s slowRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
+	if strings.Join(args, " ") == "bulletfarm rig list --json" {
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return s.Fake.Run(ctx, args...)
+}
+
+// The shell's context read does not wait for a slow gc rig list: it answers
+// with the city directory's name at once, and gc's name once the one shared
+// read has finished. Settings › Rigs joins that read instead of starting another.
+func TestServiceContextDoesNotWaitForSlowRigList(t *testing.T) {
+	f := newFake()
+	f.Set("bulletfarm rig list --json", rigListing)
+	slow := slowRunner{Fake: f, release: make(chan struct{})}
+	b := events.NewBroker(0)
+	srv := httptest.NewServer(Handler(Options{
+		Source: &livestate.Client{Runner: slow, Rig: "app"}, Store: pinger{}, Broker: b,
+		Network: config.Config{CityDir: "/tmp/north"}, Rig: RigContext{Name: "app", Selection: apigen.RigSelectionSole},
+	}))
+	t.Cleanup(func() { b.Close(); srv.Close() })
+
+	start := time.Now()
+	var got apigen.ServiceContext
+	if code := getJSON(t, srv.URL+"/api/v1/context", &got); code != 200 {
+		t.Fatalf("code %d", code)
+	}
+	if took := time.Since(start); took > 2*time.Second || got.CityName != "north" || got.Rig != "app" {
+		t.Fatalf("context took %s: %+v", took, got)
+	}
+	listed := make(chan apigen.RigList, 1)
+	go func() {
+		var rigs apigen.RigList
+		getJSON(t, srv.URL+"/api/v1/rigs", &rigs)
+		listed <- rigs
+	}()
+	getJSON(t, srv.URL+"/api/v1/context", &got) // still reading: answers at once again
+	close(slow.release)
+	select {
+	case rigs := <-listed:
+		if len(rigs.Rigs) != 1 || rigs.CityName != "demo-city" {
+			t.Fatalf("rigs %+v", rigs)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("rig list never answered")
+	}
+	getJSON(t, srv.URL+"/api/v1/context", &got)
+	if got.CityName != "demo-city" {
+		t.Fatalf("city name after the read %q", got.CityName)
+	}
+	if n := countCalls(f, "bulletfarm rig list --json"); n != 1 {
+		t.Fatalf("gc rig list ran %d times, want one shared read", n)
+	}
+}
+
+// Adding or removing a rig from the panel clears the cached listing.
+func TestRigChangesRefreshTheListing(t *testing.T) {
+	f := newFake()
+	f.Set("bulletfarm rig list --json", rigListing)
+	f.Set("bulletfarm rig add --rig-path=/srv/widgets --yes", "ok\n")
+	srv := newRigServer(t, f, "app", apigen.RigSelectionConfigured, "/tmp/demo-city")
+	var got apigen.RigList
+	getJSON(t, srv.URL+"/api/v1/rigs", &got)
+	if code, _ := send(t, http.MethodPost, srv.URL+"/api/v1/rigs", `{"path":"/srv/widgets"}`); code != http.StatusCreated {
+		t.Fatalf("add: %d", code)
+	}
+	getJSON(t, srv.URL+"/api/v1/rigs", &got)
+	if n := countCalls(f, "bulletfarm rig list --json"); n != 2 {
+		t.Fatalf("gc rig list ran %d times, want a fresh read after the add", n)
 	}
 }
 

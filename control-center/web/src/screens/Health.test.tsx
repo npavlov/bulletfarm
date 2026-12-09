@@ -277,6 +277,12 @@ it("runs doctor and preflight on demand, shows progress and toasts the outcome",
   expect(store).toHaveTextContent("Passed");
   expect(store).toHaveTextContent("—");
   expect(within(table).getByText("gc").closest("tr")).toHaveTextContent("Passed");
+  // Failed checks first, so their fixes are seen before the passed ones.
+  const order = within(table).getAllByRole("row").slice(1).map(row => within(row).getAllByRole("cell")[2]?.textContent);
+  expect(order).toEqual(["Failed", "Failed", "Passed", "Passed"]);
+  // Message and Suggested fix wrap, so the fix stays beside its message instead of off-screen.
+  expect(within(push).getByText("origin refused to authenticate a push as gates push").closest("td")).toHaveAttribute("data-wrap", "true");
+  expect(within(table).getByRole("columnheader", { name: "Suggested fix" })).toHaveAttribute("data-wrap", "true");
   expect(screen.getAllByText("Not ready")).toHaveLength(2);
   expect(screen.queryByText(/Running doctor and preflight/)).toBeNull();
   expect(screen.getByRole("button", { name: "Run checks" })).toBeEnabled();

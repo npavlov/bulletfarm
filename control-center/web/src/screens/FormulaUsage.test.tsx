@@ -87,3 +87,15 @@ it("lists an active run once across the formulas it ran in, and names each attem
   expect(table).toHaveTextContent("One unit with Tester");
   expect(screen.getByText("Design (Architect), One unit with Tester")).toBeVisible();
 });
+
+it("tells apart two executions of the same spec by their run ids", async () => {
+  const pack = [{...formulas[0], formula:"bulletfarm-plan", runs:2, executions:[
+    {runId:"expens-cnu",title:"Feature: claim-status-filter",startedAt:"2026-01-01T00:00:00Z"},
+    {runId:"expens-k2p",title:"Feature: claim-status-filter",startedAt:"2026-01-02T00:00:00Z"},
+  ]}];
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({formulas:pack,unattributed:{...summary,observations:0,tokens:0},handoffMethod:"",execution:null})));
+  render(<FormulaUsage />);
+  expect(await screen.findByText("Design (Architect)")).toBeVisible();
+  const options = Array.from((screen.getByLabelText("Formula execution") as HTMLSelectElement).options).map(option => option.text);
+  expect(options).toEqual(["All formulas", "Feature: claim-status-filter (expens-cnu) · Design (Architect)", "Feature: claim-status-filter (expens-k2p) · Design (Architect)"]);
+});

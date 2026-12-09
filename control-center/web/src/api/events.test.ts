@@ -110,6 +110,28 @@ it("reads a resource again when one of its events arrives, and polls slowly whil
   await waitFor(() => expect(lastPoll()).toBe(15_000));
 });
 
+it("reads at once when the stream drops and again when it is back, so Freshness follows the control center", async () => {
+  let up = true;
+  const fetch = vi.fn(async () => {
+    if (!up) throw new TypeError("Failed to fetch");
+    return Response.json({ ok: true });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const { result } = renderHook(() => useResource<{ ok: boolean }>("/api/v1/runs", { events: ["run."] }));
+  await waitFor(() => expect(result.current.data).toBeDefined());
+  act(() => opened().open());
+  // The control center stops: the stream drops and the very next read fails, not one a poll later.
+  up = false;
+  act(() => opened().fail(true));
+  await waitFor(() => expect(result.current.error).toBeDefined());
+  // It is back: the reopened stream connects and the resource reads at once.
+  up = true;
+  const before = fetch.mock.calls.length;
+  act(() => { opened().open(); });
+  await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(before));
+  await waitFor(() => expect(result.current.error).toBeUndefined());
+});
+
 it("shares one request between readers of the same address", async () => {
   const fetch = vi.fn(async () => Response.json({ ok: true }));
   vi.stubGlobal("fetch", fetch);

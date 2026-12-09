@@ -40,21 +40,55 @@ function changeUrl(value: string): boolean {
   return /^https?:\/\/\S+$/i.test(value.trim());
 }
 
+const changeUrlShape = "Paste a GitHub pull request URL (…/pull/12) or a GitLab merge request URL (…/-/merge_requests/12).";
+
+/**
+ * A pasted change URL as `bulletfarm review URL` reads it: the forge host and
+ * repository of a GitHub pull or GitLab merge request, or why it is not one.
+ */
+function parseChangeUrl(value: string): { host: string; repository: string } | { problem: string } {
+  let url: URL;
+  try { url = new URL(value.trim()); } catch { return { problem: `This is not a URL. ${changeUrlShape}` }; }
+  const match = /^\/([^/]+\/[^/]+)\/pull\/[1-9][0-9]*\/?$/.exec(url.pathname) ?? /^\/(.+)\/-\/merge_requests\/[1-9][0-9]*\/?$/.exec(url.pathname);
+  if (!match?.[1]) {
+    return { problem: /\/(?:-\/)?issues(?:\/|$)/.test(url.pathname)
+      ? `This URL names an issue, not a pull or merge request. ${changeUrlShape}`
+      : `This URL is not a pull or merge request. ${changeUrlShape}` };
+  }
+  return { host: url.host.toLowerCase(), repository: match[1].toLowerCase() };
+}
+
+/** The forge host an automation watches: its own, or the forge's public one. */
+function orderHost(order: ReviewOrder): string {
+  return (order.host || (order.forge === "gitlab" ? "gitlab.com" : "github.com")).toLowerCase();
+}
+
 /**
  * The automation that watches a pasted change's repository, as the CLI's
  * `bulletfarm review URL` finds it: the same host and repository path.
- * Undefined when the URL names no GitHub pull or GitLab merge request, or no
- * automation watches it; the server then decides and says why.
  */
-function watchingOrder(orders: readonly ReviewOrder[] | undefined, value: string): ReviewOrder | undefined {
-  let url: URL;
-  try { url = new URL(value.trim()); } catch { return undefined; }
-  const match = /^\/(.+?)\/(?:pull|-\/merge_requests)\/[1-9][0-9]*\/?$/.exec(url.pathname);
-  if (!match?.[1]) return undefined;
-  const repository = match[1].toLowerCase();
-  const host = url.host.toLowerCase();
-  return orders?.find(order => order.repository.toLowerCase() === repository
-    && (order.host || (order.forge === "gitlab" ? "gitlab.com" : "github.com")).toLowerCase() === host);
+function watchingOrder(orders: readonly ReviewOrder[] | undefined, target: { host: string; repository: string }): ReviewOrder | undefined {
+  return orders?.find(order => order.repository.toLowerCase() === target.repository && orderHost(order) === target.host);
+}
+
+/**
+ * Why a review request cannot start, said at the details step rather than
+ * after Start: a change number without an automation, a URL that is not a
+ * pull or merge request, or a repository no automation watches.
+ */
+function reviewChangeProblem(change: string, orders: readonly ReviewOrder[] | undefined, selected: ReviewOrder | undefined): string | undefined {
+  const text = change.trim();
+  if (!text) return undefined;
+  if (!validChange(text)) return "Enter a positive change number, such as 12, or the change's full URL.";
+  if (!changeUrl(text)) return selected ? undefined : "A change number needs an automation: choose one, or paste the change's full URL.";
+  const target = parseChangeUrl(text);
+  if ("problem" in target) return target.problem;
+  if (selected) {
+    return selected.repository.toLowerCase() === target.repository && orderHost(selected) === target.host ? undefined
+      : `${selected.name} watches ${selected.repository}, not ${target.repository}. Choose the automation for that repository, or leave the choice to the one watching it.`;
+  }
+  return watchingOrder(orders, target) ? undefined
+    : `No Code Review automation watches ${target.repository} on ${target.host}. Create one in Automations first; a one-off review uses an existing automation's reviewers.`;
 }
 
 const unconfirmedProfile = "The rig's project profile is not confirmed, so a feature cannot start yet. Review, verify and approve it in Settings › Project first.";
@@ -140,10 +174,10 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   const selectedOrder = orders?.find(item => item.name === order);
   const reading = stage === "details" && ((kind === "qa" && !features) || (kind === "review" && !orders)) && !readError;
   const pastedUrl = changeUrl(change);
-  const changeError = change.trim() && !validChange(change) ? "Enter a positive change number, such as 12, or the change's full URL."
-    : change.trim() && !pastedUrl && !selectedOrder ? "A change number needs an automation: choose one, or paste the change's full URL." : undefined;
+  const changeError = kind === "review" ? reviewChangeProblem(change, orders, selectedOrder) : undefined;
   // A pasted URL names its repository: the automation watching it reviews it, as with `bulletfarm review URL`.
-  const matchedOrder = !selectedOrder && pastedUrl ? watchingOrder(orders, change) : undefined;
+  const pastedTarget = !selectedOrder && pastedUrl ? parseChangeUrl(change) : undefined;
+  const matchedOrder = pastedTarget && !("problem" in pastedTarget) ? watchingOrder(orders, pastedTarget) : undefined;
   const canReview = kind === "feature" ? Boolean(spec.trim()) && !unconfirmed
     : kind === "qa" ? Boolean(selectedFeature)
       : kind === "review" ? Boolean(change.trim()) && !changeError : false;
