@@ -620,6 +620,92 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+  /api/v1/context:
+    get:
+      operationId: getServiceContext
+      tags: [system]
+      summary: The city this control center is attached to and the rig it serves.
+      description: |
+        The rig is chosen when the service starts (-rig, BULLETFARM_RIG, or the
+        city's only project rig) and cannot be switched while it runs;
+        `changeRig` says how to serve another. The city name comes from gc
+        when it answers, else from the city directory's name.
+      responses:
+        "200":
+          description: The attached city and served rig.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceContext" }
+  /api/v1/rigs:
+    get:
+      operationId: listRigs
+      tags: [system]
+      summary: List the project rigs bound to the city (`bulletfarm rig list`).
+      description: The city's own HQ store is not a project rig and is left out.
+      responses:
+        "200":
+          description: The bound project rigs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RigList" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+    post:
+      operationId: addRig
+      tags: [system]
+      summary: Bind a repository to the city with the non-interactive setup of `bulletfarm rig add --yes`.
+      description: |
+        Runs the same setup as the CLI: checks the repository on the forge,
+        registers the rig with gc, records its Bullet Farm settings, runs the
+        setup preflight and, for a repository with commits and no project
+        profile, queues the setup scout (which spends tokens) to propose one.
+        Omitted settings take the CLI's defaults. It can take minutes; it is
+        not cancelled when the client goes away. A setup that fails after
+        registering leaves the rig bound: list the rigs to see.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RigSetup" }
+      responses:
+        "201":
+          description: The rig is bound.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RigAdded" }
+        "400":
+          description: The setup refused the settings or failed; `detail` holds its output.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+  /api/v1/rigs/{name}:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$" }
+    delete:
+      operationId: removeRig
+      tags: [system]
+      summary: Detach a rig from the city (`bulletfarm rig remove NAME`).
+      description: |
+        Removes the city's binding and the rig's Bullet Farm settings. The
+        checkout, its bead store and its worktrees stay on disk. Detaching
+        the rig this control center serves leaves its views empty until the
+        service is restarted with another rig.
+      responses:
+        "204": { description: The rig is detached. }
+        "400":
+          description: The rig cannot be detached (the city's own HQ) or the command refused.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: No project rig of that name is bound to the city.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
   /api/v1/readiness:
     get:
       operationId: getReadiness
@@ -2140,6 +2226,66 @@ components:
         backupCount: { type: integer, format: int64, minimum: 0 }
         backupsBytes: { type: integer, format: int64, minimum: 0 }
         lastBackupAt: { type: string, format: date-time, x-go-type: "*time.Time" }
+    ServiceContext:
+      type: object
+      required: [cityName, cityPath, rigSelection, changeRig]
+      properties:
+        cityName: { type: string, description: "The city's name as gc reports it, else its directory's name." }
+        cityPath: { type: string, description: The city directory on the host. }
+        rig: { type: string, description: The rig whose runs the panel shows. Absent when none is selected. }
+        rigSelection:
+          type: string
+          description: |
+            configured: named with -rig or BULLETFARM_RIG at start. sole: the
+            city's only project rig, chosen at start. none: no rig selected;
+            views read what gc finds without one.
+          enum: [configured, sole, none]
+          x-enum-varnames: [RigSelectionConfigured, RigSelectionSole, RigSelectionNone]
+        changeRig: { type: string, description: "One sentence for a person: the service serves one rig and how to serve another." }
+    RigList:
+      type: object
+      required: [cityName, cityPath, rigs]
+      properties:
+        cityName: { type: string }
+        cityPath: { type: string }
+        rigs: { type: array, items: { $ref: "#/components/schemas/Rig" } }
+    Rig:
+      type: object
+      required: [name, path, suspended, served]
+      properties:
+        name: { type: string }
+        path: { type: string, description: The repository checkout bound to the city. }
+        defaultBranch: { type: string }
+        prefix: { type: string, description: The rig's bead id prefix. }
+        suspended: { type: boolean, description: gc has the rig suspended. }
+        served: { type: boolean, description: This control center serves the rig. }
+    RigSetup:
+      type: object
+      description: The inputs of `bulletfarm rig add PATH --yes`. Omitted settings take the CLI's defaults.
+      required: [path]
+      properties:
+        path: { type: string, minLength: 1, description: "The repository checkout: an absolute path or one under ~/ on the host." }
+        name: { type: string, description: "Rig name (--name). Default: the checkout directory's name." }
+        defaultBranch: { type: string, description: "--default-branch. Default: origin's HEAD, else the current branch." }
+        worktreeBase: { type: string, description: "--worktree-base. Default: <city>/worktrees/<name>." }
+        forge:
+          type: string
+          description: "--forge. Default: read from origin, else github."
+          enum: [github, gitlab]
+          x-enum-varnames: [RigForgeGitHub, RigForgeGitLab]
+        host: { type: string, description: "--host, the forge hostname. Default: origin's host, else github.com or gitlab.com." }
+        repository: { type: string, description: "--repo, namespace/project. Default: read from origin." }
+        runMode:
+          type: string
+          description: "--mode for feature runs. Default: manual."
+          enum: [manual, automatic]
+          x-enum-varnames: [RigRunManual, RigRunAutomatic]
+    RigAdded:
+      type: object
+      required: [output]
+      properties:
+        name: { type: string, description: The rig name that was requested; absent when the CLI default was used. }
+        output: { type: string, description: "The setup's output: its summary, preflight and the project profile." }
     Readiness:
       type: object
       description: The doctor and preflight checks, run on demand and held in memory by the control center.

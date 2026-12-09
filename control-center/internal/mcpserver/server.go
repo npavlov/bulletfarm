@@ -100,6 +100,9 @@ type designFeedback struct {
 	ID   string `json:"id" jsonschema:"Run convoy id"`
 	Note string `json:"note" jsonschema:"Operator feedback for the next plan"`
 }
+type rigName struct {
+	Name string `json:"name" jsonschema:"Name of a project rig bound to the city, from list_rigs"`
+}
 type deviceID struct {
 	ID string `json:"id" jsonschema:"Paired device id"`
 }
@@ -158,6 +161,12 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_model_prices", "List USD rates per million tokens for configured models.", "GET", noArgs("/api/v1/prices"))
 	bind(server, api, "set_model_price", "Set the four USD rates per million tokens for a model, including historical usage.", "PUT", func(in apigen.ModelPrice) (string, any) { return "/api/v1/prices", in })
 	bind(server, api, "get_health", "Read service dependencies, database and artifact sizes, measured growth, and retention/maintenance state.", "GET", noArgs("/api/v1/health"))
+	bind(server, api, "get_service_context", "Read the city this control center is attached to, the rig it serves and how that rig was chosen. The service serves one rig, chosen at start; changeRig says how to serve another.", "GET", noArgs("/api/v1/context"))
+	bind(server, api, "list_rigs", "List the project rigs (repositories) bound to the city, with path, default branch, suspension and which one this control center serves.", "GET", noArgs("/api/v1/rigs"))
+	bind(server, api, "add_rig", "Bind a repository to the city with the non-interactive setup of bulletfarm rig add --yes. Only path is required; omitted settings take the CLI defaults (read from the repository's origin). It checks the repository on the forge, registers the rig, runs the setup preflight and, for a repository with commits and no project profile, queues the setup scout, which spends tokens. Can take minutes.", "POST",
+		func(in apigen.RigSetup) (string, any) { return "/api/v1/rigs", in })
+	bind(server, api, "remove_rig", "Detach a project rig from the city (bulletfarm rig remove). Removes the city's binding and the rig's Bullet Farm settings; the checkout, its bead store and its worktrees stay on disk. Detaching the rig this control center serves leaves its views empty until it is restarted with another.", "DELETE",
+		func(in rigName) (string, any) { return "/api/v1/rigs/" + url.PathEscape(in.Name), nil })
 	bind(server, api, "get_readiness", "Read the last doctor and preflight checks (each with name, ok, detail and suggested fix, and when it was taken) and whether a run of them is in progress. Runs nothing.", "GET", noArgs("/api/v1/readiness"))
 	bind(server, api, "run_readiness_checks", "Start bulletfarm doctor and gc bulletfarm preflight for the city and rig. Returns at once; preflight can take tens of seconds, so poll get_readiness until running is false. Joins a run already in progress.", "POST", noArgs("/api/v1/readiness"))
 	bind(server, api, "retry_gate", "Re-run a pending gate verification on the same agent attempt.", "POST", func(in gateRequest) (string, any) { return gateRoute(in.ID, in.Gate, "retry"), nil })

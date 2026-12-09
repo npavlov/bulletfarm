@@ -642,6 +642,42 @@ func (e ReviewRunForge) Valid() bool {
 	}
 }
 
+// Defines values for RigSetupForge.
+const (
+	RigForgeGitHub RigSetupForge = "github"
+	RigForgeGitLab RigSetupForge = "gitlab"
+)
+
+// Valid indicates whether the value is a known member of the RigSetupForge enum.
+func (e RigSetupForge) Valid() bool {
+	switch e {
+	case RigForgeGitHub:
+		return true
+	case RigForgeGitLab:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RigSetupRunMode.
+const (
+	RigRunAutomatic RigSetupRunMode = "automatic"
+	RigRunManual    RigSetupRunMode = "manual"
+)
+
+// Valid indicates whether the value is a known member of the RigSetupRunMode enum.
+func (e RigSetupRunMode) Valid() bool {
+	switch e {
+	case RigRunAutomatic:
+		return true
+	case RigRunManual:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunKind.
 const (
 	RunKindFeature RunKind = "feature"
@@ -972,6 +1008,27 @@ func (e RunTerminalLaunchedOpen) Valid() bool {
 	case RunTerminalLaunchedOpenIde:
 		return true
 	case RunTerminalLaunchedOpenShell:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ServiceContextRigSelection.
+const (
+	RigSelectionConfigured ServiceContextRigSelection = "configured"
+	RigSelectionNone       ServiceContextRigSelection = "none"
+	RigSelectionSole       ServiceContextRigSelection = "sole"
+)
+
+// Valid indicates whether the value is a known member of the ServiceContextRigSelection enum.
+func (e ServiceContextRigSelection) Valid() bool {
+	switch e {
+	case RigSelectionConfigured:
+		return true
+	case RigSelectionNone:
+		return true
+	case RigSelectionSole:
 		return true
 	default:
 		return false
@@ -2106,6 +2163,73 @@ type ReworkRequest struct {
 	Units []string `json:"units,omitempty"`
 }
 
+// Rig defines model for Rig.
+type Rig struct {
+	DefaultBranch string `json:"defaultBranch,omitempty"`
+	Name          string `json:"name"`
+
+	// Path The repository checkout bound to the city.
+	Path string `json:"path"`
+
+	// Prefix The rig's bead id prefix.
+	Prefix string `json:"prefix,omitempty"`
+
+	// Served This control center serves the rig.
+	Served bool `json:"served"`
+
+	// Suspended gc has the rig suspended.
+	Suspended bool `json:"suspended"`
+}
+
+// RigAdded defines model for RigAdded.
+type RigAdded struct {
+	// Name The rig name that was requested; absent when the CLI default was used.
+	Name string `json:"name,omitempty"`
+
+	// Output The setup's output: its summary, preflight and the project profile.
+	Output string `json:"output"`
+}
+
+// RigList defines model for RigList.
+type RigList struct {
+	CityName string `json:"cityName"`
+	CityPath string `json:"cityPath"`
+	Rigs     []Rig  `json:"rigs"`
+}
+
+// RigSetup The inputs of `bulletfarm rig add PATH --yes`. Omitted settings take the CLI's defaults.
+type RigSetup struct {
+	// DefaultBranch --default-branch. Default: origin's HEAD, else the current branch.
+	DefaultBranch string `json:"defaultBranch,omitempty"`
+
+	// Forge --forge. Default: read from origin, else github.
+	Forge RigSetupForge `json:"forge,omitempty"`
+
+	// Host --host, the forge hostname. Default: origin's host, else github.com or gitlab.com.
+	Host string `json:"host,omitempty"`
+
+	// Name Rig name (--name). Default: the checkout directory's name.
+	Name string `json:"name,omitempty"`
+
+	// Path The repository checkout: an absolute path or one under ~/ on the host.
+	Path string `json:"path"`
+
+	// Repository --repo, namespace/project. Default: read from origin.
+	Repository string `json:"repository,omitempty"`
+
+	// RunMode --mode for feature runs. Default: manual.
+	RunMode RigSetupRunMode `json:"runMode,omitempty"`
+
+	// WorktreeBase --worktree-base. Default: <city>/worktrees/<name>.
+	WorktreeBase string `json:"worktreeBase,omitempty"`
+}
+
+// RigSetupForge --forge. Default: read from origin, else github.
+type RigSetupForge string
+
+// RigSetupRunMode --mode for feature runs. Default: manual.
+type RigSetupRunMode string
+
 // Run A run is a Gas City convoy; `id` is the convoy bead id.
 type Run struct {
 	CreatedAt string `json:"createdAt,omitempty"`
@@ -2489,6 +2613,31 @@ type RunTerminalSession struct {
 	Worktree string `json:"worktree"`
 }
 
+// ServiceContext defines model for ServiceContext.
+type ServiceContext struct {
+	// ChangeRig One sentence for a person: the service serves one rig and how to serve another.
+	ChangeRig string `json:"changeRig"`
+
+	// CityName The city's name as gc reports it, else its directory's name.
+	CityName string `json:"cityName"`
+
+	// CityPath The city directory on the host.
+	CityPath string `json:"cityPath"`
+
+	// Rig The rig whose runs the panel shows. Absent when none is selected.
+	Rig string `json:"rig,omitempty"`
+
+	// RigSelection configured: named with -rig or BULLETFARM_RIG at start. sole: the
+	// city's only project rig, chosen at start. none: no rig selected;
+	// views read what gc finds without one.
+	RigSelection ServiceContextRigSelection `json:"rigSelection"`
+}
+
+// ServiceContextRigSelection configured: named with -rig or BULLETFARM_RIG at start. sole: the
+// city's only project rig, chosen at start. none: no rig selected;
+// views read what gc finds without one.
+type ServiceContextRigSelection string
+
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {
 	Branch string `json:"branch"`
@@ -2793,6 +2942,9 @@ type SetReviewOrderEnabledJSONRequestBody SetReviewOrderEnabledJSONBody
 // DispatchReviewJSONRequestBody defines body for DispatchReview for application/json ContentType.
 type DispatchReviewJSONRequestBody = ReviewDispatchRequest
 
+// AddRigJSONRequestBody defines body for AddRig for application/json ContentType.
+type AddRigJSONRequestBody = RigSetup
+
 // DispatchRunJSONRequestBody defines body for DispatchRun for application/json ContentType.
 type DispatchRunJSONRequestBody = RunDispatch
 
@@ -2837,6 +2989,9 @@ type ServerInterface interface {
 	// Set one token limit. Zero disables it. Inherit removes a run override.
 	// (PUT /api/v1/budgets)
 	SetBudget(w http.ResponseWriter, r *http.Request)
+	// The city this control center is attached to and the rig it serves.
+	// (GET /api/v1/context)
+	GetServiceContext(w http.ResponseWriter, r *http.Request)
 	// List active paired devices and identify the calling device.
 	// (GET /api/v1/devices)
 	ListDevices(w http.ResponseWriter, r *http.Request)
@@ -2945,6 +3100,15 @@ type ServerInterface interface {
 	// Start one Code Review review or preview an order's eligible changes.
 	// (POST /api/v1/reviews/dispatch)
 	DispatchReview(w http.ResponseWriter, r *http.Request)
+	// List the project rigs bound to the city (`bulletfarm rig list`).
+	// (GET /api/v1/rigs)
+	ListRigs(w http.ResponseWriter, r *http.Request)
+	// Bind a repository to the city with the non-interactive setup of `bulletfarm rig add --yes`.
+	// (POST /api/v1/rigs)
+	AddRig(w http.ResponseWriter, r *http.Request)
+	// Detach a rig from the city (`bulletfarm rig remove NAME`).
+	// (DELETE /api/v1/rigs/{name})
+	RemoveRig(w http.ResponseWriter, r *http.Request, name string)
 	// Open or finished runs with progress.
 	// (GET /api/v1/runs)
 	ListRuns(w http.ResponseWriter, r *http.Request, params ListRunsParams)
@@ -3219,6 +3383,28 @@ func (siw *ServerInterfaceWrapper) SetBudget(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetBudget(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetServiceContext operation middleware
+func (siw *ServerInterfaceWrapper) GetServiceContext(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetServiceContext(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4188,6 +4374,83 @@ func (siw *ServerInterfaceWrapper) DispatchReview(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DispatchReview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRigs operation middleware
+func (siw *ServerInterfaceWrapper) ListRigs(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRigs(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddRig operation middleware
+func (siw *ServerInterfaceWrapper) AddRig(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddRig(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveRig operation middleware
+func (siw *ServerInterfaceWrapper) RemoveRig(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveRig(w, r, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5354,6 +5617,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/agents/{agentId}/terminal", wrapper.OpenAgentTerminal)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/budgets", wrapper.GetBudgets)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/budgets", wrapper.SetBudget)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/context", wrapper.GetServiceContext)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/devices", wrapper.ListDevices)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/devices/{deviceId}", wrapper.RevokeDevice)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/health", wrapper.GetHealth)
@@ -5390,6 +5654,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/review-orders/{name}/enabled", wrapper.SetReviewOrderEnabled)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/review-orders/{name}/sweep", wrapper.SweepReviewOrder)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/reviews/dispatch", wrapper.DispatchReview)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/rigs", wrapper.ListRigs)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/rigs", wrapper.AddRig)
+	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/rigs/{name}", wrapper.RemoveRig)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs", wrapper.DispatchRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
@@ -5641,6 +5908,22 @@ type SetBudget400JSONResponse struct{ InvalidBudgetJSONResponse }
 func (response SetBudget400JSONResponse) VisitSetBudgetResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetServiceContextRequestObject struct {
+}
+
+type GetServiceContextResponseObject interface {
+	VisitGetServiceContextResponse(w http.ResponseWriter) error
+}
+
+type GetServiceContext200JSONResponse ServiceContext
+
+func (response GetServiceContext200JSONResponse) VisitGetServiceContextResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -6687,6 +6970,109 @@ func (response DispatchReview502JSONResponse) VisitDispatchReviewResponse(w http
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListRigsRequestObject struct {
+}
+
+type ListRigsResponseObject interface {
+	VisitListRigsResponse(w http.ResponseWriter) error
+}
+
+type ListRigs200JSONResponse RigList
+
+func (response ListRigs200JSONResponse) VisitListRigsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListRigs502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListRigs502JSONResponse) VisitListRigsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AddRigRequestObject struct {
+	Body *AddRigJSONRequestBody
+}
+
+type AddRigResponseObject interface {
+	VisitAddRigResponse(w http.ResponseWriter) error
+}
+
+type AddRig201JSONResponse RigAdded
+
+func (response AddRig201JSONResponse) VisitAddRigResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AddRig400JSONResponse Error
+
+func (response AddRig400JSONResponse) VisitAddRigResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AddRig502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response AddRig502JSONResponse) VisitAddRigResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RemoveRigRequestObject struct {
+	Name string `json:"name"`
+}
+
+type RemoveRigResponseObject interface {
+	VisitRemoveRigResponse(w http.ResponseWriter) error
+}
+
+type RemoveRig204Response struct {
+}
+
+func (response RemoveRig204Response) VisitRemoveRigResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveRig400JSONResponse Error
+
+func (response RemoveRig400JSONResponse) VisitRemoveRigResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RemoveRig404JSONResponse Error
+
+func (response RemoveRig404JSONResponse) VisitRemoveRigResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RemoveRig502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response RemoveRig502JSONResponse) VisitRemoveRigResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListRunsRequestObject struct {
 	Params ListRunsParams
 }
@@ -7639,6 +8025,9 @@ type StrictServerInterface interface {
 	// Set one token limit. Zero disables it. Inherit removes a run override.
 	// (PUT /api/v1/budgets)
 	SetBudget(ctx context.Context, request SetBudgetRequestObject) (SetBudgetResponseObject, error)
+	// The city this control center is attached to and the rig it serves.
+	// (GET /api/v1/context)
+	GetServiceContext(ctx context.Context, request GetServiceContextRequestObject) (GetServiceContextResponseObject, error)
 	// List active paired devices and identify the calling device.
 	// (GET /api/v1/devices)
 	ListDevices(ctx context.Context, request ListDevicesRequestObject) (ListDevicesResponseObject, error)
@@ -7747,6 +8136,15 @@ type StrictServerInterface interface {
 	// Start one Code Review review or preview an order's eligible changes.
 	// (POST /api/v1/reviews/dispatch)
 	DispatchReview(ctx context.Context, request DispatchReviewRequestObject) (DispatchReviewResponseObject, error)
+	// List the project rigs bound to the city (`bulletfarm rig list`).
+	// (GET /api/v1/rigs)
+	ListRigs(ctx context.Context, request ListRigsRequestObject) (ListRigsResponseObject, error)
+	// Bind a repository to the city with the non-interactive setup of `bulletfarm rig add --yes`.
+	// (POST /api/v1/rigs)
+	AddRig(ctx context.Context, request AddRigRequestObject) (AddRigResponseObject, error)
+	// Detach a rig from the city (`bulletfarm rig remove NAME`).
+	// (DELETE /api/v1/rigs/{name})
+	RemoveRig(ctx context.Context, request RemoveRigRequestObject) (RemoveRigResponseObject, error)
 	// Open or finished runs with progress.
 	// (GET /api/v1/runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
@@ -8013,6 +8411,30 @@ func (sh *strictHandler) SetBudget(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetBudgetResponseObject); ok {
 		if err := validResponse.VisitSetBudgetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetServiceContext operation middleware
+func (sh *strictHandler) GetServiceContext(w http.ResponseWriter, r *http.Request) {
+	var request GetServiceContextRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetServiceContext(ctx, request.(GetServiceContextRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetServiceContext")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetServiceContextResponseObject); ok {
+		if err := validResponse.VisitGetServiceContextResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -8990,6 +9412,87 @@ func (sh *strictHandler) DispatchReview(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DispatchReviewResponseObject); ok {
 		if err := validResponse.VisitDispatchReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRigs operation middleware
+func (sh *strictHandler) ListRigs(w http.ResponseWriter, r *http.Request) {
+	var request ListRigsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRigs(ctx, request.(ListRigsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRigs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRigsResponseObject); ok {
+		if err := validResponse.VisitListRigsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddRig operation middleware
+func (sh *strictHandler) AddRig(w http.ResponseWriter, r *http.Request) {
+	var request AddRigRequestObject
+
+	var body AddRigJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddRig(ctx, request.(AddRigRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddRig")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddRigResponseObject); ok {
+		if err := validResponse.VisitAddRigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveRig operation middleware
+func (sh *strictHandler) RemoveRig(w http.ResponseWriter, r *http.Request, name string) {
+	var request RemoveRigRequestObject
+
+	request.Name = name
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveRig(ctx, request.(RemoveRigRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveRig")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveRigResponseObject); ok {
+		if err := validResponse.VisitRemoveRigResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

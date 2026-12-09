@@ -1,8 +1,18 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import styles from "./AppShell.module.css";
+import { Link } from "./Link";
 import { Logo } from "./Logo";
 import { Tabs, type TabItem } from "./Tabs";
 import { ThemeToggle } from "./ThemeToggle";
+
+/** One fact about where the panel is working: the city it is attached to, the rig it serves. */
+export interface AppShellContextItem {
+  label: string;
+  /** The name, set in the data face. */
+  value: string;
+  /** Opens where the fact is explained or changed, such as Settings › Rigs. */
+  href?: string;
+}
 
 export interface AppShellProps<T extends string = string> {
   /** The app's sections: Runs, Code Review, Guzzoline, Orders. */
@@ -12,6 +22,8 @@ export interface AppShellProps<T extends string = string> {
   onNavigate?: (id: T) => void;
   /** A standing condition, shown under the top bar. */
   banner?: ReactNode;
+  /** Where the panel works ("City north", "Rig widgets"), under the name. Left out while unknown. */
+  context?: readonly AppShellContextItem[];
   layout?: "bar" | "workspace";
   /**
    * The current view (the route's path). When it changes, focus moves to the
@@ -35,6 +47,7 @@ export function AppShell<T extends string = string>({
   defaultActive,
   onNavigate,
   banner,
+  context,
   layout = "bar",
   focusKey,
   children,
@@ -59,6 +72,16 @@ export function AppShell<T extends string = string>({
           <Logo variant="mark" decorative />
           <span className={styles.name}>BULLET FARM</span>
         </div>
+        {context && context.length > 0 ? (
+          <dl className={styles.context}>
+            {context.map(item => (
+              <div key={item.label} className={styles.fact}>
+                <dt className={styles.factLabel}>{item.label}</dt>
+                <dd className={styles.factValue}>{item.href ? <Link href={item.href}>{item.value}</Link> : item.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
         <nav className={styles.nav} aria-label="Sections">
           <Tabs<T> label="Sections" items={tabs} value={active} defaultValue={defaultActive} variant="navigation" href={id => "#/" + id} onChange={onNavigate} />
         </nav>

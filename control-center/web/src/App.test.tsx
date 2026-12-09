@@ -280,3 +280,14 @@ it("titles the document for the page shown, a not-found page included", async ()
   expect(screen.queryByText("Spend by unit")).toBeNull();
   expect(screen.queryByRole("link", { name: "Open run" })).toBeNull();
 });
+
+it("names the attached city and the served rig in the shell, linking the rig to Settings › Rigs", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
+    url === "/api/v1/context" ? { cityName: "north", cityPath: "/srv/cities/north", rig: "widgets", rigSelection: "configured", changeRig: "Restart it." }
+      : url.startsWith("/api/v1/runs") ? { runs: [] }
+        : url.includes("orders") ? { orders: [] } : [])));
+  render(<App />);
+  const bar = screen.getByRole("banner");
+  expect(await within(bar).findByText("north")).toBeVisible();
+  expect(within(bar).getByRole("link", { name: "widgets" })).toHaveAttribute("href", "#/settings/rigs");
+});
