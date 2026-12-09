@@ -30,7 +30,9 @@ read again. A later change is re-read; a transcript deleted afterwards keeps
 its recorded usage. Resetting derived history forgets these markers, so the
 next import reads every transcript still on disk again. To backfill usage
 that an older control center missed, restart it: the first import reads every
-session the city still records.
+session the city still records. An attempt whose formula or run must be read
+from its claim again is filled from the claims alone, and its recorded usage
+moves with it, so that backfill needs no transcript.
 
 ## Harness observations
 
@@ -59,6 +61,17 @@ names a run is gc's record that the run exists, so an active run's usage is
 reported before the run reaches the history. Ambiguous and out-of-claim usage,
 and usage naming a run that no claim, active run or history knows, remains in
 the unattributed bucket. It is never discarded or assigned speculatively.
+
+A Code Review run is its review bead, the ID the panel, CLI and MCP show.
+Every review step names it in `bf.review_id`, and the importer attributes the
+step's usage to it; the step's `bf.run_id` names the convoy gc cooked the
+review workflow from, which is not a run. The unit is the lane (`correctness`,
+`security`, ...) or phase (`triage`, `final`, `publish`), the role is the
+reviewer's session template. A review step's token budget meters the same
+review run. Usage an older control center recorded under the convoy moves to
+the review when the control center upgrades: from the review history at once,
+and from the steps' claims at the next import for reviews not in the history
+yet.
 
 The claim bead ID distinguishes retries in a pooled session. Attempts are
 stored even when no response was observed, allowing reports to distinguish

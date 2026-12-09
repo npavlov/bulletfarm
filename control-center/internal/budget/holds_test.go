@@ -53,3 +53,35 @@ func TestWitnessLimitDoesNotFreezePipelineOrRestartAbortedSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type recordingUsage struct{ runs []string }
+
+func (u *recordingUsage) BudgetUsage(_ context.Context, run string, _ time.Time) (int64, int64, int64, error) {
+	u.runs = append(u.runs, run)
+	return 10, 10, 10, nil
+}
+
+// A Code Review step names its convoy in bf.run_id, which the agent passes,
+// but its usage is recorded under the review bead: the run limit set for the
+// review applies, and a held step records the review as its run.
+func TestReviewStepMetersItsReviewRun(t *testing.T) {
+	ctx := context.Background()
+	cfg := config.Config{CityDir: t.TempDir()}
+	limit := int64(10)
+	if err := cfg.SaveBudget(apigen.BudgetChange{Scope: "run", Run: "rv-7", Limit: &limit}); err != nil {
+		t.Fatal(err)
+	}
+	usage := &recordingUsage{}
+	f := gcexec.NewFake()
+	f.Set("--rig demo bd show lane --json", `[{"id":"lane","status":"in_progress","metadata":{"bf.review_id":"rv-7","bf.run_id":"cv-7"}}]`)
+	f.Set("--rig demo bd update lane --if-status in_progress --status deferred --set-metadata bf.budget_hold=true --set-metadata bf.budget_run=rv-7 --set-metadata bf.budget_track=witness --set-metadata bf.budget_reason=run 10/10", "")
+	if reason, err := Finish(ctx, f, usage, cfg, "demo", "cv-7", "lane", "witness"); err != nil || reason != "run 10/10" {
+		t.Fatal(reason, err)
+	}
+	if len(usage.runs) != 1 || usage.runs[0] != "rv-7" {
+		t.Fatalf("metered runs: %v", usage.runs)
+	}
+	if calls := f.Calls(); len(calls) != 2 {
+		t.Fatalf("subject read more than once: %v", calls)
+	}
+}

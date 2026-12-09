@@ -151,7 +151,7 @@ func TestUsageReportIncludesCodeReviewAndManualQA(t *testing.T) {
 		('planner','response','qa-1','qa-plan','qa-planner','known',4,'2026-01-01T00:01:00Z'),
 		('qa','response','qa-1','qa','manual-qa','known',8,'2026-01-01T00:02:00Z'),
 		('design','response','qa-1','design','design-reviewer','known',16,'2026-01-01T00:03:00Z'),
-		('security','response','review-run','security','review-security','known',32,'2026-01-02T00:04:00Z')`)
+		('security','response','review-record','security','review-security','known',32,'2026-01-02T00:04:00Z')`)
 	if err != nil {
 		t.Fatal(err)
 	}

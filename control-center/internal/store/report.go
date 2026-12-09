@@ -318,10 +318,12 @@ func attemptSpan(attempts []attemptRow) *int64 {
 	return secondsPointer(last.Sub(first))
 }
 
+// reportRuns are the runs in the history. A Code Review run is its review
+// bead, the ID its usage is recorded under.
 func (s *Store) reportRuns(ctx context.Context) (map[string]*runRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,formula,title,started_at,finished_at FROM runs
 		UNION ALL
-		SELECT coalesce(nullif(convoy_id,''),id),'Code Review',repository||' #'||change_number,'',reviewed_at
+		SELECT id,'Code Review',repository||' #'||change_number,'',reviewed_at
 		FROM reviews ORDER BY 1`)
 	if err != nil {
 		return nil, err
