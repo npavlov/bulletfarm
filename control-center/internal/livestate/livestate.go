@@ -157,11 +157,29 @@ func (c *Client) rigArgs(args ...string) []string {
 // takes seconds per dozen runs.
 func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 	if c.Rig != "" {
-		runs, _, err := c.rigRuns(ctx)
+		runs, shown, err := c.rigRuns(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return finishRuns(runs), nil
+		runs = finishRuns(runs)
+		// One more query, whatever the number of runs: the unit records the
+		// listed runs' stages are derived from, as in the run detail.
+		listed := make(map[string]bool, len(runs))
+		for _, run := range runs {
+			listed[run.Id] = run.Kind != "legacy"
+		}
+		var rows []featureConvoy
+		for _, row := range shown {
+			if listed[row.ID] {
+				rows = append(rows, row)
+			}
+		}
+		related, err := c.unitRecords(ctx, rows, "bf.unit_id")
+		if err != nil {
+			return nil, err
+		}
+		addListStages(runs, shown, related)
+		return runs, nil
 	}
 	const op = "gc convoy list"
 	out, err := c.run(ctx, op, c.rigArgs("convoy", "list", "--json")...)

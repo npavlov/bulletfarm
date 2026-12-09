@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { problem } from "../api/client";
+import { useResource } from "../api/resource";
 import type { components } from "../api/schema";
 import { isLocalOrigin } from "../api/localOrigin";
 import {
@@ -22,7 +23,8 @@ import { RunTerminal } from "./RunTerminal";
 import { RunTokens } from "./RunTokens";
 import { RunVerification } from "./RunVerification";
 import { usePageTitle, useCloseOnViewChange } from "./pageTitle";
-import { isNotFound, runPath, runRequest } from "./runApi";
+import { isNotFound, runPath } from "./runApi";
+import { runEvents } from "./runFeed";
 import { runsListHref } from "./runPreferences";
 import { askerWord, hasQuestions, useRunQuestions } from "./runQuestionsData";
 import {
@@ -50,62 +52,29 @@ const tabLabels: Record<RunTab, string> = {
   terminal: "Terminal",
 };
 
-/** Polls one run's detail every 15 s while the page is visible. Stale data stays on screen when a read fails. */
+/**
+ * One run's detail, read again when the change stream reports a run or unit
+ * change (and slowly polled as a safety net; every 15 s while the stream is
+ * down). Stale data stays on screen when a read fails. A run that does not
+ * exist will not appear by asking again: once a read says so, it is not read
+ * until the operator retries.
+ */
 function useRunDetail(id: string) {
-  const [detail, setDetail] = useState<Detail>();
-  const [error, setError] = useState("");
-  const [notFound, setNotFound] = useState(false);
-  const [errorDetail, setErrorDetail] = useState<string>();
-  const [lastRead, setLastRead] = useState<Date>();
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    let active = true;
-    let busy = false;
-    let controller: AbortController | undefined;
-    let gone = false;
-    async function read() {
-      if (!active || busy || gone || document.hidden) return;
-      busy = true;
-      const current = new AbortController();
-      controller = current;
-      try {
-        const data = await runRequest<Detail>(runPath(id) + "?progressOnly=true", { signal: current.signal });
-        if (active && !current.signal.aborted) {
-          setDetail(data);
-          setLastRead(new Date());
-          setError("");
-          setNotFound(false);
-          setErrorDetail(undefined);
-        }
-      } catch (e) {
-        if (active && !current.signal.aborted) {
-          const failure = problem(e, "Could not read this run.");
-          setError(failure.message);
-          setErrorDetail(failure.detail);
-          // A run that does not exist will not appear by asking again: stop polling.
-          setNotFound(isNotFound(e));
-          gone = isNotFound(e);
-        }
-      } finally {
-        if (controller === current) {
-          busy = false;
-          controller = undefined;
-        }
-      }
-    }
-    const onVisible = () => { if (!document.hidden) void read(); };
-    void read();
-    const timer = window.setInterval(() => void read(), 15_000);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      active = false;
-      controller?.abort();
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [id, revision]);
-  const refresh = useCallback(() => setRevision(v => v + 1), []);
-  return { detail, error, errorDetail, notFound, lastRead, refresh };
+  const [gone, setGone] = useState(false);
+  const read = useResource<Detail>(gone ? "" : runPath(id) + "?progressOnly=true", { failure: "Could not read this run.", events: runEvents });
+  const missing = isNotFound(read.error) && !read.data;
+  useEffect(() => { if (missing) setGone(true); }, [missing]);
+  const { refresh: reread } = read;
+  const refresh = useCallback(() => { setGone(false); reread(); }, [reread]);
+  const failure = read.error ? problem(read.error, "Could not read this run.") : undefined;
+  return {
+    detail: read.data,
+    error: gone ? "No such run." : failure?.message ?? "",
+    errorDetail: failure?.detail,
+    notFound: gone || missing,
+    lastRead: read.lastRead,
+    refresh,
+  };
 }
 
 function tabsFor(detail: Detail, questionsAsked: boolean, waitingQuestions: number): TabItem<RunTab>[] {

@@ -76,9 +76,17 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 The Runs list opens one **New run** dialog for Feature, AI Manual QA and Code
 Review. Each flow reviews its settings before dispatch and opens the returned
 run. QA lists only closed features with a recorded published revision and
-shows that exact revision. One-off Code Review uses an existing order and
-never creates an automation. Going Back preserves the entered settings;
+shows that exact revision. One-off Code Review accepts a pasted pull or merge
+request URL on its own, as `bulletfarm review URL` and the MCP
+`dispatch_review` tool do: the automation that watches the change's repository
+reviews it. A change number needs the automation chosen, as with
+`review --order NAME NUMBER`. Either way the run uses an existing automation
+and never creates or changes one. Going Back preserves the entered settings;
 closing the dialog discards them.
+
+Each open run in the Runs list shows its lifecycle stages in a compact strip.
+`listRuns` carries them in `stages`, derived from the same recorded facts as
+the run detail, so the list and the detail show the same stage states.
 
 In the run panel, abort, rework and gate skips require explicit confirmation;
 a skip also requires a reason. Retrying the currently eligible gate attempt is

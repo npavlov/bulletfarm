@@ -2030,7 +2030,10 @@ type Run struct {
 
 	// SourceUrl Source specification or pull/merge request URL when recorded.
 	SourceUrl string `json:"sourceUrl,omitempty"`
-	Status    string `json:"status"`
+
+	// Stages In the open runs list only: the run's lifecycle stages, derived as the run detail derives its `stages`, from the run bead, its unit records, its failed step and its pending gate. Each stage's state matches the detail; a detail qualifier that needs gate output or a report file is left out. Omitted for legacy runs, in the Harvest and inside a RunDetail, which carries its own `stages`.
+	Stages []RunStage `json:"stages,omitempty"`
+	Status string     `json:"status"`
 
 	// Target The target branch, when the convoy has one.
 	Target  string   `json:"target,omitempty"`

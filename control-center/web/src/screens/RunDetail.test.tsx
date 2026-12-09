@@ -347,6 +347,39 @@ it("keeps the last read run on screen, marked stale, when a refresh fails", asyn
   expect(screen.getByRole("heading", { name: "Units" })).toBeVisible();
 });
 
+/** A stand-in for the browser's EventSource that a test drives by hand. */
+class FakeEventSource {
+  static last?: FakeEventSource;
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  private handlers = new Map<string, (() => void)[]>();
+  constructor(readonly url: string) { FakeEventSource.last = this; }
+  addEventListener(type: string, handler: () => void) { this.handlers.set(type, [...(this.handlers.get(type) ?? []), handler]); }
+  close() { this.readyState = 2; }
+  open() { this.readyState = 1; this.onopen?.(); }
+  emit(type: string) { this.handlers.get(type)?.forEach(handler => handler()); }
+}
+
+it("follows the run on the event stream instead of polling every 15 s", async () => {
+  FakeEventSource.last = undefined;
+  vi.stubGlobal("EventSource", FakeEventSource);
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  let current: object = approval;
+  const fetch = stub(approval, url => url.includes("progressOnly") ? Response.json(current) : undefined);
+  renderWithToasts(<Harness />);
+  expect(await screen.findByRole("heading", { level: 1, name: "invoice-export-csv" })).toBeVisible();
+  const stream = FakeEventSource.last as FakeEventSource | undefined;
+  expect(stream?.url).toBe("/api/v1/events");
+  act(() => stream?.open());
+  const reads = () => fetch.mock.calls.filter(([url]) => url.includes("progressOnly")).length;
+  const before = reads();
+  current = { ...approval, phase: "implementing", nextAction: { ...approval.nextAction, state: "active", currentStep: "Implementing" } };
+  act(() => stream?.emit("run.updated"));
+  await waitFor(() => expect(reads()).toBe(before + 1));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Review design" })).toBeNull());
+});
+
 it("closes a header dialog when Back or a typed address moves to another view", async () => {
   const user = userEvent.setup();
   window.history.replaceState(null, "", "/#/runs/expens-a91");

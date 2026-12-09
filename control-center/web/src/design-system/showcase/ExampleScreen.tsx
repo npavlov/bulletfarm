@@ -60,7 +60,7 @@ export function ExampleScreen() {
           { id: "runs", label: "Runs", count: 3 },
           { id: "witness", label: "Code Review" },
           { id: "guzzoline", label: "Guzzoline" },
-          { id: "orders", label: "Orders" },
+          { id: "automations", label: "Automations" },
         ]}
         banner={<Banner tone="idle">Connected from another device. The terminal is available on the host only.</Banner>}
       >

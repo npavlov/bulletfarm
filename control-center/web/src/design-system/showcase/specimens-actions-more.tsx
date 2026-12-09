@@ -25,19 +25,19 @@ function MenuDemo() {
         <Menu label="Actions for run 0413" items={runActions(setChosen)} />
       </Row>
       <Row justify="between">
-        <span>acme/storefront · review order</span>
+        <span>acme/storefront · Code Review automation</span>
         <Menu
-          label="Actions for the acme/storefront order"
+          label="Actions for the acme/storefront automation"
           size="sm"
           tone="secondary"
           items={[
-            { id: "edit", label: "Edit order", onSelect: () => setChosen("Edit order") },
+            { id: "edit", label: "Edit automation", onSelect: () => setChosen("Edit automation") },
             { id: "report", label: "Switch to report-only", onSelect: () => setChosen("Switch to report-only") },
             {
               id: "remove",
-              label: "Remove order: Code Review stops watching acme/storefront",
+              label: "Remove automation: Code Review stops for acme/storefront",
               tone: "danger",
-              onSelect: () => setChosen("Remove order"),
+              onSelect: () => setChosen("Remove automation"),
             },
           ]}
         />
@@ -80,7 +80,7 @@ function TagInputDemo() {
           "docs-bot",
         ]}
       />
-      <TagInput label="Watched labels" defaultValue={["docs", "chore"]} disabled />
+      <TagInput label="Labels to review" defaultValue={["docs", "chore"]} disabled />
       <TagInput label="Filter by label" labelHidden placeholder="Filter by label" />
     </Stack>
   );
@@ -94,7 +94,7 @@ export const actionsMoreSpecimens: Specimen[] = [
       <Stack>
         <span>
           The plan is written into <Link href="/runs/0413/spec">the spec file</Link> itself; see the{" "}
-          <Link href="https://docs.example.org/bulletfarm/witness">Code Review guide</Link> for review orders.
+          <Link href="https://docs.example.org/bulletfarm/witness">Code Review guide</Link> for Code Review automations.
         </span>
         <Row>
           <Link href="https://forge.example.com/acme/storefront/pull/128" variant="standalone">

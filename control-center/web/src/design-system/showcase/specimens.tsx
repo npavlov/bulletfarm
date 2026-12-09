@@ -157,12 +157,12 @@ function DialogDemo() {
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
-        title="EDIT ORDER"
+        title="EDIT AUTOMATION"
         actions={
           <>
             <Button onClick={() => setOpen(false)}>Cancel</Button>
             <Button tone="primary" onClick={() => setOpen(false)}>
-              Save order
+              Save automation
             </Button>
           </>
         }
@@ -189,7 +189,7 @@ function ToastDemo() {
   return (
     <Stack>
       <Toast tone="ok" onDismiss={() => undefined}>
-        Review order for acme/storefront enabled.
+        Code Review automation for acme/storefront enabled.
       </Toast>
       <Toast tone="bad" onDismiss={() => undefined}>
         Gate failed on run 0414: tests did not pass.
@@ -250,8 +250,8 @@ const core: Specimen[] = [
       <Row>
         <IconButton label="Copy run id" icon="copy" />
         <IconButton label="More actions" icon="more" tone="ghost" />
-        <IconButton label="Add order" icon="plus" tone="primary" />
-        <IconButton label="Remove order" icon="close" tone="danger" size="sm" />
+        <IconButton label="Add automation" icon="plus" tone="primary" />
+        <IconButton label="Remove automation" icon="close" tone="danger" size="sm" />
         <IconButton label="Close" icon="close" size="lg" />
         <IconButton label="Refresh" icon="more" loading />
         <IconButton label="Remove" icon="close" disabled />
@@ -506,7 +506,7 @@ const core: Specimen[] = [
             { id: "runs", label: "Runs", count: 3 },
             { id: "witness", label: "Code Review" },
             { id: "guzzoline", label: "Guzzoline" },
-            { id: "orders", label: "Orders" },
+            { id: "automations", label: "Automations" },
           ]}
         />
         <Tabs
@@ -608,7 +608,7 @@ const core: Specimen[] = [
         tabs={[
           { id: "runs", label: "Runs", count: 3 },
           { id: "witness", label: "Code Review" },
-          { id: "orders", label: "Orders" },
+          { id: "automations", label: "Automations" },
         ]}
         banner={<Banner tone="idle">Connected from another device.</Banner>}
       >
@@ -620,9 +620,9 @@ const core: Specimen[] = [
     name: "EmptyState",
     note: "What a view shows before it has anything, and the first action.",
     render: () => (
-      <EmptyState title="NO REVIEW ORDERS" icon="witness" action={<Button tone="primary">Create order</Button>}>
-        An order tells Code Review which repository to watch and which merge requests to review. Create one to start
-        automatic review.
+      <EmptyState title="NO CODE REVIEW AUTOMATIONS" icon="witness" action={<Button tone="primary">New automation</Button>}>
+        An automation tells Code Review which repository to follow and which merge requests to review. Create one to
+        start automatic review.
       </EmptyState>
     ),
   },
@@ -656,7 +656,7 @@ const core: Specimen[] = [
     render: () => (
       <Stack>
         <span>
-          Saving <Loader label="Saving the order" />
+          Saving <Loader label="Saving the automation" />
         </span>
         <Loader variant="block" label="Loading runs" />
       </Stack>
