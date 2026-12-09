@@ -2,7 +2,7 @@ description = "Hands: implements one unit of design.md in the run's worktree."
 scope = "rig"
 
 # Tier, never a model. See agents/architect/agent.toml.
-option_defaults = { model = "cheap" }
+option_defaults = { model = "standard" }
 
 # Pool: demand comes from the engine's default probe on gc.routed_to
 # (<rig>/bulletfarm.implementer). Do not add a scale_check that re-implements it.

@@ -74,7 +74,7 @@ metadata="$(jq -nc --arg run "$run" --arg tree "$unit_tree" --arg base "$base" -
   "bf.run_id":$run,"bf.unit_id":"report","bf.base_commit":$base,"bf.unit_paths":"[\"src/report\"]",
   "bf.worktree":$tree,"bf.branch":("bulletfarm/unit-"+$run+"/report"),"bf.spec_dir":$spec,
   "bf.receipt_dir":$receipts,"bf.tester":"false","bf.unit_acceptance":"[\"src/report contains report-ready.\"]",
-  "bf.unit_needs":"[]","bf.implementation_role":"backend","bf.tier":"cheap","gc.work_dir":$tree
+  "bf.unit_needs":"[]","bf.implementation_role":"backend","bf.tier":"standard","gc.work_dir":$tree
 }')"
 engine bd create 'Write the report marker' --id "$assignment" --metadata "$metadata" --silent >/dev/null || exit 1
 convoy="$(engine convoy create "Crew for $run: backend, untested, 1" "$assignment" --json | jq -er .convoy_id)" || exit 1

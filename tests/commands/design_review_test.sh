@@ -64,7 +64,7 @@ t_status 'passing re-review releases only manual approval' 0 verify "$assignment
 t_eq 'manual run waits for a person' awaiting_approval "$(jq -r .phase <<< "$T_OUT")"
 t_status 'approve the independently reviewed Security plan' 0 "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo approve "$run" --json
 t_eq 'Security pool is fixed on the unit assignment' security "$(jq -r '."demo-run-unit-protect".metadata["bf.implementation_role"]' "$BF_FIXTURE_DB")"
-t_eq 'Security work stays on the cheap provider tier' cheap "$(jq -r '."demo-run-unit-protect".metadata["bf.tier"]' "$BF_FIXTURE_DB")"
+t_eq 'Security work runs on the standard provider tier' standard "$(jq -r '."demo-run-unit-protect".metadata["bf.tier"]' "$BF_FIXTURE_DB")"
 t_eq 'ordinary and Security criteria reach implementation and Tester' true "$(jq -r '."demo-run-unit-protect".metadata["bf.unit_acceptance"] | fromjson | length == 2 | tostring' "$BF_FIXTURE_DB")"
 t_eq 'Security criteria remain explicit on the run' 'Malformed untrusted input is rejected before any download starts.' "$(jq -r '."demo-run-unit-protect".metadata["bf.security_acceptance"] | fromjson | .[0]' "$BF_FIXTURE_DB")"
 t_eq 'selected Tester uses the tested Security lane' bulletfarm-crew-tested "$(jq -r '.[] | .metadata["gc.formula_name"] | select(. == "bulletfarm-crew-tested")' "$BF_FIXTURE_DB")"

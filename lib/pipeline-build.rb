@@ -50,7 +50,7 @@ module PipelineBuild
       attrs['bf.security_acceptance'] = JSON.generate(u.fetch('security_acceptance')) if u.key?('security_acceptance')
       if specialist
         attrs['bf.implementation_role'] = u.fetch('role')
-        attrs['bf.tier'] = 'cheap'
+        attrs['bf.tier'] = 'standard'
         attrs['gc.work_dir'] = tree
       end
       attrs.merge!('bf.rework_generation'=>round.to_s,'bf.rework_note'=>field('rework_note')) if round
@@ -58,7 +58,10 @@ module PipelineBuild
       if rows.empty?
         command(*@bd, 'create', u.fetch('title'), '--id', id, '--silent',
                 '--description', acceptance.join("\n"), '--metadata', JSON.generate(attrs))
-      elsif attrs.any? { |k, v| rows.first.fetch('metadata', {})[k] != v }
+      # bf.tier records the role's tier when the bead was created, for
+      # attribution; it is not part of the assignment. A unit created before
+      # the role's tier changed keeps its recorded tier.
+      elsif attrs.any? { |k, v| k != 'bf.tier' && rows.first.fetch('metadata', {})[k] != v }
         raise "existing bead #{id} has a different assignment"
       end
       members[unit] = id
