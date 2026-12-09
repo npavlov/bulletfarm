@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner, Button, DataTable, Grid, Link, Panel, Skeleton, Stack, Stat } from "../design-system";
 import { runRequest } from "./runApi";
+import { overheadLabel, usageGroupId } from "./format";
 import { formatCost, formatTokens, humanize } from "./runWords";
 
 type Detail = components["schemas"]["RunDetail"];
@@ -52,12 +53,12 @@ export function RunTokens({ run, detail }: { run: string; detail: Detail }) {
     {!groups && !error && <Skeleton variant="table" label="Reading this run's token usage" rows={4} />}
     {groups && !unmeasured && groupings.map(grouping => <Panel key={grouping} title={titles[grouping]}>
       <DataTable label={`Tokens ${titles[grouping].toLowerCase()}`} density="compact"
-        rows={(groups[grouping] ?? []).map(group => ({ ...group, id: group.key }))}
+        rows={(groups[grouping] ?? []).map(group => ({ ...group, id: usageGroupId(group) }))}
         defaultSort={{ key: "tokens", direction: "descending" }}
         empty="No measured usage for this run yet."
         columns={[
           { key: "label", label: grouping === "role" ? "Role" : grouping === "model" ? "Model" : "Unit",
-            render: group => grouping === "role" ? humanize(group.label || group.key) : group.label || group.key },
+            render: group => overheadLabel(grouping === "role" ? humanize(group.label || group.key) : group.label || group.key, group.sessionOverhead) },
           { key: "tokens", label: "Tokens", numeric: true, sortable: true, render: group => formatTokens(group.tokens) },
           { key: "input", label: "Input", numeric: true, hideBelow: "narrow", render: group => formatTokens(group.input) },
           { key: "output", label: "Output", numeric: true, hideBelow: "narrow", render: group => formatTokens(group.output) },

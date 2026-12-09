@@ -6,7 +6,7 @@ import {
   Stat, Text, TextField, type DataTableColumn,
 } from "../design-system";
 import { replaceQuery } from "../routes";
-import { formatCost, formatTokens } from "./format";
+import { formatCost, formatTokens, overheadLabel, usageGroupId } from "./format";
 import { ranges, spendRange, utcDay } from "./spendRange";
 import { useReportFreshness } from "./pageFreshness";
 import { usePageTitle } from "./pageTitle";
@@ -46,7 +46,7 @@ function Totals({ rows, scope = "All recorded" }: { rows: readonly Usage[]; scop
 
 function chartFor(rows: readonly Usage[], title: string, by: By | "unit") {
   return <Chart title={`Tokens by ${title}`} kind={by === "day" ? "line" : "stacked"} unit="tokens"
-    categories={rows.map(r => r.label)} series={[
+    categories={rows.map(r => overheadLabel(r.label, r.sessionOverhead))} series={[
       { name: "Input", values: rows.map(r => r.input) }, { name: "Output", values: rows.map(r => r.output) },
       { name: "Cache read", values: rows.map(r => r.cacheRead) }, { name: "Cache write", values: rows.map(r => r.cacheWrite) },
     ]} />;
@@ -64,10 +64,10 @@ export function Spend({ query = "" }: { query?: string }) {
   const update = (patch: Partial<typeof view>) => replaceQuery("guzzoline/spend", { ...view, ...patch });
   useReportFreshness([usage], "spend could not be read");
   const title = groups.find(g => g.value === by)?.label ?? by;
-  const rows = useMemo<Row[]>(() => (usage.data ?? []).map(r => ({ ...r, id: r.key || "unattributed" })), [usage.data]);
+  const rows = useMemo<Row[]>(() => (usage.data ?? []).map(r => ({ ...r, id: usageGroupId(r) })), [usage.data]);
   const columns: DataTableColumn<Row>[] = [
     { key: "label", label: title, sortable: true, render: r => by === "run" && r.key
-      ? <Link href={`#/guzzoline/runs/${encodeURIComponent(r.key)}`}>{r.label}</Link> : r.label },
+      ? <Link href={`#/guzzoline/runs/${encodeURIComponent(r.key)}`}>{r.label}</Link> : overheadLabel(r.label, r.sessionOverhead) },
     ...(by === "run" ? [{ key: "track", label: "Track", hideBelow: "narrow" as const }] : []),
     { key: "tokens", label: "Tokens", numeric: true, sortable: true, render: r => formatTokens(r.tokens) },
     { key: "cost", label: "Cost (USD)", numeric: true, sortable: true, sortValue: r => r.costMicrousd ?? -1, render: r => formatCost(r.costMicrousd) },
@@ -105,7 +105,7 @@ export function RunSpend({ id }: { id: string }) {
   const missing = runGone && usage.data?.length === 0;
   usePageTitle(missing ? "Run not found · Guzzoline" : undefined);
   const fresh = freshnessOf([usage], "spend could not be read");
-  const rows = useMemo<Row[]>(() => (usage.data ?? []).map(r => ({ ...r, id: r.key || "unattributed" })), [usage.data]);
+  const rows = useMemo<Row[]>(() => (usage.data ?? []).map(r => ({ ...r, id: usageGroupId(r) })), [usage.data]);
   const back = { label: "Guzzoline", href: "#/guzzoline/spend?by=run" };
   if (missing) return <Stack gap={5}>
     <PageHeader title="Run not found" />
@@ -122,7 +122,7 @@ export function RunSpend({ id }: { id: string }) {
     {usage.data && <Totals rows={usage.data} />}
     {usage.data && usage.data.length > 0 && <Panel>{chartFor(usage.data, "unit", "unit")}</Panel>}
     {(usage.data || !usage.error) && <DataTable label={`Units of ${id}`} density="compact" loading={!usage.data} rows={rows} columns={[
-      { key: "label", label: "Unit", sortable: true },
+      { key: "label", label: "Unit", sortable: true, render: r => overheadLabel(r.label, r.sessionOverhead) },
       { key: "track", label: "Track", hideBelow: "narrow" },
       { key: "tokens", label: "Tokens", numeric: true, sortable: true, render: r => formatTokens(r.tokens) },
       { key: "cost", label: "Cost (USD)", numeric: true, sortable: true, sortValue: r => r.costMicrousd ?? -1, render: r => formatCost(r.costMicrousd) },

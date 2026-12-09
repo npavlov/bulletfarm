@@ -4,8 +4,8 @@ import { RunTokens } from "./RunTokens";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const group = (key: string, tokens: number, costMicrousd: number | null) =>
-  ({ key, label: key, track: "pipeline", tokens, input: tokens / 2, output: tokens / 2, cacheRead: 0, cacheWrite: 0, costMicrousd, unpriced: costMicrousd == null ? 1 : 0 });
+const group = (key: string, tokens: number, costMicrousd: number | null, sessionOverhead = false) =>
+  ({ key, label: key, track: "pipeline", sessionOverhead, tokens, input: tokens / 2, output: tokens / 2, cacheRead: 0, cacheWrite: 0, costMicrousd, unpriced: costMicrousd == null ? 1 : 0 });
 
 it("reads this run's usage by role, model and unit when opened", async () => {
   const fetch = vi.fn(async (url: string) => Response.json(
@@ -33,4 +33,14 @@ it("says a run with no recorded usage is not measured, as Details does, rather t
   expect(screen.queryByText("Cost")).toBeNull();
   expect(screen.queryByText("Unpriced responses")).toBeNull();
   expect(screen.queryByRole("table")).toBeNull();
+});
+
+it("lists a role's session overhead on its own line, counted in the run's tokens", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("group=role")
+    ? [group("reviewer", 3000, 1_000_000), group("reviewer", 500, 200_000, true)] : [])));
+  render(<RunTokens run="rv-1" detail={{ run: { id: "rv-1", kind: "review", title: "Review", status: "open", owned: true, progress: { closed: 0, total: 0 } }, units: [] }} />);
+  const roles = await screen.findByRole("table", { name: "Tokens by role" });
+  expect(within(roles).getByText("Reviewer")).toBeVisible();
+  expect(within(roles).getByText("Reviewer · session overhead")).toBeVisible();
+  expect(screen.getByText("3,500")).toBeVisible();
 });

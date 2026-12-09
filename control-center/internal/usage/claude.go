@@ -293,6 +293,13 @@ func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store
 			failures = append(failures, fmt.Errorf("session %s: %w", s.ID, err))
 		}
 	}
+	// An ended session that claimed one step in its life spent its responses
+	// outside that claim (startup, the closing turn) on that step's run: they
+	// become the run and role's session overhead. Decided over every ended
+	// session at once, so usage recorded as unattributed earlier moves too.
+	if _, err := st.AttributeSessionOverhead(ctx); err != nil {
+		failures = append(failures, fmt.Errorf("session overhead: %w", err))
+	}
 	return errors.Join(failures...)
 }
 
@@ -450,6 +457,8 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 
 // attribute assigns only a uniquely matching claim. Overlapping claims stay
 // unattributed instead of guessing and potentially double counting a retry.
+// A response outside every claim stays unattributed here; once the session
+// has ended, Store.AttributeSessionOverhead decides it.
 func attribute(record *store.UsageRecord, claims []assignment) {
 	var active *assignment
 	for i := range claims {

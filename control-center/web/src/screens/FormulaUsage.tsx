@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { components } from "../api/schema";
 import { useResource } from "../api/resource";
 import { Banner, Button, DataTable, FilterBar, KeyValue, Link, Panel, Select, Stack, Text } from "../design-system";
-import { formatCost, formatSeconds, formatTokens, plural } from "./format";
+import { formatCost, formatSeconds, formatTokens, overheadLabel, plural } from "./format";
 import { executionWord, formulaWord } from "./formulaWords";
 import { useReportFreshness } from "./pageFreshness";
 
@@ -84,8 +84,8 @@ export function FormulaUsage() {
           { key: "handoff", label: "Handoff wait", numeric: true }, { key: "execution", label: "Execution", numeric: true },
           { key: "cost", label: "Cost (USD)", numeric: true },
         ]} rows={execution.agents.map((agent, index) => ({
-          id: `${agent.attemptId || "unattributed"}-${agent.model}-${index}`,
-          attempt: agent.attemptId || "Unattributed",
+          id: `${agent.attemptId || "unattributed"}-${agent.sessionOverhead ? "overhead" : "claim"}-${agent.model}-${index}`,
+          attempt: overheadLabel(agent.attemptId || "Unattributed", agent.sessionOverhead),
           session: agent.sessionId ? <Link href={`#/agents/${encodeURIComponent(agent.sessionId)}`}>{agent.sessionId}</Link> : "Unattributed",
           formula: formulaWord(agent.formula), role: agent.role || "Unknown role", model: agent.model || "Unknown model",
           unit: agent.unitId || "Unattributed", telemetry: agent.telemetryStatus === "missing" ? "Missing" : plural(agent.usage.observations, "response"),

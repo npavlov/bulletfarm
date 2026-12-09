@@ -78,22 +78,49 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
+// listedSessions reads `gc session list --json`. gc 1.5.1 answers
+// {"_cache_age_s":0,"sessions":[...]} with no "ok" field, so only an explicit
+// {"ok":false} or an answer without a sessions list is a failure. A listed
+// session names neither provider nor rig: the rig comes from its qualified
+// template, the provider from its session bead.
 func listedSessions(ctx context.Context, r gcexec.Runner) ([]session, error) {
 	out, err := r.Run(ctx, "session", "list", "--state", "all", "--json")
 	if err != nil {
 		return nil, err
 	}
 	var list struct {
-		OK       bool      `json:"ok"`
-		Sessions []session `json:"sessions"`
+		OK    *bool `json:"ok"`
+		Error *struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+		Sessions *[]struct {
+			session
+			State string `json:"state"`
+		} `json:"sessions"`
 	}
 	if err = json.Unmarshal(out, &list); err != nil {
 		return nil, err
 	}
-	if !list.OK {
-		return nil, errors.New("session list did not succeed")
+	if list.OK != nil && !*list.OK {
+		if list.Error != nil && list.Error.Message != "" {
+			return nil, fmt.Errorf("gc reported failure: %s", list.Error.Message)
+		}
+		return nil, errors.New("gc reported failure")
 	}
-	return list.Sessions, nil
+	if list.Sessions == nil {
+		return nil, errors.New("no sessions in gc's answer")
+	}
+	sessions := make([]session, 0, len(*list.Sessions))
+	for _, l := range *list.Sessions {
+		s := l.session
+		s.Closed = l.State == "closed"
+		if rig, _, qualified := strings.Cut(s.Template, "/"); qualified && s.Rig == "" {
+			s.Rig = rig
+		}
+		sessions = append(sessions, s)
+	}
+	return sessions, nil
 }
 
 // Session beads live in the city store, so no --rig is given. A rig-scoped

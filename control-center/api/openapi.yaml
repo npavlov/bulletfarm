@@ -1648,10 +1648,11 @@ components:
         override: { type: boolean, description: True when using a named run's own limit. }
     UsageGroup:
       type: object
-      required: [key, label, track, tokens, input, output, cacheRead, cacheWrite, costMicrousd, unpriced]
+      required: [key, label, track, sessionOverhead, tokens, input, output, cacheRead, cacheWrite, costMicrousd, unpriced]
       properties:
         key: { type: string }
         label: { type: string }
+        sessionOverhead: { type: boolean, description: "Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it." }
         track: { type: string, description: Track for a run or unit group. }
         tokens: { type: integer, format: int64 }
         input: { type: integer, format: int64 }
@@ -1698,9 +1699,10 @@ components:
         usage: { $ref: "#/components/schemas/UsageSummary" }
     AgentUsage:
       type: object
-      required: [attemptId, sessionId, unitId, role, harness, provider, model, tier, formula, telemetryStatus, claimedAt, closedAt, firstUsageAt, lastUsageAt, handoffWaitSeconds, executionSeconds, usage]
+      required: [attemptId, sessionId, unitId, role, harness, provider, model, tier, formula, sessionOverhead, telemetryStatus, claimedAt, closedAt, firstUsageAt, lastUsageAt, handoffWaitSeconds, executionSeconds, usage]
       properties:
         attemptId: { type: string, description: Claimed iteration bead. Empty for legacy or ambiguously attributed observations. }
+        sessionOverhead: { type: boolean, description: "The session's responses outside its one claim (session start, closing turn), attributed to the claim's run and role. Such a row has no claim timing, handoff or execution interval." }
         formula: { type: string, description: "The workflow formula the attempt ran in, else the run's; empty when neither is known." }
         sessionId: { type: string }
         unitId: { type: string }
