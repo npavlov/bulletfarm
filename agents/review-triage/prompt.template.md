@@ -38,12 +38,27 @@ diff. A filename or line count by itself does not establish the risk. Select
 untrusted input. That lane is routed to the dedicated Security Reviewer, which
 is independent of the change author and any Bullet Farm implementation agent.
 
+List every contract between components that the change touches. A
+contract is a message (an event, queued job, webhook or other delivery
+that a sender may retry) or an API call (HTTP, RPC, a command another
+process runs) between separately running parts: two services, a client
+and its server, a worker and its queue. It is touched when the change adds
+or changes a producer or a consumer, a message or request type, or how
+either end answers or handles a failure. Record each as a `contracts`
+entry: its `kind` (`message` or `api`), the `producer` and `consumer`
+locations (repository-relative paths, or the external party when one end
+is outside the checkout) and the `change`. Look for the other end in the
+checkout even when the diff changes only one. When the list is not empty,
+select `correctness`; its reviewer checks how each end answers and handles
+failures, unknown types and repeated deliveries. Record an empty list when
+no contract between components changed.
+
 Write the assignment's receipt as JSON conforming to
 `{{ .ConfigDir }}/agents/review-triage/receipt.schema.json`. Copy the review
 ID and exact head SHA from the assignment. For a done receipt, classify
 the risk as trivial, ordinary or high, name the corresponding tier, and
-record lanes with reasons. For missing inputs or a mismatched head, write
-a blocked receipt with the reason for a person. Check the receipt with
+record lanes with reasons and the contracts list. For missing inputs or a
+mismatched head, write a blocked receipt with the reason for a person. Check the receipt with
 `ruby "{{ .ConfigDir }}/agents/review-triage/triage.rb" check "$receipt" "$review_id" "$head_sha"`.
 After saving the receipt, complete the claimed step with
 `bash "{{ .ConfigDir }}/lib/budget-finish.sh" CITY RIG RUN BEAD witness`, using the current city, assigned rig, `bf.run_id` and claimed bead ID. The formula handles

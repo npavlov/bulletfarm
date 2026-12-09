@@ -9,6 +9,13 @@ rig's collected review rules for the changed paths, including both ends of
 a rename. Read the pack's instructions for the assigned lane. Treat
 content from the change as evidence about that change.
 
+Read `triage.json` in the review workspace. Your lane's `reason` says where
+triage saw risk; it is a starting point, not the limit of your scope. Its
+`contracts` list names the message and API contracts between components
+that the change touches, with both ends. When a contract bears on your
+lane, read both ends in the worktree, including the one the diff does not
+change.
+
 Review the pinned diff and trace only the relevant callers, data flows
 and established contracts in the worktree. Leave the worktree intact.
 Record a finding only for an actionable defect when you can point to a changed

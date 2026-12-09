@@ -8,17 +8,29 @@ lanes depending on what changed.
 
 | Lane ID | Select it when the change affects | What the reviewer checks |
 |---|---|---|
-| `correctness` | Runtime behavior, contracts, or logic whose effect needs tracing | Inputs, boundary conditions, error paths and observable output against the documented contract and existing callers. |
+| `correctness` | Runtime behavior, contracts, or logic whose effect needs tracing; always selected when the change touches a contract between components | Inputs, boundary conditions, error paths and observable output against the documented contract and existing callers. For each contract between components, both ends: what the receiver answers for every outcome (invalid input, unknown type, conflict, failed dependency, fallback branch) and whether the sender's retry or give-up handling of that answer is right. |
 | `tests` | An observable behavior, acceptance criterion, or test's ability to detect a regression | Which affected behavior the existing tests exercise, reliability of fixtures and assertions, and a concrete regression a proposed test would catch. |
 | `security` | A trust boundary, access decision, handling of sensitive data, or use of untrusted input | Permissions, validation and disclosure in the changed code. Trace the relevant input and protective check, and suggest a defensive correction. |
-| `concurrency-data` | Shared state, retries, parallel work, or a multistep write | Ordering, ownership, transaction boundaries, idempotency, recovery and consistency after an interruption. |
-| `migrations-schema` | Persistent representation, schema, migration, or a serialized field shared across versions | Compatibility with existing data and readers, upgrade sequencing and evidence that a partially upgraded installation remains usable. |
+| `concurrency-data` | Shared state, retries, parallel work, or a multistep write | Ordering, ownership, transaction boundaries, idempotency under the sender's retry policy, recovery and consistency after an interruption. |
+| `migrations-schema` | Persistent representation, schema, migration, or a serialized field shared across versions | Compatibility with existing data and readers, upgrade sequencing, evidence that a partially upgraded installation remains usable, and where each stated invariant of stored data is enforced. |
 | `docs` | Operator instructions, examples, user-visible wording, or a contract described to users | Accuracy of the procedure, names, defaults and examples against the implementation and its intended audience. |
 | `dependencies` | A dependency, its source or version constraints, or how it is built and packaged | Compatibility with supported environments, consistency of manifests and recorded resolution, and changes to installation or runtime requirements. |
 
-Triage records a rationale for the selected lanes in the assignment. For a
-small, straightforward change, choose the single lane that can check its
-whole effect on the cheap tier. An isolated copy edit usually needs only
+Triage records a rationale for the selected lanes in the assignment. It
+also lists in `contracts` every message or API contract between separately
+running components that the change touches: a producer or consumer added
+or changed, a new message or request type, or a change to how either end
+answers or handles a failure. Each entry names its kind, both ends and the
+change; triage looks for the end the diff does not change. A non-empty list
+requires the `correctness` lane, and the triage check refuses a receipt
+without it. Every lane reads its reason and the contracts list from
+`triage.json`; a reason is a starting point, not the limit of the lane's
+scope. This keeps a receiver's error answer and the sender's retry decision
+in one reviewer's view: a failure that cannot succeed on retry but is
+answered as temporary, for example, repeats until the sender's limit.
+
+For a small, straightforward change, choose the single lane that can check
+its whole effect on the cheap tier. An isolated copy edit usually needs only
 `docs`. An ordinary behavior change may need `correctness` and `tests` on
 the standard tier. A small authorization or migration change can still
 merit strong reviewers. Choose the strong tier before dispatch when the
