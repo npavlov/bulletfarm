@@ -14,6 +14,10 @@ mkdir -p "$S/bin"
 cat > "$S/bin/gc" <<'EOF'
 #!/bin/sh
 [ "$1" = version ] && { echo "${FAKE_GC_VERSION:-1.5.1} (commit: 0000)"; exit 0; }
+# `config show --json`: the resolved config, when the test provides one.
+case " $* " in
+  *" config show --json "*) [ -n "${FAKE_GC_CONFIG:-}" ] && cat "$FAKE_GC_CONFIG"; exit 0 ;;
+esac
 for a in "$@"; do
   if [ "$a" = bd ]; then
     [ -n "${FAKE_STORE_DOWN:-}" ] && exit 1
@@ -62,6 +66,10 @@ exit "${FAKE_CLAUDE_AUTH_RC:-0}"
 EOF
 printf '#!/bin/sh\nexit 0\n' > "$S/bin/codex"
 chmod +x "$S/bin/"*
+# jq reads gc's resolved config and Claude Code's settings.
+jq_bin="$(command -v jq)" && ln -s "$jq_bin" "$S/bin/jq"
+# The operator's Claude Code settings stay out: preflight reads these instead.
+mkdir -p "$S/claude-config"
 
 # --- a city and a rig ------------------------------------------------------------
 mkdir -p "$S/rig"
@@ -88,7 +96,7 @@ run_preflight() {
   # run_preflight [VAR=value...] — preflight with stubs first on PATH.
   env -u GC_CITY -u GC_CITY_PATH -u GC_PACK_DIR -u GC_BIN -u GC_RIG -u GC_RIG_ROOT \
     -u BULLETFARM_RIG -u BULLETFARM_RIG_DIR -u BULLETFARM_FORGE -u BULLETFARM_FORGE_REPO -u BULLETFARM_FORGE_HOST -u BULLETFARM_WORKTREE_BASE \
-    PATH="$S/bin:/usr/bin:/bin" BULLETFARM_CITY_DIR="$S/city" "$@" "$BASH" "$PREFLIGHT"
+    PATH="$S/bin:/usr/bin:/bin" CLAUDE_CONFIG_DIR="$S/claude-config" BULLETFARM_CITY_DIR="$S/city" "$@" "$BASH" "$PREFLIGHT"
 }
 
 preflight_args() {
@@ -98,18 +106,57 @@ preflight_args() {
   shift
   env -u GC_CITY -u GC_CITY_PATH -u GC_PACK_DIR -u GC_BIN -u GC_RIG -u GC_RIG_ROOT \
     -u BULLETFARM_RIG -u BULLETFARM_RIG_DIR -u BULLETFARM_FORGE -u BULLETFARM_FORGE_REPO -u BULLETFARM_FORGE_HOST -u BULLETFARM_WORKTREE_BASE \
-    PATH="$S/bin:/usr/bin:/bin" BULLETFARM_CITY_DIR="$S/city" ${vars[@]+"${vars[@]}"} \
+    PATH="$S/bin:/usr/bin:/bin" CLAUDE_CONFIG_DIR="$S/claude-config" BULLETFARM_CITY_DIR="$S/city" ${vars[@]+"${vars[@]}"} \
     "$BASH" "$PREFLIGHT" "$@"
 }
 
 # Everything in order.
 t_status "ready" 0 run_preflight
-for check in gc-version bd-version tiers agent-tiers harness harness-auth rig store-city store-rig profile worktree-base forge-repo forge forge-push; do
+for check in gc-version bd-version tiers agent-tiers harness harness-auth rig effort store-city store-rig profile worktree-base forge-repo forge forge-push; do
   t_contains "check $check passes" "ok    $check" "$T_OUT"
 done
 t_contains "says ready" "preflight: ready" "$T_OUT"
 t_eq "forge host from an scp-style remote" "auth status --hostname github.com" "$(cat "$S/gh.args")"
 t_eq "worktree base created" "yes" "$([ -d "$S/city/worktrees/widget" ] && echo yes)"
+
+# The model and effort every role starts with: from the pack's files when gc
+# cannot resolve the config, from gc's resolved config (city patches) when it can.
+t_contains "role line: architect" "role  architect                claude strong   claude-fable-5-2   effort high" "$T_OUT"
+t_contains "role line: integrator" "role  integrator               claude cheap    claude-sonnet-5-5  effort medium" "$T_OUT"
+t_eq "one role line per role" "$(ls "$T_ROOT"/agents/*/agent.toml | wc -l | tr -d ' ')" "$(printf '%s\n' "$T_OUT" | grep -c '^role  ')"
+cat > "$S/config.json" <<'EOF'
+{"config":{"Workspace":{"Provider":"claude"},"Agents":[
+  {"Name":"tester","Dir":"widget","Provider":"","OptionDefaults":{"model":"standard","effort":"low"}},
+  {"Name":"integrator","Dir":"widget","Provider":"codex","OptionDefaults":{"model":"cheap"}}]}}
+EOF
+t_status "resolved config" 0 run_preflight FAKE_GC_CONFIG="$S/config.json"
+t_contains "a city patch overrides a role's effort" "role  tester                   claude standard claude-opus-5-5    effort low (role override)" "$T_OUT"
+t_contains "a role on another harness" "role  integrator               codex  cheap    gpt-5.6-luna       effort medium" "$T_OUT"
+t_status "json roles" 0 preflight_args FAKE_GC_CONFIG="$S/config.json" -- --json
+t_contains "json: a role" '{"role":"tester","harness":"claude","tier":"standard","model":"claude-opus-5-5","effort":"low","override":true}' "$T_OUT"
+t_contains "json: a tier effort" '{"role":"architect","harness":"claude","tier":"strong","model":"claude-fable-5-2","effort":"high","override":false}' "$T_OUT"
+
+# The operator's Claude Code settings: effortLevel never reaches an agent
+# (--effort wins), but an env CLAUDE_CODE_EFFORT_LEVEL would.
+printf '{"effortLevel":"max","model":"opus"}\n' > "$S/claude-config/settings.json"
+t_status "the operator's effortLevel does not matter" 0 run_preflight
+printf '{"env":{"CLAUDE_CODE_EFFORT_LEVEL":"max"}}\n' > "$S/claude-config/settings.json"
+t_status "an effort level in the operator's settings env" 1 run_preflight
+t_contains "names the file and the fix" "FAIL  effort           $S/claude-config/settings.json sets env.CLAUDE_CODE_EFFORT_LEVEL=max, which Claude Code applies over --effort" "$T_OUT"
+cp -f "$S/city/city.toml" "$S/city.bak"
+sed 's/^provider = "claude"/provider = "codex"/' "$S/city.bak" > "$S/city/city.toml"
+t_status "a Codex-only city ignores Claude Code's settings" 0 run_preflight
+t_contains "Codex roles" "role  architect                codex  strong   gpt-5.6-sol        effort high" "$T_OUT"
+cp -f "$S/city.bak" "$S/city/city.toml"
+rm -f "$S/claude-config/settings.json"
+
+# A tier without an effort fails both the table and the role check.
+cp -f "$S/city/providers.toml" "$S/providers.bak"
+sed 's/"claude-opus-5-5", "--effort", "high"/"claude-opus-5-5"/' "$S/providers.bak" > "$S/city/providers.toml"
+t_status "a tier without an effort" 1 run_preflight
+t_contains "the table names the tier" "tier 'standard' must set exactly one effort" "$T_OUT"
+t_contains "the role check names the roles" "FAIL  effort           no model or no effort (low medium high xhigh max) for: backend," "$T_OUT"
+cp -f "$S/providers.bak" "$S/city/providers.toml"
 
 # Each failure is reported, and the exit code is 1.
 t_status "Claude authentication unavailable" 1 run_preflight FAKE_CLAUDE_AUTH_RC=1

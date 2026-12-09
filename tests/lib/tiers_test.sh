@@ -63,20 +63,151 @@ sed 's/^option_defaults = { permission_mode/option_defaults = { model = "standar
 t_status "a model in option_defaults" 1 bf_check_providers "$S/deadmodel.toml"
 t_contains "explains it is ignored" "option_defaults.model ('standard') is ignored by gc" "$T_OUT"
 
-sed 's/flag_args = \["--model", "gpt-5.6-luna"\]/flag_args = []/' "$P" > "$S/noflag.toml"
+sed 's/flag_args = \["--model", "gpt-5.6-luna", /flag_args = [/' "$P" > "$S/noflag.toml"
 t_status "a tier without --model" 1 bf_check_providers "$S/noflag.toml"
 
 t_status "no file" 1 bf_check_providers "$S/absent.toml"
+
+# --- reasoning effort --------------------------------------------------------
+effort() { if bf_effort_valid "$1"; then echo yes; else echo no; fi; }
+for e in low medium high xhigh max; do t_eq "effort $e" yes "$(effort "$e")"; done
+t_eq "a tier is not an effort" no "$(effort strong)"
+t_eq "no effort" no "$(effort '')"
+
+# The owner's defaults (AGENTS.md): strong high, standard high, cheap medium,
+# the same on both harnesses, in the form each harness takes.
+for h in claude codex; do
+  t_eq "$h strong effort" high "$(bf_tier_effort "$P" "$h" strong)"
+  t_eq "$h standard effort" high "$(bf_tier_effort "$P" "$h" standard)"
+  t_eq "$h cheap effort" medium "$(bf_tier_effort "$P" "$h" cheap)"
+done
+t_contains "Claude Code takes --effort" '"--effort", "medium"' "$(_bf_model_choices "$P" claude)"
+t_contains "Codex takes model_reasoning_effort" '"-c", "model_reasoning_effort=medium"' "$(_bf_model_choices "$P" codex)"
+t_eq "Claude standard model" claude-opus-5-5 "$(bf_tier_model "$P" claude standard)"
+t_eq "Codex cheap model" gpt-5.6-luna "$(bf_tier_model "$P" codex cheap)"
+
+# No role starts without an explicit effort: every role's tier carries one on
+# every harness, and a role's own override is a known level.
+no_effort=""
+for f in "$T_ROOT"/agents/*/agent.toml; do
+  role="$(basename "$(dirname "$f")")"
+  for h in claude codex; do
+    e="$(_bf_agent_option "$f" effort)"
+    [ -n "$e" ] || e="$(bf_tier_effort "$P" "$h" "$(_bf_agent_model "$f")")"
+    bf_effort_valid "$e" || no_effort="$no_effort $role/$h"
+  done
+done
+t_eq "every role starts with an explicit effort on both harnesses" "" "$no_effort"
+for h in claude codex; do
+  t_eq "$h: gc's built-in effort option is dropped" 1 \
+    "$(_bf_option_entries "$P" "$h" | awk -F '\t' '$1 == "effort" && $2 == 1 { n++ } END { print n + 0 }')"
+done
+
+sed 's/"claude-opus-5-5", "--effort", "high"/"claude-opus-5-5"/' "$P" > "$S/noeffort.toml"
+t_status "a tier without an effort" 1 bf_check_providers "$S/noeffort.toml"
+t_contains "names the tier" "[providers.claude] tier 'standard' must set exactly one effort" "$T_OUT"
+
+sed 's/"gpt-5.6-sol", "-c", "model_reasoning_effort=high"/"gpt-5.6-sol", "--effort", "high"/' "$P" > "$S/codexflag.toml"
+t_status "a Claude effort flag on Codex" 1 bf_check_providers "$S/codexflag.toml"
+t_contains "names the Codex form" "[providers.codex] tier 'strong' must set exactly one effort in its flag_args (-c model_reasoning_effort=<level>" "$T_OUT"
+
+sed 's/"claude-sonnet-5-5", "--effort", "medium"/"claude-sonnet-5-5", "--effort", "medium", "--effort", "low"/' "$P" > "$S/twoeffort.toml"
+t_status "two efforts on one tier" 1 bf_check_providers "$S/twoeffort.toml"
+
+sed 's/"claude-fable-5-2", "--effort", "high"/"claude-fable-5-2", "--effort", "extreme"/' "$P" > "$S/badeffort.toml"
+t_status "an unknown effort" 1 bf_check_providers "$S/badeffort.toml"
+t_contains "names the level" "tier 'strong' effort 'extreme' is not one of" "$T_OUT"
+
+awk '/^key = "effort"$/ { k = 1 } k && /^omit = true$/ { k = 0; next } /^key = "model"$/ { k = 0 } { print }' "$P" > "$S/noomit.toml"
+t_status "gc's effort option kept" 1 bf_check_providers "$S/noomit.toml"
+t_contains "explains the built-in default" "no omit = true entry for the effort option" "$T_OUT"
+
+# Move each harness's effort override before its model option.
+awk '
+  /^\[\[providers\.[a-z]+\.options_schema\]\]$/ { flush(); hdr = $0; buf = ""; next }
+  /^\[/ || /^# --- / { flush(); print; next }
+  hdr != "" { buf = buf $0 "\n"; next }
+  { print }
+  function flush() {
+    if (hdr == "") return
+    if (buf ~ /key = "model"\nlabel = "Model tier"/) { held = hdr "\n" buf }
+    else if (buf ~ /key = "effort"\nlabel = "Effort override"/) { printf "%s\n%s%s", hdr, buf, held; held = "" }
+    else printf "%s\n%s", hdr, buf
+    hdr = ""; buf = ""
+  }
+  END { flush(); printf "%s", held }
+' "$P" > "$S/order.toml"
+t_contains "the reordered file still has the override" 'label = "Effort override"' "$(cat "$S/order.toml")"
+t_status "an override before the model option" 1 bf_check_providers "$S/order.toml"
+t_contains "explains the order" "the effort override option must be declared after the model option" "$T_OUT"
+
+awk '/^label = "Effort override"$/ { o = 1 } o && /^default = ""$/ { print "default = \"max\""; o = 0; next } { print }' "$P" > "$S/effdefault.toml"
+t_status "an effort override default" 1 bf_check_providers "$S/effdefault.toml"
+t_contains "explains it overrides every tier" "the effort option's default 'max' would override every tier's effort" "$T_OUT"
+
+grep -v '{ value = "xhigh"' "$P" > "$S/nolevel.toml"
+t_status "an effort level missing from the override" 1 bf_check_providers "$S/nolevel.toml"
+t_contains "names the level" "the effort override option has no choice 'xhigh'" "$T_OUT"
+
+sed 's/flag_args = \["--effort", "low"\]/flag_args = ["--effort", "high"]/' "$P" > "$S/mismatch.toml"
+t_status "an override that renders another level" 1 bf_check_providers "$S/mismatch.toml"
+t_contains "names the choice" "effort choice 'low' must render --effort low" "$T_OUT"
+
+sed 's/^option_defaults = { permission_mode = "unrestricted" }/option_defaults = { permission_mode = "unrestricted", effort = "low" }/' "$P" > "$S/deadeffort.toml"
+t_status "an effort in option_defaults" 1 bf_check_providers "$S/deadeffort.toml"
+t_contains "explains it is ignored" "option_defaults.effort ('low') is ignored by gc" "$T_OUT"
+
+grep -v '^env = { CLAUDE_CODE_EFFORT_LEVEL = "" }$' "$P" > "$S/nopin.toml"
+t_status "Claude Code's effort variable not pinned" 1 bf_check_providers "$S/nopin.toml"
+t_contains "names the variable" 'must pin env CLAUDE_CODE_EFFORT_LEVEL = ""' "$T_OUT"
+sed 's/^env = { CLAUDE_CODE_EFFORT_LEVEL = "" }$/[providers.claude.env]\nCLAUDE_CODE_EFFORT_LEVEL = ""\n[providers.claude]/' "$P" > "$S/pintable.toml"
+t_eq "the pin is read from an env table too" "set:" "$(_bf_provider_env "$S/pintable.toml" claude CLAUDE_CODE_EFFORT_LEVEL)"
+sed 's/^env = { CLAUDE_CODE_EFFORT_LEVEL = "" }$/env = { CLAUDE_CODE_EFFORT_LEVEL = "max" }/' "$P" > "$S/pinmax.toml"
+t_status "Claude Code's effort variable set" 1 bf_check_providers "$S/pinmax.toml"
+
+# The operator's Claude Code settings: only a non-empty env value matters.
+printf '{"effortLevel":"xhigh","env":{"CLAUDE_CODE_EFFORT_LEVEL":"max"}}\n' > "$S/settings.json"
+t_eq "a settings env level is found" max "$(bf_claude_effort_env "$S/settings.json")"
+printf '{"effortLevel":"xhigh","env":{"OTHER":"1"}}\n' > "$S/settings.json"
+t_eq "effortLevel alone does not override --effort" "" "$(bf_claude_effort_env "$S/settings.json")"
+t_eq "no settings file" "" "$(bf_claude_effort_env "$S/absent.json")"
 
 # Agents: a model name, a missing tier, the [option_defaults] table form.
 mkdir -p "$S/pack/agents/a" "$S/pack/agents/b" "$S/pack/agents/c"
 printf 'scope = "rig"\noption_defaults = { model = "opus" }\n' > "$S/pack/agents/a/agent.toml"
 printf 'scope = "rig"\n' > "$S/pack/agents/b/agent.toml"
 printf 'scope = "rig"\n\n[option_defaults]\nmodel = "cheap"\n' > "$S/pack/agents/c/agent.toml"
+mkdir -p "$S/pack/agents/d" "$S/pack/agents/e"
+printf 'scope = "rig"\noption_defaults = { model = "cheap", effort = "extreme" }\n' > "$S/pack/agents/d/agent.toml"
+printf 'scope = "rig"\n\n[option_defaults]\nmodel = "cheap"\neffort = "low"\n' > "$S/pack/agents/e/agent.toml"
 t_status "bad agents" 1 bf_check_agent_tiers "$S/pack"
 t_contains "a model is refused" "agent 'a': model 'opus' is not a tier" "$T_OUT"
 t_contains "no tier is refused" "agent 'b': option_defaults.model must name a tier" "$T_OUT"
 t_not_contains "table form accepted" "agent 'c'" "$T_OUT"
+t_contains "an unknown effort override is refused" "agent 'd': effort 'extreme' is not one of" "$T_OUT"
+t_not_contains "a known effort override is accepted" "agent 'e'" "$T_OUT"
+t_eq "a role's effort override is read" low "$(_bf_agent_option "$S/pack/agents/e/agent.toml" effort)"
+t_eq "the inline form is read" extreme "$(_bf_agent_option "$S/pack/agents/d/agent.toml" effort)"
 t_status "no agents at all" 1 bf_check_agent_tiers "$S/empty"
+
+# The role table: from the pack's files, and from gc's resolved config, where
+# a city patch can override a role's effort or move it to another harness.
+mkdir -p "$S/city"
+cp -f "$P" "$S/city/providers.toml"
+printf '[workspace]\nprovider = "claude"\n' > "$S/city/city.toml"
+table="$(bf_role_table "$T_ROOT" "$S/city" demo)"
+t_contains "files: architect" "$(printf 'architect\tclaude\tstrong\tclaude-fable-5-2\thigh\t')" "$table"
+t_contains "files: integrator" "$(printf 'integrator\tclaude\tcheap\tclaude-sonnet-5-5\tmedium\t')" "$table"
+t_eq "files: one row per role" "$(ls "$T_ROOT"/agents/*/agent.toml | wc -l | tr -d ' ')" "$(printf '%s\n' "$table" | wc -l | tr -d ' ')"
+config='{"config":{"Workspace":{"Provider":"claude"},"Agents":[
+  {"Name":"tester","Dir":"demo","Provider":"","OptionDefaults":{"model":"standard","effort":"low"}},
+  {"Name":"integrator","Dir":"demo","Provider":"codex","OptionDefaults":{"model":"cheap"}},
+  {"Name":"architect","Dir":"other","Provider":"","OptionDefaults":{"model":"cheap"}}]}}'
+table="$(bf_role_table "$T_ROOT" "$S/city" demo "$config")"
+t_contains "config: a role override" "$(printf 'tester\tclaude\tstandard\tclaude-opus-5-5\tlow\tlow')" "$table"
+t_contains "config: another harness" "$(printf 'integrator\tcodex\tcheap\tgpt-5.6-luna\tmedium\t')" "$table"
+t_contains "config: another rig is ignored" "$(printf 'architect\tclaude\tstrong\tclaude-fable-5-2\thigh\t')" "$table"
+printf '[workspace]\nprovider = "none"\n' > "$S/city/city.toml"
+t_contains "an unknown harness resolves nothing" "$(printf 'solo\tnone\tstandard\t\t\t')" "$(bf_role_table "$T_ROOT" "$S/city" demo)"
 
 t_done
