@@ -6,10 +6,7 @@ bf_run_inspect() {
   . "$root/lib/city-dir.sh"
   . "$root/lib/rig-dir.sh"
   city="$(bf_city_dir)" && rig="$(bf_rig_name "$city")" || return 2
-  binary="${BULLETFARM_CC_BIN:-bulletfarm-cc}"
-  if [ -z "${BULLETFARM_CC_BIN:-}" ] && ! command -v "$binary" >/dev/null; then
-    binary="$root/control-center/bin/bulletfarm-cc"
-  fi
-  command -v "$binary" >/dev/null || { bf_err 'run inspection requires bulletfarm-cc'; return 2; }
+  . "$root/lib/cc-binary.sh"
+  binary="$(bf_cc_binary)" || { bf_cc_missing 'run inspection'; return 2; }
   "$binary" inspect -city "$city" -rig "$rig" -db "${BULLETFARM_CC_DB:-}" "$@"
 }

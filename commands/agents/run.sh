@@ -6,6 +6,7 @@ pack="$(cd "$dir/../.." && pwd -P)"
 . "$pack/lib/city-dir.sh"
 . "$pack/lib/rig-dir.sh"
 . "$pack/lib/host-terminal.sh"
+. "$pack/lib/cc-binary.sh"
 bf_cli_parse "$@" || exit 2
 set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 [ "$BF_HELP" = 0 ] || { cat "$dir/help.md"; exit 0; }
@@ -27,9 +28,7 @@ esac
 if [ "$desktop" = 1 ] && [ "$action" != attach ]; then bad; fi
 if [ "$action" = attach ] && [ "$BF_JSON" = 1 ]; then bad; fi
 city="$(bf_city_dir)" && rig="$(bf_rig_name "$city")" || exit 2
-binary="${BULLETFARM_CC_BIN:-bulletfarm-cc}"
-if [ -z "${BULLETFARM_CC_BIN:-}" ] && ! command -v "$binary" >/dev/null; then binary="$pack/control-center/bin/bulletfarm-cc"; fi
-command -v "$binary" >/dev/null || { bf_err 'agents: install bulletfarm-cc'; exit 2; }
+binary="$(bf_cc_binary)" || { bf_cc_missing agents; exit 2; }
 if [ "$action" = attach ]; then
   agent="$("$binary" agents -city "$city" -rig "$rig" terminal-target "$1")"
   session="$(jq -er --arg id "$1" --arg rig "$rig" 'select(.id == $id and .rig == $rig and .state == "active") | .sessionName | strings | select(test("^[A-Za-z0-9_-]+$"))' <<< "$agent")" || { bf_err 'agents: expected a live tmux session on this rig'; exit 1; }

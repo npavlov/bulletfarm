@@ -50,12 +50,18 @@ t_eq 'relative binary pinned absolutely' "$s/tools/bulletfarm-cc" "$(gate_check 
 # then the installed pack's bin/, else a checkout's control-center/bin/.
 unset BULLETFARM_CC_BIN
 pack="$s/pack"; mkdir -p "$pack/lib" "$pack/bin" "$pack/control-center/bin"
-cp -f "$T_ROOT/lib/receipt.sh" "$pack/lib/"
+cp -f "$T_ROOT/lib/receipt.sh" "$T_ROOT/lib/cc-binary.sh" "$pack/lib/"
 resolve() { PATH="$1" /bin/bash -c '. "$1/lib/receipt.sh"; bf_cc_binary' resolve "$pack"; }
 t_status 'no binary anywhere: none resolved' 1 resolve /usr/bin:/bin
 t_eq 'no binary: the gate pins nothing' '' "$(PATH=/usr/bin:/bin /bin/bash -c '. "$1/lib/receipt.sh"; bf_gate_env' env "$pack")"
-t_status 'no binary: the check reports it as transient' 75 /usr/bin/env PATH=/usr/bin:/bin /bin/bash -c '. "$1/lib/receipt.sh"; bf_receipt_check solo "$2" run-1 step-1 1' check "$pack" "$receipt"
-t_contains 'no binary: the check names the fix' 'set BULLETFARM_CC_BIN' "$T_OUT"
+# A missing binary is a configuration error a person fixes, not a transient
+# failure (exit 75) gc would retry.
+t_status 'no binary: the check fails as a configuration error' 2 /usr/bin/env PATH=/usr/bin:/bin /bin/bash -c '. "$1/lib/receipt.sh"; bf_receipt_check solo "$2" run-1 step-1 1' check "$pack" "$receipt"
+t_contains 'no binary: the check names the setting' 'set BULLETFARM_CC_BIN' "$T_OUT"
+t_contains 'no binary: the check names the install' 'install Bullet Farm (tools/install.sh)' "$T_OUT"
+t_status 'no binary: an agent finishing its step is told the same' 2 /usr/bin/env PATH=/usr/bin:/bin \
+  /bin/bash "$pack/lib/receipt.sh" finish "$city" demo solo "$receipt" run-1 step-1 1
+t_contains 'no binary: finish names the fix' 'set BULLETFARM_CC_BIN' "$T_OUT"
 cp -f "$s/tools/bulletfarm-cc" "$pack/control-center/bin/"
 t_eq 'checkout build' "$pack/control-center/bin/bulletfarm-cc" "$(resolve /usr/bin:/bin)"
 cp -f "$s/tools/bulletfarm-cc" "$pack/bin/"

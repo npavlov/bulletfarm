@@ -8,8 +8,6 @@ if [ ! -d "$city/.gc/bulletfarm/budgets" ]; then
   exec "${GC_BIN:-gc}" --city "$city" --rig "$rig" bd close "$bead"
 fi
 dir="$(cd "$(dirname "$0")" && pwd -P)"
-binary="${BULLETFARM_CC_BIN:-bulletfarm-cc}"
-if [ -z "${BULLETFARM_CC_BIN:-}" ] && ! command -v "$binary" >/dev/null; then
-  binary="$dir/../control-center/bin/bulletfarm-cc"
-fi
+. "$dir/cc-binary.sh"
+binary="$(bf_cc_binary)" || { bf_cc_missing "budget finish"; exit 2; }
 exec "$binary" finish-budget-step "$city" "$rig" "$run" "$bead" "$track"
