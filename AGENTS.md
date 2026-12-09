@@ -105,7 +105,8 @@ A file that fits none of these needs a new row here in the same change.
   `city/providers.toml`). See `docs/decisions/providers.md`.
 - **Claude tiers: strong = Fable, standard = Opus, cheap = Sonnet.** Haiku is
   not used. Reasoning effort is set per tier (and per role where needed) in the
-  same file, never inherited from the operator's own harness settings.
+  same file, never inherited from the operator's own harness settings. Default
+  effort: strong high, standard high, cheap medium.
 - **Strong plans, standard implements.** The architect runs on the strong tier. It
   writes the system design and assigns each full-flow unit to a fixed specialist:
   Backend, Frontend, Fullstack or Security. Assign Security when the unit
