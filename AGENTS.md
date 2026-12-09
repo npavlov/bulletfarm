@@ -329,6 +329,9 @@ scratch city before building on it):
 - A plain step stores its full reference in `gc.step_id`.
 - `bd list` hides type `gate` unless `--type gate` is given.
 - An exec check's path must be under the city.
+- An exec check runs with `HOME` set to the city and only `PATH`, `TMPDIR`,
+  `GC_*` and `BEADS_*` passed. What a gate needs from its installer's
+  environment (e.g. `BULLETFARM_CC_BIN`) goes into the installed gate script.
 - bd refuses to close an issue that has an open blocker.
 - A step's control starts another attempt after any check that did not
   pass, until `gc.max_attempts`, whatever the failure class. A gate stops a

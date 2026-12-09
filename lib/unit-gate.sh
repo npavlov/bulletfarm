@@ -16,7 +16,7 @@ if [ "$mode" = install ] || [ "$mode" = install-tester ]; then
   trap 'rm -f "$tmp"' EXIT
   check=check; gate="$root/$name.sh"
   if [ "$role" = tester ]; then check=check-tester; gate="$root/$name-tester.sh"; fi
-  printf '#!/bin/bash\nexec /bin/bash %q %q %q %q %q %q\n' "$dir/unit-gate.sh" "$check" "$city" "$name" "$rig" "$base" > "$tmp" &&
+  { printf '#!/bin/bash\n'; bf_gate_env; printf 'exec /bin/bash %q %q %q %q %q %q\n' "$dir/unit-gate.sh" "$check" "$city" "$name" "$rig" "$base"; } > "$tmp" &&
     chmod 700 "$tmp" && mv -f "$tmp" "$gate" || exit 75
   printf '%s\n' "$gate"
   exit 0
