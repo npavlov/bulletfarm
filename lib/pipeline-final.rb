@@ -1,7 +1,13 @@
+require 'tempfile'
+require 'time'
 require_relative 'design-flow'
 require_relative 'gate-halt'
 
 class GateRejected < StandardError; end
+
+# A required final check whose prerequisites do not hold on this host: a
+# setting a person fixes, never a reason to run the agent again.
+class FinalCheckSetting < StandardError; end
 
 # Origin refused the push's credentials: a person must give the gate
 # credentials it can read. The messages are those lib/rig-credentials.sh matches for
@@ -54,6 +60,7 @@ class RunGate < DesignFlow
         reject("unit #{unit} disagrees with its approved specialist assignment") unless
           m['bf.implementation_role'] == plan_unit.fetch('role') && m['bf.tester'].to_s == plan_unit.fetch('tester').to_s
       end
+      manual_qa_from(m['bf.tester_receipt']) if m['bf.tester'].to_s == 'true'
       head = m.fetch(m['bf.tester'].to_s == 'true' ? 'bf.tested_head' : 'bf.hand_head')
       verify_head(head, "the run branch is missing the verified tip of #{unit}")
       entry = receipt.fetch('units').find { |u| u['unit_id'] == unit }
@@ -67,18 +74,112 @@ class RunGate < DesignFlow
     reject('the approved design was changed during implementation') unless Digest::SHA256.file(@design).hexdigest == field('design_sha256')
   end
 
-  def full_checks(head)
+  # The Manual QA scenarios a Tester receipt reserved, for the run's record.
+  def manual_qa_from(path)
+    return unless path.is_a?(String) && File.file?(path)
+    @manual_qa ||= []
+    JSON.parse(File.read(path)).fetch('manual_qa', []).each do |item|
+      entry = {criterion: item.fetch('criterion'), reason: item['reason'].to_s}
+      @manual_qa << entry unless @manual_qa.include?(entry)
+    end
+  rescue JSON::ParserError, KeyError, TypeError
+    nil
+  end
+
+  # lib/profile.sh final-checks MODE on the run checkout: [results, status].
+  def final_checks_json(mode)
+    output, status = Open3.capture2('/bin/bash', File.join(__dir__, 'profile.sh'), 'final-checks', mode, @city, @name, @tree)
+    raise "final checks could not run (#{status.exitstatus})" unless (mode == 'probe' ? [0] : [0, 1, 3]).include?(status.exitstatus)
+    [JSON.parse(output), status.exitstatus]
+  end
+
+  # Before any check runs or anything is pushed: a required final check this
+  # host cannot run stops the step for a person.
+  def final_prerequisites(head)
+    probed, = final_checks_json('probe')
+    missing = probed.reject { |c| c['available'] || c['advisory'] }
+    return if missing.empty?
+    record_verification(head, [], probed.map do |c|
+      {'name' => c['name'], 'command' => c['command'], 'verifies' => c['verifies'], 'advisory' => c['advisory'],
+       'result' => 'skipped', 'exit_code' => nil, 'reason' => c['reason'] || 'not run: a required final check cannot run on this host'}
+    end)
+    raise FinalCheckSetting, missing_setting(missing)
+  end
+
+  def missing_setting(missing)
+    missing.map do |c|
+      "#{c['name']} cannot run on this host: #{c['reason']}. Make its prerequisite available to gates, or set " \
+        "#{c['name']}.advisory = true in .bulletfarm/profile.toml to record it as skipped in runs dispatched after you approve that profile"
+    end.join('; ')
+  end
+
+  # What the final gate verified, on the run: every command it ran with its
+  # result, the final checks it skipped and the scenarios left to Manual QA.
+  def record_verification(head, checks, finals)
+    previous = JSON.parse(@meta['bf.verification'].to_s) rescue nil
+    manual = @manual_qa || (previous.is_a?(Hash) && previous['manual_qa'].is_a?(Array) ? previous['manual_qa'] : [])
+    commands = checks.map do |c|
+      {name: c['name'], command: c['command'], final: false, advisory: false, result: c['exit_code'] == 0 ? 'passed' : 'failed',
+       exit_code: c['exit_code']}
+    end
+    commands += finals.map do |c|
+      {name: c['name'], command: c['command'], final: true, advisory: c['advisory'] == true, verifies: c['verifies'],
+       result: c['result'], exit_code: c['exit_code'], reason: c['reason']}.compact
+    end
+    update('verification' => JSON.generate(head: head, recorded_at: Time.now.utc.iso8601, commands: commands, manual_qa: manual))
+  end
+
+  def full_checks(head, final: false)
     reject('run branch must be clean') unless command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
+    final_prerequisites(head) if final
     output, status = Open3.capture2('/bin/bash', File.join(__dir__, 'profile.sh'), 'run-checks', @city, @name, @tree)
     STDOUT.write(output)
     unless status.success?
       raise 'profile checks could not run' if [2, 75, 126, 127].include?(status.exitstatus)
       checks = JSON.parse(output)
       raise 'profile executable unavailable' if checks.any? { |c| [126, 127].include?(c['exit_code']) }
+      record_verification(head, checks, []) if final
       reject('project profile checks failed')
+    end
+    if final
+      finals, code = final_checks_json('run')
+      record_verification(head, JSON.parse(output), finals)
+      raise FinalCheckSetting, missing_setting(finals.select { |c| c['result'] == 'skipped' && !c['advisory'] && c['reason'].to_s.start_with?('prerequisite') }) if code == 3
+      failed = finals.select { |c| c['result'] == 'failed' && !c['advisory'] }
+      raise 'final check executable unavailable' if failed.any? { |c| [126, 127].include?(c['exit_code']) }
+      reject("final checks failed: #{failed.map { |c| c['name'] }.join(', ')}") unless failed.empty?
     end
     reject('run changed during verification') unless command('git', '-C', @tree, 'rev-parse', 'HEAD').strip == head &&
       command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
+  end
+
+  # The draft description with what the final gate verified: each command
+  # and its result, and the final checks left to Manual QA.
+  def verified_body(body)
+    record = JSON.parse(@meta['bf.verification'].to_s)
+    code = ->(s) { s.include?('`') ? "`` #{s} ``" : "`#{s}`" }
+    lines = ['', '## Verification', '', "The final gate ran these commands on #{record.fetch('head')[0, 12]} before opening this draft:", '']
+    left = []
+    record.fetch('commands').each do |c|
+      what = c['verifies'] ? "#{c['verifies']} (#{code.(c['command'])})" : code.(c['command'])
+      note = []
+      note << 'advisory' if c['advisory']
+      note << "exit #{c['exit_code']}" if c['result'] == 'failed'
+      note << c['reason'] if c['reason']
+      lines << "- #{c['result'].capitalize}: #{code.(c['name'])} — #{what}#{note.empty? ? '' : " (#{note.join('; ')})"}"
+      left << "#{code.(c['name'])}#{c['verifies'] ? " — #{c['verifies']}" : ''}" if c['final'] && c['result'] != 'passed'
+    end
+    unless left.empty?
+      lines += ['', 'Left to Manual QA: these final checks did not pass on this revision.', '']
+      left.each { |l| lines << "- #{l}" }
+    end
+    out = File.join(File.dirname(body), "verified-#{File.basename(body)}")
+    Tempfile.create('draft', File.dirname(body)) do |t|
+      t.write(File.read(body).chomp + "\n" + lines.join("\n") + "\n")
+      t.close
+      File.rename(t.path, out)
+    end
+    out
   end
 
   # Push the verified revision to the run branch on origin. gc runs this gate
@@ -110,7 +211,7 @@ class RunGate < DesignFlow
         draft['url'] == field('pr_url') && [base, head].include?(draft['head_sha'])
     end
     push(head)
-    draft ||= forge('bf_forge_open_draft', @branch, title, body, field('target'))
+    draft ||= forge('bf_forge_open_draft', @branch, title, verified_body(body), field('target'))
     raise 'forge returned an invalid draft link' unless draft['url'].to_s.match?(/\Ahttps?:\/\//) && draft['number'].is_a?(Integer)
     update('pr_url' => draft.fetch('url'), 'pr_number' => draft.fetch('number'), 'published_head' => head, 'phase' => 'draft')
     command(*@bd, 'close', @run, '--reason', "Draft #{draft.fetch('url')}")
@@ -163,6 +264,7 @@ class RunGate < DesignFlow
         reject('the implementation drain did not pass') unless drain.length == 1 && drain.first.fetch('metadata')['gc.outcome'] == 'pass'
       end
       verify_units(receipt)
+      @manual_qa ||= []
       reject('receipt target branch differs') unless receipt['base_branch'] == field('target')
       title = receipt.fetch('pr').fetch('title')
       body = File.join(report_dir, 'draft.md')
@@ -171,7 +273,9 @@ class RunGate < DesignFlow
       if role == 'tester'
         verify_head(field('solo_head'), 'tester revision does not contain the passing Solo revision')
         update('tester_receipt' => file)
+        manual_qa_from(file)
       end
+      @manual_qa ||= []
       solo = JSON.parse(File.read(field('solo_receipt')))
       title = @item.fetch('title')
       body = File.join(report_dir, 'direct-draft.md')
@@ -192,7 +296,7 @@ class RunGate < DesignFlow
     # Nothing is checked or pushed until the forge that receives the draft is
     # known to be usable: a setting is not repaired by running again.
     forge('bf_forge_config')
-    full_checks(head)
+    full_checks(head, final: true)
     publish(title, body, head)
   end
 
@@ -210,7 +314,7 @@ class RunGate < DesignFlow
     body = field('publish_body')
     reject('the verified draft description is missing') unless File.file?(body) && !File.symlink?(body)
     forge('bf_forge_config')
-    full_checks(head)
+    full_checks(head, final: true)
     publish(field('publish_title'), body, head)
   end
 
@@ -231,8 +335,9 @@ class RunGate < DesignFlow
   rescue GateRejected => e
     warn "final gate: #{e.message}"
     1
-  rescue ForgeConfigError, PushAuthError, ForgeAuthError => e
+  rescue ForgeConfigError, PushAuthError, ForgeAuthError, FinalCheckSetting => e
     reason = case e
+             when FinalCheckSetting then "final check setting: #{e.message}"
              when PushAuthError then "git push authentication: origin refused the rig's git credentials (#{e.message})"
              when ForgeAuthError then "forge authentication: #{e.message}"
              else "forge configuration: #{e.message}"
@@ -245,7 +350,11 @@ class RunGate < DesignFlow
     end
     warn "final gate: #{reason}"
     warn 'final gate: no draft was opened and this step will not be retried. ' +
-      (e.is_a?(ForgeConfigError) ? "Fix the setting, then continue the run with bulletfarm resume #{run}." :
+      (e.is_a?(FinalCheckSetting) ? 'Gates run with HOME set to the city and only PATH, TMPDIR, GC_* and BEADS_* from ' \
+        "their environment; bulletfarm preflight checks each final check's prerequisites the way this gate runs " \
+        "them. Make them available, then continue the run with bulletfarm resume #{run}: it publishes the verified " \
+        'revision and no agent works again.' :
+      e.is_a?(ForgeConfigError) ? "Fix the setting, then continue the run with bulletfarm resume #{run}." :
         'Gas City runs this gate with HOME set to the city and no terminal: git reads only the rig\'s own ' \
         'configuration and no keychain login, and the forge CLI finds its login through rig.<name>.forgeConfigDir ' \
         "or a token in #{File.join(city, '.gc/bulletfarm/forge.env')}. Give the gate credentials it can read " \

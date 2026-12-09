@@ -11,11 +11,11 @@
 # effort every role starts with (one "role" line each, then the effort
 # check); .beads/ not tracked by the rig's git; reachable, durability-pinned
 # bead stores; a confirmed project profile; a writable worktree base; the
-# rig's forge
-# repository (forge-repo); the city's forge env file when present
+# rig's forge repository (forge-repo); the city's forge env file when present
 # (forge-env); and, in the environment gc gives a gate (HOME is the city, no
-# terminal, none of this shell's variables), the forge CLI login (forge) and
-# a dry-run push of the rig's HEAD to origin (forge-push).
+# terminal, none of this shell's variables), the prerequisites of each final
+# check the profile declares (one final_checks.NAME line each), the forge CLI
+# login (forge) and a dry-run push of the rig's HEAD to origin (forge-push).
 #
 # Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
 # {"city", "ready", "checks": [{"name", "ok", "detail", "fix"}], "roles":
@@ -247,11 +247,49 @@ fi
 # Dispatch refuses a rig whose profile is unconfirmed, so a run is not ready
 # without one. Setup runs preflight before the scout has drafted a profile:
 # --setup leaves this check out.
+#
+# Each final check the confirmed profile declares ([final_checks.NAME]) gets
+# a line: its prerequisite commands run from the rig checkout in the
+# environment gc gives a gate, as the final gate runs them. A required check
+# whose prerequisites fail fails preflight, since the final gate would stop
+# there; an advisory one passes with what the gate will skip.
+check_final_checks() {
+  local json probed name available advisory reason command
+  # shellcheck source=lib/rig-credentials.sh
+  . "$PACK_DIR/lib/rig-credentials.sh"
+  json="$(mktemp "${TMPDIR:-/tmp}/bf-preflight-profile.XXXXXX")" || return
+  if ! bf_profile_json "$BF_RIG_DIR/.bulletfarm/profile.toml" > "$json" 2>/dev/null; then
+    rm -f "$json"
+    fail final-checks "the confirmed project profile cannot be read" "review it with bulletfarm profile show"
+    return
+  fi
+  if ! probed="$(bf_gate_sandbox "$CITY_DIR" ruby --disable-gems "$PACK_DIR/lib/final-checks.rb" probe "$BF_RIG_DIR" "$json" 2>&1)"; then
+    rm -f "$json"
+    fail final-checks "cannot check the final checks' prerequisites: $(printf '%s' "$probed" | tr '\n' ';')" \
+      "check that ruby is on PATH, then run preflight again"
+    return
+  fi
+  rm -f "$json"
+  while IFS="$(printf '\t')" read -r name available advisory command reason; do
+    [ -n "$name" ] || continue
+    if [ "$available" = true ]; then
+      pass "$name" "its prerequisites hold as gates run them; the final gate runs $command"
+    elif [ "$advisory" = true ]; then
+      pass "$name" "unavailable to gates ($reason); it is advisory, so the final gate records it as skipped and leaves it to Manual QA"
+    else
+      fail "$name" "unavailable to gates: $reason; the final gate stops before publishing" \
+        "make the prerequisite available to gates (HOME is the city; only PATH, TMPDIR, GC_* and BEADS_* pass), or set $name.advisory = true in .bulletfarm/profile.toml and approve it"
+    fi
+  done <<EOF
+$(jq -r '.[] | [.name, (.available | tostring), (.advisory | tostring), .command, (.reason // "")] | map(gsub("[\t\n]"; " ")) | join("\t")' <<< "$probed")
+EOF
+}
 if [ "$RIG_OK" -eq 1 ] && [ "$SETUP" -eq 0 ]; then
   # shellcheck source=lib/profile.sh
   . "$PACK_DIR/lib/profile.sh"
   if msg="$(bf_profile_status "$CITY_DIR" "$BF_RIG_NAME" "$BF_RIG_DIR" 2>&1)"; then
     pass profile "the confirmed project profile is installed"
+    check_final_checks
   else
     fail profile "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')" "review it with bulletfarm profile show, verify and approve"
   fi

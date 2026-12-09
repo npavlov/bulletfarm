@@ -18,5 +18,13 @@ what the check found; "fix" says how to fix a failed check and is empty for
 one that passed. --setup leaves out the profile check: setup runs preflight
 before the profile is drafted.
 
+Each final check the confirmed profile declares (`[final_checks.NAME]`, for
+example integration or contract tests that need a container runtime) gets a
+`final_checks.NAME` line. Its prerequisite commands run from the rig checkout
+in the environment gc gives a gate (HOME is the city, no terminal, only PATH,
+TMPDIR, GC_* and BEADS_*). A required check whose prerequisites fail fails
+preflight, because the final gate would stop before publishing; an advisory
+one passes and says the gate will record it as skipped.
+
 Exit codes: 0 ready; 1 a check failed (see the FAIL lines, or "ok": false);
 2 preflight could not run (bad usage, or the city cannot be found).

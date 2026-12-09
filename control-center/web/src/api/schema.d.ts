@@ -1533,10 +1533,23 @@ export interface components {
                     [key: string]: string;
                 };
             };
+            /** @description Integration or contract checks the final gate runs on the whole run branch, by name ([final_checks.NAME]). */
+            final_checks?: {
+                [key: string]: components["schemas"]["ProfileFinalCheck"];
+            };
             environment?: {
                 health?: string;
                 url?: string;
             };
+        };
+        ProfileFinalCheck: {
+            command: string;
+            /** @description Prerequisite commands; the check can run on a host where each exits 0. */
+            requires?: string[];
+            /** @description What the check verifies */
+            verifies?: string;
+            /** @description When its prerequisites do not hold, the final gate records the check as skipped instead of stopping. */
+            advisory?: boolean;
         };
         ConfirmedProfile: {
             /** @description The profile.toml that gates run. */
@@ -1559,8 +1572,10 @@ export interface components {
             name: string;
             command: string;
             exit_code?: number | null;
-            /** @description passed, failed, timeout, or running for a start command still serving. */
+            /** @description passed, failed, timeout, running for a start command still serving, or unavailable for a final check whose prerequisites do not hold on this host. */
             outcome: string;
+            /** @description Why a final check was unavailable. */
+            reason?: string;
             /** Format: int64 */
             duration_ms: number;
             /** @description Paths this command created */
@@ -2072,6 +2087,8 @@ export interface components {
             baseCommit?: string;
             /** @description Published feature revision available to Manual QA. */
             publishedHead?: string;
+            /** @description What the final gate verified on the run branch; present once it ran its checks. */
+            verification?: components["schemas"]["RunVerificationRecord"];
             nextAction?: components["schemas"]["RunNextAction"];
             /** @description Present only for an AI Manual QA run. */
             qa?: components["schemas"]["ManualQAReport"];
@@ -2079,6 +2096,38 @@ export interface components {
             review?: components["schemas"]["ReviewRun"];
             /** @description Lifecycle stages in order, derived from the recorded run metadata. The panel, `bulletfarm show` and MCP `get_run` print the same list. Omitted when the run type is unknown. */
             stages?: components["schemas"]["RunStage"][];
+        };
+        /** @description The commands the final gate ran on the run branch before publishing (the profile's checks and its final checks), each with its result, and the scenarios Testers left to Manual QA. Recorded by the gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list. */
+        RunVerificationRecord: {
+            /** @description The run branch revision the commands ran on. */
+            head: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            commands: components["schemas"]["RunVerifiedCommand"][];
+            /** @description Criteria a Tester reserved for on-demand Manual QA. */
+            manualQa: components["schemas"]["RunManualQaItem"][];
+        };
+        RunVerifiedCommand: {
+            /** @description The profile key, e.g. test, surface_commands.api.lint or final_checks.integration. */
+            name: string;
+            command: string;
+            /** @description A final check ([final_checks.NAME]) rather than one of the profile's regular checks. */
+            final: boolean;
+            advisory: boolean;
+            /** @description What a final check verifies */
+            verifies?: string;
+            /**
+             * @description skipped: a final check whose prerequisites did not hold on the gate's host, or one not run because another could not.
+             * @enum {string}
+             */
+            checkResult: "passed" | "failed" | "skipped";
+            exitCode?: number;
+            /** @description Why a final check was skipped. */
+            reason?: string;
+        };
+        RunManualQaItem: {
+            criterion: string;
+            reason: string;
         };
         /** @description One lifecycle stage of a run, derived from recorded gc and beads state; never inferred from inactivity. */
         RunStage: {

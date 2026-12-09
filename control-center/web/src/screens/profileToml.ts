@@ -8,6 +8,7 @@
 import type { components } from "../api/schema";
 
 export type ParsedProfile = components["schemas"]["ParsedProfile"];
+export type ProfileFinalCheck = components["schemas"]["ProfileFinalCheck"];
 
 /** The operations a profile may name, in the order verification runs them. */
 export const profileOperations = ["build", "test", "lint", "typecheck", "format", "start", "stop"] as const;
@@ -35,6 +36,8 @@ export interface ProfileForm {
   surfaceCommands: Record<string, Record<string, string>>;
   /** The [environment] table: how to tell the local build is ready and where it serves. */
   environment: { health: string; url: string };
+  /** Final checks ([final_checks.NAME]): kept as they are, the form does not edit them. */
+  finalChecks: Record<string, ProfileFinalCheck>;
 }
 
 export function formOf(parsed: ParsedProfile): ProfileForm {
@@ -51,6 +54,8 @@ export function formOf(parsed: ParsedProfile): ProfileForm {
     commands,
     surfaceCommands,
     environment: { health: parsed.environment?.health ?? "", url: parsed.environment?.url ?? "" },
+    finalChecks: Object.fromEntries(Object.entries(parsed.final_checks ?? {}).map(([name, check]) =>
+      [name, { ...check, ...(check.requires ? { requires: [...check.requires] } : {}) }])),
   };
 }
 
@@ -88,6 +93,12 @@ export function profileToml(form: ProfileForm): string {
     lines.push("", "[environment]");
     if (health) lines.push(`health = ${quoted(health)}`);
     if (url) lines.push(`url = ${quoted(url)}`);
+  }
+  for (const [name, check] of Object.entries(form.finalChecks)) {
+    lines.push("", `[final_checks.${key(name)}]`, `command = ${quoted(check.command)}`);
+    if (check.requires) lines.push(`requires = ${list(check.requires)}`);
+    if (check.verifies) lines.push(`verifies = ${quoted(check.verifies)}`);
+    if (check.advisory !== undefined) lines.push(`advisory = ${check.advisory ? "true" : "false"}`);
   }
   return lines.join("\n") + "\n";
 }
@@ -259,11 +270,14 @@ function profileOf(entries: (Entry | Header)[]): ParsedProfile {
   };
   for (const entry of entries) {
     if (!("key" in entry)) {
-      const known = ["surfaces", "commands", "environment"].includes(entry.table) || /^surface_commands\.[A-Za-z0-9_-]+$/.test(entry.table);
+      const known = ["surfaces", "commands", "environment"].includes(entry.table) ||
+        /^(surface_commands|final_checks)\.[A-Za-z0-9_-]+$/.test(entry.table);
       if (!known) throw new TomlError(entry.line, `unknown table [${entry.table}]`);
       if (entry.table === "environment") parsed.environment = {};
       const area = /^surface_commands\.(.+)$/.exec(entry.table)?.[1];
       if (area) parsed.surface_commands = { ...parsed.surface_commands, [area]: {} };
+      const check = /^final_checks\.(.+)$/.exec(entry.table)?.[1];
+      if (check) parsed.final_checks = { ...parsed.final_checks, [check]: { command: "" } };
       continue;
     }
     const { table, key: name, line, value } = entry;
@@ -283,11 +297,28 @@ function profileOf(entries: (Entry | Header)[]): ParsedProfile {
     } else if (table.startsWith("surface_commands.") && (checkOperations as readonly string[]).includes(name)) {
       const area = table.slice("surface_commands.".length);
       parsed.surface_commands = { ...parsed.surface_commands, [area]: { ...parsed.surface_commands?.[area], [name]: text(entry) } };
+    } else if (table.startsWith("final_checks.") && ["command", "verifies", "requires", "advisory"].includes(name)) {
+      const check = table.slice("final_checks.".length);
+      const current: ProfileFinalCheck = parsed.final_checks?.[check] ?? { command: "" };
+      let next: ProfileFinalCheck;
+      if (name === "requires") {
+        if (!Array.isArray(value)) throw new TomlError(line, "requires needs a list of commands");
+        next = { ...current, requires: value };
+      } else if (name === "advisory") {
+        if (typeof value !== "boolean") throw new TomlError(line, "advisory needs true or false");
+        next = { ...current, advisory: value };
+      } else {
+        next = { ...current, [name]: text(entry) };
+      }
+      parsed.final_checks = { ...parsed.final_checks, [check]: next };
     } else {
       throw new TomlError(line, `unknown key ${table ? `${name} in [${table}]` : name}`);
     }
   }
   if (parsed.schema !== 1) throw new TomlError(1, "missing schema = 1");
+  for (const [name, check] of Object.entries(parsed.final_checks ?? {})) {
+    if (!check.command) throw new TomlError(1, `final_checks.${name} needs a command`);
+  }
   return parsed;
 }
 
@@ -332,6 +363,11 @@ export function commandRows(parsed: ParsedProfile): ProfileCommandRow[] {
       const name = `surface_commands.${area}.${operation}`;
       rows.push({ id: name, name, operation, scope: area, command });
     }
+  }
+  for (const [check, final] of Object.entries(parsed.final_checks ?? {})) {
+    const name = `final_checks.${check}`;
+    const needs = final.requires?.length ? ` · needs ${final.requires.join(", ")}` : "";
+    rows.push({ id: name, name, operation: check, scope: `Final check${final.advisory ? ", advisory" : ""}${needs}`, command: final.command });
   }
   if (parsed.environment?.health) {
     rows.push({ id: "environment.health", name: "environment.health", operation: "health", scope: "Local build", command: parsed.environment.health });

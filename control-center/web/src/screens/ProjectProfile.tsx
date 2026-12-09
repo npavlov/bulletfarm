@@ -192,7 +192,10 @@ function VerificationPanel({ profile, running }: { profile: Profile; running: bo
       {report && <DataTable<CommandResult & { id: string }> label="Verification results" density="compact"
         rows={report.commands.map(command => ({ ...command, id: command.name }))}
         empty="The profile declares no commands." columns={[
-          { key: "name", label: "Command", render: row => <Stack gap={1}><Text as="span">{row.name}</Text><Mono>{row.command}</Mono></Stack> },
+          { key: "name", label: "Command", render: row => <Stack gap={1}>
+            <Text as="span">{row.name}</Text><Mono>{row.command}</Mono>
+            {row.reason && <Text as="span" variant="small">{row.reason}</Text>}
+          </Stack> },
           { key: "outcome", label: "Outcome", render: row => {
             const word = profileOutcomeWord(row.outcome, row.dirty.length > 0);
             return <Pill tone={word.tone}>{word.word}</Pill>;

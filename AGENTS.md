@@ -185,6 +185,14 @@ A file that fits none of these needs a new row here in the same change.
 - **Gates run the project profile's commands.** A run keeps the confirmed
   profile it started with: dispatch records its digest (`bf.profile_sha256`),
   and approving a changed profile applies to runs dispatched afterwards.
+- **Final checks verify what a unit cannot.** The profile may declare
+  `[final_checks.NAME]` integration or contract commands, each with
+  prerequisite commands (never a hardcoded runtime). Preflight reports
+  whether the prerequisites hold as gates run them. The final gate runs the
+  checks before it pushes: a required check whose prerequisites fail halts
+  the step for a person; an advisory one is recorded as skipped. The run
+  records every command the gate ran with its result, and the draft and the
+  run's verification state what was verified and what was left to Manual QA.
 
 ## Code Review
 

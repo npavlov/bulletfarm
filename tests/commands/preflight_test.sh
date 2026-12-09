@@ -304,7 +304,36 @@ t_contains "says it changed" "FAIL  profile          rig profile changed after c
 rm -f "$S/rig/.bulletfarm/profile.toml"
 t_status "profile missing from the checkout" 1 run_preflight
 t_contains "says it is missing" "confirmed rig profile is missing from the rig checkout" "$T_OUT"
+
+# Final checks: one line each, their prerequisites run from the rig checkout
+# as a gate runs them. A required one that cannot run fails preflight; an
+# advisory one passes and says the final gate will skip it.
 cp -f "$S/profile.bak" "$S/rig/.bulletfarm/profile.toml"
+cat >> "$S/rig/.bulletfarm/profile.toml" <<EOF
+[final_checks.integration]
+command = "./scripts/integration"
+requires = ['printf "%s %s" "\$HOME" "\$PWD" > "$S/prerequisite.env"', 'test -e "$S/runtime-ready"']
+verifies = "Database migrations"
+[final_checks.contract]
+command = "./scripts/contract"
+requires = ['test -e "$S/contract-ready"']
+advisory = true
+EOF
+ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$S/rig/.bulletfarm/profile.toml" > "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
+t_status "a required final check this host cannot run" 1 run_preflight
+t_contains "names the check and its prerequisite" "FAIL  final_checks.integration unavailable to gates: prerequisite \`test -e \"$S/runtime-ready\"\` failed (exit 1); the final gate stops before publishing" "$T_OUT"
+t_contains "names the setting to fix" "or set final_checks.integration.advisory = true in .bulletfarm/profile.toml and approve it" "$T_OUT"
+t_contains "an advisory one passes" "ok    final_checks.contract unavailable to gates (prerequisite \`test -e \"$S/contract-ready\"\` failed (exit 1)); it is advisory, so the final gate records it as skipped and leaves it to Manual QA" "$T_OUT"
+t_eq "prerequisites run as a gate runs, from the rig" "$S/city $S/rig" "$(cat "$S/prerequisite.env")"
+json_fixes "final check unavailable"
+t_contains "json: the final check's fix" '"name":"final_checks.integration","ok":false' "$T_OUT"
+touch "$S/runtime-ready"
+t_status "prerequisites hold" 0 run_preflight
+t_contains "the final gate will run it" "ok    final_checks.integration its prerequisites hold as gates run them; the final gate runs ./scripts/integration" "$T_OUT"
+t_status "setup leaves final checks out" 0 preflight_args -- --setup
+t_not_contains "no final check rows during setup" "final_checks" "$T_OUT"
+cp -f "$S/profile.bak" "$S/rig/.bulletfarm/profile.toml"
+ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$S/rig/.bulletfarm/profile.toml" > "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
 
 # forge-push: the publication gate's push, as a dry run that writes nothing,
 # and the forge login, both in the environment gc gives a gate.

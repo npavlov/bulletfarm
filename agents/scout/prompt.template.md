@@ -22,7 +22,19 @@ proposed command must leave the worktree clean: the gates fail when
 Prefer a variant that writes nothing to tracked or unignored paths, such as
 a compile-only or check mode the project already uses. If no such variant
 is evidenced, describe the generated path in the receipt summary instead of
-adding an ignore rule yourself. Preserve
+adding an ignore rule yourself.
+
+When the project has checks that need something beyond the source tree,
+such as integration tests against a database in a container or an API
+contract linter, propose each as a `[final_checks.NAME]` table instead of a
+regular command: its `command`, the `requires` commands that exit 0 only
+when the prerequisite is available (for example the project's own readiness
+script, or the runtime's status command), and a short `verifies` naming the
+behavior it checks. Take both from the project's CI or scripts, never invent
+them. Its evidence key is `final_checks.NAME`. Leave `advisory` out; a
+person decides whether a check may be skipped.
+The verification report records a final check whose prerequisites do not
+hold on this host as `unavailable`; mention it in your summary. Preserve
 the project files and the previously confirmed profile. A person decides
 whether to adopt the proposal.
 

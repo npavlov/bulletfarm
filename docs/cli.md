@@ -216,7 +216,12 @@ confirmed current step, waiting reason, who can advance it and last
 transition, plus assigned units and gate attempts. A Code Review run is its
 review bead, the ID `bulletfarm review` prints; the ID of the review's gc
 workflow root opens the same review.
-Feature detail includes its design, token total and draft link; QA includes
+Feature detail includes its design, token total and draft link, and once the
+final gate ran its checks a `Verification on REVISION:` block: one `Check`
+line per command with its result (passed, failed, skipped), what a final
+check verifies, why one was skipped, and `Left to Manual QA:` lines (the
+panel's Verification tab and `get_run`'s `verification` show the same; see
+[final checks](profile.md#final-checks)); QA includes
 its pinned revision, plan, criteria and evidence; Code Review includes its
 target, reviewed revision and publication-verified findings. Both commands
 accept `--json` and `--city DIR`. They share the control center's run reader
