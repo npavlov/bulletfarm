@@ -349,6 +349,15 @@ func TestMCPOperatorActions(t *testing.T) {
 	if raw, _ := json.Marshal(qaRuns.StructuredContent); !strings.Contains(string(raw), `"id":"qa-run"`) {
 		t.Fatalf("list_qa_order_runs: %s", raw)
 	}
+	qaPreview := `{"order":"qa-demo","enabled":false,"forge":"github","host":"github.com","repository":"example/widgets","rig":"demo","firstCheck":false,"message":"Would start AI Manual QA for 1 of the 1 open pull request.","changes":[{"number":7,"title":"Add export","url":"https://example.org/7","headSha":"abc","draft":false,"decision":"start","cause":"ready_after_draft","detail":"Became ready.","sourceRunId":"demo-1"}]}`
+	f.Set("bulletfarm qa-order verify qa-demo --json", qaPreview)
+	f.Set(`bulletfarm qa-order verify qa-demo --settings {"forge":"github","repository":"example/widgets"} --json`, qaPreview)
+	for _, args := range []map[string]any{{"name": "qa-demo"}, qaArgs} {
+		verified := call("verify_qa_order", args)
+		if raw, _ := json.Marshal(verified.StructuredContent); !strings.Contains(string(raw), `"sourceRunId":"demo-1"`) {
+			t.Fatalf("verify_qa_order %v: %s", args, raw)
+		}
+	}
 	f.Set(`bulletfarm review --order review-draft --dry-run --settings {"caps":{},"filters":{},"forge":"github","repository":"example/widgets"} --json`,
 		`{"order":"review-draft","status":"preview","changes":[]}`)
 	call("dispatch_review", map[string]any{"order": "review-draft", "dryRun": true, "settings": map[string]any{"forge": "github", "repository": "example/widgets"}})

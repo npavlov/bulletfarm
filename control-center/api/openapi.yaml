@@ -1063,6 +1063,36 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "502": { $ref: "#/components/responses/UpstreamError" }
+  /api/v1/qa-orders/{name}/verify:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string, pattern: "^qa-[a-z0-9]([a-z0-9-]{0,55}[a-z0-9])?$" }
+    post:
+      operationId: verifyQaOrder
+      tags: [orders]
+      summary: >-
+        Dry run of an AI Manual QA automation, saved or given as unsaved settings: which open
+        changes its next check would start QA on, and why it would skip the rest. Starts nothing,
+        records nothing, writes nothing to the forge and spends no tokens.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QaOrderVerifyRequest" }
+      responses:
+        "200":
+          description: Every open change in the watched repository with the decision the next check would take.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QaOrderVerifyResult" }
+        "400":
+          description: The automation name or settings are invalid, it does not exist, or its rig is not bound.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
   /api/v1/qa-orders/{name}/runs:
     parameters:
       - in: path
@@ -2649,6 +2679,52 @@ components:
             lastActivityAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: "When this automation's most recent run finished, or started while it is still running. Absent when it has none." }
             lastOutcome: { $ref: "#/components/schemas/AutomationOutcome" }
             lastRunId: { type: string, description: The run (bead id) of that most recent run. }
+    QaOrderVerifyRequest:
+      type: object
+      properties:
+        settings:
+          allOf: [{ $ref: "#/components/schemas/QaOrderSettings" }]
+          x-go-type-skip-optional-pointer: false
+          description: "Unsaved settings to assess under this name, before they are saved. Left out, the saved automation is assessed. The saved automation's observations count only while it watches the same repository."
+    QaOrderVerifyResult:
+      type: object
+      required: [order, enabled, forge, host, repository, rig, firstCheck, message, changes]
+      properties:
+        order: { type: string }
+        enabled: { type: boolean, description: "Whether the automation is on. A disabled one is assessed as if it were enabled; it starts nothing until enabled." }
+        forge: { type: string }
+        host: { type: string }
+        repository: { type: string }
+        rig: { type: string, description: The rig QA would run in. }
+        firstCheck: { type: boolean, description: "No observation is recorded yet: the next check only records which changes are drafts." }
+        message: { type: string, description: One sentence for a person. }
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/QaVerifyChange" }
+    QaVerifyChange:
+      type: object
+      required: [number, title, url, headSha, draft, decision, cause, detail]
+      properties:
+        number: { type: integer }
+        title: { type: string }
+        url: { type: string }
+        headSha: { type: string }
+        draft: { type: boolean }
+        decision:
+          type: string
+          enum: [start, skip]
+          description: "start: the next check would start AI Manual QA for this change; skip: it would not."
+        cause:
+          type: string
+          enum: [ready_after_draft, draft, not_seen_as_draft, no_transition, already_started, no_source_feature, ambiguous_source_feature, invalid_change]
+          description: >-
+            Why. ready_after_draft: an observed draft became ready (start). draft: still a draft.
+            not_seen_as_draft: ready when first seen. no_transition: ready at the last check too.
+            already_started: QA already started for this change at this revision. no_source_feature
+            or ambiguous_source_feature: no single finished feature was published at this change and
+            revision. invalid_change: the forge returned it incompletely.
+        detail: { type: string, description: The cause as one sentence for a person. }
+        sourceRunId: { type: string, description: "The finished feature run QA would test, when decision is start." }
     AutomationOutcome:
       type: string
       description: "How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled."

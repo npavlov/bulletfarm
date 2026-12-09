@@ -15,6 +15,8 @@ export type AutomationOutcome = components["schemas"]["AutomationOutcome"];
 export type AutomationRun = components["schemas"]["AutomationRun"];
 export type SweepResult = components["schemas"]["OrderSweepResult"];
 export type ReviewPreview = components["schemas"]["ReviewDispatchResult"];
+export type QaVerifyResult = components["schemas"]["QaOrderVerifyResult"];
+export type QaVerifyChange = components["schemas"]["QaVerifyChange"];
 
 export const reviewOrdersUrl = "/api/v1/review-orders";
 export const qaOrdersUrl = "/api/v1/qa-orders";
@@ -70,4 +72,13 @@ export async function sweepAutomation(kind: AutomationKind, name: string): Promi
 export async function previewReviewSettings(name: string, settings: ReviewSettings): Promise<ReviewPreview> {
   return requestJSON<ReviewPreview>("/api/v1/reviews/dispatch", json("POST", { order: name || undefined, dryRun: true, settings }),
     "Could not preview the automation.");
+}
+
+/**
+ * A dry run of an AI Manual QA automation: for each open change, whether its next check would start QA, or why
+ * it would skip it. With settings, unsaved settings are assessed under the name. Starts nothing, saves nothing.
+ */
+export async function verifyQaAutomation(name: string, settings?: QaSettings): Promise<QaVerifyResult> {
+  return requestJSON<QaVerifyResult>(`${qaOrdersUrl}/${encodeURIComponent(name)}/verify`, json("POST", { settings }),
+    "Could not verify the automation.");
 }

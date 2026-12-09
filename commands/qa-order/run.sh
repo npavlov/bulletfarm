@@ -19,4 +19,9 @@ if [ "${1:-}" = runs ] || { [ "${1:-}" = list ] && [ "${2:-}" = --activity ]; };
   exit $?
 fi
 city="$(bf_city_dir)" || exit 2
+if [ "${1:-}" = verify ]; then
+  . "$dir/../../lib/rig-dir.sh"
+  shift
+  exec ruby --disable-gems "$dir/verify.rb" "$city" "$(bf_site_rigs "$city")" "$BF_JSON" "$@"
+fi
 BF_ORDER_KIND=qa exec ruby --disable-gems "$dir/../order/manage.rb" "$city/orders" "$BF_JSON" "$@"

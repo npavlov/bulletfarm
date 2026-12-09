@@ -716,6 +716,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/qa-orders/{name}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dry run of an AI Manual QA automation, saved or given as unsaved settings: which open changes its next check would start QA on, and why it would skip the rest. Starts nothing, records nothing, writes nothing to the forge and spends no tokens. */
+        post: operations["verifyQaOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/qa-orders/{name}/runs": {
         parameters: {
             query?: never;
@@ -2131,6 +2150,46 @@ export interface components {
             lastOutcome?: components["schemas"]["AutomationOutcome"];
             /** @description The run (bead id) of that most recent run. */
             lastRunId?: string;
+        };
+        QaOrderVerifyRequest: {
+            /** @description Unsaved settings to assess under this name, before they are saved. Left out, the saved automation is assessed. The saved automation's observations count only while it watches the same repository. */
+            settings?: components["schemas"]["QaOrderSettings"];
+        };
+        QaOrderVerifyResult: {
+            order: string;
+            /** @description Whether the automation is on. A disabled one is assessed as if it were enabled; it starts nothing until enabled. */
+            enabled: boolean;
+            forge: string;
+            host: string;
+            repository: string;
+            /** @description The rig QA would run in. */
+            rig: string;
+            /** @description No observation is recorded yet: the next check only records which changes are drafts. */
+            firstCheck: boolean;
+            /** @description One sentence for a person. */
+            message: string;
+            changes: components["schemas"]["QaVerifyChange"][];
+        };
+        QaVerifyChange: {
+            number: number;
+            title: string;
+            url: string;
+            headSha: string;
+            draft: boolean;
+            /**
+             * @description start: the next check would start AI Manual QA for this change; skip: it would not.
+             * @enum {string}
+             */
+            decision: "start" | "skip";
+            /**
+             * @description Why. ready_after_draft: an observed draft became ready (start). draft: still a draft. not_seen_as_draft: ready when first seen. no_transition: ready at the last check too. already_started: QA already started for this change at this revision. no_source_feature or ambiguous_source_feature: no single finished feature was published at this change and revision. invalid_change: the forge returned it incompletely.
+             * @enum {string}
+             */
+            cause: "ready_after_draft" | "draft" | "not_seen_as_draft" | "no_transition" | "already_started" | "no_source_feature" | "ambiguous_source_feature" | "invalid_change";
+            /** @description The cause as one sentence for a person. */
+            detail: string;
+            /** @description The finished feature run QA would test, when decision is start. */
+            sourceRunId?: string;
         };
         /**
          * @description How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
@@ -3800,6 +3859,42 @@ export interface operations {
                 };
             };
             /** @description The automation name is invalid or it does not exist. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    verifyQaOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QaOrderVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Every open change in the watched repository with the decision the next check would take. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QaOrderVerifyResult"];
+                };
+            };
+            /** @description The automation name or settings are invalid, it does not exist, or its rig is not bound. */
             400: {
                 headers: {
                     [name: string]: unknown;
