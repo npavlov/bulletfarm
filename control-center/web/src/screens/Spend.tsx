@@ -81,7 +81,7 @@ export function Spend({ query = "" }: { query?: string }) {
   return <Stack>
     {usage.error && !usage.data && <Banner tone="bad" detail={usage.error.detail}
       action={<Button size="sm" onClick={usage.refresh}>Retry</Button>}>{usage.error.message}</Banner>}
-    {usage.data && <Totals rows={usage.data} scope={effort ? `${period.words} · ${efforts.find(e => e.value === effort)?.label} effort` : period.words} />}
+    {usage.data && <Totals rows={usage.data} scope={effort ? `${period.words} · ${effort === "unrecorded" ? "effort not recorded" : `${effort} effort`}` : period.words} />}
     {usage.data && by !== "run" && usage.data.length > 0 && <Panel>{chartFor(usage.data, title, by)}</Panel>}
     {(usage.data || !usage.error) && <DataTable label={`Spend by ${title}`} density="compact" loading={!usage.data} rows={rows} columns={columns}
       empty={period.range === "all" && !effort ? "No measured usage yet. Spend appears once an agent's responses are recorded."

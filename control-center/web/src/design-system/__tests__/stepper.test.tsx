@@ -56,6 +56,11 @@ describe("Stepper", () => {
     expect(summarizeSteps([{ id: "a", label: "Test", state: "blocked", detail: "unit api failed" }])).toBe(
       "Test unit api failed · blocked",
     );
+    // A detail that starts with the stage's own name does not repeat it.
+    expect(summarizeSteps([{ id: "i", label: "Integrate", state: "failed", detail: "integrate failed after 3 of 3 attempts" }])).toBe(
+      "Integrate failed after 3 of 3 attempts · failed",
+    );
+    expect(summarizeSteps([{ id: "t", label: "Test", state: "current", detail: "tester running" }])).toBe("Test tester running");
   });
 
   it("has no aria-current when nothing is in progress", () => {

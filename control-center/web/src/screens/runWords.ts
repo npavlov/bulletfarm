@@ -21,7 +21,7 @@ export const kindWords: Record<RunKind, string> = {
 
 /** The lifecycle position of a run, as the panel names it. */
 export type RunPhase =
-  | "preparing" | "awaiting_answers" | "planning" | "design_review" | "awaiting_approval" | "approved"
+  | "preparing" | "clarifying" | "awaiting_answers" | "planning" | "design_review" | "awaiting_approval" | "approved"
   | "implementing" | "testing" | "integrating" | "gate_decision" | "step_failed" | "blocked" | "queued"
   | "qa_running" | "reviewing_change" | "harvested" | "finished" | "aborted" | "failed" | "cancelled"
   | "skipped" | "open" | "unknown";
@@ -37,6 +37,7 @@ interface PhaseWord {
 
 export const phaseWords: Record<RunPhase, PhaseWord> = {
   preparing: { word: "Preparing", tone: "wait" },
+  clarifying: { word: "Clarifying", tone: "wait" },
   awaiting_answers: { word: "Awaiting answers", tone: "wait", needsYou: true },
   planning: { word: "Planning", tone: "wait" },
   design_review: { word: "Design review", tone: "wait" },
@@ -127,6 +128,12 @@ export function runPhase(run: Run, detail?: Detail): RunPhase {
   if (kind === "feature") {
     const raw = key(detail?.phase) || step;
     let phase = featurePhase(raw, closed);
+    // The recorded phase moves on at dispatch (a direct run says implementing), while
+    // the run's stages show the Architect or Solo still deciding on clarifying questions.
+    if (!closed && (["open", "planning", "implementing"] as RunPhase[]).includes(phase)
+      && (detail?.stages ?? run.stages)?.find(stage => stage.id === "questions")?.state === "current") {
+      phase = "clarifying";
+    }
     if (closed && !phaseWords[phase].finished) phase = "finished";
     if (phase === "finished" && (detail?.proposalUrl || run.publishedHead)) return "harvested";
     return phase;
@@ -196,6 +203,7 @@ export function waitingOwner(run: Run, phase: RunPhase, flow = run.flow): string
     case "blocked": return "You: resolve the block";
     case "preparing": return run.kind === "qa" ? "Preview and QA setup" : "Worktree setup";
     case "planning": return "Architect";
+    case "clarifying": return flow === "direct" ? "Solo: clarifying questions" : "Architect: clarifying questions";
     case "design_review": return "Design reviewer";
     case "approved": return "Gas City: starting the crew";
     case "implementing": return (flow === "direct" ? "Solo" : "Hands") + units;
@@ -249,7 +257,7 @@ export function failedGate(detail: Detail | undefined): Gate | undefined {
     ?? [...gates].reverse().find(gate => gate.step === failure.step && (gate.unit ?? "") === (failure.unit ?? "") && gate.outcome !== "pass");
 }
 
-const agentPhases: readonly RunPhase[] = ["planning", "design_review", "implementing", "testing", "integrating"];
+const agentPhases: readonly RunPhase[] = ["clarifying", "planning", "design_review", "implementing", "testing", "integrating"];
 
 /**
  * The gate that stopped and waits for the operator to retry or skip it: the
@@ -351,6 +359,10 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
     case "preparing":
       if (next?.resume) return notStarted(next.resume);
       return auto("Gas City", run.kind === "qa" ? "The isolated preview and the QA workflow are being prepared." : "The run's worktree is being prepared.");
+    case "clarifying":
+      return flow === "direct"
+        ? auto("Solo", "Solo is checking whether the spec needs clarifying questions before implementing it.")
+        : auto("Architect", "The Architect is checking whether the spec needs clarifying questions before writing the design.");
     case "planning":
       return auto("Architect", "The Architect is writing the design.");
     case "design_review":

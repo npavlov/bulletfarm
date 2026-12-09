@@ -52,6 +52,41 @@ func forgeReason(line string) (string, bool) {
 	return "the forge has nothing at " + m[1], true
 }
 
+var (
+	changeNumber = regexp.MustCompile(`^[1-9][0-9]*$`)
+	// The change URLs `bulletfarm review URL` accepts (commands/review/manual.rb).
+	githubPull  = regexp.MustCompile(`^/[^/]+/[^/]+/pull/[1-9][0-9]*/?$`)
+	gitlabMerge = regexp.MustCompile(`^/.+/-/merge_requests/[1-9][0-9]*/?$`)
+	issuePath   = regexp.MustCompile(`/(?:-/)?issues(?:/|$)`)
+)
+
+// reviewWording turns the review verb's refusals, which use the CLI's word
+// "order", into the panel's and MCP's word "automation".
+var reviewWording = strings.NewReplacer(
+	"no order watches this repository", "no Code Review automation watches this repository: create one in Automations, or choose an automation and enter the change number",
+	"no review orders in this city", "no Code Review automations in this city: create one in Automations first",
+	"a change number requires --order NAME", "a change number needs an automation: choose one, or paste the change's full URL",
+	"expected a review order name", "invalid automation name",
+	"unknown order ", "no automation named ",
+	"expected a GitHub pull request or GitLab merge request URL", "the URL is not a pull or merge request: paste a GitHub pull request URL (…/pull/N) or a GitLab merge request URL (…/-/merge_requests/N)",
+)
+
+// changeURLProblem says why a pasted change is not a URL the review verb
+// accepts, or "" when it is one. The verb checks again; this answers before gc runs.
+func changeURLProblem(change string) string {
+	u, err := url.Parse(change)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return "enter a change number, or paste the pull or merge request's full http(s) URL"
+	}
+	if githubPull.MatchString(u.Path) || gitlabMerge.MatchString(u.Path) {
+		return ""
+	}
+	if issuePath.MatchString(u.Path) {
+		return "the URL names an issue, not a pull or merge request: paste a GitHub pull request URL (…/pull/N) or a GitLab merge request URL (…/-/merge_requests/N)"
+	}
+	return "the URL is not a pull or merge request: paste a GitHub pull request URL (…/pull/N) or a GitLab merge request URL (…/-/merge_requests/N)"
+}
+
 func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchRequest) (apigen.ReviewDispatchResult, error) {
 	var result apigen.ReviewDispatchResult
 	if in.Settings != nil {
@@ -63,12 +98,20 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 			return result, rejected(ErrReviewTarget, "choose a forge and repository")
 		}
 	} else if in.Change == "" && (!in.DryRun || in.Order == "" || in.Force) || strings.HasPrefix(in.Change, "-") {
-		return result, rejected(ErrReviewTarget, "choose a change or preview a named order")
+		return result, rejected(ErrReviewTarget, "choose a change, or preview a named automation")
+	}
+	in.Change = strings.TrimSpace(in.Change)
+	if number := strings.TrimPrefix(in.Change, "#"); changeNumber.MatchString(number) {
+		in.Change = number // "#12" is change 12, as the panel accepts it
+	} else if in.Change != "" {
+		if reason := changeURLProblem(in.Change); reason != "" {
+			return result, rejected(ErrReviewTarget, reason)
+		}
 	}
 	args := []string{"bulletfarm", "review"}
 	if in.Order != "" {
 		if !reviewName.MatchString(in.Order) {
-			return result, rejected(ErrReviewTarget, "invalid order name")
+			return result, rejected(ErrReviewTarget, "invalid automation name")
 		}
 		args = append(args, "--order", in.Order)
 	}
@@ -97,7 +140,12 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 		lead = "Could not preview the review"
 	}
 	if errors.As(err, &exit) && exit.ExitCode == 2 {
-		return result, refused(ErrReviewTarget, lead, op, exit)
+		problem := refused(ErrReviewTarget, lead, op, exit)
+		if action, ok := problem.(*ActionError); ok {
+			// The CLI says "order"; the panel and MCP say "automation". Detail keeps the verb's own words.
+			action.Message = reviewWording.Replace(action.Message)
+		}
+		return result, problem
 	}
 	// The sweep stops on a forge failure: a change or repository the forge
 	// does not have is the operator's target; anything else is the forge's.

@@ -57,6 +57,9 @@ func Handler(o Options) http.Handler {
 	mux := http.NewServeMux()
 	api := &api{budgetChanged: o.BudgetChanged, source: o.Source, store: o.Store, network: o.Network, logPath: o.LogPath, pairings: o.Pairings, devices: o.Devices, sessions: &auth.Sessions{},
 		terminals: &terminalGrants{}, attach: o.Terminal, readiness: newReadinessTracker(), rig: o.Rig}
+	if o.Source != nil {
+		api.rigs = newRigListCache(o.Source.ListRigs)
+	}
 	if api.attach == nil {
 		api.attach = attachTmux
 	}

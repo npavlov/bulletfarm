@@ -342,6 +342,7 @@ function VerbChecks() {
         </Text>}
         <KeyValue items={data.sources.map(source => ({ label: source.label, value: <SourceState source={source} /> }))} />
         <DataTable<VerbCheck> label="Doctor and preflight checks" density="compact" rows={rows}
+          defaultSort={{ key: "ok", direction: "ascending" }}
           empty={data.checkedAt ? "No checks were reported." : "No checks yet."}
           columns={[
             { key: "source", label: "Source", sortable: true },
@@ -350,8 +351,8 @@ function VerbChecks() {
               const word = checkWord(row.ok);
               return <Pill tone={word.tone}>{word.word}</Pill>;
             } },
-            { key: "detail", label: "Message" },
-            { key: "fix", label: "Suggested fix", hideBelow: "narrow", render: row => row.fix || (row.ok ? "—" : "Stated in the message.") },
+            { key: "detail", label: "Message", wrap: true },
+            { key: "fix", label: "Suggested fix", wrap: true, hideBelow: "narrow", render: row => row.fix || (row.ok ? "—" : "Stated in the message.") },
           ]} />
       </>}
     </Stack>

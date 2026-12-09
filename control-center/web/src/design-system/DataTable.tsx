@@ -19,6 +19,12 @@ export interface DataTableColumn<R> {
   hideBelow?: "narrow";
   /** Cell alignment. Default: start, or end for numeric columns. */
   align?: "start" | "end";
+  /**
+   * Prose that wraps: a message or a suggested fix. The column takes the width the
+   * other (single-line) columns leave, at least `--bf-column-sm`, at most `--bf-measure`,
+   * so a long message cannot push the columns after it out of view.
+   */
+  wrap?: boolean;
 }
 
 export type DataTableSort = { key: string; direction: "ascending" | "descending" } | null;
@@ -139,6 +145,7 @@ export function DataTable<R extends { id: string }>({
                   data-numeric={column.numeric || undefined}
                   data-align={column.align}
                   data-hide={column.hideBelow}
+                  data-wrap={column.wrap || undefined}
                   aria-sort={column.sortable ? (sorted ?? "none") : undefined}
                 >
                   {column.sortable ? (
@@ -194,6 +201,7 @@ export function DataTable<R extends { id: string }>({
                     data-numeric={column.numeric || undefined}
                     data-align={column.align}
                     data-hide={column.hideBelow}
+                    data-wrap={column.wrap || undefined}
                   >
                     {column.render ? column.render(row) : (field(row, column.key) as ReactNode)}
                   </td>

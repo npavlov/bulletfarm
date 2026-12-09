@@ -96,7 +96,8 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
   const manual = useRef(false);
   const loadedUrl = useRef(url);
   const wanted = events?.join(",") ?? "";
-  const pushed = useStreamState(Boolean(url && wanted)) === "live";
+  const stream = useStreamState(Boolean(url && wanted));
+  const pushed = stream === "live";
   const every = interval > 0 && pushed ? Math.max(interval, pushedInterval) : interval;
 
   // Another resource: forget the old one's data rather than show it under the new address.
@@ -153,6 +154,19 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
       document.removeEventListener("visibilitychange", visible);
     };
   }, [url, failure, revision]);
+
+  // The stream dropping or coming back is news about the control center
+  // itself: read at once, so Freshness turns Stale when it stops and Live
+  // when it is back, instead of at the next (slow, while live) poll.
+  const streamWas = useRef({ live: stream === "live", lost: false });
+  useEffect(() => {
+    const was = streamWas.current;
+    let news = false;
+    if (stream === "down" && was.live) { news = true; was.lost = true; }
+    if (stream === "live" && was.lost) { news = true; was.lost = false; }
+    was.live = stream === "live";
+    if (news && url) readVisible.current?.();
+  }, [url, stream]);
 
   useEffect(() => {
     if (!url || every <= 0) return;

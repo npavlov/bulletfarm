@@ -210,6 +210,33 @@ func TestGetRunOrdersAttemptLogRetriesAfterTheirFirstAttempt(t *testing.T) {
 	}
 }
 
+// An attempt known only from its step's attempt log takes the time its own
+// work closed, when that iteration bead is still there: its check ran then.
+func TestGetRunTimesAttemptLogRetriesFromTheirIteration(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))
+	f.Set("bulletfarm design bf-run-1 --json", `{"run_id":"bf-run-1","phase":"blocked","plan_generation":1}`)
+	const prefix = "bd list --all --include-ephemeral --include-gates --limit 0 --json "
+	f.Set(prefix+"--id bf-run-1", `[{"id":"bf-run-1","metadata":{"bf.flow":"full","bf.mode":"automatic","bf.phase":"blocked","bf.review_workflow":"review-1"}}]`)
+	f.Set(prefix+"--metadata-field bf.run_id=bf-run-1", "[]")
+	f.Set(prefix+"--metadata-field gc.root_bead_id=review-1", `[
+		{"id":"review-step","status":"closed","created_at":"2026-12-08T12:59:14Z","closed_at":"2026-12-08T13:20:00Z","metadata":{"gc.kind":"ralph","gc.step_id":"review","gc.attempt_log":"[{\"attempt\":\"1\",\"outcome\":\"fail\"},{\"attempt\":\"2\",\"outcome\":\"pass\"}]"}},
+		{"id":"review-it-1","status":"closed","created_at":"2026-12-08T13:00:00Z","closed_at":"2026-12-08T13:08:00Z","metadata":{"gc.step_id":"review","gc.logical_bead_id":"review-step","gc.attempt":"1"}}
+	]`)
+	d, err := (&Client{Runner: f}).GetRun(context.Background(), "bf-run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, g := range d.Gates {
+		got = append(got, fmt.Sprintf("%s/%d@%s", g.Step, g.Attempt, g.RecordedAt))
+	}
+	want := []string{"review/1@2026-12-08T13:08:00Z", "review/2@2026-12-08T13:20:00Z"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("attempt times:\n got %q\nwant %q", got, want)
+	}
+}
+
 func TestGetRunIncludesDesignReviewGates(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set("convoy status bf-run-1 --json", fixture(t, "convoy_status.json"))

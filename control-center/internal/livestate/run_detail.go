@@ -252,6 +252,14 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 	}
 	for root, unit := range roots {
 		steps := stepsOf[root]
+		// When each attempt's own work closed, by logical step and attempt: the
+		// check runs then, so it times an attempt whose check bead was reaped.
+		attemptClosed := map[string]string{}
+		for _, row := range steps {
+			if logical := row.Meta["gc.logical_bead_id"]; logical != "" && row.Meta["gc.kind"] == "" && row.Closed != "" {
+				attemptClosed[logical+"/"+row.Meta["gc.attempt"]] = row.Closed
+			}
+		}
 		for _, row := range steps {
 			m := row.Meta
 			if current[root] && failedControl(row) {
@@ -288,7 +296,7 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 					}
 					key := fmt.Sprintf("%s/%s/%d", root, m["gc.step_id"], n)
 					if _, exists := gates[key]; !exists {
-						at := ""
+						at := attemptClosed[row.ID+"/"+entry.Attempt]
 						if i == len(log)-1 && row.Status == "closed" {
 							at = row.Closed
 						}

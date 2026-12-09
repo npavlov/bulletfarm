@@ -95,9 +95,10 @@ Each open run in the Runs list shows its lifecycle stages in a compact strip.
 `listRuns` carries them in `stages`, derived from the same recorded facts as
 the run detail, so the list and the detail show the same stage states.
 
-In the run panel, abort, rework and gate skips require explicit confirmation;
-a skip also requires a reason. Retrying the currently eligible gate attempt is
-non-destructive and runs directly. Draft PR/MR links open the recorded HTTP(S)
+In the run panel, abort, rework, gate retries and gate skips require explicit
+confirmation; a skip also requires a reason. Retrying the currently eligible
+gate attempt destroys nothing, but the check runs again and may re-engage the
+step's agent, which spends tokens, so the panel confirms it too. Draft PR/MR links open the recorded HTTP(S)
 change, not a repository URL inferred by the panel. The CLI and MCP expose the
 same run, iteration and reason fields without browser confirmations.
 

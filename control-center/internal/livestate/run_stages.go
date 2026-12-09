@@ -290,7 +290,13 @@ func fullStages(detail *apigen.RunDetail, root runBead, related []runBead) []api
 	}
 	plan.stages = []apigen.RunStage{questions, design, review, approval, implement, test, integrate,
 		draftStage(meta, plan.at == fullFinished, root.Closed)}
-	return plan.resolve()
+	stages := plan.resolve()
+	// Dispatch records plan generation 1 before the Architect writes anything:
+	// a design not started yet has no revision to name.
+	if stages[fullDesign].State == stagePending {
+		stages[fullDesign].Detail = ""
+	}
+	return stages
 }
 
 // inferFullPosition places a stopped full-flow run at the last stage its

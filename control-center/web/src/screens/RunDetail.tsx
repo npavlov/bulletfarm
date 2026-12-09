@@ -26,7 +26,7 @@ import { usePageTitle, useCloseOnViewChange } from "./pageTitle";
 import { isNotFound, runPath } from "./runApi";
 import { runEvents } from "./runFeed";
 import { runsListHref } from "./runPreferences";
-import { askerWord, hasQuestions, useRunQuestions } from "./runQuestionsData";
+import { askerWord, hasQuestions, stagesAskedQuestions, useRunQuestions } from "./runQuestionsData";
 import {
   failedGate, flowWord, kindWords, modeWord, nextStep, phaseWord, runPhase, runTitle, shortSha, type RunKind, type RunPhase,
 } from "./runWords";
@@ -138,10 +138,12 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   const tabHref = (tab: RunTab) => tab === "progress" ? base : `${base}/${tab}`;
   const listHref = runsListHref();
 
+  // The tabs show with the detail; until the questions are read, its stages say whether there are any.
   const known = Boolean(detail) && (!feature || questions.settled);
   const waitingQuestions = questions.data?.state === "waiting" ? questions.data.questions.length : 0;
-  const tabs: TabItem<RunTab>[] = known && detail
-    ? tabsFor(detail, hasQuestions(questions.data), waitingQuestions)
+  const asked = questions.settled ? hasQuestions(questions.data) : stagesAskedQuestions(detail?.stages);
+  const tabs: TabItem<RunTab>[] = detail
+    ? tabsFor(detail, asked, waitingQuestions)
     : [{ id: "progress", label: tabLabels.progress }];
   const requested = (view || "progress") as RunTab;
   const current: RunTab = tabs.some(tab => tab.id === requested) ? requested : known ? "progress" : requested;
@@ -235,7 +237,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   const done = () => { refresh(); questions.reload(); };
   let content: ReactNode = null;
   if (!detail) content = error ? null : <Loader label="Reading run" />;
-  else if (!known && current !== "progress") content = <Loader label="Reading run" />;
+  else if (!known && (current === "questions" || !tabs.some(tab => tab.id === current))) content = <Loader label="Reading run" />;
   else if (current === "progress") content = <RunProgress detail={detail} tokensHref={kind !== "legacy" ? tabHref("tokens") : undefined} />;
   else if (current === "questions") content = <RunQuestions run={id} questions={questions.data} onAnswered={result => { questions.setData(result); refresh(); }} />;
   else if (current === "design") content = <RunDesign key={id} run={id} title={title} onChanged={refresh} />;
@@ -243,7 +245,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   else if (current === "changes") content = <RunChanges key={id} run={id} />;
   else if (current === "results") content = <QAResults detail={detail} />;
   else if (current === "findings") content = <ReviewFindings key={id} detail={detail} />;
-  else if (current === "tokens") content = <RunTokens run={id} detail={detail} />;
+  else if (current === "tokens") content = <RunTokens run={id} detail={detail} pageProblem={Boolean(error)} />;
   else if (current === "environment") content = <RunEnvironment key={id} run={id} title={title} />;
   else if (current === "qa") content = <ManualQA key={id} run={id} title={title} onRework={refresh} />;
   else if (current === "feedback") content = <ReviewFeedback key={id} run={id} title={title} onStarted={refresh} />;

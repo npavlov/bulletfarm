@@ -50,7 +50,9 @@ it("breaks spend down by reasoning effort and limits it to one effort through th
   expect(window.location.hash).toBe("#/guzzoline/spend?by=effort&effort=unrecorded");
   view.rerender(<Spend query="by=model&effort=high" />);
   expect(await screen.findByText("All recorded · high effort")).toBeVisible();
-  expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/v1/usage?group=effort", "/api/v1/usage?group=model&effort=high"]);
+  view.rerender(<Spend query="by=model&effort=unrecorded" />);
+  expect(await screen.findByText("All recorded · effort not recorded")).toBeVisible();
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/v1/usage?group=effort", "/api/v1/usage?group=model&effort=high", "/api/v1/usage?group=model&effort=unrecorded"]);
 });
 
 it("shows one run's units with a back link to the run breakdown", async () => {

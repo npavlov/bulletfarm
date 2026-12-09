@@ -18,10 +18,16 @@ type Device = components["schemas"]["PairedDevice"];
 function PairDialog({ onClose }: { onClose: () => void }) {
   const network = useResource<components["schemas"]["NetworkSettings"]>(networkUrl, { interval: 0, failure: "Could not read the network settings." });
   const localOnly = Boolean(network.data) && network.data?.currentListen !== lanListen;
+  // Access has no LAN switch while a startup option sets the address; a saved LAN setting only needs a restart.
+  const howToOpen = network.data?.startupOverride
+    ? "A startup option (-listen) sets the address, so Access settings cannot change it. Restart the control center with -listen city to use the Access setting, then allow LAN access there."
+    : network.data?.nextListen === lanListen
+      ? "LAN access is saved for the next start: restart the control center first."
+      : "Allow LAN access and restart the control center first.";
   return <Dialog open title="Pair a device" onClose={onClose}>
     <Stack>
       {localOnly ? <Banner tone="wait" action={<Button size="sm" href="#/settings/access" onClick={onClose}>Open Access settings</Button>}>
-        The panel listens on this machine only, so other devices cannot open a pairing link. Allow LAN access and restart the control center first.
+        The panel listens on this machine only, so other devices cannot open a pairing link. {howToOpen}
       </Banner> : network.data || network.error ? <>
         <Text variant="muted">Open the link or scan the code on the other device before it expires. The device is listed here once it pairs.</Text>
         <Pairing />

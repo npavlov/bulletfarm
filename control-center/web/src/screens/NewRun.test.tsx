@@ -246,19 +246,19 @@ it("dispatches one-off Code Review through an existing order without creating an
 
   await chooseType("Code Review");
   await user.selectOptions(await screen.findByRole("combobox", { name: /Automation/ }), "review-widgets");
-  await user.type(screen.getByRole("textbox", { name: /Pull or merge request/ }), "https://example.invalid/pull/7");
+  await user.type(screen.getByRole("textbox", { name: /Pull or merge request/ }), "https://github.com/example/widgets/pull/7");
   expect(request.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
   await user.click(screen.getByRole("button", { name: "Review run" }));
   await user.click(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByRole("combobox", { name: /Automation/ })).toHaveValue("review-widgets");
-  expect(screen.getByRole("textbox", { name: /Pull or merge request/ })).toHaveValue("https://example.invalid/pull/7");
+  expect(screen.getByRole("textbox", { name: /Pull or merge request/ })).toHaveValue("https://github.com/example/widgets/pull/7");
   await user.click(screen.getByRole("button", { name: "Review run" }));
   await user.click(screen.getByRole("button", { name: "Start review" }));
 
   const posts = request.mock.calls.filter(([, init]) => init?.method === "POST");
   expect(posts).toHaveLength(1);
   expect(posts[0]?.[0]).toBe("/api/v1/reviews/dispatch");
-  expect(JSON.parse(String(posts[0]?.[1]?.body))).toEqual({ order: "review-widgets", change: "https://example.invalid/pull/7", dryRun: false });
+  expect(JSON.parse(String(posts[0]?.[1]?.body))).toEqual({ order: "review-widgets", change: "https://github.com/example/widgets/pull/7", dryRun: false });
   expect(started).toHaveBeenCalledWith("review-new");
 });
 
@@ -354,6 +354,43 @@ it("checks the change before dispatch: a number needs an automation, a pasted UR
   await user.type(change, "https://github.com/example-org/widgets/pull/12");
   expect(automation).toHaveAccessibleDescription("review-widgets watches this repository and reviews it.");
   expect(screen.getByRole("button", { name: "Review run" })).toBeEnabled();
+});
+
+it("refuses an issue URL and an unwatched repository at the details step, in the panel's words", async () => {
+  const user = userEvent.setup();
+  const request = vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST" ? Response.json({}, { status: 500 }) : Response.json({ orders: [
+    { name: "review-widgets", host: "github.com", forge: "github", repository: "example-org/widgets", enabled: true },
+  ] }));
+  stubFetch(request);
+  render(<NewRun onClose={() => undefined} onStarted={() => undefined} />);
+  await chooseType("Code Review");
+  const automation = await screen.findByRole("combobox", { name: /Automation/ });
+  const change = screen.getByRole("textbox", { name: /Pull or merge request/ });
+  const reviewRun = () => screen.getByRole("button", { name: "Review run" });
+
+  await user.type(change, "https://github.com/example-org/widgets/issues/7");
+  expect(change).toHaveAccessibleDescription(/^This URL names an issue, not a pull or merge request\./);
+  expect(reviewRun()).toBeDisabled();
+
+  await user.clear(change);
+  await user.type(change, "https://github.com/other-org/thing/pull/3");
+  expect(change).toHaveAccessibleDescription(/^No Code Review automation watches other-org\/thing on github\.com\./);
+  expect(reviewRun()).toBeDisabled();
+
+  await user.clear(change);
+  await user.type(change, "https://gitlab.example.org/group/app/-/merge_requests/4");
+  expect(change).toHaveAccessibleDescription(/^No Code Review automation watches group\/app on gitlab\.example\.org\./);
+  expect(reviewRun()).toBeDisabled();
+
+  await user.selectOptions(automation, "review-widgets");
+  expect(change).toHaveAccessibleDescription(/^review-widgets watches example-org\/widgets, not group\/app\./);
+  expect(reviewRun()).toBeDisabled();
+
+  await user.clear(change);
+  await user.type(change, "https://github.com/example-org/widgets/pull/7");
+  expect(reviewRun()).toBeEnabled();
+  expect(document.body).not.toHaveTextContent(/\border\b/);
+  expect(request.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
 });
 
 it("reviews a pasted pull request URL without choosing an automation, as `bulletfarm review URL` does", async () => {

@@ -64,7 +64,7 @@ func TestFullFlowStages(t *testing.T) {
 		{
 			name: "preparing with questions requested",
 			meta: with(manual, "bf.phase", "preparing"),
-			want: "questions=current(preparing) design=pending(revision 1) design_review=pending approval=pending implement=pending test=pending integrate=pending draft=pending",
+			want: "questions=current(preparing) design=pending design_review=pending approval=pending implement=pending test=pending integrate=pending draft=pending",
 		},
 		{
 			name: "automatic queuing skips questions and approval",
@@ -74,12 +74,12 @@ func TestFullFlowStages(t *testing.T) {
 		{
 			name: "architect checks the spec before questions are recorded",
 			meta: with(manual, "bf.phase", "planning"),
-			want: "questions=current design=pending(revision 1) design_review=pending approval=pending implement=pending test=pending integrate=pending draft=pending",
+			want: "questions=current design=pending design_review=pending approval=pending implement=pending test=pending integrate=pending draft=pending",
 		},
 		{
 			name: "questions wait for the operator",
 			meta: with(manual, "bf.phase", "awaiting_answers", "bf.questions_state", "waiting", "bf.questions_count", "3"),
-			want: "questions=waiting(3 asked) design=pending(revision 1) design_review=pending approval=pending implement=pending test=pending integrate=pending draft=pending",
+			want: "questions=waiting(3 asked) design=pending design_review=pending approval=pending implement=pending test=pending integrate=pending draft=pending",
 		},
 		{
 			name: "answered questions resume planning",

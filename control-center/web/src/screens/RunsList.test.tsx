@@ -257,9 +257,13 @@ it("names Solo for a direct run and a failed step for a run whose workflow step 
     run("direct-one", { flow: "direct", nextAction: step("Implementing", 1) }),
     run("full-one", { flow: "full", nextAction: step("Implementing", 2), progress: { closed: 1, total: 2 } }),
     run("failed-one", { flow: "full", nextAction: { ...step("Integrate failed", 3), state: "blocked", failure } }),
+    // Dispatch records a direct run as implementing while Solo still decides on clarifying questions.
+    run("direct-asking", { flow: "direct", nextAction: step("Implementing", 1), stages: [
+      { id: "questions", label: "Questions", state: "current" }, { id: "implement", label: "Implement", state: "pending" },
+    ] }),
   ] })));
   renderWithToasts(<Harness />);
-  await user.click(await screen.findByRole("tab", { name: "Active 3" }));
+  await user.click(await screen.findByRole("tab", { name: "Active 4" }));
   const rows = within(screen.getByRole("table", { name: "Active runs" })).getAllByRole("row").slice(1) as HTMLElement[];
   const byName = (name: string) => rows.find(row => within(row).queryByRole("link", { name })) as HTMLElement;
   expect(within(byName("direct-one")).getByText("Solo")).toBeVisible();
@@ -267,6 +271,9 @@ it("names Solo for a direct run and a failed step for a run whose workflow step 
   expect(within(byName("failed-one")).getByText("Step failed")).toHaveAttribute("data-tone", "bad");
   expect(within(byName("failed-one")).getByText("You: fix the failed step")).toBeVisible();
   expect(within(byName("failed-one")).queryByText("Implementing")).toBeNull();
+  expect(within(byName("direct-asking")).getByText("Clarifying")).toHaveAttribute("data-tone", "wait");
+  expect(within(byName("direct-asking")).getByText("Solo: clarifying questions")).toBeVisible();
+  expect(within(byName("direct-asking")).queryByText("Implementing")).toBeNull();
 });
 
 it("counts a run whose gate waits for the operator under Needs you, as its detail does", async () => {

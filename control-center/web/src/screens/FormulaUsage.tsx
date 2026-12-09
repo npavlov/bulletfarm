@@ -43,7 +43,13 @@ export function FormulaUsage() {
         runs.set(execution.runId, run);
       }
     }
-    return [...runs].map(([runId, run]) => ({ value: runId, label: `${executionWord(run.title, runId)} · ${run.formulas.join(", ")}` }));
+    // Two runs of the same spec share a title: their run ids tell them apart.
+    const words = [...runs].map(([runId, run]) => executionWord(run.title, runId));
+    return [...runs].map(([runId, run], i) => {
+      const word = words[i] ?? runId;
+      const shared = word !== runId && words.filter(other => other === word).length > 1;
+      return { value: runId, label: `${word}${shared ? ` (${runId})` : ""} · ${run.formulas.join(", ")}` };
+    });
   }, [known?.formulas]);
   const data = report.data;
   const execution = selected && data?.execution?.runId === selected ? data.execution : undefined;

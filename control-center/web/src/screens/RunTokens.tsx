@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { components } from "../api/schema";
-import { Banner, Button, DataTable, Grid, Link, Panel, Skeleton, Stack, Stat } from "../design-system";
+import { problem, type Problem } from "../api/client";
+import { Banner, Button, DataTable, Grid, Link, Panel, Skeleton, Stack, Stat, Text } from "../design-system";
 import { runRequest } from "./runApi";
 import { overheadLabel, usageGroupId } from "./format";
 import { formatCost, formatTokens, humanize } from "./runWords";
@@ -12,22 +13,27 @@ type Grouping = "role" | "model" | "effort" | "unit";
 const titles: Record<Grouping, string> = { role: "By role", model: "By model", effort: "By reasoning effort", unit: "By unit" };
 const columnTitles: Record<Grouping, string> = { role: "Role", model: "Model", effort: "Effort", unit: "Unit" };
 
-/** This run's measured tokens and cost, by role, model, reasoning effort and unit: the Tokens tab. Read when the tab opens. */
-export function RunTokens({ run, detail }: { run: string; detail: Detail }) {
+/**
+ * This run's measured tokens and cost, by role, model, reasoning effort and unit: the Tokens tab. Read when the tab opens.
+ * `pageProblem`: the run page already says the run could not be read. The tab then adds no banner of its own
+ * (one banner per page) and reads again once the page reads the run.
+ */
+export function RunTokens({ run, detail, pageProblem = false }: { run: string; detail: Detail; pageProblem?: boolean }) {
   const groupings: Grouping[] = detail.run.kind === "feature" ? ["role", "model", "effort", "unit"] : ["role", "model", "effort"];
   const [groups, setGroups] = useState<Partial<Record<Grouping, Group[]>>>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem>();
   const [revision, setRevision] = useState(0);
   const key = groupings.join(",");
   useEffect(() => {
     const controller = new AbortController();
-    setError("");
+    if (pageProblem) return;
+    setError(undefined);
     Promise.all(key.split(",").map(group => runRequest<Group[]>(`/api/v1/usage?group=${group}&run=${encodeURIComponent(run)}`, { signal: controller.signal })
       .then(rows => [group, rows] as const)))
       .then(entries => { if (!controller.signal.aborted) setGroups(Object.fromEntries(entries)); })
-      .catch((e: Error) => { if (!controller.signal.aborted && e.name !== "AbortError") setError(e.message); });
+      .catch((e: Error) => { if (!controller.signal.aborted && e.name !== "AbortError") setError(problem(e, "Could not read this run's token usage.")); });
     return () => controller.abort();
-  }, [run, key, revision]);
+  }, [run, key, revision, pageProblem]);
 
   const byRole = groups?.role ?? [];
   const measured = byRole.reduce((sum, group) => sum + group.tokens, 0);
@@ -37,7 +43,9 @@ export function RunTokens({ run, detail }: { run: string; detail: Detail }) {
   // Nothing recorded is missing telemetry, not zero spend: say so, as Progress › Details does.
   const unmeasured = detail.tokens == null && groups != null && byRole.length === 0;
   return <Stack>
-    {error && <Banner tone="bad" action={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry</Button>}>{error}</Banner>}
+    {error && !pageProblem && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry</Button>}>
+      {error.message}
+    </Banner>}
     <Panel title="Tokens">
       <Stack>
         <Grid min="sm">
@@ -48,10 +56,11 @@ export function RunTokens({ run, detail }: { run: string; detail: Detail }) {
             note={!priced ? "Some responses have no price yet." : undefined} />}
           {groups && !unmeasured && <Stat label="Unpriced responses" value={formatTokens(unpriced)} />}
         </Grid>
+        {pageProblem && !groups && <Text variant="muted">Token usage is read again once the control center answers.</Text>}
         <Link href="#/guzzoline" variant="standalone">Open Guzzoline for all spend</Link>
       </Stack>
     </Panel>
-    {!groups && !error && <Skeleton variant="table" label="Reading this run's token usage" rows={4} />}
+    {!groups && !error && !pageProblem && <Skeleton variant="table" label="Reading this run's token usage" rows={4} />}
     {groups && !unmeasured && groupings.map(grouping => <Panel key={grouping} title={titles[grouping]}>
       <DataTable label={`Tokens ${titles[grouping].toLowerCase()}`} density="compact"
         rows={(groups[grouping] ?? []).map(group => ({ ...group, id: usageGroupId(group) }))}

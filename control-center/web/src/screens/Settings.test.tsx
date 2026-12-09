@@ -85,6 +85,17 @@ it("pairs a device from the header and explains when the panel is local only", a
   expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
 });
 
+it("says to restart with -listen city when a startup option sets the address", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/devices" ? Response.json({ devices: [] })
+    : url === "/api/v1/network" ? Response.json({ ...local, startupOverride: true }) : Response.json({})));
+  render(<Settings tab="devices" />);
+  await user.click(await screen.findByRole("button", { name: "Pair a device" }));
+  const dialog = await screen.findByRole("dialog", { name: "Pair a device" });
+  expect(await within(dialog).findByText(/Restart the control center with -listen city/)).toBeVisible();
+  expect(within(dialog).queryByText(/Allow LAN access and restart/)).toBeNull();
+});
+
 it("makes a pairing code when the panel listens on the LAN", async () => {
   const invite = { code: "ABCD-EFGH", link: "http://192.0.2.20:7788/pair#ABCD-EFGH", expiresAt: new Date(Date.now() + 300_000).toISOString(),
     modules: [[true, false], [false, true]] };
