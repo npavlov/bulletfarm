@@ -48,6 +48,23 @@ export function healthWord(status: "ok" | "degraded" | "unavailable" | string): 
   return { word: "Unavailable", tone: "bad" };
 }
 
+/** A doctor or preflight run in Health › Readiness. */
+export function readinessWord(state: string): StateWord {
+  switch (state) {
+    case "ready": return { word: "Ready", tone: "ok" };
+    case "notReady": return { word: "Not ready", tone: "bad" };
+    case "running": return { word: "Running", tone: "wait" };
+    case "unavailable": return { word: "Could not run", tone: "bad" };
+    case "notRun": return { word: "Not run", tone: "idle" };
+    default: return { word: humanize(state) || "Unknown", tone: "idle" };
+  }
+}
+
+/** One doctor or preflight check. */
+export function checkWord(ok: boolean): StateWord {
+  return ok ? { word: "Passed", tone: "ok" } : { word: "Failed", tone: "bad" };
+}
+
 /** Token budgets. */
 export function budgetWord(status: string): StateWord {
   switch (status) {

@@ -162,6 +162,14 @@ reset`, `worktree list-stale` and `worktree clean-stale`; their MCP tools are
 `back_up_database`, `reset_derived_history`, `list_stale_worktrees` and
 `clean_stale_worktrees`.
 
+Health › Readiness runs `bulletfarm doctor --json` and `gc bulletfarm
+preflight --json` on demand (**Run checks**), never on a page read, and shows
+each check's result, message and suggested fix with the time it was taken.
+The control center keeps the last result in memory until the next run or a
+restart. The API is `GET`/`POST /api/v1/readiness`; the MCP tools are
+`get_readiness` and `run_readiness_checks`, which returns at once while
+preflight runs.
+
 ### Project profile
 
 `bulletfarm profile show|edit|verify|approve|discover` reviews the commands

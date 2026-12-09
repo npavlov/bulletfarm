@@ -53,7 +53,7 @@ A **tab** is a different view with different data or columns. A **filter** narro
 Notes on the choices:
 - **Guzzoline keeps Formulas as its own tab.** Spend-by-formula, per-agent attempts and handoff wait are a separate view required by AGENTS.md. Today they are stacked on top of Spend (`Guzzoline.tsx:18`).
 - **Settings uses Preferences, not Appearance.** The design system keeps one `ThemeToggle`, in the shell. Preferences holds the per-device default design approval (`RunSettings.tsx`) and a line pointing to the theme toggle.
-- **Health › Maintenance is a tab, not a destination.** This follows AGENTS.md: the old `#/settings/maintenance` bookmark opens `#/health/maintenance`. Readiness ships now with what the API already provides (gc and SQLite dependency checks, gc version against the pack floor). It gains doctor/preflight checks when gap #8's API lands.
+- **Health › Maintenance is a tab, not a destination.** This follows AGENTS.md: the old `#/settings/maintenance` bookmark opens `#/health/maintenance`. Readiness shows the service's own dependency checks (gc and SQLite, gc version against the pack floor) and the doctor and preflight checks, run on demand with Run checks.
 - **Automations › Schedule is read-only.** It lists every gc order in the city. An Owner column marks each row "Automation", linking to its rule, or "City" (pack maintenance). The default filter is Automations only.
 
 ### 1.3 URL scheme
@@ -310,7 +310,7 @@ Panel ARTIFACTS: DataTable area · location · files · size · growth (growth w
   - "Retention" panel: KeyValue of retention, sample and log rotation policies.
   - "Stale worktrees" panel: DataTable with run, branch, checkout and age; panel action "Clean stale worktrees" (danger, confirm).
   - "Derived history" panel: "Reset derived history" (danger, confirm).
-- **Readiness tab:** a DataTable of checks (Check · Result `Pill` · Detail · Fix). It starts with gc, SQLite and the gc version against `requires_gc`, and adds doctor/preflight rows when that API exists.
+- **Readiness tab:** a "Control center" panel with a DataTable of the service's checks (Check · Result `Pill` · Detail · Fix): gc, SQLite and the gc version against `requires_gc`. A "Doctor and preflight" panel with a Run checks action: each source's state, command and check time, then one DataTable (Source · Check · Result `Pill` · Message · Suggested fix). A run in progress is the one banner, with how many sources finished; the outcome is a toast.
 
 ### 3.5 Settings
 
