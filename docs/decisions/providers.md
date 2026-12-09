@@ -1,7 +1,8 @@
 # Providers, harnesses and model tiers
 
 Status: accepted. Verified against gc 1.5.1, bd 1.3.4, Claude Code 2.1.336 and
-Codex CLI 0.169.0.
+Codex CLI 0.169.0. Claude tier mapping revised 2026-12-09 (bf-gjb), model ids
+checked with Claude Code 2.1.340.
 
 ## Decision
 
@@ -23,6 +24,11 @@ Codex CLI 0.169.0.
    harness maps exactly the three tiers, that the tier default is a tier, and
    that every agent names a tier. `gc bulletfarm preflight` and the tests run
    it.
+6. **Claude tiers: Fable plans and reviews, Opus implements, Sonnet assists.
+   Haiku is not used.** The template maps `strong` to Fable 5.2
+   (`claude-fable-5-2`), `standard` to Opus 5.5 (`claude-opus-5-5`) and
+   `cheap` to Sonnet 5.5 (`claude-sonnet-5-5`). The Codex mapping is
+   unchanged. See "Claude tier mapping" below.
 
 ## How the tier table works in gc
 
@@ -39,7 +45,7 @@ omit = true
 [[providers.claude.options_schema]]   # 2: the tiers are the only choices
 key = "model"
 default = "standard"
-choices = [ { value = "strong", flag_args = ["--model", "claude-opus-5-5"] }, ... ]
+choices = [ { value = "strong", flag_args = ["--model", "claude-fable-5-2"] }, ... ]
 ```
 
 - With `by_key`, an `omit = true` entry removes the inherited option; a second
@@ -55,36 +61,96 @@ choices = [ { value = "strong", flag_args = ["--model", "claude-opus-5-5"] }, ..
   `gc config show --validate` passes with `default = "strnog"` or an agent
   naming `opus`. That is why the check lives in the pack.
 
-Verified live (scratch city, supervisor-managed, then unregistered): an
-`implementer` (tier `cheap`) launched as
+Verified live under the first mapping (strong = Opus, standard = Sonnet,
+cheap = Haiku; scratch city, supervisor-managed, then unregistered): an
+`implementer` (then tier `cheap`) launched as
 `claude --dangerously-skip-permissions --effort max --model claude-haiku-5-5 ...`,
 claimed a bead routed to `<rig>/bulletfarm.implementer`, did the work and
 closed it. After the schema default was added, the maintenance pool launched
 with `--model claude-sonnet-5-5` (tier `standard`).
 
 The model ids were checked by a one-line non-interactive call to each:
-`claude -p --model <id>` for `claude-opus-5-5`, `claude-sonnet-5-5`,
-`claude-haiku-5-5`; `codex exec --model <id>` for `gpt-5.6-sol`,
-`gpt-5.6-terra`, `gpt-5.6-luna`.
+`claude -p --model <id>` for `claude-fable-5-2`, `claude-opus-5-5`,
+`claude-sonnet-5-5` (current mapping); `codex exec --model <id>` for
+`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`.
+
+## Claude tier mapping
+
+| Tier | Claude model | Roles |
+|---|---|---|
+| `strong` | Fable 5.2, `claude-fable-5-2` | Architect, Design Reviewer, Code Review final reviewer, `reviewer-strong`, `reviewer-security-strong` |
+| `standard` | Opus 5.5, `claude-opus-5-5` | Hands (Backend, Frontend, Fullstack, Security and the legacy `implementer` pool), Solo, Tester, QA planner, Manual QA, `reviewer`, `reviewer-security` |
+| `cheap` | Sonnet 5.5, `claude-sonnet-5-5` | Integrator, setup Scout, Code Review triage, `reviewer-cheap`, `reviewer-security-cheap`, the suspended `unit-root` parking pool, gc's title generation |
+
+Rationale:
+
+- **Fable plans and reviews.** The design and the final review decide what
+  every later step does; a mistake there is paid for by every Hand and every
+  reviewer. That is where the strongest model is worth its price.
+- **Opus implements.** The Hands used to run on the cheap tier. A failed
+  unit gate re-engages the same tier, and each retry re-reads the design, the
+  rules and the gate output, so an implementer that passes its gate the first
+  time can cost less than a cheaper one that needs several attempts. There is
+  no automatic escalation, so the tier has to be right from the start.
+- **Sonnet assists.** Integration, triage, profile discovery and cheap review
+  lanes are assembly and summary over structured inputs. Sonnet does them
+  well, and it is the smallest model the pack uses.
+- **Haiku is not used.** Every cheap-tier role still reads and judges
+  (a review lane, a triage verdict, a merge), and Sonnet is the smallest model
+  the pack relies on for that. `tests/lib/tiers_test.sh` checks that no Claude
+  tier, and therefore no role, resolves to a Haiku model.
+
+### Adopting the mapping in an existing city
+
+A city keeps the `providers.toml` it was created with; changing the template
+changes only new cities. To move an existing city to this mapping, either:
+
+- edit the three Claude `flag_args` lines in `<city>/providers.toml`:
+
+  ```toml
+  { value = "strong", label = "Strong", flag_args = ["--model", "claude-fable-5-2"] },
+  { value = "standard", label = "Standard", flag_args = ["--model", "claude-opus-5-5"] },
+  { value = "cheap", label = "Cheap", flag_args = ["--model", "claude-sonnet-5-5"] },
+  ```
+
+- or render a scratch city into a new directory and copy its file over,
+  keeping a backup of the old one (`<rig-path>` is any existing directory;
+  `--render-only` writes nothing to it):
+
+  ```sh
+  city/create.sh --render-only --city /tmp/bf-render --rig-name demo --rig-path <rig-path>
+  cp -f <city>/providers.toml <city>/providers.toml.bak
+  cp -f /tmp/bf-render/providers.toml <city>/providers.toml
+  ```
+
+  Copying replaces any local changes to the file, such as a Codex mapping of
+  your own; compare with `diff` first.
+
+Then run `gc --city <city> bulletfarm preflight`. The Hands' new tier comes
+from the pack's `agent.toml` files, so a city that imports the updated pack
+picks it up without edits, unless its `city.toml` patches a Hand pool's
+model. Sessions already running keep the model they started with; new pool
+sessions start on the new mapping. Unit beads created before the change keep
+their recorded `bf.tier` for attribution.
 
 ## Fixed role assignments
 
-The default Architect uses `strong`. Hands, Integrator, Scout and Code Review
-triage use `cheap`. Solo and Tester use `standard`. Code Review triage assigns
+The default Architect uses `strong`. Hands, Solo and Tester use `standard`.
+Integrator, Scout and Code Review triage use `cheap`. Code Review triage assigns
 non-security lanes to the fixed `reviewer-cheap`, `reviewer` or
 `reviewer-strong` pool before a review starts. Security uses the corresponding
 `reviewer-security-cheap`, `reviewer-security` or `reviewer-security-strong`
 pool. These pools use `cheap`, `standard` and `strong` respectively.
 
 For a rig-wide role override, add a patch to the city's `city.toml`. For
-example, this sets the tier for newly started Hand sessions in the
-`example` rig:
+example, this moves newly started Backend sessions in the `example` rig back
+to the cheap tier:
 
 ```toml
 [[patches.agent]]
 dir = "example"
-name = "bulletfarm.implementer"
-option_defaults = { model = "standard" }
+name = "bulletfarm.backend"
+option_defaults = { model = "cheap" }
 ```
 
 The role's tier resolves through the active harness in `providers.toml`.

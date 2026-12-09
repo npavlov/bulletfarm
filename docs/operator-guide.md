@@ -14,7 +14,7 @@ sets up a first city and run.
 | **City** | The Gas City workspace that binds rigs, provider tiers, orders and local settings. It is separate from every rig. |
 | **Run** | One Feature, AI Manual QA or Code Review execution. A Feature run has a type, source, pinned target commit, current phase and explicit next action. |
 | **Plan** | The Architect's `design.md` in the spec folder: technical design, bounded units, specialist assignments, acceptance criteria, dependencies and budget. It is committed with the implementation. |
-| **Hands** | The cheap-tier Backend, Frontend, Fullstack or Security specialists implementing full-flow units. Each has its own branch and worktree. Direct flow uses Solo instead. |
+| **Hands** | The standard-tier Backend, Frontend, Fullstack or Security specialists implementing full-flow units. Each has its own branch and worktree. Direct flow uses Solo instead. |
 | **Order** | A city's scheduled automation. Code Review watches eligible PRs/MRs; an AI Manual QA order watches for an observed draft becoming ready. |
 | **Budget** | A Guzzoline spending limit and the historical token/cost measurements used to evaluate it. |
 | **Harvest** | A finished run. Its draft and history remain inspectable; publication alone does not authorize worktree cleanup. |

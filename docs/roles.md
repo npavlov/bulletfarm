@@ -11,8 +11,10 @@ Ground rules this follows (see `AGENTS.md`):
 - The tier is **fixed per role**. Every formula step routes to one known agent,
   and that agent's tier decides the model. Nothing in a design, a unit or a
   receipt names a tier or a model.
-- **Strong plans, cheap implements.** The architect selects the fixed implementation
-  role and testing needs for each unit in the design.
+- **Strong plans, standard implements.** The architect selects the fixed implementation
+  role and testing needs for each unit in the design. For Claude the tiers are
+  Fable (`strong`), Opus (`standard`) and Sonnet (`cheap`); Haiku is not used
+  (`docs/decisions/providers.md`).
 - **No automatic escalation.** A failed gate re-engages the same agent on the
   same tier, up to the step's attempt limit; then the run fails and a person
   decides.
@@ -46,10 +48,10 @@ has its own record.
 |---|---|---|---|---|
 | Architect | Architect | `agents/architect` → `<rig>/bulletfarm.architect` | `strong` | design and revision |
 | Design Reviewer | Design Reviewer | `agents/design-reviewer` → `<rig>/bulletfarm.design-reviewer` | `strong` | independent verdict on one design digest |
-| Backend | Hand | `<rig>/bulletfarm.backend` | `cheap` | service, storage or API unit |
-| Frontend | Hand | `<rig>/bulletfarm.frontend` | `cheap` | user interface unit |
-| Fullstack | Hand | `<rig>/bulletfarm.fullstack` | `cheap` | cohesive cross-layer change or shared tooling |
-| Security | Hand | `<rig>/bulletfarm.security` | `cheap` | authorization, secret handling or untrusted-input protection unit |
+| Backend | Hand | `<rig>/bulletfarm.backend` | `standard` | service, storage or API unit |
+| Frontend | Hand | `<rig>/bulletfarm.frontend` | `standard` | user interface unit |
+| Fullstack | Hand | `<rig>/bulletfarm.fullstack` | `standard` | cohesive cross-layer change or shared tooling |
+| Security | Hand | `<rig>/bulletfarm.security` | `standard` | authorization, secret handling or untrusted-input protection unit |
 | Tester | Tester | `agents/tester` → `<rig>/bulletfarm.tester` | `standard` | acceptance tests in either flow |
 | QA planner | AI Manual QA | `agents/qa-planner` → `<rig>/bulletfarm.qa-planner` | `standard` | criterion-linked browser/HTTP plan for one pinned revision |
 | Manual QA executor | AI Manual QA | `agents/manual-qa` → `<rig>/bulletfarm.manual-qa` | `standard` | executes the unchanged plan and records observations |
@@ -170,7 +172,7 @@ are binding. A Solo gate does not count the questions commit as Solo's work.
 
 ## Architect
 
-**Purpose.** Turns a spec into a detailed technical design a cheap model can
+**Purpose.** Turns a spec into a detailed technical design a Hand can
 implement directly. It selects the responsible specialist and testing needs
 from the system design.
 
@@ -301,8 +303,10 @@ Architect.
 worktree, inside the unit's surface, and proves it with the project's own
 commands.
 
-**Tier.** `cheap`. The design has already made the decisions; the Hand
-carries them out.
+**Tier.** `standard`. The design has already made the decisions; the Hand
+carries them out. A failed unit gate re-engages the same tier, so the tier
+is chosen to pass on the first attempt rather than to be the cheapest
+(rationale in `docs/decisions/providers.md`).
 
 **Engaged.** Once per unit, by the drain, when every unit in its `needs` has
 passed its gate. Again, on the same tier, when its unit gate fails, up to the
@@ -344,7 +348,7 @@ previous gate's failure output.
 The gate checks: the commits exist on the branch, carry the unit trailer and
 change exactly `files`; every path outside the surface is declared; then it
 runs the profile's commands for the unit's surface (bf-h5s.5) itself. Security
-uses this same targeted check path and fixed cheap-tier worktree mechanism; its
+uses this same targeted check path and fixed standard-tier worktree mechanism; its
 prompt adds trust-boundary and negative-case evidence. On pass the gate closes
 the unit bead, so the convoy counts the unit as finished.
 
@@ -412,9 +416,10 @@ spec, the design and the Hands' receipts.
   mostly assembly; conflicts are rare and confined to seams.
 - The description is a summary of structured inputs (design, receipts,
   acceptance evidence), which the cheap tier does well.
-- The rule is "strong plans, cheap implements". Integration is not planning;
-  spending the strong tier on every run's last step would double the strong
-  spend of a small run for little gain. When integration fails for a reason
+- The rule is "strong plans, standard implements, cheap assists". Integration
+  is neither planning nor implementation; spending the strong tier on every
+  run's last step would double the strong spend of a small run for little
+  gain. When integration fails for a reason
   only a redesign can fix, the answer is a send-back to the architect by a
   person, not a stronger integrator (no automatic escalation).
 - The spike routed `integrate` to the architect (strong) only because the toy

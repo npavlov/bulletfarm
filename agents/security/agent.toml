@@ -1,6 +1,6 @@
 description = "Security: implements a protection-sensitive design unit in an isolated worktree."
 scope = "rig"
-option_defaults = { model = "cheap" }
+option_defaults = { model = "standard" }
 
 min_active_sessions = 0
 max_active_sessions = 4

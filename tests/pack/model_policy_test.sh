@@ -11,7 +11,11 @@ git init -q "$rig" || exit 1
 config() { gc --city "$city" config show --json 2>/dev/null; }
 resolved="$(config)" || exit 1
 tier() { printf '%s' "$resolved" | jq -er --arg role "$1" '[.config.Agents[] | select(.Dir=="demo" and .Name==$role) | .OptionDefaults.model] | if length==1 then first else error("missing or ambiguous role") end'; }
-for entry in architect:strong design-reviewer:strong backend:cheap frontend:cheap fullstack:cheap security:cheap implementer:cheap integrator:cheap solo:standard tester:standard scout:cheap review-triage:cheap reviewer-cheap:cheap reviewer:standard reviewer-strong:strong reviewer-security-cheap:cheap reviewer-security:standard reviewer-security-strong:strong; do
+# Strong plans and reviews, standard implements, cheap assists.
+for entry in architect:strong design-reviewer:strong review-final:strong reviewer-strong:strong reviewer-security-strong:strong \
+  backend:standard frontend:standard fullstack:standard security:standard implementer:standard \
+  solo:standard tester:standard qa-planner:standard manual-qa:standard reviewer:standard reviewer-security:standard \
+  integrator:cheap scout:cheap review-triage:cheap reviewer-cheap:cheap reviewer-security-cheap:cheap unit-root:cheap; do
   t_eq "default tier for ${entry%:*}" "${entry#*:}" "$(tier "${entry%:*}")"
 done
 
@@ -19,10 +23,10 @@ cat >> "$city/city.toml" <<'PATCH'
 [[patches.agent]]
 dir = "demo"
 name = "bulletfarm.implementer"
-option_defaults = { model = "standard" }
+option_defaults = { model = "cheap" }
 PATCH
 resolved="$(config)" || exit 1
-t_eq 'city config sets the tier for the whole Hand role' standard "$(tier implementer)"
+t_eq 'city config sets the tier for the whole Hand role' cheap "$(tier implementer)"
 t_eq 'another role keeps its tier' strong "$(tier architect)"
 
 # The scratch city's file store runs the native control loop without a
@@ -55,7 +59,7 @@ check_retry() {
   t_eq "$formula retry has the original tier" "$expected" "$(tier "${target##*.}")"
   t_status "$formula retry does not inject a model override" 0 jq -e     '(has("opt_model") or has("gc.opt_model")) | not' <<< "$retry"
 }
-check_retry bulletfarm-unit implement implementer standard --var implementer=demo/bulletfarm.implementer --var "unit_gate=$gate" || exit 1
+check_retry bulletfarm-unit implement implementer cheap --var implementer=demo/bulletfarm.implementer --var "unit_gate=$gate" || exit 1
 plan_vars=(--var architect=demo/bulletfarm.architect --var run_id=demo-run --var assignment=demo-assignment --var "plan_gate=$gate"
   --var "clarify_gate=$gate" --var parking=demo/bulletfarm.unit-root)
 check_retry bulletfarm-plan plan architect strong "${plan_vars[@]}" --var questions=assume || exit 1

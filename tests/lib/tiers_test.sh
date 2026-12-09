@@ -20,6 +20,25 @@ t_status "shipped agents" 0 bf_check_agent_tiers "$T_ROOT"
 
 # Break the template in each way that matters.
 P="$T_ROOT/city/providers.toml"
+
+# The shipped Claude mapping: Fable plans and reviews, Opus implements,
+# Sonnet assists. Haiku is not used.
+claude_model() {
+  _bf_model_choices "$P" claude | awk -F '\t' -v t="$1" '
+    $1 == t { m = $2; sub(/.*"--model",[[:space:]]*"/, "", m); sub(/".*/, "", m); print m }'
+}
+t_eq "Claude strong is Fable" claude-fable-5-2 "$(claude_model strong)"
+t_eq "Claude standard is Opus" claude-opus-5-5 "$(claude_model standard)"
+t_eq "Claude cheap is Sonnet" claude-sonnet-5-5 "$(claude_model cheap)"
+t_eq "no Claude tier maps to a Haiku model" "" "$(_bf_model_choices "$P" claude | grep -i haiku || true)"
+haiku_roles=""
+for f in "$T_ROOT"/agents/*/agent.toml; do
+  m="$(claude_model "$(_bf_agent_model "$f")")"
+  case "$m" in
+    ''|*[Hh]aiku*) haiku_roles="$haiku_roles $(basename "$(dirname "$f")")=${m:-none}" ;;
+  esac
+done
+t_eq "every role resolves to a non-Haiku Claude model" "" "$haiku_roles"
 grep -v '"cheap"' "$P" | sed 's/title_model = "cheap"/title_model = "standard"/' > "$S/missing.toml"
 t_status "a missing tier" 1 bf_check_providers "$S/missing.toml"
 t_contains "names harness and tier" "[providers.claude] does not map tier 'cheap'" "$T_OUT"
