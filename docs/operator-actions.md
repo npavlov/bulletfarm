@@ -67,6 +67,8 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `backUpDatabase` | `db backup DESTINATION` |
 | `resetDerivedHistory` | `db reset` |
 | `getHealth` | `health` |
+| `getReadiness` | `doctor --json` and `preflight --json` (last result) |
+| `runReadinessChecks` | `doctor` and `preflight` |
 | `getNetwork` | `network status` |
 | `setNetwork` | `network local` or `network lan` |
 | `createPairing` | `pair` |
