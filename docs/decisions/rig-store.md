@@ -55,7 +55,10 @@ commit instead.
    `.git/info/exclude`, which git never tracks and which every linked
    worktree shares. `bd init`'s `git add` then fails and it makes no commit.
    Setup unstages whatever `bd init` staged, keeps what the operator had
-   staged, and fails if the rig's `HEAD` moved anyway.
+   staged, and fails if the rig's `HEAD` moved anyway. In a rig with no
+   commits there is no `HEAD` to reset to, so those paths leave the index
+   (`git rm --cached -f`: gc has already appended to the staged `.gitignore`,
+   and git refuses that removal unless forced; the working tree is untouched).
 4. **What setup may change in the rig.** The store under `<rig>/.beads` is
    untracked and ignored, so gc and the pin may write it freely. The rig's
    `.gitignore` gains bd's and gc's ignore blocks and `/.gc/`, `/.claude/`,
