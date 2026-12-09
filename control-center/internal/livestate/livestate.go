@@ -43,6 +43,9 @@ type Source interface {
 	ChangeReviewOrder(ctx context.Context, action, name string, settings *apigen.ReviewOrderSettings) error
 	ListQaOrders(ctx context.Context) ([]apigen.QaOrder, error)
 	ChangeQaOrder(ctx context.Context, action, name string, settings *apigen.QaOrderSettings) error
+	ListRigs(ctx context.Context) (RigListing, error)
+	AddRig(ctx context.Context, setup apigen.RigSetup) (string, error)
+	RemoveRig(ctx context.Context, name string) error
 }
 
 // Client implements Source on top of a gcexec.Runner.

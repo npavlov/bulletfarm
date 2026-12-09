@@ -53,6 +53,7 @@ export function ExampleScreen() {
     <ToastProvider>
       <AppShell
         defaultActive="runs"
+        context={[{ label: "City", value: "north" }, { label: "Rig", value: "widgets" }]}
         onNavigate={(id) => {
           if (id !== "runs") window.location.hash = "#/showcase";
         }}

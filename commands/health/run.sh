@@ -8,9 +8,14 @@ set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 [ "$BF_HELP" = 0 ] || { cat "$dir/help.md"; exit 0; }
 [ "$#" -eq 0 ] || { cat "$dir/help.md" >&2; exit 2; }
 result="$(bf_api_request GET /api/v1/health)"
+# The attached city and served rig; an older service without it is no failure.
+context="$(bf_api_request GET /api/v1/context 2>/dev/null)" || context='null'
 if [ "$BF_JSON" = 1 ]; then
-  printf '%s\n' "$result"
+  jq -c --argjson context "$context" '. + (if $context == null then {} else {context: $context} end)' <<< "$result"
 else
+  jq -r --argjson context "$context" '$context // empty | "City  \(.cityName)  \(.cityPath)",
+    (if .rig then "Rig  \(.rig)  \({configured: "named at start", sole: "the city'"'"'s only project rig"}[.rigSelection] // .rigSelection)" else "Rig  none selected" end),
+    "  \(.changeRig)"' <<< "$context"
   jq -r 'def dependency($name): [$name, (if .ok then "ok" else "degraded" end), .version, .detail] | map(select(. != null and . != "")) | join("  ");
     def growth: if .available then "measured \(.deltaBytes) bytes across \(.samples) samples" else .detail end;
     "Control center  \(.status)  \(.version)", (.gc | dependency("Gas City")), (.city // empty | dependency("Gas City reads")), (.store | dependency("SQLite")),

@@ -46,7 +46,7 @@ export { Markdown, type MarkdownProps } from "./Markdown";
 export { Diff, type DiffProps, type DiffStatus } from "./Diff";
 
 // Structure
-export { AppShell, type AppShellProps } from "./AppShell";
+export { AppShell, type AppShellContextItem, type AppShellProps } from "./AppShell";
 export { Tabs, TabPanel, type TabItem, type TabPanelProps, type TabsProps } from "./Tabs";
 export { Panel, type PanelProps } from "./Panel";
 export { PageHeader, type PageHeaderCrumb, type PageHeaderProps } from "./PageHeader";

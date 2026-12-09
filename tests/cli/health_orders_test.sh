@@ -14,6 +14,7 @@ case "$*" in
     if [ -f "$BF_TEST_CITY/old" ]; then version=1.0.0; else version=1.5.1; fi
     printf '{"ok":true,"schema_version":"1","version":"%s"}\n' "$version" ;;
   "--city $BF_TEST_CITY order list --json") cat "$BF_TEST_ORDER_FIXTURE" ;;
+  *'bulletfarm rig list --json') printf '{"ok":true,"city_name":"north","city_path":"%s","rigs":[]}\n' "$BF_TEST_CITY" ;;
   *'bd list --limit 1 --json')
     if [ -f "$BF_TEST_CITY/down" ]; then echo 'gc: controller unreachable' >&2; exit 1; fi
     echo '[]' ;;
@@ -25,7 +26,11 @@ trap 't_stop_control_center; t_cleanup' EXIT
 t_start_control_center "$city" demo || exit 1
 t_status 'read healthy service over HTTP' 0 "$bf" health --json
 t_eq 'healthy dependencies and storage' true "$(jq -r '.status == "ok" and .gc.ok and .store.ok and .storage.status == "ok" and .storage.database.sizeBytes > 0 and .storage.database.growth.samples == 1 and (.storage.artifacts.groups | length) == 4' <<< "$T_OUT")"
+t_eq 'attached city and served rig' 'north demo configured' "$(jq -r '"\(.context.cityName) \(.context.rig) \(.context.rigSelection)"' <<< "$T_OUT")"
 t_status 'health text' 0 "$bf" health
+t_contains 'city named in text' "City  north  $city" "$T_OUT"
+t_contains 'served rig named in text' 'Rig  demo  named at start' "$T_OUT"
+t_contains 'how to serve another rig' 'bulletfarm-cc service install' "$T_OUT"
 t_contains 'Gas City version visible' 'Gas City  ok  1.5.1' "$T_OUT"
 t_contains 'database size visible' 'Database  ' "$T_OUT"
 t_contains 'first growth sample explained' 'Database growth  One hourly sample is recorded' "$T_OUT"

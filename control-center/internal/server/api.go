@@ -56,6 +56,8 @@ type api struct {
 	terminals     *terminalGrants
 	attach        TerminalAttacher
 	readiness     *readinessTracker
+	rig           RigContext
+	cityName      cityName
 }
 
 var _ apigen.StrictServerInterface = (*api)(nil)

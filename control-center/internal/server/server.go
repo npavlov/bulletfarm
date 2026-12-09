@@ -39,6 +39,8 @@ type Options struct {
 	// Terminal attaches the panel's browser terminal to a run's tmux
 	// session. Nil runs tmux under a pseudo-terminal.
 	Terminal TerminalAttacher
+	// Rig is the rig the service serves, chosen at start.
+	Rig RigContext
 }
 
 // Handler returns the complete, authorised HTTP handler.
@@ -54,7 +56,7 @@ func Handler(o Options) http.Handler {
 
 	mux := http.NewServeMux()
 	api := &api{budgetChanged: o.BudgetChanged, source: o.Source, store: o.Store, network: o.Network, logPath: o.LogPath, pairings: o.Pairings, devices: o.Devices, sessions: &auth.Sessions{},
-		terminals: &terminalGrants{}, attach: o.Terminal, readiness: newReadinessTracker()}
+		terminals: &terminalGrants{}, attach: o.Terminal, readiness: newReadinessTracker(), rig: o.Rig}
 	if api.attach == nil {
 		api.attach = attachTmux
 	}
