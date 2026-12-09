@@ -24,11 +24,25 @@ options=()
 [ "$completed" = 0 ] || options+=(--include-completed)
 [ "$finished" = 0 ] || options+=(--finished)
 result="$(bf_run_inspect ${options[@]+"${options[@]}"})"
+# A run whose result is recorded (a passed Code Review, a done AI Manual QA)
+# is finished while its bead is still open: as in the panel, it belongs to the
+# Harvest, not to the active runs. lib/panel-words.jq holds the panel's words.
+words=(-L "$dir/../../lib")
+if [ "$finished" = 1 ]; then
+  open="$(bf_run_inspect)"
+  result="$(jq -c "${words[@]}" --argjson open "$open" 'include "panel-words";
+    (.runs | map(.id)) as $ids
+    | .runs += [$open.runs[] | select((.id | IN($ids[]) | not) and (rw_phase(.; null) | rw_finished))]' <<< "$result")"
+elif [ "$features" = 0 ]; then
+  result="$(jq -c "${words[@]}" 'include "panel-words"; .runs |= map(select(rw_phase(.; null) | rw_finished | not))' <<< "$result")"
+fi
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
-  # STATE is the run's confirmed current step, the same words as `show`, the
-  # panel and MCP: "Integrate failed" when a step of its workflow failed.
-  jq -r --arg none "$([ "$finished" = 1 ] && echo 'No finished runs.' || echo 'No active runs.')" \
-    'if (.runs|length)==0 then $none else
-    (["RUN","TYPE","STATE","PROGRESS","SOURCE","TITLE"], (.runs[] | [.id,(.kind // "legacy"),
-      (.nextAction.currentStep // .status),"\(.progress.closed)/\(.progress.total)",(.source // "unrecorded"),.title])) | @tsv end' <<< "$result"
+  # STATE and WAITING FOR are the panel's Runs list columns, in its words:
+  # "Step failed" when a step of the workflow failed, "Gate decision" when a
+  # gate waits for the operator.
+  jq -r "${words[@]}" --arg none "$([ "$finished" = 1 ] && echo 'No finished runs.' || echo 'No active runs.')" \
+    'include "panel-words";
+    if (.runs|length)==0 then $none else
+    (["RUN","TYPE","STATE","WAITING FOR","PROGRESS","SOURCE","TITLE"], (.runs[] | rw_phase(.; null) as $phase | [.id,(.kind | rw_kind_word),
+      ($phase | rw_word),rw_waiting(.; $phase),"\(.progress.closed)/\(.progress.total)",(.source // "unrecorded"),.title])) | @tsv end' <<< "$result"
 fi

@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -46,6 +48,9 @@ func (a *api) GetServiceContext(ctx context.Context, _ apigen.GetServiceContextR
 		out.Rig, out.RigSelection = "", apigen.RigSelectionNone
 	}
 	if out.CityName = a.cityName.get(); out.CityName == "" {
+		out.CityName = configuredCityName(city)
+	}
+	if out.CityName == "" {
 		readCtx, cancel := context.WithTimeout(ctx, healthTimeout)
 		listing, err := a.source.ListRigs(readCtx)
 		cancel()
@@ -59,6 +64,53 @@ func (a *api) GetServiceContext(ctx context.Context, _ apigen.GetServiceContextR
 	}
 	out.ChangeRig = changeRigSentence(city)
 	return apigen.GetServiceContext200JSONResponse(out), nil
+}
+
+// configuredCityName is the name Gas City gives the city: workspace_name in
+// the machine-local .gc/site.toml, else name in city.toml's [workspace]. It
+// is read from the files because `gc rig list` can take longer than a
+// request may wait, and the directory's name is not the city's name.
+func configuredCityName(city string) string {
+	if city == "" {
+		return ""
+	}
+	if name := tomlString(filepath.Join(city, ".gc", "site.toml"), "", "workspace_name"); name != "" {
+		return name
+	}
+	return tomlString(filepath.Join(city, "city.toml"), "workspace", "name")
+}
+
+var tomlKeyValue = regexp.MustCompile(`^([A-Za-z0-9_-]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')\s*(?:#.*)?$`)
+
+// tomlString reads the one-line string value of KEY in TABLE ("" for the
+// top level) of a TOML file; empty when the file, table or key is missing.
+func tomlString(path, table, key string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	current := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			current, _, _ = strings.Cut(line, "#")
+			current = strings.TrimSpace(strings.Trim(strings.TrimSpace(current), "[]"))
+			continue
+		}
+		m := tomlKeyValue.FindStringSubmatchIndex(line)
+		if m == nil || current != table || line[m[2]:m[3]] != key {
+			continue
+		}
+		if m[6] >= 0 { // a 'literal string'
+			return strings.TrimSpace(line[m[6]:m[7]])
+		}
+		value, err := strconv.Unquote(`"` + line[m[4]:m[5]] + `"`)
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(value)
+	}
+	return ""
 }
 
 var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_./~:@%+=-]+$`)

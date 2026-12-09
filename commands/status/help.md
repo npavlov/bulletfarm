@@ -1,11 +1,13 @@
 Usage: bulletfarm status [--finished | --features-only [--include-completed]] [--city DIR] [--rig RIG] [--json]
 
 List active Feature, AI Manual QA and Code Review runs and their progress in the selected rig.
-Each row identifies the run source and its state: the confirmed current step, such
-as "Design approval", "Gate decision" (a gate waits for you to retry or skip it)
-or "Integrate failed". Older runs without metadata are marked
-legacy; gc's internal unit and crew convoys are never listed.
+Each row names the run's type, source, state and who it waits for in the
+panel's words, such as "Awaiting approval", "Gate decision" (a gate waits for
+you to retry or skip it) or "Step failed" (`bulletfarm show` names the step).
+Older runs without metadata are marked Legacy run; gc's internal unit and crew
+convoys are never listed. A run whose result is recorded (a passed Code Review,
+a done AI Manual QA) is finished even while it is still open.
 Use --finished for the Harvest: closed Feature, AI Manual QA and Code Review runs,
-newest first.
+newest first, then the finished runs still open.
 Use --features-only to list only feature pipeline roots. Add --include-completed
 when selecting a finished feature's published revision for AI Manual QA.

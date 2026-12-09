@@ -15,6 +15,8 @@ while [ "$#" -gt 0 ]; do
     *) shift ;;
   esac
 done
+# The CLI first asks which city the service serves.
+if [[ "${1:-}" == */api/v1/context ]]; then printf '{"cityPath":"%s"}' "$BULLETFARM_CITY_DIR" > "$output"; printf 200; exit 0; fi
 printf '%s' "${1:-}" > "$BF_TEST_DIR/url"
 case "${1:-}" in
   */api/v1/review-orders)
