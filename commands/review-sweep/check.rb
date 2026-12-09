@@ -100,7 +100,7 @@ class WitnessCheck
     decision.fetch('lanes').map do |item|
       id = item.fetch('lane')
       receipt = lane(id)
-      raise "receipt changed after lane check: #{id}" unless digest(receipt) == @intake["bf.lane_digest.#{id}"]
+      raise "receipt changed after lane check: #{id}" unless digest(receipt) == @intake[lane_digest_key(id)]
       receipt
     end
   end
@@ -176,12 +176,19 @@ class WitnessCheck
     end
   end
 
+  # bd metadata keys allow only [a-zA-Z0-9_./] after the first character, so
+  # a lane named with a hyphen (concurrency-data) is stored with underscores.
+  # Lane names never contain underscores, so the mapping cannot collide.
+  def lane_digest_key(id)
+    "bf.lane_digest.#{id.tr('-', '_')}"
+  end
+
   def run_phase
     case @meta.fetch('bf.review_phase')
     when 'triage' then triage
     when 'lane'
       id = @meta.fetch('bf.lane')
-      gc('bd', 'update', @id, '--set-metadata', "bf.lane_digest.#{id}=#{digest(lane(id))}")
+      gc('bd', 'update', @id, '--set-metadata', "#{lane_digest_key(id)}=#{digest(lane(id))}")
     when 'final' then verify_final
     when 'publish' then publish
     else raise 'unexpected review phase'

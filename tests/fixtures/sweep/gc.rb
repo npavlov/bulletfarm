@@ -25,6 +25,8 @@ if args.shift == 'bd'
         row['status'] = value
       elsif flag == '--set-metadata'
         k, v = value.split('=', 2)
+        # bd 1.3.4 refuses keys outside this pattern; the fake must too.
+        raise %(validation failed: invalid metadata key "#{k}") unless k =~ /\A[a-zA-Z_][a-zA-Z0-9_.\/]*\z/
         row['metadata'][k] = v
       else
         raise "unknown flag #{flag}"

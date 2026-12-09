@@ -17,6 +17,8 @@ when 'update'
   fields.each_slice(2) do |flag, assignment|
     abort unless flag == '--set-metadata'
     key, value = assignment.split('=', 2)
+    # bd 1.3.4 refuses keys outside this pattern; the fake must too.
+    abort %(validation failed: invalid metadata key "#{key}") unless key =~ /\A[a-zA-Z_][a-zA-Z0-9_.\/]*\z/
     records.fetch(id).fetch('metadata')[key] = value
   end
   File.write(path, JSON.generate(records))
@@ -82,9 +84,16 @@ records = {id=>{'id'=>id, 'metadata'=>intake}, 'lane-root'=>{'status'=>'closed',
 %w[final publish].each do |phase|
   records[phase] = {'metadata'=>{'bf.review_id'=>id, 'bf.rig'=>'demo', 'bf.workspace'=>work, 'bf.review_phase'=>phase}}
 end
+# A lane whose name has a hyphen, as two of the triage lanes do.
+write.call('findings/concurrency-data.json', identity.merge('receipt'=>'bulletfarm/review-findings/v1', 'lane'=>'concurrency-data', 'findings'=>[]))
+records['lane-hyphen'] = {'metadata'=>{'bf.review_id'=>id, 'bf.rig'=>'demo', 'bf.workspace'=>work,
+  'bf.review_phase'=>'lane', 'bf.lane'=>'concurrency-data'}}
 File.write(ENV.fetch('BF_GATE_STORE'), JSON.generate(records))
 RUBY
 gate() { GC_BEAD_ID="$1" ruby "$T_ROOT/commands/review-sweep/check.rb" "$city" demo; }
+t_status "a hyphenated lane records its digest under a valid metadata key" 0 gate lane-hyphen
+t_status "the hyphenated lane digest uses underscores" 0 jq -e \
+  '."review-1".metadata["bf.lane_digest.concurrency_data"] | length == 64' "$BF_GATE_STORE"
 t_status "unsealed final review cannot publish" 1 gate publish
 t_status "independent decision binds source and every candidate" 0 gate final
 t_status "handoff contains only the verified actionable defect" 0 jq -e \
