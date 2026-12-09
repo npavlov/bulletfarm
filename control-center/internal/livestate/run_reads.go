@@ -242,8 +242,11 @@ func (c *Client) RunsAndUnits(ctx context.Context) ([]apigen.Run, []apigen.Unit,
 	if err != nil {
 		return nil, nil, err
 	}
-	// The stream's runs carry the stages the list shows, so a stage change is a run change.
+	// The stream's runs carry the stages and next action the list shows, so
+	// a change of either is a run change.
 	addListStages(runs, shown, byRun)
+	addListActivity(runs, byRun)
+	c.applyListHalt(ctx, runs)
 	var units []apigen.Unit
 	for _, row := range roots {
 		detail := apigen.RunDetail{Run: row.summary(nil), Units: row.units()}

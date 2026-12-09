@@ -922,6 +922,11 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/ReviewOrder" }
                   activityUnavailable: { type: string, description: "Why last activity could not be read; the orders are still listed. Empty when it was read." }
+                  halted:
+                    description: Present when the city is stopped or suspended, or the rig is suspended; enabled automations do not run until it resumes.
+                    allOf:
+                      - $ref: "#/components/schemas/CityHalt"
+                    x-go-type-skip-optional-pointer: false
         "502":
           $ref: "#/components/responses/UpstreamError"
   /api/v1/review-orders/{name}:
@@ -1050,6 +1055,11 @@ paths:
                 properties:
                   orders: { type: array, items: { $ref: "#/components/schemas/QaOrder" } }
                   activityUnavailable: { type: string, description: "Why last activity could not be read; the orders are still listed. Empty when it was read." }
+                  halted:
+                    description: Present when the city is stopped or suspended, or the rig is suspended; enabled automations do not run until it resumes.
+                    allOf:
+                      - $ref: "#/components/schemas/CityHalt"
+                    x-go-type-skip-optional-pointer: false
         "502":
           $ref: "#/components/responses/UpstreamError"
   /api/v1/qa-orders/{name}:
@@ -2195,6 +2205,37 @@ components:
           $ref: "#/components/schemas/DependencyStatus"
         storage:
           $ref: "#/components/schemas/StorageHealth"
+        halted:
+          description: Present when the city is stopped or suspended, or the served rig is suspended; `status` is then degraded.
+          allOf:
+            - $ref: "#/components/schemas/CityHalt"
+          x-go-type-skip-optional-pointer: false
+        readiness:
+          description: >-
+            The last finished run of the doctor and preflight checks (getReadiness), when one finished since
+            the control center started. `status` is degraded while it is not ready.
+          allOf:
+            - $ref: "#/components/schemas/ReadinessResult"
+          x-go-type-skip-optional-pointer: false
+    CityHalt:
+      type: object
+      description: >-
+        Why Gas City advances no work of the served rig now, read from `gc status`: the city's controller
+        is stopped, the city is suspended, or the rig is suspended. Absent while work can advance, and when
+        the status could not be read.
+      required: [haltedBy, message, resume]
+      properties:
+        haltedBy: { type: string, enum: [city_stopped, city_suspended, rig_suspended] }
+        message: { type: string, description: "What is halted and what that stops, as a sentence." }
+        resume: { type: string, description: "The command that lets work advance again, such as gc rig resume demo." }
+    ReadinessResult:
+      type: object
+      description: The outcome of the last finished doctor and preflight run.
+      required: [ready, checkedAt, summary]
+      properties:
+        ready: { type: boolean, description: Every source ran and every check passed. }
+        checkedAt: { type: string, format: date-time, x-go-type: time.Time }
+        summary: { type: string, description: "What failed, as a sentence; what passed when ready." }
     StorageHealth:
       type: object
       description: Point-in-time storage reads and bounded hourly growth samples. An unavailable area never turns a missing measurement into a healthy zero.
@@ -2498,6 +2539,11 @@ components:
         flow:
           type: string
           description: Full or direct implementation flow of a Feature run, recorded at dispatch.
+        phase:
+          type: string
+          description: >-
+            A Feature run's recorded lifecycle phase (bf.phase), the same as the run detail's `phase`, so
+            the runs list names the run's state as its detail does whichever step an agent holds.
         nextAction:
           $ref: "#/components/schemas/RunNextAction"
         publishedHead:
@@ -2669,6 +2715,14 @@ components:
             detail derive it from the same recorded workflow steps.
           allOf:
             - $ref: "#/components/schemas/RunGate"
+          x-go-type-skip-optional-pointer: false
+        halted:
+          description: >-
+            Present when the run waits for Gas City or an agent and Gas City cannot advance it: the city is
+            stopped or suspended, or the rig is suspended. The state is then waiting, and advanceBy names
+            the command that resumes it.
+          allOf:
+            - $ref: "#/components/schemas/CityHalt"
           x-go-type-skip-optional-pointer: false
     RunResume:
       type: object

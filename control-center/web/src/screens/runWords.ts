@@ -24,7 +24,10 @@ export type RunPhase =
   | "preparing" | "clarifying" | "awaiting_answers" | "planning" | "design_review" | "awaiting_approval" | "approved"
   | "implementing" | "testing" | "integrating" | "gate_decision" | "step_failed" | "blocked" | "queued"
   | "qa_running" | "reviewing_change" | "harvested" | "finished" | "aborted" | "failed" | "cancelled"
-  | "skipped" | "open" | "unknown";
+  | "skipped" | "open" | "unknown" | HaltPhase;
+
+/** A run that waits for Gas City while the city is stopped or suspended, or its rig is suspended. */
+export type HaltPhase = "city_stopped" | "city_suspended" | "rig_suspended";
 
 interface PhaseWord {
   word: string;
@@ -60,6 +63,9 @@ export const phaseWords: Record<RunPhase, PhaseWord> = {
   skipped: { word: "Skipped", tone: "idle", finished: true },
   open: { word: "Open", tone: "idle" },
   unknown: { word: "State not recorded", tone: "idle" },
+  city_stopped: { word: "City stopped", tone: "bad", needsYou: true },
+  city_suspended: { word: "City suspended", tone: "bad", needsYou: true },
+  rig_suspended: { word: "Rig suspended", tone: "bad", needsYou: true },
 };
 
 /** "needs_review" → "Needs review". For values with no word of their own. */
@@ -104,6 +110,8 @@ export function runPhase(run: Run, detail?: Detail): RunPhase {
   const closed = run.status === "closed";
   const step = key(next?.currentStep);
   if (step === "run_aborted") return "aborted";
+  // The server reports a halt only on an open run that waits for Gas City or an agent.
+  if (next?.halted && !closed) return next.halted.haltedBy;
   if (next?.failure && !closed && !step.startsWith("blocked_unit")) return "step_failed";
   if (step.startsWith("blocked_unit") || next?.state === "blocked" && !closed && kind === "feature") return "blocked";
   if (!closed && pendingGate(detail, run)) return "gate_decision";
@@ -126,7 +134,7 @@ export function runPhase(run: Run, detail?: Detail): RunPhase {
     return closed ? "finished" : "reviewing_change";
   }
   if (kind === "feature") {
-    const raw = key(detail?.phase) || step;
+    const raw = key(detail?.phase || run.phase) || step;
     let phase = featurePhase(raw, closed);
     // The recorded phase moves on at dispatch (a direct run says implementing), while
     // the run's stages show the Architect or Solo still deciding on clarifying questions.
@@ -155,11 +163,15 @@ export function needsYou(run: Run, detail?: Detail): boolean {
 /** Lower is more urgent: blocked, waiting on the operator, gate pending, active, queued. */
 export function attentionRank(phase: RunPhase): number {
   if (phase === "blocked" || phase === "step_failed") return 0;
-  if (phase === "awaiting_answers" || phase === "awaiting_approval") return 1;
+  if (phase === "awaiting_answers" || phase === "awaiting_approval" || isHalt(phase)) return 1;
   if (phase === "gate_decision") return 2;
   if (phaseWords[phase].tone === "wait") return 3;
   if (phase === "queued") return 4;
   return 5;
+}
+
+export function isHalt(phase: RunPhase): phase is HaltPhase {
+  return phase === "city_stopped" || phase === "city_suspended" || phase === "rig_suspended";
 }
 
 /** "Feature: Export records" → "Export records"; "Manual QA: Export records" → "QA of Export records". */
@@ -192,27 +204,24 @@ export function modeWord(mode: string | undefined): string {
   return humanize(mode);
 }
 
-/** Who acts next, in a short phrase for the list. Never a bead id. */
-export function waitingOwner(run: Run, phase: RunPhase, flow = run.flow): string {
-  const units = run.progress.total > 0 ? ` (${run.progress.closed} of ${run.progress.total} done)` : "";
+/**
+ * Who acts next, in a short phrase for the list. Never a bead id. It is the
+ * run detail's own "advanced by" (nextStep), from the next action the server
+ * derived from recorded facts, so the list and the detail never disagree; a
+ * step that waits for the operator keeps a short phrase.
+ */
+export function waitingOwner(run: Run, phase = runPhase(run)): string {
   switch (phase) {
     case "awaiting_answers": return "You: answer questions";
     case "awaiting_approval": return "You: approve design";
     case "gate_decision": return "You: gate decision";
     case "step_failed": return "You: fix the failed step";
     case "blocked": return "You: resolve the block";
-    case "preparing": return run.kind === "qa" ? "Preview and QA setup" : "Worktree setup";
-    case "planning": return "Architect";
-    case "clarifying": return flow === "direct" ? "Solo: clarifying questions" : "Architect: clarifying questions";
-    case "design_review": return "Design reviewer";
-    case "approved": return "Gas City: starting the crew";
-    case "implementing": return (flow === "direct" ? "Solo" : "Hands") + units;
-    case "testing": return "Tester";
-    case "integrating": return "Integrate gate";
-    case "qa_running": return "QA agent";
-    case "reviewing_change": return "Reviewers";
-    case "queued": return "Gas City: queued";
-    default: return phaseWords[phase].finished ? "Nobody: finished" : "Gas City";
+    case "clarifying": return run.flow === "direct" ? "Solo: clarifying questions" : "Architect: clarifying questions";
+    case "city_stopped": return "You: start the city";
+    case "city_suspended": return "You: resume the city";
+    case "rig_suspended": return "You: resume the rig";
+    default: return phaseWords[phase].finished ? "Nobody: finished" : nextStep(run, undefined).advancedBy;
   }
 }
 
@@ -299,7 +308,7 @@ function notStarted(resume: Resume): NextStep {
 
 export function nextStep(run: Run, detail: Detail | undefined, asker = "Architect"): NextStep {
   const phase = runPhase(run, detail);
-  const flow = detail?.flow;
+  const flow = detail?.flow ?? run.flow;
   const units = run.progress.total > 0 ? ` (${run.progress.closed} of ${run.progress.total} units done)` : "";
   const gate = pendingGate(detail, run);
   const next = detail?.nextAction ?? run.nextAction;
@@ -307,10 +316,15 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
   const auto = (role: string, sentence: string): NextStep => ({ sentence, advancedBy: role, yours: false, tone: "idle", title: "Next" });
   const yours = (sentence: string, advancedBy: string, tone: NextStep["tone"]): NextStep =>
     ({ sentence, advancedBy, yours: true, tone, title: "Next", ...(since ? { since } : {}) });
+  // Nothing advances while the city or the rig is halted: say so, and how to resume it.
+  if (isHalt(phase) && next?.halted) {
+    return yours(next.halted.message, `You: run ${next.halted.resume}`, "bad");
+  }
   // A step of a feature that no agent session holds is not being worked on:
-  // say what it waits for instead of naming a role at work.
-  if (run.kind === "feature" && detail && next && !next.holder && agentPhases.includes(phase) && !gate) {
-    const current = (detail.stages ?? []).find(stage => stage.state === "current" || stage.state === "waiting");
+  // say what it waits for instead of naming a role at work. The list's runs
+  // carry the same next action and stages as the detail.
+  if (run.kind === "feature" && next && !next.holder && agentPhases.includes(phase) && !gate) {
+    const current = (detail?.stages ?? run.stages ?? []).find(stage => stage.state === "current" || stage.state === "waiting");
     const where = current?.label || cleanServerText(next.currentStep) || "The run";
     const waiting = cleanServerText(next.waitingFor);
     if (waiting && waiting !== "Gas City to advance the recorded workflow") {

@@ -315,8 +315,8 @@ func TestListFeaturesFindsOnlyActiveFeatureRootsAcrossRigs(t *testing.T) {
 	got, err := client.ListFeatures(context.Background())
 	want := []apigen.Run{
 		{Id: "a", Title: "Full", Status: "open", Owned: true, Owner: "crew", Target: "release", Progress: apigen.Progress{Closed: 2, Total: 4}, UnitIds: []string{"missing", "done", "old", "live"},
-			Kind: "feature", Flow: "full", Source: "specs/full", CreatedAt: "2025-01-01T00:00:00Z", PublishedHead: "abc"},
-		{Id: "b", Title: "Direct", Status: "blocked", Kind: "feature", Flow: "direct", Source: "specs/direct"},
+			Kind: "feature", Flow: "full", Phase: "implementing", Source: "specs/full", CreatedAt: "2025-01-01T00:00:00Z", PublishedHead: "abc"},
+		{Id: "b", Title: "Direct", Status: "blocked", Kind: "feature", Flow: "direct", Phase: "implementing", Source: "specs/direct"},
 	}
 	// Features carry their run type, source and next action like the runs list.
 	for i := range got {

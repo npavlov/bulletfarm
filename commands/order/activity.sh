@@ -15,7 +15,8 @@ bf_order_list_activity() {
      (.orders[] | [.name, (if .enabled then "enabled" elif .pauseReason then "paused" else "disabled" end),
        ([.host, .repository] | map(select(. != null and . != "")) | join("/")),
        (.lastActivityAt // "never"), (.lastOutcome // ""), (.lastRunId // "")])) | @tsv end,
-    (if (.activityUnavailable // "") != "" then "Last activity unavailable: \(.activityUnavailable)" else empty end)'
+    (if (.activityUnavailable // "") != "" then "Last activity unavailable: \(.activityUnavailable)" else empty end),
+    (.halted // empty | "Not running: \(.message) Enabled automations run again after: \(.resume)")'
 }
 
 # bf_order_runs qa-NAME [--limit N] — the QA runs one automation started, newest first.

@@ -230,6 +230,9 @@ function ServiceChecks({ health }: { health: Resource<HealthRead> }) {
     { id: "city", check: "Gas City reads", status: read.city.ok ? "ok" : "unavailable",
       detail: read.city.detail || (read.city.ok ? "The city answered a read" : "Not checked"),
       fix: read.city.ok ? "—" : "Start the city with gc start, check that its controller and bead stores are running, then retry." },
+    { id: "running", check: "City and rig running", status: read.halted ? "unavailable" : "ok",
+      detail: read.halted?.message ?? "gc status reports no stopped or suspended city or rig",
+      fix: read.halted ? `Run ${read.halted.resume}` : "—" },
     { id: "sqlite", check: "SQLite store", status: read.store.ok ? "ok" : "unavailable",
       detail: read.store.detail || "Connection is responding", fix: read.store.ok ? "—" : "Check the database file and restart the control center." },
     { id: "storage", check: "Storage read", status: read.storage.status, detail: read.storage.status === "ok" ? "All measurements read" : "Some measurements are unavailable; see Storage.",
@@ -388,7 +391,9 @@ export function Health({ tab = "storage" }: { tab?: HealthTab }) {
       setBackingUp(false);
     }
   }
-  const failing = health.data ? [health.data.gc.ok, health.data.city.ok, health.data.store.ok, health.data.storage.status === "ok"].filter(ok => !ok).length : 0;
+  const read = health.data;
+  const failing = read ? [read.gc.ok, read.city.ok, read.store.ok, read.storage.status === "ok", !read.halted, read.readiness?.ready ?? true]
+    .filter(ok => !ok).length : 0;
   const tabs: { id: HealthTab; label: string; count?: number }[] = [
     { id: "storage", label: "Storage" },
     { id: "maintenance", label: "Maintenance" },
@@ -400,6 +405,15 @@ export function Health({ tab = "storage" }: { tab?: HealthTab }) {
       freshness={fresh ? <Freshness {...fresh} /> : undefined}
       actions={<Button tone="primary" loading={backingUp} onClick={() => void backUp()}>Back up database</Button>} />
     <Tabs label="Health views" value={tab} items={tabs} panelId={panelId} onChange={next => navigate("health/" + next)} />
+    {read?.halted
+      ? <Banner tone="bad" detail={read.halted.resume} detailLabel="Resume with">
+        {read.halted.message} Runs that wait for Gas City do not advance until it resumes.
+      </Banner>
+      : read?.readiness && !read.readiness.ready && <Banner tone="bad"
+        meta={<>Checked <Timestamp value={read.readiness.checkedAt} /></>}
+        action={tab !== "readiness" ? <Button size="sm" href="#/health/readiness">Open Readiness</Button> : undefined}>
+        The last doctor and preflight run did not pass. {read.readiness.summary}
+      </Banner>}
     <TabPanel id={panelId(tab)}>
       <ErrorBoundary view={healthTabLabels[tab]} resetKey={tab}>
         {tab === "storage" && <StorageTab health={health} />}

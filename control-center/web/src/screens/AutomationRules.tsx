@@ -3,6 +3,7 @@ import {
   automationEvents, qaOrdersUrl, reviewOrdersUrl, type AutomationKind, type QaOrder, type ReviewOrder,
 } from "../api/automations";
 import { useResource } from "../api/resource";
+import type { components } from "../api/schema";
 import {
   Banner, Button, DataTable, EmptyState, FilterBar, Link, Menu, Pill, Row, Select, Stack, Switch, Text, Timestamp, useToast,
   type DataTableColumn, type MenuItem,
@@ -20,6 +21,7 @@ import { ReviewChangeDialog } from "./ReviewChangeDialog";
 import { automationOutcomeWord, automationWord } from "./vocabulary";
 
 type StateFilter = "enabled" | "disabled" | "paused";
+type CityHalt = components["schemas"]["CityHalt"];
 
 interface RuleRow extends AutomationTarget {
   id: string;
@@ -82,9 +84,9 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
 }) {
   const toast = useToast();
   const view = useMemo(() => parseView(query), [query]);
-  const review = useResource<{ orders: ReviewOrder[]; activityUnavailable?: string }>(reviewOrdersUrl,
+  const review = useResource<{ orders: ReviewOrder[]; activityUnavailable?: string; halted?: CityHalt }>(reviewOrdersUrl,
     { failure: "Could not read the Code Review automations.", events: automationEvents });
-  const qa = useResource<{ orders: QaOrder[]; activityUnavailable?: string }>(qaOrdersUrl,
+  const qa = useResource<{ orders: QaOrder[]; activityUnavailable?: string; halted?: CityHalt }>(qaOrdersUrl,
     { failure: "Could not read the AI Manual QA automations.", events: automationEvents });
   useReportFreshness([review, qa], "automations could not be read");
   const [editing, setEditing] = useState<AutomationTarget>();
@@ -105,6 +107,8 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
       && (!needle || [row.repo, row.order.name, row.order.description ?? ""].some(value => value.toLowerCase().includes(needle))));
   }, [rows, view]);
   const paused = rows.filter(row => row.state === "paused");
+  // A stopped city or suspended rig runs no automation, enabled or not.
+  const halted = review.data?.halted ?? qa.data?.halted;
   const filtering = Boolean(view.type || view.state || view.q);
   const update = (patch: View) => replaceQuery("automations/rules", { ...view, ...patch });
   const clear = () => replaceQuery("automations/rules", {});
@@ -142,6 +146,7 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
         <Switch label="" accessibleLabel={`Enabled: ${automationTitle(row)}`} checked={row.order.enabled}
           stateWords={{ on: "On", off: "Off" }} disabled={pending === row.id} onChange={on => void toggle(row, on)} />
         {row.state === "paused" && <Pill tone={state.tone}>{state.word}</Pill>}
+        {row.state !== "paused" && row.order.enabled && halted && <Pill tone="bad">Not running</Pill>}
       </Row>;
     } },
     { key: "last", label: "Last activity", sortable: true, hideBelow: "narrow",
@@ -165,7 +170,10 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
   const failure = [review, qa].find(resource => resource.error && resource.data === undefined)?.error;
 
   return <Stack>
-    {failure ? <Banner tone="bad" detail={failure.detail} action={<Button size="sm" onClick={refresh}>Retry</Button>}>{failure.message}</Banner> : pauseBanner}
+    {failure ? <Banner tone="bad" detail={failure.detail} action={<Button size="sm" onClick={refresh}>Retry</Button>}>{failure.message}</Banner>
+      : halted && rows.some(row => row.order.enabled) ? <Banner tone="bad" detail={halted.resume} detailLabel="Resume with">
+        {halted.message} Enabled automations do not run until it resumes.
+      </Banner> : pauseBanner}
     {loaded && rows.length === 0 && !failure
       ? <EmptyState title="No automations" icon="witness" action={<Button onClick={onNew}>New automation</Button>}>
         Automations review pull and merge requests, or run AI Manual QA when a draft becomes ready for review.

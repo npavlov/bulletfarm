@@ -1,0 +1,18 @@
+{
+  "schema_version": "1",
+  "ok": true,
+  "city_name": "demo-city",
+  "workspace": { "name": "demo-city", "path": "/home/dev/cities/demo-city" },
+  "city_path": "/home/dev/cities/demo-city",
+  "controller": { "running": false },
+  "running": false,
+  "suspended": false,
+  "health": { "usable": false, "degraded": true, "signals": ["controller_not_running", "no_agents_running"] },
+  "agents": [
+    { "name": "bulletfarm.architect-1", "qualified_name": "demo/bulletfarm.architect-1", "scope": "rig", "running": false, "suspended": false }
+  ],
+  "rigs": [
+    { "name": "demo", "path": "/home/dev/src/demo", "prefix": "demo", "suspended": false }
+  ],
+  "summary": { "total_agents": 1, "running_agents": 0 }
+}

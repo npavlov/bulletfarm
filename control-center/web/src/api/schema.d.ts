@@ -1649,6 +1649,28 @@ export interface components {
             city: components["schemas"]["DependencyStatus"];
             store: components["schemas"]["DependencyStatus"];
             storage: components["schemas"]["StorageHealth"];
+            /** @description Present when the city is stopped or suspended, or the served rig is suspended; `status` is then degraded. */
+            halted?: components["schemas"]["CityHalt"];
+            /** @description The last finished run of the doctor and preflight checks (getReadiness), when one finished since the control center started. `status` is degraded while it is not ready. */
+            readiness?: components["schemas"]["ReadinessResult"];
+        };
+        /** @description Why Gas City advances no work of the served rig now, read from `gc status`: the city's controller is stopped, the city is suspended, or the rig is suspended. Absent while work can advance, and when the status could not be read. */
+        CityHalt: {
+            /** @enum {string} */
+            haltedBy: "city_stopped" | "city_suspended" | "rig_suspended";
+            /** @description What is halted and what that stops, as a sentence. */
+            message: string;
+            /** @description The command that lets work advance again, such as gc rig resume demo. */
+            resume: string;
+        };
+        /** @description The outcome of the last finished doctor and preflight run. */
+        ReadinessResult: {
+            /** @description Every source ran and every check passed. */
+            ready: boolean;
+            /** Format: date-time */
+            checkedAt: string;
+            /** @description What failed, as a sentence; what passed when ready. */
+            summary: string;
         };
         /** @description Point-in-time storage reads and bounded hourly growth samples. An unavailable area never turns a missing measurement into a healthy zero. */
         StorageHealth: {
@@ -1996,6 +2018,8 @@ export interface components {
             createdAt?: string;
             /** @description Full or direct implementation flow of a Feature run, recorded at dispatch. */
             flow?: string;
+            /** @description A Feature run's recorded lifecycle phase (bf.phase), the same as the run detail's `phase`, so the runs list names the run's state as its detail does whichever step an agent holds. */
+            phase?: string;
             nextAction?: components["schemas"]["RunNextAction"];
             /** @description Exact published feature revision available to Manual QA. */
             publishedHead?: string;
@@ -2136,6 +2160,8 @@ export interface components {
             resume?: components["schemas"]["RunResume"];
             /** @description Present when a verification gate of an open run stopped and waits for the operator to retry or skip it (retryGate or skipGate with its controlId). The runs list and the run detail derive it from the same recorded workflow steps. */
             pendingGate?: components["schemas"]["RunGate"];
+            /** @description Present when the run waits for Gas City or an agent and Gas City cannot advance it: the city is stopped or suspended, or the rig is suspended. The state is then waiting, and advanceBy names the command that resumes it. */
+            halted?: components["schemas"]["CityHalt"];
         };
         /** @description What resumeRun does for this run now. */
         RunResume: {
@@ -3784,6 +3810,8 @@ export interface operations {
                         orders: components["schemas"]["ReviewOrder"][];
                         /** @description Why last activity could not be read; the orders are still listed. Empty when it was read. */
                         activityUnavailable?: string;
+                        /** @description Present when the city is stopped or suspended, or the rig is suspended; enabled automations do not run until it resumes. */
+                        halted?: components["schemas"]["CityHalt"];
                     };
                 };
             };
@@ -3975,6 +4003,8 @@ export interface operations {
                         orders: components["schemas"]["QaOrder"][];
                         /** @description Why last activity could not be read; the orders are still listed. Empty when it was read. */
                         activityUnavailable?: string;
+                        /** @description Present when the city is stopped or suspended, or the rig is suspended; enabled automations do not run until it resumes. */
+                        halted?: components["schemas"]["CityHalt"];
                     };
                 };
             };

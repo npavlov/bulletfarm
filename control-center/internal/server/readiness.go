@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,6 +55,46 @@ func (t *readinessTracker) snapshot() apigen.Readiness {
 	out.Sources = slices.Clone(t.state.Sources)
 	for i := range out.Sources {
 		out.Sources[i].Checks = slices.Clone(out.Sources[i].Checks)
+	}
+	return out
+}
+
+// result is the outcome of the last finished run, which Health's state
+// reflects; nil before the first. While a run is in progress it is still
+// the last finished one's.
+func (t *readinessTracker) result() *apigen.ReadinessResult {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.state.CheckedAt == nil || t.state.Ready == nil {
+		return nil
+	}
+	out := &apigen.ReadinessResult{Ready: *t.state.Ready, CheckedAt: *t.state.CheckedAt,
+		Summary: "Doctor and preflight passed every check."}
+	if out.Ready {
+		return out
+	}
+	var parts []string
+	for _, s := range t.state.Sources {
+		// A run in progress keeps the last run's checks, so they are counted
+		// whatever the source's state.
+		failed := 0
+		for _, check := range s.Checks {
+			if !check.Ok {
+				failed++
+			}
+		}
+		switch {
+		case s.State == apigen.ReadinessUnavailable:
+			parts = append(parts, s.Label+" could not run")
+		case failed == 1:
+			parts = append(parts, s.Label+": 1 check failed")
+		case failed > 1:
+			parts = append(parts, fmt.Sprintf("%s: %d checks failed", s.Label, failed))
+		}
+	}
+	out.Summary = "The last readiness checks did not pass."
+	if len(parts) > 0 {
+		out.Summary = strings.Join(parts, "; ") + "."
 	}
 	return out
 }

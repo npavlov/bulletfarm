@@ -186,6 +186,40 @@ it("reports Gas City reads failing even when gc answers its version", async () =
   expect(screen.getAllByText("Degraded").length).toBeGreaterThan(0);
 });
 
+it("says the city is stopped, what that stops and how to start it, even while every read answers", async () => {
+  const health = fixture();
+  health.status = "degraded";
+  health.halted = { haltedBy: "city_stopped", message: "The city is stopped: its controller is not running, so no agent works and no automation runs.",
+    resume: "gc start /home/dev/cities/demo" };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/health" ? Response.json(health)
+    : url === "/api/v1/readiness" ? Response.json(notRun()) : okWorktrees([])));
+  render(<Health tab="readiness" />);
+  const mentions = await screen.findAllByText(/The city is stopped: its controller is not running/);
+  const banner = mentions.map(text => text.closest("[role=alert]")).find(Boolean) as HTMLElement;
+  expect(banner).toHaveTextContent("do not advance until it resumes");
+  expect(within(banner).getByText("gc start /home/dev/cities/demo", { exact: false })).toBeInTheDocument();
+  const table = screen.getByRole("table", { name: "Readiness checks" });
+  const row = within(table).getByText("City and rig running").closest("tr") as HTMLElement;
+  expect(within(row).getByText("Run gc start /home/dev/cities/demo")).toBeVisible();
+  expect(screen.getAllByText("Degraded").length).toBeGreaterThan(0);
+  expect(screen.getByRole("tab", { name: /Readiness/ })).toHaveTextContent("1");
+});
+
+it("reflects the last doctor and preflight run in the header state, not only on Readiness", async () => {
+  const health = fixture();
+  health.status = "degraded";
+  health.readiness = { ready: false, checkedAt: "2026-01-01T01:00:00Z", summary: "Doctor: 1 check failed; Preflight: 2 checks failed." };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/v1/health" ? Response.json(health) : okWorktrees([])));
+  render(<Health tab="storage" />);
+  const banner = (await screen.findByText(/The last doctor and preflight run did not pass/)).closest("[role=alert]") as HTMLElement;
+  expect(banner).toHaveTextContent("Doctor: 1 check failed; Preflight: 2 checks failed.");
+  expect(within(banner).getByRole("link", { name: "Open Readiness" })).toHaveAttribute("href", "#/health/readiness");
+  const header = screen.getByRole("heading", { level: 1, name: "Health" }).parentElement as HTMLElement;
+  expect(header).toHaveTextContent("Degraded");
+  expect(header).not.toHaveTextContent(/\bOK\b/);
+  expect(screen.getByRole("tab", { name: /Readiness/ })).toHaveTextContent("1");
+});
+
 it("keeps the backup available and shows the detail when the first Health read fails", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {

@@ -456,6 +456,35 @@ it("advises abort for a blocked unit with nothing to resume or retry, and never 
   expect(screen.getByRole("dialog", { name: /Abort/ })).toBeVisible();
 });
 
+it("shows an aborted blocked run as aborted: no Inspect, no advice to abort it", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub({ ...blockedUnit, run: { ...feature, status: "closed" }, phase: "aborted",
+    nextAction: { state: "blocked", currentStep: "Run aborted", waitingFor: "Nothing; abort was recorded",
+      advanceBy: "Operator can inspect retained work or start another run" } });
+  renderWithToasts(<Harness />);
+  const sentence = await screen.findByText("Aborted. No agent works on it any more.");
+  expect(sentence.closest("[role=status]")).toHaveTextContent("Advances: Nothing; the run was aborted");
+  expect(screen.getAllByText("Aborted")[0]).toHaveAttribute("data-tone", "bad");
+  expect(screen.queryByText("Blocked")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Inspect" })).toBeNull();
+  expect(screen.queryByText(/abort the run/)).toBeNull();
+});
+
+it("says a run cannot advance while its rig is suspended, and how to resume it", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const halted = { haltedBy: "rig_suspended", message: "Rig app is suspended: no agent starts on its work and its automations' runs do not advance.",
+    resume: "gc --city /home/dev/cities/demo rig resume app" };
+  stub({ ...approval, phase: "implementing", mode: "automatic", stages: [{ id: "implement", label: "Implement", state: "current" }],
+    nextAction: { state: "waiting", currentStep: "Implement", halted,
+      waitingFor: "Rig app is suspended: no agent starts on its work and its automations' runs do not advance; nothing advances the run until it resumes",
+      advanceBy: "Operator: run gc --city /home/dev/cities/demo rig resume app; then Gas City continues the step" } });
+  renderWithToasts(<Harness />);
+  const sentence = await screen.findByText(halted.message);
+  expect(sentence.closest("[role=alert]")).toHaveTextContent("Advances: You: run gc --city /home/dev/cities/demo rig resume app");
+  expect(screen.getAllByText("Rig suspended")[0]).toHaveAttribute("data-tone", "bad");
+  expect(screen.queryByText(/Gas City to start the next step/)).toBeNull();
+});
+
 it("advises the pending gate for a blocked run whose workflow still has one", async () => {
   window.history.replaceState(null, "", "/#/runs/expens-a91");
   const gate = { id: "it-2", step: "test", unit: "search", attempt: 2, status: "closed", controlId: "it-2" };

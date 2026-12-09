@@ -11,6 +11,9 @@ import (
 
 const baseWaitingFor = "Gas City to advance the recorded workflow"
 
+// unitDependencies is the step of a run whose open units wait for others.
+const unitDependencies = "Unit dependencies"
+
 func baseNextAction(run apigen.Run, meta beadFields, bead runBead) apigen.RunNextAction {
 	phase := firstNonempty(meta["bf.phase"], meta["bf.qa_state"], meta["bf.review_outcome"], run.Status)
 	next := apigen.RunNextAction{
@@ -166,17 +169,19 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		next.CurrentStep = "Design approval"
 		next.WaitingFor = "Operator approval of the reviewed design"
 		next.AdvanceBy = "Operator: approve the design or send it back"
+	case phase == "aborted" || root.Meta["bf.abort_requested"] == "true":
+		// Abort ends the run whatever stopped it before: a blocked unit's
+		// bf.blocked_unit stays recorded, and nothing can resolve it now.
+		next.State = "blocked"
+		next.CurrentStep = "Run aborted"
+		next.WaitingFor = "Nothing; abort was recorded"
+		next.AdvanceBy = "Operator can inspect retained work or start another run"
 	case phase == "blocked" || root.Meta["bf.blocked_unit"] != "":
 		unit := root.Meta["bf.blocked_unit"]
 		next.State = "blocked"
 		next.CurrentStep = "Blocked unit " + unit
 		next.WaitingFor = "Resolution of the blocked receipt or failed unit"
 		next.AdvanceBy = blockedAdvance(&next)
-	case phase == "aborted" || root.Meta["bf.abort_requested"] == "true":
-		next.State = "blocked"
-		next.CurrentStep = "Run aborted"
-		next.WaitingFor = "Nothing; abort was recorded"
-		next.AdvanceBy = "Operator can inspect retained work or start another run"
 	case notStarted(run, root.Meta):
 		// Dispatch recorded the run and has not cooked its first workflow:
 		// either it is still starting it or it stopped. Resume is safe in both.
@@ -311,7 +316,7 @@ func setActiveOrDependencyAction(next *apigen.RunNextAction, related []runBead) 
 	if len(waiting) > 0 {
 		sort.Strings(waiting)
 		next.State = "waiting"
-		next.CurrentStep = "Unit dependencies"
+		next.CurrentStep = unitDependencies
 		next.WaitingFor = strings.Join(waiting, "; ")
 		next.AdvanceBy = "Gas City advances each unit after its recorded dependencies settle"
 		return

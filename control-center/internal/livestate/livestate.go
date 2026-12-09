@@ -1,6 +1,8 @@
 // Package livestate reads live state — runs, units and orders — from Gas
-// City by running `gc` with JSON output. Nothing here is cached or stored:
-// gc and beads are the authority, and every call asks them again.
+// City by running `gc` with JSON output. Nothing here is stored: gc and
+// beads are the authority, and every call asks them again. The one
+// exception is whether the city and rig are running (CityHalt), which is
+// reused for a few seconds.
 //
 // The shapes decoded below come from the JSON Schemas gc 1.5.1 publishes
 // with `--json-schema=result` (fixtures in testdata/). Where gc's behaviour could not be
@@ -60,6 +62,9 @@ type Client struct {
 	// responses were recorded with; without it sessions show the values of
 	// their launch command only.
 	Settings SessionSettingsReader
+
+	// halt keeps the last gc status answer for a few seconds (see CityHalt).
+	halt cityHaltCache
 }
 
 var _ Source = (*Client)(nil)
@@ -169,8 +174,9 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 			return nil, err
 		}
 		runs = finishRuns(runs)
-		// One more query, whatever the number of runs: the unit records the
-		// listed runs' stages are derived from, as in the run detail.
+		// One more query, whatever the number of runs: the records the run
+		// detail derives stages and the held step from (bf.run_id), for
+		// every listed run at once.
 		listed := make(map[string]bool, len(runs))
 		for _, run := range runs {
 			listed[run.Id] = run.Kind != "legacy"
@@ -181,11 +187,13 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 				rows = append(rows, row)
 			}
 		}
-		related, err := c.unitRecords(ctx, rows, "bf.unit_id")
+		related, err := c.unitRecords(ctx, rows, "bf.run_id")
 		if err != nil {
 			return nil, err
 		}
 		addListStages(runs, shown, related)
+		addListActivity(runs, related)
+		c.applyListHalt(ctx, runs)
 		return runs, nil
 	}
 	const op = "gc convoy list"
@@ -249,12 +257,28 @@ func finishRuns(runs []apigen.Run) []apigen.Run {
 // run). A formula run whose step beads are not tracked by the convoy would
 // need a bead query on gc.root_bead_id instead.
 func (c *Client) GetRun(ctx context.Context, id string) (apigen.RunDetail, error) {
-	return c.getRun(ctx, id, runWithDesign)
+	return c.withCityHalt(ctx)(c.getRun(ctx, id, runWithDesign))
 }
 
 // GetRunProgress supplies the progress view without opening the design document.
 func (c *Client) GetRunProgress(ctx context.Context, id string) (apigen.RunDetail, error) {
-	return c.getRun(ctx, id, runProgress)
+	return c.withCityHalt(ctx)(c.getRun(ctx, id, runProgress))
+}
+
+// withCityHalt reports a stopped city or suspended rig on a run detail that
+// waits for Gas City or an agent, as the runs list does.
+func (c *Client) withCityHalt(ctx context.Context) func(apigen.RunDetail, error) (apigen.RunDetail, error) {
+	return func(detail apigen.RunDetail, err error) (apigen.RunDetail, error) {
+		if err != nil {
+			return detail, err
+		}
+		runs := []apigen.Run{detail.Run}
+		runs[0].NextAction = detail.NextAction
+		c.applyListHalt(ctx, runs)
+		detail.NextAction = runs[0].NextAction
+		detail.Run.NextAction = detail.NextAction
+		return detail, nil
+	}
 }
 
 // GetRunUnits returns the unit records used by the event stream.
