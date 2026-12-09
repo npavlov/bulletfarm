@@ -72,8 +72,11 @@ A QA run does not silently retest a different head.
 
 ### Agents and terminal
 
-**Agents** lists live rig sessions with their role, run and unit. Open a session
-to inspect its assignment or suspend it. A feature's **Terminal** tab shows its
+**Agents** lists live rig sessions with their role, model and reasoning effort,
+run and unit. The model and effort say where they were read: recorded from the
+session's responses, or configured at launch (the command gc started it with)
+until a response is recorded. Open a session to inspect its assignment or
+suspend it. A feature's **Terminal** tab shows its
 tmux session in the browser, with launchers for a shell, Claude Code, Codex and
 a desktop IDE, and can open the same session in a host terminal window. It is
 served only to the panel on the host, never to paired devices or MCP.

@@ -79,15 +79,16 @@ export function FormulaUsage() {
         ]} />
         <DataTable label={`Agent attempts in ${execution.runId}`} density="compact" columns={[
           { key: "attempt", label: "Attempt" }, { key: "session", label: "Agent session" }, { key: "formula", label: "Formula", hideBelow: "narrow" },
-          { key: "role", label: "Role" }, { key: "model", label: "Model" },
+          { key: "role", label: "Role" }, { key: "model", label: "Model" }, { key: "effort", label: "Effort" },
           { key: "unit", label: "Unit" }, { key: "telemetry", label: "Telemetry" }, { key: "tokens", label: "Tokens", numeric: true },
           { key: "handoff", label: "Handoff wait", numeric: true }, { key: "execution", label: "Execution", numeric: true },
           { key: "cost", label: "Cost (USD)", numeric: true },
         ]} rows={execution.agents.map((agent, index) => ({
-          id: `${agent.attemptId || "unattributed"}-${agent.sessionOverhead ? "overhead" : "claim"}-${agent.model}-${index}`,
+          id: `${agent.attemptId || "unattributed"}-${agent.sessionOverhead ? "overhead" : "claim"}-${agent.model}-${agent.effort}-${index}`,
           attempt: overheadLabel(agent.attemptId || "Unattributed", agent.sessionOverhead),
           session: agent.sessionId ? <Link href={`#/agents/${encodeURIComponent(agent.sessionId)}`}>{agent.sessionId}</Link> : "Unattributed",
           formula: formulaWord(agent.formula), role: agent.role || "Unknown role", model: agent.model || "Unknown model",
+          effort: agent.effort || (agent.telemetryStatus === "missing" ? "—" : "Not recorded"),
           unit: agent.unitId || "Unattributed", telemetry: agent.telemetryStatus === "missing" ? "Missing" : plural(agent.usage.observations, "response"),
           tokens: formatTokens(agent.usage.tokens), handoff: formatSeconds(agent.handoffWaitSeconds), execution: formatSeconds(agent.executionSeconds), cost: cost(agent.usage),
         }))} empty="No claims or measured usage for this execution." />

@@ -20,7 +20,7 @@ if [[ "${1:-}" == *'group=role'* ]]; then
   exit 0
 fi
 if [[ "${1:-}" == *'run=run-1'* ]]; then
-  execution='{"runId":"run-1","formula":"build","title":"Example","startedAt":"","finishedAt":"","elapsedSeconds":60,"handoffWaitSeconds":4,"unmeasuredHandoffs":0,"executionSeconds":50,"unmeasuredExecutions":0,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0},"agents":[{"attemptId":"attempt-1","formula":"bulletfarm-unit","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","tier":"cheap","sessionOverhead":false,"telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":4,"executionSeconds":50,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0}},{"attemptId":"attempt-1","formula":"bulletfarm-unit","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","tier":"cheap","sessionOverhead":true,"telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":null,"executionSeconds":null,"usage":{"observations":1,"tokens":3,"input":3,"output":0,"cacheRead":0,"cacheWrite":0,"costMicrousd":0,"unpriced":0}}]}'
+  execution='{"runId":"run-1","formula":"build","title":"Example","startedAt":"","finishedAt":"","elapsedSeconds":60,"handoffWaitSeconds":4,"unmeasuredHandoffs":0,"executionSeconds":50,"unmeasuredExecutions":0,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0},"agents":[{"attemptId":"attempt-1","formula":"bulletfarm-unit","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","effort":"medium","tier":"cheap","sessionOverhead":false,"telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":4,"executionSeconds":50,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0}},{"attemptId":"attempt-1","formula":"bulletfarm-unit","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","tier":"cheap","sessionOverhead":true,"telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":null,"executionSeconds":null,"usage":{"observations":1,"tokens":3,"input":3,"output":0,"cacheRead":0,"cacheWrite":0,"costMicrousd":0,"unpriced":0}}]}'
 else
   execution=null
 fi
@@ -37,6 +37,9 @@ t_eq 'overview endpoint' 'http://127.0.0.1:7788/api/v1/usage/report' "$(cat "$T_
 t_status 'selected execution prints attempt reconciliation' 0 "$bf" tokens report run-1
 t_contains 'attempt shown' attempt-1 "$T_OUT"
 t_contains 'attempt formula shown' "attempt-1	bulletfarm-unit	backend" "$T_OUT"
+t_contains 'model and effort shown' "backend	cheap	medium	u" "$T_OUT"
+t_contains 'effort column' 'MODEL	EFFORT	UNIT' "$T_OUT"
+t_contains 'unrecorded effort named' "backend (session overhead)	cheap	Not recorded	u" "$T_OUT"
 t_contains 'handoff shown' 'HANDOFF WAIT S' "$T_OUT"
 t_contains 'session overhead on its own line' "attempt-1	bulletfarm-unit	backend (session overhead)" "$T_OUT"
 t_eq 'run encoded in endpoint' 'http://127.0.0.1:7788/api/v1/usage/report?run=run-1' "$(cat "$T_SCRATCH/url")"
@@ -46,4 +49,10 @@ t_status 'extra report operands rejected' 2 "$bf" tokens report run-1 extra
 t_status 'role groups of a run' 0 "$bf" usage --group role --run run-1
 t_contains 'claimed work line' "backend	backend	Pipeline" "$T_OUT"
 t_contains 'session overhead line' "backend	backend (session overhead)	Pipeline" "$T_OUT"
+t_status 'effort groups limited to one effort' 0 "$bf" usage --group effort --effort high --json
+t_eq 'effort group and filter in the query' 'http://127.0.0.1:7788/api/v1/usage?group=effort&effort=high' "$(cat "$T_SCRATCH/url")"
+t_status 'unrecorded effort filter' 0 "$bf" usage --group model --effort unrecorded --json
+t_eq 'unrecorded filter in the query' 'http://127.0.0.1:7788/api/v1/usage?group=model&effort=unrecorded' "$(cat "$T_SCRATCH/url")"
+t_status 'invalid effort rejected' 2 "$bf" usage --effort 'High one'
+t_status 'unknown grouping rejected' 2 "$bf" usage --group tier
 t_done

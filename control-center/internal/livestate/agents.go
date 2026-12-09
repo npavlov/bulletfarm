@@ -26,7 +26,10 @@ type nativeAgent struct {
 	WorkDir                                                string `json:"work_dir"`
 	CreatedAt                                              string `json:"created_at"`
 	LastActive                                             string `json:"last_active"`
-	Closed                                                 bool
+	// Command is the command gc launched the session with (session bead
+	// metadata only): the configured model and effort are read from it.
+	Command string
+	Closed  bool
 }
 
 func (a nativeAgent) session(rig string) (apigen.AgentSession, bool) {
@@ -172,23 +175,27 @@ func (c *Client) ListAgents(ctx context.Context, state apigen.ListAgentsParamsSt
 	if err == nil {
 		err = c.agentClaims(ctx, agents, "")
 	}
+	if err == nil {
+		err = c.agentSettings(ctx, agents, nil)
+	}
 	return agents, err
 }
 
 // Resolve the exact city session bead first. An explicit --rig would query
 // the rig's work ledger instead of the city's (possibly relocated) session store.
-func (c *Client) findAgent(ctx context.Context, id string) (apigen.AgentSession, error) {
+// It also returns the session bead's metadata.
+func (c *Client) findAgent(ctx context.Context, id string) (apigen.AgentSession, nativeAgent, error) {
 	var zero apigen.AgentSession
 	if !runName.MatchString(id) {
-		return zero, ErrNotFound
+		return zero, nativeAgent{}, ErrNotFound
 	}
 	rig, err := c.agentRig(ctx)
 	if err != nil {
-		return zero, err
+		return zero, nativeAgent{}, err
 	}
 	raw, err := c.run(ctx, "gc bd show session", "bd", "show", id, "--json")
 	if err != nil {
-		return zero, notFoundOr(err)
+		return zero, nativeAgent{}, notFoundOr(err)
 	}
 	type sessionBead struct {
 		ID, Status, Title string
@@ -206,14 +213,14 @@ func (c *Client) findAgent(ctx context.Context, id string) (apigen.AgentSession,
 		err = json.Unmarshal(raw, &rows)
 	}
 	if err != nil {
-		return zero, asUpstream("gc bd show session", err)
+		return zero, nativeAgent{}, asUpstream("gc bd show session", err)
 	}
 	if len(rows) != 1 || rows[0].ID != id {
-		return zero, ErrNotFound
+		return zero, nativeAgent{}, ErrNotFound
 	}
 	b := rows[0]
 	if b.Type != "session" && !(b.Type == "" && slices.Contains(b.Labels, "gc:session")) {
-		return zero, ErrNotFound
+		return zero, nativeAgent{}, ErrNotFound
 	}
 	a := b.Metadata
 	a.ID, a.CreatedAt, a.Title, a.Closed = b.ID, b.CreatedAt, b.Title, b.Status == "closed"
@@ -233,13 +240,13 @@ func (c *Client) findAgent(ctx context.Context, id string) (apigen.AgentSession,
 	a.State = state
 	agent, owned := a.session(rig)
 	if owned && (a.Closed || state != "active") {
-		return agent, nil
+		return agent, a, nil
 	}
 	// Older records can lack a rig on their unqualified template. Only the
 	// native view can establish ownership then; never use the requested rig as evidence.
 	legacyUnscoped := a.Rig == "" && strings.HasPrefix(a.Template, "bulletfarm.") && runName.MatchString(strings.TrimPrefix(a.Template, "bulletfarm."))
 	if !owned && !legacyUnscoped {
-		return zero, ErrNotFound
+		return zero, nativeAgent{}, ErrNotFound
 	}
 	if a.Closed {
 		state = "closed"
@@ -251,29 +258,32 @@ func (c *Client) findAgent(ctx context.Context, id string) (apigen.AgentSession,
 	// asleep even while the last persisted state still says active.
 	scoped, err := c.agentSessions(ctx, rig, state, a.Template)
 	if err != nil {
-		return zero, err
+		return zero, nativeAgent{}, err
 	}
 	for _, candidate := range scoped {
 		if candidate.Id == id && candidate.Template == a.Template {
-			return candidate, nil
+			return candidate, a, nil
 		}
 	}
-	return zero, ErrNotFound
+	return zero, nativeAgent{}, ErrNotFound
 }
 
 func (c *Client) GetAgent(ctx context.Context, id string) (apigen.AgentSession, error) {
-	agent, err := c.findAgent(ctx, id)
+	agent, bead, err := c.findAgent(ctx, id)
 	if err != nil {
 		return agent, err
 	}
 	one := []apigen.AgentSession{agent}
 	err = c.agentClaims(ctx, one, id)
+	if err == nil {
+		err = c.agentSettings(ctx, one, map[string]nativeAgent{id: bead})
+	}
 	return one[0], err
 }
 
 func (c *Client) StopAgent(ctx context.Context, id string) (apigen.AgentStopResult, error) {
 	var out apigen.AgentStopResult
-	agent, err := c.findAgent(ctx, id)
+	agent, _, err := c.findAgent(ctx, id)
 	if err != nil {
 		return out, err
 	}

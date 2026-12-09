@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"github.com/npavlov/bulletfarm/control-center/internal/store"
 )
@@ -86,5 +87,48 @@ func TestUsageReportAPI(t *testing.T) {
 	var problem apigen.Error
 	if code := getJSON(t, srv.URL+"/api/v1/usage/report?run=missing", &problem); code != 404 || !strings.Contains(problem.Message, "missing") {
 		t.Fatalf("missing execution: %d %+v", code, problem)
+	}
+}
+
+// Spend groups and filters by the recorded reasoning effort over HTTP and MCP.
+func TestUsageByEffortHTTPAndMCP(t *testing.T) {
+	ctx := context.Background()
+	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "usage.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := s.RecordUsage(ctx, []store.UsageRecord{
+		{SessionID: "s", SourceRef: "1", Harness: "claude", Model: "fixture-large", Effort: "high", Input: 3, OccurredAt: at},
+		{SessionID: "s", SourceRef: "2", Harness: "claude", Model: "fixture-large", Input: 4, OccurredAt: at},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	srv, _ := newServer(t, newFake(), s)
+	var groups []apigen.UsageGroup
+	if code := getJSON(t, srv.URL+"/api/v1/usage?group=effort", &groups); code != 200 || len(groups) != 2 || groups[0].Label != "Not recorded" || groups[1].Key != "high" {
+		t.Fatalf("by effort: %d %+v", code, groups)
+	}
+	if code := getJSON(t, srv.URL+"/api/v1/usage?group=model&effort=unrecorded", &groups); code != 200 || len(groups) != 1 || groups[0].Tokens != 4 {
+		t.Fatalf("unrecorded effort: %d %+v", code, groups)
+	}
+	var problem apigen.Error
+	if code := getJSON(t, srv.URL+"/api/v1/usage?group=model&effort=High%20one", &problem); code != 400 {
+		t.Fatalf("bad effort: %d", code)
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: srv.URL + "/mcp", HTTPClient: srv.Client(), MaxRetries: -1, DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_usage", Arguments: map[string]any{"group": "model", "effort": "high"}})
+	if err != nil || result.IsError {
+		t.Fatalf("get_usage: %+v %v", result, err)
+	}
+	out, _ := json.Marshal(result.StructuredContent)
+	if !strings.Contains(string(out), `"tokens":3`) || strings.Contains(string(out), `"tokens":4`) {
+		t.Fatalf("get_usage by effort: %s", out)
 	}
 }

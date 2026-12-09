@@ -56,6 +56,10 @@ type Client struct {
 	// Rig, when set, is passed as --rig to commands that read a rig's bead
 	// store (convoys and their beads). Empty lets gc discover it.
 	Rig string
+	// Settings, when set, supplies the model and effort each agent session's
+	// responses were recorded with; without it sessions show the values of
+	// their launch command only.
+	Settings SessionSettingsReader
 }
 
 var _ Source = (*Client)(nil)

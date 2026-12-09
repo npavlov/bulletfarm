@@ -1089,6 +1089,24 @@ func (e ServiceContextRigSelection) Valid() bool {
 	}
 }
 
+// Defines values for SettingSource.
+const (
+	SettingConfigured SettingSource = "configured"
+	SettingRecorded   SettingSource = "recorded"
+)
+
+// Valid indicates whether the value is a known member of the SettingSource enum.
+func (e SettingSource) Valid() bool {
+	switch e {
+	case SettingConfigured:
+		return true
+	case SettingRecorded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StateEventType.
 const (
 	OrderAdded      StateEventType = "order.added"
@@ -1241,18 +1259,21 @@ func (e ListRunsParamsScope) Valid() bool {
 
 // Defines values for GetUsageParamsGroup.
 const (
-	GetUsageParamsGroupDay   GetUsageParamsGroup = "day"
-	GetUsageParamsGroupModel GetUsageParamsGroup = "model"
-	GetUsageParamsGroupRole  GetUsageParamsGroup = "role"
-	GetUsageParamsGroupRun   GetUsageParamsGroup = "run"
-	GetUsageParamsGroupTrack GetUsageParamsGroup = "track"
-	GetUsageParamsGroupUnit  GetUsageParamsGroup = "unit"
+	GetUsageParamsGroupDay    GetUsageParamsGroup = "day"
+	GetUsageParamsGroupEffort GetUsageParamsGroup = "effort"
+	GetUsageParamsGroupModel  GetUsageParamsGroup = "model"
+	GetUsageParamsGroupRole   GetUsageParamsGroup = "role"
+	GetUsageParamsGroupRun    GetUsageParamsGroup = "run"
+	GetUsageParamsGroupTrack  GetUsageParamsGroup = "track"
+	GetUsageParamsGroupUnit   GetUsageParamsGroup = "unit"
 )
 
 // Valid indicates whether the value is a known member of the GetUsageParamsGroup enum.
 func (e GetUsageParamsGroup) Valid() bool {
 	switch e {
 	case GetUsageParamsGroupDay:
+		return true
+	case GetUsageParamsGroupEffort:
 		return true
 	case GetUsageParamsGroupModel:
 		return true
@@ -1286,14 +1307,26 @@ type AgentSession struct {
 	BeadId    string     `json:"beadId,omitempty"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 
+	// Effort The reasoning effort the session runs with (low, medium, high, xhigh, max): its latest recorded response's effort, else the effort in the command gc launched it with. Empty when neither is known.
+	Effort string `json:"effort,omitempty"`
+
+	// EffortSource Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown.
+	EffortSource SettingSource `json:"effortSource,omitempty"`
+
 	// Id Durable Gas City session bead ID.
 	Id           string     `json:"id"`
 	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
-	Name         string     `json:"name"`
-	Provider     string     `json:"provider,omitempty"`
-	Rig          string     `json:"rig"`
-	Role         string     `json:"role"`
-	RunId        string     `json:"runId,omitempty"`
+
+	// Model The model the session runs with: its latest recorded response's model, else the --model of the command gc launched it with. Empty when neither is known.
+	Model string `json:"model,omitempty"`
+
+	// ModelSource Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown.
+	ModelSource SettingSource `json:"modelSource,omitempty"`
+	Name        string        `json:"name"`
+	Provider    string        `json:"provider,omitempty"`
+	Rig         string        `json:"rig"`
+	Role        string        `json:"role"`
+	RunId       string        `json:"runId,omitempty"`
 
 	// SessionName Native runtime session name.
 	SessionName string `json:"sessionName,omitempty"`
@@ -1323,6 +1356,9 @@ type AgentUsage struct {
 	AttemptId string `json:"attemptId"`
 	ClaimedAt string `json:"claimedAt"`
 	ClosedAt  string `json:"closedAt"`
+
+	// Effort Reasoning effort recorded with these responses (Claude Code's effort, Codex's turn_context effort); empty when the transcript recorded none or the row has no responses.
+	Effort string `json:"effort"`
 
 	// ExecutionSeconds Observable first-response-to-claim-close interval; null when either endpoint is unavailable.
 	ExecutionSeconds *int64 `json:"executionSeconds"`
@@ -1570,7 +1606,7 @@ type Error struct {
 
 // ExecutionUsage defines model for ExecutionUsage.
 type ExecutionUsage struct {
-	// Agents One row per participating attempt and model. Token totals sum exactly to execution usage
+	// Agents One row per participating attempt
 	Agents           []AgentUsage `json:"agents"`
 	ElapsedSeconds   *int64       `json:"elapsedSeconds"`
 	ExecutionSeconds int64        `json:"executionSeconds"`
@@ -2745,6 +2781,9 @@ type ServiceContext struct {
 // views read what gc finds without one.
 type ServiceContextRigSelection string
 
+// SettingSource Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown.
+type SettingSource string
+
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {
 	Branch string `json:"branch"`
@@ -2824,9 +2863,11 @@ type UsageGroup struct {
 	CacheWrite   int64  `json:"cacheWrite"`
 	CostMicrousd *int64 `json:"costMicrousd"`
 	Input        int64  `json:"input"`
-	Key          string `json:"key"`
-	Label        string `json:"label"`
-	Output       int64  `json:"output"`
+
+	// Key The group's value. Empty for usage the grouping cannot place: unattributed runs, roles or units, and, in effort groups, responses whose transcript recorded no effort (labelled Not recorded).
+	Key    string `json:"key"`
+	Label  string `json:"label"`
+	Output int64  `json:"output"`
 
 	// SessionOverhead Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it.
 	SessionOverhead bool  `json:"sessionOverhead"`
@@ -2993,6 +3034,9 @@ type GetUsageParams struct {
 
 	// Run Restrict to this convoy. Required for unit groups.
 	Run string `form:"run,omitempty" json:"run,omitempty"`
+
+	// Effort Restrict to responses recorded with this reasoning effort (low, medium, high, xhigh, max, or another level a harness reports). `unrecorded` selects responses whose transcript recorded no effort.
+	Effort string `form:"effort,omitempty" json:"effort,omitempty"`
 
 	// From First UTC day to include (YYYY-MM-DD). Left out, the range is open at the start.
 	From string `form:"from,omitempty" json:"from,omitempty"`
@@ -5572,6 +5616,14 @@ func (siw *ServerInterfaceWrapper) GetUsage(w http.ResponseWriter, r *http.Reque
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "run", r.URL.Query(), &params.Run, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "run", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "effort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "effort", r.URL.Query(), &params.Effort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "effort", Err: err})
 		return
 	}
 

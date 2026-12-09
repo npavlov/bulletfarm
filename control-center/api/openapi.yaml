@@ -255,11 +255,15 @@ paths:
       parameters:
         - name: group
           in: query
-          schema: { type: string, enum: [day, track, role, model, run, unit] }
+          schema: { type: string, enum: [day, track, role, model, effort, run, unit] }
         - name: run
           in: query
           description: Restrict to this convoy. Required for unit groups.
           schema: { type: string }
+        - name: effort
+          in: query
+          description: "Restrict to responses recorded with this reasoning effort (low, medium, high, xhigh, max, or another level a harness reports). `unrecorded` selects responses whose transcript recorded no effort."
+          schema: { type: string, pattern: "^[a-z][a-z0-9_-]{0,31}$" }
         - name: from
           in: query
           description: First UTC day to include (YYYY-MM-DD). Left out, the range is open at the start.
@@ -275,7 +279,7 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/UsageGroup" } }
         "400":
-          description: Invalid grouping or date range.
+          description: Invalid grouping, date range or effort.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1725,6 +1729,15 @@ components:
         runId: { type: string }
         unitId: { type: string }
         beadId: { type: string, description: Current claimed work bead. }
+        model: { type: string, description: "The model the session runs with: its latest recorded response's model, else the --model of the command gc launched it with. Empty when neither is known." }
+        modelSource: { $ref: "#/components/schemas/SettingSource" }
+        effort: { type: string, description: "The reasoning effort the session runs with (low, medium, high, xhigh, max): its latest recorded response's effort, else the effort in the command gc launched it with. Empty when neither is known." }
+        effortSource: { $ref: "#/components/schemas/SettingSource" }
+    SettingSource:
+      type: string
+      description: "Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown."
+      enum: [recorded, configured]
+      x-enum-varnames: [SettingRecorded, SettingConfigured]
     AgentSessionList:
       type: object
       required: [agents]
@@ -1766,7 +1779,7 @@ components:
       type: object
       required: [key, label, track, sessionOverhead, tokens, input, output, cacheRead, cacheWrite, costMicrousd, unpriced]
       properties:
-        key: { type: string }
+        key: { type: string, description: "The group's value. Empty for usage the grouping cannot place: unattributed runs, roles or units, and, in effort groups, responses whose transcript recorded no effort (labelled Not recorded)." }
         label: { type: string }
         sessionOverhead: { type: boolean, description: "Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it." }
         track: { type: string, description: Track for a run or unit group. }
@@ -1815,7 +1828,7 @@ components:
         usage: { $ref: "#/components/schemas/UsageSummary" }
     AgentUsage:
       type: object
-      required: [attemptId, sessionId, unitId, role, harness, provider, model, tier, formula, sessionOverhead, telemetryStatus, claimedAt, closedAt, firstUsageAt, lastUsageAt, handoffWaitSeconds, executionSeconds, usage]
+      required: [attemptId, sessionId, unitId, role, harness, provider, model, effort, tier, formula, sessionOverhead, telemetryStatus, claimedAt, closedAt, firstUsageAt, lastUsageAt, handoffWaitSeconds, executionSeconds, usage]
       properties:
         attemptId: { type: string, description: Claimed iteration bead. Empty for legacy or ambiguously attributed observations. }
         sessionOverhead: { type: boolean, description: "The session's responses outside its one claim (session start, closing turn), attributed to the claim's run and role. Such a row has no claim timing, handoff or execution interval." }
@@ -1826,6 +1839,7 @@ components:
         harness: { type: string }
         provider: { type: string }
         model: { type: string }
+        effort: { type: string, description: "Reasoning effort recorded with these responses (Claude Code's effort, Codex's turn_context effort); empty when the transcript recorded none or the row has no responses." }
         tier: { type: string }
         telemetryStatus: { type: string, enum: [measured, missing], x-enum-varnames: [TelemetryMeasured, TelemetryMissing] }
         claimedAt: { type: string }
@@ -1850,7 +1864,7 @@ components:
         executionSeconds: { type: integer, format: int64 }
         unmeasuredExecutions: { type: integer, format: int64 }
         usage: { $ref: "#/components/schemas/UsageSummary" }
-        agents: { type: array, items: { $ref: "#/components/schemas/AgentUsage" }, description: One row per participating attempt and model. Token totals sum exactly to execution usage, including an unattributed row when necessary. }
+        agents: { type: array, items: { $ref: "#/components/schemas/AgentUsage" }, description: One row per participating attempt, model and effort. Token totals sum exactly to execution usage, including an unattributed row when necessary. }
     UsageReport:
       type: object
       required: [formulas, unattributed, handoffMethod]

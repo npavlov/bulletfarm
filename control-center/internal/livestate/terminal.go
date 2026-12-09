@@ -35,7 +35,7 @@ func (c *Client) OpenAgentTerminal(ctx context.Context, id string) error {
 
 // AgentTerminalTarget reads only the live identity needed to open a local viewer.
 func (c *Client) AgentTerminalTarget(ctx context.Context, id string) (apigen.AgentSession, error) {
-	agent, err := c.findAgent(ctx, id)
+	agent, _, err := c.findAgent(ctx, id)
 	if err == nil && (agent.State != "active" || agent.SessionName == "") {
 		err = ErrTerminalUnavailable
 	}

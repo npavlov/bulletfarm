@@ -18,7 +18,7 @@ const HandoffMethod = "Handoff waiting is the observable interval from claim to 
 type usageRow struct {
 	id                                                  int64
 	session, source, run, unit, role, harness, provider string
-	model, tier, attempt                                string
+	model, effort, tier, attempt                        string
 	input, output, cacheRead, cacheWrite, legacyCost    int64
 	occurred                                            time.Time
 	// formula is the workflow formula the response was made in: its
@@ -346,7 +346,7 @@ func (s *Store) reportRuns(ctx context.Context) (map[string]*runRow, error) {
 }
 
 func (s *Store) reportUsage(ctx context.Context) ([]usageRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id,session_id,source_ref,run_id,unit_id,role,harness,provider,model,tier,attempt_id,
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,session_id,source_ref,run_id,unit_id,role,harness,provider,model,effort,tier,attempt_id,
 		input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_microusd,occurred_at,overhead<>0 FROM token_usage ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -357,7 +357,7 @@ func (s *Store) reportUsage(ctx context.Context) ([]usageRow, error) {
 		var row usageRow
 		var occurred string
 		if err := rows.Scan(&row.id, &row.session, &row.source, &row.run, &row.unit, &row.role, &row.harness, &row.provider,
-			&row.model, &row.tier, &row.attempt, &row.input, &row.output, &row.cacheRead, &row.cacheWrite, &row.legacyCost, &occurred, &row.overhead); err != nil {
+			&row.model, &row.effort, &row.tier, &row.attempt, &row.input, &row.output, &row.cacheRead, &row.cacheWrite, &row.legacyCost, &occurred, &row.overhead); err != nil {
 			return nil, err
 		}
 		row.occurred, err = time.Parse(time.RFC3339Nano, occurred)
@@ -418,8 +418,8 @@ func reportPrices(prices []apigen.ModelPrice) map[string]priceRate {
 }
 
 type agentKey struct {
-	attempt, session, unit, role, harness, provider, model, tier, formula string
-	overhead                                                              bool
+	attempt, session, unit, role, harness, provider, model, effort, tier, formula string
+	overhead                                                                      bool
 }
 
 type agentBuild struct {
@@ -447,7 +447,7 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 	}
 	for _, row := range run.records {
 		key := agentKey{attempt: row.attempt, session: row.session, unit: row.unit, role: row.role,
-			harness: row.harness, provider: row.provider, model: row.model, tier: row.tier, formula: row.formula, overhead: row.overhead}
+			harness: row.harness, provider: row.provider, model: row.model, effort: row.effort, tier: row.tier, formula: row.formula, overhead: row.overhead}
 		agent := agents[agentMapKey(key)]
 		if agent == nil {
 			agent = &agentBuild{key: key}
@@ -506,7 +506,7 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 		}
 		agent := apigen.AgentUsage{AttemptId: build.key.attempt, SessionId: build.key.session, UnitId: build.key.unit,
 			Role: build.key.role, Harness: build.key.harness, Provider: build.key.provider, Model: build.key.model,
-			Tier: build.key.tier, Formula: build.key.formula, SessionOverhead: build.key.overhead,
+			Effort: build.key.effort, Tier: build.key.tier, Formula: build.key.formula, SessionOverhead: build.key.overhead,
 			TelemetryStatus: apigen.TelemetryMeasured, Usage: build.aggregate.finish()}
 		if agent.Usage.Observations == 0 {
 			agent.TelemetryStatus = apigen.TelemetryMissing
@@ -558,7 +558,10 @@ func buildExecution(run *runRow, prices map[string]priceRate) apigen.ExecutionUs
 		if a.SessionOverhead != b.SessionOverhead {
 			return b.SessionOverhead
 		}
-		return a.Model < b.Model
+		if a.Model != b.Model {
+			return a.Model < b.Model
+		}
+		return a.Effort < b.Effort
 	})
 	for _, p := range placed {
 		execution.Agents = append(execution.Agents, p.AgentUsage)
@@ -578,7 +581,7 @@ func agentMapKey(key agentKey) string {
 	if key.overhead {
 		overhead = "overhead"
 	}
-	return key.attempt + "\x00" + key.session + "\x00" + key.unit + "\x00" + key.role + "\x00" + key.harness + "\x00" + key.provider + "\x00" + key.model + "\x00" + key.tier + "\x00" + key.formula + "\x00" + overhead
+	return key.attempt + "\x00" + key.session + "\x00" + key.unit + "\x00" + key.role + "\x00" + key.harness + "\x00" + key.provider + "\x00" + key.model + "\x00" + key.effort + "\x00" + key.tier + "\x00" + key.formula + "\x00" + overhead
 }
 
 func extendWindow(first, last, value time.Time) (time.Time, time.Time) {

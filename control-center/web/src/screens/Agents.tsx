@@ -8,7 +8,7 @@ import {
   Panel, Pill, SegmentedControl, Select, Stack, Text, Timestamp, useToast, type DataTableColumn,
 } from "../design-system";
 import { replaceQuery } from "../routes";
-import { quietAfterMinutes, sessionNeedsAttention, sessionWord } from "./vocabulary";
+import { quietAfterMinutes, sessionNeedsAttention, sessionWord, settingSourceWords, settingWord } from "./vocabulary";
 
 type Session = components["schemas"]["AgentSession"];
 type Show = "live" | "attention" | "all";
@@ -36,6 +36,16 @@ function writeView(view: View) {
 function SessionState({ session }: { session: Session }) {
   const state = sessionWord(session.state);
   return <Pill tone={state.tone}>{state.word}</Pill>;
+}
+
+/** The model and reasoning effort a session runs with, and where each was read. */
+function SessionSettings({ session }: { session: Session }) {
+  if (!session.model && !session.effort) return <>—</>;
+  const source = settingSourceWords(session.modelSource, session.effortSource);
+  return <Stack gap={1}>
+    <Text as="span">{session.model || "Unknown model"}</Text>
+    <Text as="span" variant="small">{session.effort ? `${session.effort} effort` : "Effort unknown"}{source ? ` · ${source}` : ""}</Text>
+  </Stack>;
 }
 
 function runHref(id: string): string {
@@ -72,6 +82,8 @@ export function Agents({ query = "" }: { query?: string }) {
     </Stack> },
     { key: "role", label: "Role", sortable: true },
     { key: "state", label: "State", sortable: true, sortValue: session => sessionWord(session.state).word, render: session => <SessionState session={session} /> },
+    { key: "model", label: "Model · effort", sortable: true, hideBelow: "narrow", sortValue: session => `${session.model ?? ""} ${session.effort ?? ""}`,
+      render: session => <SessionSettings session={session} /> },
     { key: "runId", label: "Run · unit", render: session => session.runId
       ? <Stack gap={1}><Link href={runHref(session.runId)}>{session.runId}</Link>{session.unitId && <Text as="span" variant="small">{session.unitId}</Text>}</Stack>
       : "—" },
@@ -175,8 +187,13 @@ function SessionDetails({ id }: { id: string }) {
             ...(session.sessionName && session.sessionName !== session.name ? [{ label: "Runtime session", value: session.sessionName, data: true }] : []),
             { label: "Template", value: session.template, data: true },
             ...(session.provider ? [{ label: "Provider", value: session.provider }] : []),
+            { label: "Model", value: settingWord(session.model, session.modelSource), data: Boolean(session.model) },
+            { label: "Effort", value: settingWord(session.effort, session.effortSource), data: Boolean(session.effort) },
             ...(session.createdAt ? [{ label: "Created", value: <Timestamp value={session.createdAt} /> }] : []),
           ]} />
+          {(session.modelSource || session.effortSource) && <Text variant="small">
+            Recorded values come from the session&apos;s latest recorded response; configured at launch is the command Gas City started it with.
+          </Text>}
           {session.workDir && <Mono variant="block" label="Working directory">{session.workDir}</Mono>}
         </Stack>
       </Panel>

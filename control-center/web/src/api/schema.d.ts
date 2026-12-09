@@ -1174,7 +1174,18 @@ export interface components {
             unitId?: string;
             /** @description Current claimed work bead. */
             beadId?: string;
+            /** @description The model the session runs with: its latest recorded response's model, else the --model of the command gc launched it with. Empty when neither is known. */
+            model?: string;
+            modelSource?: components["schemas"]["SettingSource"];
+            /** @description The reasoning effort the session runs with (low, medium, high, xhigh, max): its latest recorded response's effort, else the effort in the command gc launched it with. Empty when neither is known. */
+            effort?: string;
+            effortSource?: components["schemas"]["SettingSource"];
         };
+        /**
+         * @description Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown.
+         * @enum {string}
+         */
+        SettingSource: "recorded" | "configured";
         AgentSessionList: {
             agents: components["schemas"]["AgentSession"][];
         };
@@ -1214,6 +1225,7 @@ export interface components {
             override: boolean;
         };
         UsageGroup: {
+            /** @description The group's value. Empty for usage the grouping cannot place: unattributed runs, roles or units, and, in effort groups, responses whose transcript recorded no effort (labelled Not recorded). */
             key: string;
             label: string;
             /** @description Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it. */
@@ -1319,6 +1331,8 @@ export interface components {
             harness: string;
             provider: string;
             model: string;
+            /** @description Reasoning effort recorded with these responses (Claude Code's effort, Codex's turn_context effort); empty when the transcript recorded none or the row has no responses. */
+            effort: string;
             tier: string;
             /** @enum {string} */
             telemetryStatus: "measured" | "missing";
@@ -1357,7 +1371,7 @@ export interface components {
             /** Format: int64 */
             unmeasuredExecutions: number;
             usage: components["schemas"]["UsageSummary"];
-            /** @description One row per participating attempt and model. Token totals sum exactly to execution usage */
+            /** @description One row per participating attempt */
             agents: components["schemas"]["AgentUsage"][];
         };
         UsageReport: {
@@ -2817,9 +2831,11 @@ export interface operations {
     getUsage: {
         parameters: {
             query?: {
-                group?: "day" | "track" | "role" | "model" | "run" | "unit";
+                group?: "day" | "track" | "role" | "model" | "effort" | "run" | "unit";
                 /** @description Restrict to this convoy. Required for unit groups. */
                 run?: string;
+                /** @description Restrict to responses recorded with this reasoning effort (low, medium, high, xhigh, max, or another level a harness reports). `unrecorded` selects responses whose transcript recorded no effort. */
+                effort?: string;
                 /** @description First UTC day to include (YYYY-MM-DD). Left out, the range is open at the start. */
                 from?: string;
                 /** @description Last UTC day to include (YYYY-MM-DD). Left out, the range is open at the end. */
@@ -2840,7 +2856,7 @@ export interface operations {
                     "application/json": components["schemas"]["UsageGroup"][];
                 };
             };
-            /** @description Invalid grouping or date range. */
+            /** @description Invalid grouping, date range or effort. */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
+	"github.com/npavlov/bulletfarm/control-center/internal/store"
 )
 
 const agentDirectoryCmd = "--rig demo session list --state all --json"
@@ -52,7 +53,11 @@ func TestAgentDirectoryScopeClaimsAndStableIdentity(t *testing.T) {
 	const related = "--rig demo bd list --all --include-ephemeral --limit 0 --id "
 	f.Set(related+"root-2 --json", `[{"id":"root-2","metadata":{"gc.drain_member_id":"member-2"}}]`)
 	f.Set(related+"member-2 --json", `[{"id":"member-2","metadata":{"bf.run_id":"r-one","bf.unit_id":"storage"}}]`)
-	c := Client{Runner: f, Rig: "demo"}
+	f.Set("bd list --all --include-ephemeral --limit 0 --type session --id gc-1,gc-2,gc-7 --json", `[
+	{"id":"gc-1","metadata":{"provider":"claude","command":"claude --effort high --model fixture-large --effort low"}},
+	{"id":"gc-2","metadata":{"provider":"codex","command":"codex -c model_reasoning_effort=high --model fixture-codex"}}]`)
+	recorded := fakeSettings{"gc-2": {Effort: "medium"}, "gc-7": {Model: "fixture-small", Effort: "max"}}
+	c := Client{Runner: f, Rig: "demo", Settings: recorded}
 	all, err := c.ListAgents(context.Background(), "")
 	if err != nil || len(all) != 3 {
 		t.Fatalf("list: %+v %v", all, err)
@@ -61,9 +66,57 @@ func TestAgentDirectoryScopeClaimsAndStableIdentity(t *testing.T) {
 	if first.Id != "gc-1" || first.Role != "backend" || first.WorkDir != "/assigned" || first.Name != "Backend" || first.RunId != "r-one" || first.UnitId != "storage" || first.BeadId != "iteration-2" || first.CreatedAt == nil {
 		t.Fatalf("first: %+v", first)
 	}
+	settings := map[string][5]string{}
+	for _, a := range all {
+		settings[a.Id] = [5]string{a.Provider, a.Model, string(a.ModelSource), a.Effort, string(a.EffortSource)}
+	}
+	want := map[string][5]string{
+		"gc-1": {"claude", "fixture-large", "configured", "low", "configured"},
+		"gc-2": {"codex", "fixture-codex", "configured", "medium", "recorded"},
+		"gc-7": {"", "fixture-small", "recorded", "max", "recorded"},
+	}
+	for id, w := range want {
+		if settings[id] != w {
+			t.Errorf("%s: %v, want %v", id, settings[id], w)
+		}
+	}
 	detail, err := c.GetAgent(context.Background(), "gc-2")
 	if err != nil || detail.Role != "tester" || detail.Name != "Tests" || detail.State != "suspended" || detail.LastActiveAt != nil {
 		t.Fatalf("detail: %+v %v", detail, err)
+	}
+	// The detail reads its own session bead: this one names no launch command.
+	if detail.Effort != "medium" || detail.EffortSource != "recorded" || detail.Model != "" || detail.ModelSource != "" {
+		t.Fatalf("detail settings: %+v", detail)
+	}
+}
+
+type fakeSettings map[string]store.SessionSettings
+
+func (f fakeSettings) RecordedSessionSettings(_ context.Context, ids []string) (map[string]store.SessionSettings, error) {
+	found := map[string]store.SessionSettings{}
+	for _, id := range ids {
+		if s, ok := f[id]; ok {
+			found[id] = s
+		}
+	}
+	return found, nil
+}
+
+func TestLaunchSettingsReadTheLastModelAndEffort(t *testing.T) {
+	for _, tc := range []struct{ command, model, effort string }{
+		{`claude --dangerously-skip-permissions --effort max --model claude-x --settings "/tmp/a b/settings.json"`, "claude-x", "max"},
+		{`claude --model fixture-large --effort high --effort low`, "fixture-large", "low"},
+		{`claude --model=fixture-large --effort=HIGH`, "fixture-large", "high"},
+		{`codex -c model_reasoning_effort=high -m fixture-codex -c 'model_reasoning_effort="low"'`, "fixture-codex", "low"},
+		{`codex --config model="fixture-codex" -c model_reasoning_effort=xhigh`, "fixture-codex", "xhigh"},
+		{`claude --append-system-prompt "--model ignored" --effort 'not a level'`, "", ""},
+		{`claude --model`, "", ""},
+		{``, "", ""},
+	} {
+		got := launchSettings(tc.command)
+		if got.Model != tc.model || got.Effort != tc.effort {
+			t.Errorf("%q: %+v, want model %q effort %q", tc.command, got, tc.model, tc.effort)
+		}
 	}
 }
 
@@ -133,6 +186,7 @@ func TestSelectedSessionReadsExactBeadAndClaim(t *testing.T) {
 func TestAsleepFilterIncludesDormantRuntimeAfterNativeProbe(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set("--rig demo session list --state asleep,active --json", `{"sessions":[{"id":"live","template":"demo/bulletfarm.backend","state":"active"},{"id":"sleeping","template":"demo/bulletfarm.backend","state":"asleep"}]}`)
+	f.Set("bd list --all --include-ephemeral --limit 0 --type session --id sleeping --json", `[]`)
 	got, err := (&Client{Runner: f, Rig: "demo"}).ListAgents(t.Context(), "asleep")
 	if err != nil || len(got) != 1 || got[0].Id != "sleeping" {
 		t.Fatalf("filtered list: %+v, %v", got, err)

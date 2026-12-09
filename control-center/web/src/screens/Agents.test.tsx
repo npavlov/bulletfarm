@@ -94,3 +94,22 @@ it("shows a short error with technical details, then an empty list after Retry",
   await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
   expect(await screen.findByText(/No agents running/)).toBeInTheDocument();
 });
+
+it("shows each session's model and reasoning effort and where each was read", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.startsWith("/api/v1/agents?")
+    ? Response.json({ agents: [
+      { ...backend, model: "fixture-large", modelSource: "recorded", effort: "high", effortSource: "recorded" },
+      { ...backend, id: "worker-8", name: "Worker 8", model: "fixture-small", modelSource: "configured", effort: "low", effortSource: "recorded" },
+      { ...backend, id: "worker-9", name: "Worker 9" },
+    ] })
+    : Response.json({ ...backend, model: "fixture-large", modelSource: "configured", effort: "medium", effortSource: "configured" })));
+  const view = render(<Agents query="" />);
+  expect(await screen.findByText("fixture-large")).toBeInTheDocument();
+  expect(screen.getByText("high effort · recorded")).toBeInTheDocument();
+  expect(screen.getByText("low effort · model configured at launch, effort recorded")).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: /Model · effort/ })).toBeInTheDocument();
+  view.unmount();
+  render(<AgentSession id={backend.id} />);
+  expect(await screen.findByText("fixture-large (configured at launch)")).toBeInTheDocument();
+  expect(screen.getByText("medium (configured at launch)")).toBeInTheDocument();
+});

@@ -17,7 +17,7 @@ it("drills into attempts and shows missing telemetry and the handoff proxy", asy
       execution:selected ? {runId:selected,formula:"pipeline",title:"Build storage",startedAt:"2026-01-01T00:00:00Z",finishedAt:"2026-01-01T00:02:00Z",
         elapsedSeconds:120,handoffWaitSeconds:12,unmeasuredHandoffs:1,executionSeconds:60,unmeasuredExecutions:1,usage:summary,
         agents:[
-          {attemptId:"attempt-1",sessionId:"worker",unitId:"storage",role:"backend",harness:"codex",provider:"codex",model:"cheap",tier:"cheap",telemetryStatus:"measured",claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:5,executionSeconds:30,usage:{...summary,observations:1,tokens:15}},
+          {attemptId:"attempt-1",sessionId:"worker",unitId:"storage",role:"backend",harness:"codex",provider:"codex",model:"cheap",effort:"high",tier:"cheap",telemetryStatus:"measured",claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:5,executionSeconds:30,usage:{...summary,observations:1,tokens:15}},
           {attemptId:"attempt-2",sessionId:"worker",unitId:"storage",role:"backend",harness:"codex",provider:"codex",model:"cheap",tier:"cheap",telemetryStatus:"measured",claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:7,executionSeconds:30,usage:{...summary,observations:2,tokens:25}},
           {attemptId:"attempt-2",sessionId:"worker",unitId:"storage",role:"backend",harness:"codex",provider:"codex",model:"cheap",tier:"cheap",sessionOverhead:true,telemetryStatus:"measured",claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:null,executionSeconds:null,usage:{...summary,observations:1,tokens:4}},
           {attemptId:"attempt-silent",sessionId:"worker",unitId:"integrate",role:"integrator",harness:"",provider:"",model:"",tier:"cheap",telemetryStatus:"missing",claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:null,executionSeconds:null,usage:{...summary,observations:0,tokens:0,costMicrousd:0,unpriced:0}},
@@ -35,6 +35,9 @@ it("drills into attempts and shows missing telemetry and the handoff proxy", asy
   expect(screen.getByText("attempt-2")).toBeVisible();
   expect(screen.getByText("attempt-2 · session overhead")).toBeVisible();
   expect(screen.getByText("Missing")).toBeVisible();
+  expect(screen.getByRole("columnheader",{name:"Effort"})).toBeVisible();
+  expect(screen.getByText("high")).toBeVisible();
+  expect(screen.getAllByText("Not recorded")).toHaveLength(2);
   expect(screen.getByRole("link",{name:"run-1"})).toHaveAttribute("href","#/runs/run-1");
   expect(screen.getAllByRole("link",{name:"worker"})[0]).toHaveAttribute("href","#/agents/worker");
   expect(screen.getByText("Claim to first response; input tokens do not measure rereading.")).toBeVisible();

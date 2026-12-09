@@ -70,6 +70,37 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	return s, nil
 }
 
+// OpenReadOnly opens an existing database for reading, as the offline CLI
+// reads do while the control center may be writing it. It applies no
+// migration, so it refuses a database whose schema is older than this
+// binary's: the reads would ask for columns it does not have yet.
+func OpenReadOnly(ctx context.Context, path string) (*Store, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(abs); err != nil {
+		return nil, err
+	}
+	location := url.URL{Scheme: "file", Path: abs, RawQuery: "mode=ro&_pragma=busy_timeout(5000)"}
+	db, err := sql.Open("sqlite", location.String())
+	if err != nil {
+		return nil, fmt.Errorf("store: open %s: %w", path, err)
+	}
+	migs, err := LoadMigrations(migrationFS)
+	if err == nil && len(migs) > 0 {
+		var current int
+		if current, err = SchemaVersion(ctx, db); err == nil && current < migs[len(migs)-1].Version {
+			err = fmt.Errorf("store: database schema version %d is older than this binary's (%d); start the control center to upgrade it", current, migs[len(migs)-1].Version)
+		}
+	}
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return &Store{DB: db, Path: abs}, nil
+}
+
 // Close closes the database.
 func (s *Store) Close() error { return s.DB.Close() }
 

@@ -59,8 +59,8 @@ func (a *api) GetUsage(ctx context.Context, req apigen.GetUsageRequestObject) (a
 	if group == "" {
 		group = "day"
 	}
-	rows, err := s.Usage(ctx, group, store.UsageFilter{Run: req.Params.Run, From: req.Params.From, To: req.Params.To}, prices)
-	if errors.Is(err, store.ErrUsageGroup) || errors.Is(err, store.ErrUsageRange) {
+	rows, err := s.Usage(ctx, group, store.UsageFilter{Run: req.Params.Run, From: req.Params.From, To: req.Params.To, Effort: req.Params.Effort}, prices)
+	if errors.Is(err, store.ErrUsageGroup) || errors.Is(err, store.ErrUsageRange) || errors.Is(err, store.ErrUsageEffort) {
 		return apigen.GetUsage400JSONResponse{Error: "bad_request", Message: err.Error()}, nil
 	}
 	if err == nil && group == "run" {

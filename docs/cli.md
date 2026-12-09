@@ -22,8 +22,11 @@ ln -s ~/src/bulletfarm/bin/bulletfarm ~/bin/bulletfarm
 ## Agent sessions
 
 Use `bulletfarm agents list` to find the durable session ID on the selected
-rig. `agents show ID` prints its current assignment and `agents stop ID`
-suspends that one session. `agents attach ID` opens the existing live tmux
+rig. The list shows the model and reasoning effort each session runs with,
+marked `recorded` (its latest recorded response) or `configured` (the command
+gc launched it with); see "Agent sessions" in `docs/guzzoline.md`.
+`agents show ID` prints its current assignment, model and effort, and
+`agents stop ID` suspends that one session. `agents attach ID` opens the existing live tmux
 session read-only on the host. Detach with the tmux prefix and **d**. The
 local panel opens a host terminal window for the same action.
 
@@ -300,10 +303,14 @@ usage. A model without a price has an unknown cost unless the source recorded
 an amount. The Guzzoline panel and the `list_model_prices` and
 `set_model_price` MCP tools use the same city configuration.
 
-`bulletfarm tokens --group day|track|role|model` (also available as
+`bulletfarm tokens --group day|track|role|model|effort` (also available as
 `bulletfarm usage`) groups the four token
 categories and the current estimated cost. Days use UTC; `--from DAY` and
-`--to DAY` (YYYY-MM-DD, both included) limit the range. Use `--group run`
+`--to DAY` (YYYY-MM-DD, both included) limit the range. `--group effort`
+compares the reasoning efforts responses were recorded with, and `--effort
+LEVEL` (`low`, `medium`, `high`, `xhigh`, `max`, or `unrecorded`) limits any
+grouping to one of them, as the Spend page's Effort filter and the `effort`
+argument of `get_usage` do. Use `--group run`
 to rank pipeline runs and Code Review reviews, then `--group unit --run ID` to
 inspect the assignments. The Guzzoline spend chart and `get_usage` MCP tool
 read the same observations. An incomplete cost is shown as unpriced.
@@ -311,7 +318,7 @@ read the same observations. An incomplete cost is shown as unpriced.
 `bulletfarm tokens report` reconciles imported executions by formula, with run
 wall-clock time, measured tokens, estimated cost and observable handoff waiting.
 Add a run ID (`bulletfarm tokens report RUN`) to drill into every claimed
-attempt, role, model and unit. Repeated roles and retries remain separate;
+attempt, role, model, reasoning effort and unit. Repeated roles and retries remain separate;
 attempt totals reconcile to the execution and formula without double counting
 nested units. Runs or attempts with no observations are marked as missing
 telemetry. Models without a configured rate make the affected cost unpriced.

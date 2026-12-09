@@ -18,7 +18,10 @@ func TestAgentDirectoryHTTPAndMCP(t *testing.T) {
 	f.Set("--rig demo bd list --all --include-ephemeral --limit 0 --status in_progress --has-metadata-key gc.session_id --json", "[]")
 	f.Set("bd show missing --json", "[]")
 	f.Set("bd show gc-old --json", `[{"id":"gc-old","status":"closed","issue_type":"session","metadata":{"rig":"demo","template":"bulletfarm.tester"}}]`)
-	f.Set("bd show gc-one --json", `[{"id":"gc-one","status":"open","issue_type":"session","metadata":{"rig":"demo","template":"bulletfarm.backend","state":"active"}}]`)
+	f.Set("bd show gc-one --json", `[{"id":"gc-one","status":"open","issue_type":"session","metadata":{"rig":"demo","template":"bulletfarm.backend","state":"active","provider":"claude","command":"claude --model fixture-large --effort high"}}]`)
+	const launches = "bd list --all --include-ephemeral --limit 0 --type session --id "
+	f.Set(launches+"gc-old,gc-one --json", `[{"id":"gc-one","metadata":{"provider":"claude","command":"claude --model fixture-large --effort high"}}]`)
+	f.Set(launches+"gc-one --json", `[{"id":"gc-one","metadata":{"provider":"claude","command":"claude --model fixture-large --effort high"}}]`)
 	f.Set("--rig demo session list --state active --template bulletfarm.backend --json", `{"sessions":[{"id":"gc-one","rig":"demo","template":"bulletfarm.backend","state":"active"}]}`)
 	f.Set("--rig demo session list --state active --json", `{"sessions":[{"id":"gc-one","rig":"demo","template":"bulletfarm.backend","state":"active"}]}`)
 	f.Set("--rig demo bd list --all --include-ephemeral --limit 0 --status in_progress --metadata-field gc.session_id=gc-one --json", "[]")
@@ -31,6 +34,13 @@ func TestAgentDirectoryHTTPAndMCP(t *testing.T) {
 	}
 	if code := getJSON(t, s.URL+"/api/v1/agents?state=active", &list); code != 200 || len(list.Agents) != 1 {
 		t.Fatalf("active filter: %d, %+v", code, list)
+	}
+	if a := list.Agents[0]; a.Model != "fixture-large" || a.ModelSource != apigen.SettingConfigured || a.Effort != "high" || a.EffortSource != apigen.SettingConfigured || a.Provider != "claude" {
+		t.Fatalf("launch settings: %+v", a)
+	}
+	var one apigen.AgentSession
+	if code := getJSON(t, s.URL+"/api/v1/agents/gc-one", &one); code != 200 || one.Model != "fixture-large" || one.Effort != "high" {
+		t.Fatalf("detail settings: %d %+v", code, one)
 	}
 	var e apigen.Error
 	if code := getJSON(t, s.URL+"/api/v1/agents?state=unknown", &e); code != 400 {

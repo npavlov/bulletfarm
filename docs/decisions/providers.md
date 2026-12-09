@@ -199,6 +199,10 @@ takes the current model mapping), or edit `<city>/providers.toml` by hand:
    from `city/providers.toml`.
 
 Then run `gc --city <city> bulletfarm preflight` and read the `role` lines.
+The control center shows what a running session actually uses: Agents lists
+each session's model and effort, recorded from its transcript or else read
+from its launch command, and Guzzoline groups and filters spend by the
+recorded effort (`docs/guzzoline.md`, "Reasoning effort").
 Sessions already running keep their effort; new sessions start with the
 configured one. A `[[patches.agent]]` block in the included
 `providers.toml` applies like one in `city.toml`.
