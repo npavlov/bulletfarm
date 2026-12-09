@@ -57,8 +57,11 @@ function city(review: Order[] = [], qa: Order[] = []) {
     }
     if (url === "/api/v1/reviews/dispatch") {
       const body = JSON.parse(String(init.body));
+      if (body.change === "8" && !body.force && !body.dryRun) return Response.json({ order: body.order, status: "skipped", changes: [],
+        reason: "Change #8 was already reviewed at an earlier head (head 0123): run review-done.",
+        existing: { runId: "review-done", active: false, headSha: "0123", sameHead: false, outcome: "pass" } });
       return Response.json({ order: body.order, status: body.dryRun ? "preview" : "started",
-        changes: [{ number: 7, title: "Add export", url: "https://example.test/acme/widgets/pull/7", ...(body.dryRun ? {} : { beadId: "review-run-7" }) }] });
+        changes: [{ number: 7, title: "Add export", url: "https://example.test/acme/widgets/pull/7", ...(body.dryRun ? {} : { runId: "review-run-7", workflowId: "review-root-7", beadId: "review-run-7" }) }] });
     }
     if (url === "/api/v1/orders") return Response.json({ orders: [
       { name: "review-widgets", scopedName: "review-widgets", type: "exec", trigger: "cooldown", interval: "5m", enabled: true },
@@ -302,11 +305,39 @@ it("previews and starts a review of one change from the row menu", async () => {
   expect(await within(dialog).findByText("1 eligible change.")).toBeVisible();
   await user.type(within(dialog).getByRole("textbox", { name: /Change number/ }), "7");
   await user.click(within(dialog).getByRole("checkbox"));
-  await user.click(within(dialog).getByRole("button", { name: "Start review" }));
+  // Reviewing again repeats work that may exist: it is confirmed first.
+  await user.click(within(dialog).getByRole("button", { name: "Review again…" }));
+  const confirm = await screen.findByRole("dialog", { name: "Review 7 again?" });
+  expect(request.mock.calls.filter(([url]) => url === "/api/v1/reviews/dispatch")).toHaveLength(1);
+  await user.click(within(confirm).getByRole("button", { name: "Start another review" }));
   expect(await screen.findByText("Code Review started for github.com/acme/widgets 7.")).toBeVisible();
   expect(within(dialog).getByRole("link", { name: "Open run" })).toHaveAttribute("href", "#/runs/review-run-7");
   const calls = request.mock.calls.filter(([url]) => url === "/api/v1/reviews/dispatch");
   expect(JSON.parse(String(calls[1]?.[1]?.body))).toEqual({ order: "review-widgets", change: "7", dryRun: false, force: true });
+});
+
+it("names the earlier review of a change and confirms before reviewing it again", async () => {
+  const user = userEvent.setup();
+  const { request } = city([widgets]);
+  window.location.hash = "/automations/rules";
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Actions for Code Review for github.com/acme/widgets" }));
+  await user.click(screen.getByRole("menuitem", { name: "Review a change…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Review a change" });
+  await user.type(within(dialog).getByRole("textbox", { name: /Change number/ }), "8");
+  await user.click(within(dialog).getByRole("button", { name: "Start review" }));
+  expect(await within(dialog).findByText(/already reviewed at an earlier head/)).toBeVisible();
+  expect(within(dialog).getByRole("link", { name: "Open run review-done" })).toHaveAttribute("href", "#/runs/review-done");
+  await user.click(within(dialog).getByRole("button", { name: "Review again…" }));
+  const confirm = await screen.findByRole("dialog", { name: "Review 8 again?" });
+  expect(confirm).toHaveTextContent("Run review-done already reviewed an earlier revision of this change.");
+  await user.click(within(confirm).getByRole("button", { name: "Start another review" }));
+  expect(await screen.findByText("Code Review started for github.com/acme/widgets 8.")).toBeVisible();
+  const bodies = request.mock.calls.filter(([url]) => url === "/api/v1/reviews/dispatch").map(([, init]) => JSON.parse(String(init?.body)));
+  expect(bodies).toEqual([
+    { order: "review-widgets", change: "8", dryRun: false, force: false },
+    { order: "review-widgets", change: "8", dryRun: false, force: true },
+  ]);
 });
 
 it("shows a paused rule as one banner on the Rules tab and resumes it after confirmation", async () => {

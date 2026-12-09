@@ -77,15 +77,18 @@ class ReviewSweep
     @outcomes = []
     completed, active, pending = Set.new, Set.new, {}
     @canceled_heads = Set.new
-    rows.each do |row|
+    @history = []
+    rows.each_with_index do |row, index|
       id = row.fetch('id')
       meta = row.fetch('metadata')
       number = Integer(meta.fetch('bf.change_number'))
+      run = {id: id, number: number, head: meta['bf.head_sha'].to_s, active: false, index: index}
       if row.fetch('status') == 'closed'
         outcome = meta['bf.review_outcome']
         record_outcome(row['id'], outcome, meta['bf.review_finished_at'] || row['closed_at'])
         completed.add(number) if outcome == 'pass'
         @canceled_heads << [number, meta['bf.head_sha']] if %w[cancel canceled].include?(outcome)
+        @history << run.merge(outcome: outcome, finished: meta['bf.review_finished_at'] || row['closed_at'])
         next
       end
       # gc stamps every formula input onto its root when inserting it. This
@@ -95,17 +98,61 @@ class ReviewSweep
         pending[number] = id
       elsif root.fetch('status') != 'closed'
         active.add(number)
+        @history << run.merge(active: true)
       else
         outcome = root.fetch('metadata').fetch('gc.outcome', 'fail')
+        finished = root['closed_at']
         if reconcile
-          finish_attempt(id, outcome, root['closed_at'], root.fetch('id'))
+          finished = finish_attempt(id, outcome, finished, root.fetch('id'))
         else
-          record_outcome(id, outcome, root['closed_at'])
+          record_outcome(id, outcome, finished)
         end
         completed.add(number) if outcome == 'pass'
+        @history << run.merge(outcome: outcome, finished: finished)
       end
     end
     [completed, active, pending]
+  end
+
+  CANCELED = %w[cancel canceled].freeze
+
+  # The review run a manual request would duplicate: an active one, else a
+  # finished or canceled one of the same head, else a finished one of an
+  # earlier head. The most recent of each kind wins.
+  def existing_review(number, head)
+    runs = @history.select { |run| run[:number] == number }.
+      sort_by { |run| [run[:finished].to_s, run[:index]] }.reverse
+    runs.find { |run| run[:active] } ||
+      runs.find { |run| run[:head] == head && (run[:outcome] == 'pass' || CANCELED.include?(run[:outcome])) } ||
+      runs.find { |run| run[:outcome] == 'pass' }
+  end
+
+  def revision(sha)
+    sha.to_s.empty? ? 'an unrecorded head' : "head #{sha[0, 12]}"
+  end
+
+  # A skipped request that names the run it would duplicate, so the operator
+  # can open it, and says whether force would start another one.
+  def refuse_existing(run, pr)
+    number, head = pr.fetch('number'), pr.fetch('head_sha')
+    same = run[:head] == head
+    reason = if run[:active]
+               "Change ##{number} is already being reviewed: run #{run[:id]} is active at " \
+                 "#{same ? 'the same head' : revision(run[:head])}. Wait for it to finish, or abort it before starting another."
+             elsif CANCELED.include?(run[:outcome])
+               "The review of change ##{number} at #{revision(head)} was canceled: run #{run[:id]}. " \
+                 'Use force to review this revision again.'
+             elsif same
+               "Change ##{number} at #{revision(head)} was already reviewed: run #{run[:id]} finished" \
+                 "#{run[:finished] ? ' at ' + run[:finished] : ''}. Use force for another review of the same head."
+             else
+               "Change ##{number} was already reviewed at an earlier head (#{revision(run[:head])}): run #{run[:id]}. " \
+                 "Use force for a new review of #{revision(head)}."
+             end
+    existing = {runId: run[:id], active: run[:active], headSha: run[:head], sameHead: same}
+    existing[:outcome] = run[:outcome] if run[:outcome]
+    existing[:finishedAt] = run[:finished] if run[:finished]
+    result('skipped', [], reason).merge(existing: existing)
   end
 
   def review_root(id)
@@ -123,6 +170,7 @@ class ReviewSweep
     args.concat(['--set-metadata', "bf.workflow_id=#{root_id}"]) if root_id
     beads(*args)
     record_outcome(id, outcome, finished)
+    finished
   end
 
   def record_outcome(id, outcome, timestamp)
@@ -207,7 +255,8 @@ class ReviewSweep
       end
       raise
     end
-    summary(pr).merge(workflowId: out.fetch('root_id'), beadId: id)
+    # The review bead is the run every surface opens; the root is gc's workflow.
+    summary(pr).merge(runId: id, workflowId: out.fetch('root_id'), beadId: id)
   end
 
   def summary(pr)
@@ -230,18 +279,24 @@ class ReviewSweep
     end
     completed, active, pending = reviews(reconcile: !preview)
     slots = @order.fetch('caps').fetch('max_parallel_reviews') - active.size
-    return result('skipped', [], 'This change is already being reviewed.') if active.include?(number)
-    return result('skipped', [], 'The order has reached its parallel review limit.') if slots <= 0
     if number
       pr = forge('get-pr', number.to_s)
+      # An active review is never duplicated, even with force: abort it first.
+      return refuse_existing(existing_review(number, pr.fetch('head_sha')), pr) if active.include?(number)
+      return result('skipped', [], 'The order has reached its parallel review limit.') if slots <= 0
       return result('skipped', [], 'The change is closed.') unless pr.fetch('state') == 'open'
-      reviewed = pr.fetch('labels').any? { |label| label.casecmp(@order.fetch('reviewed_label')).zero? }
-      if !intent[:force] && (completed.include?(number) || reviewed || @canceled_heads.include?([number, pr['head_sha']]))
-        return result('skipped', [], 'Already reviewed. Use force for a new review.')
+      unless intent[:force]
+        run = existing_review(number, pr.fetch('head_sha'))
+        return refuse_existing(run, pr) if run
+        label = @order.fetch('reviewed_label')
+        if pr.fetch('labels').any? { |name| name.casecmp(label).zero? }
+          return result('skipped', [], "Change ##{number} carries the #{label} label, so it counts as reviewed. Use force for a new review.")
+        end
       end
       return result('preview', [summary(pr)]) if preview
       return result('started', [dispatch(pr, pending)])
     end
+    return result('skipped', [], 'The order has reached its parallel review limit.') if slots <= 0
     begin
       pause_if_needed
     rescue PauseReviewOrder => e
@@ -265,7 +320,7 @@ class ReviewSweep
       next if completed.include?(number) || active.include?(number) || @canceled_heads.include?([number, pr['head_sha']]) || !matches?(pr)
       review = dispatch(pr, pending)
       @started << {number: number, runId: review.fetch(:beadId)}
-      puts "#{@name}: ##{number} -> #{review.fetch(:workflowId)}" unless quiet
+      puts "#{@name}: ##{number} -> #{review.fetch(:runId)}" unless quiet
       active.add(number)
       started += 1
       break if started >= slots

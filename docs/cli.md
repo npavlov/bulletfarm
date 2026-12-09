@@ -213,7 +213,9 @@ order (✓ done, ▶ now, ◆ waiting for you, ✗ blocked or failed, · pending
 – skipped), computed by the server from recorded run metadata: the panel's
 Progress view and `get_run` (`stages`) show the same list. It also shows the
 confirmed current step, waiting reason, who can advance it and last
-transition, plus assigned units and gate attempts.
+transition, plus assigned units and gate attempts. A Code Review run is its
+review bead, the ID `bulletfarm review` prints; the ID of the review's gc
+workflow root opens the same review.
 Feature detail includes its design, token total and draft link; QA includes
 its pinned revision, plan, criteria and evidence; Code Review includes its
 target, reviewed revision and publication-verified findings. Both commands
@@ -305,6 +307,11 @@ center reads from the rig's beads. `bulletfarm qa-order runs qa-NAME` lists
 the QA runs one automation started (MCP `list_qa_order_runs`), and
 `bulletfarm review-history --order review-NAME` the reviews one Code Review
 automation completed.
+
+`bulletfarm review URL` starts one Code Review and prints its run ID. A change
+that is being reviewed, or whose head was already reviewed, is skipped with
+the existing run named; `--force` reviews a finished one again, never an
+active one. See [Run one review now](orders.md#run-one-review-now).
 
 `bulletfarm review --settings JSON --dry-run` previews which changes
 automation settings would match before they are saved, as the panel's wizard

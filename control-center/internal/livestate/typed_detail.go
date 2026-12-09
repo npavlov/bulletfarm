@@ -33,10 +33,36 @@ func (c *Client) getReviewRun(ctx context.Context, id string, projection runProj
 	return c.reviewRun(ctx, rows[0], projection)
 }
 
-// reviewRun builds a review intake's detail from its already read bead.
+// reviewIntake names the review a Code Review workflow root belongs to: gc
+// cooks the review (bulletfarm-review) with the intake in review_bead and its
+// lanes (bulletfarm-review-lanes) with it in intake_id. Older clients printed
+// the root's ID as if it were the run.
+func reviewIntake(row runBead) string {
+	if row.Meta["gc.kind"] != "workflow" || !strings.HasPrefix(row.Meta["gc.formula_name"], "bulletfarm-review") {
+		return ""
+	}
+	if id := row.Meta["gc.var.review_bead"]; id != "" {
+		return id
+	}
+	return row.Meta["gc.var.intake_id"]
+}
+
+// reviewRun builds a review intake's detail from its already read bead. The
+// ID of a review's workflow root opens the review it belongs to.
 func (c *Client) reviewRun(ctx context.Context, root runBead, projection runProjection) (apigen.RunDetail, error) {
 	if root.Meta["bf.review_watch"] == "" {
-		return apigen.RunDetail{}, ErrNotFound
+		intake := reviewIntake(root)
+		if intake == "" || intake == root.ID {
+			return apigen.RunDetail{}, ErrNotFound
+		}
+		rows, err := c.runBeads(ctx, "--id", intake)
+		if err != nil {
+			return apigen.RunDetail{}, err
+		}
+		if len(rows) != 1 || rows[0].ID != intake || rows[0].Meta["bf.review_watch"] == "" {
+			return apigen.RunDetail{}, ErrNotFound
+		}
+		root = rows[0]
 	}
 	run := (featureConvoy{runBead: root}).summary(nil)
 	applyRunType(&run, featureConvoy{runBead: root})

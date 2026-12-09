@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # Minimal persistent rig store and formula cook for a sweep contract test.
 require 'json'
+require 'time'
 state = ENV.fetch('BF_SWEEP_STATE')
 data = File.exist?(state) ? JSON.parse(File.read(state)) : { 'sources' => [], 'roots' => [] }
 args = ARGV.dup
@@ -23,6 +24,8 @@ if args.shift == 'bd'
     args.each_slice(2) do |flag, value|
       if flag == '--status'
         row['status'] = value
+        # bd stamps the close time, as a live store does.
+        row['closed_at'] = Time.now.utc.iso8601 if value == 'closed'
       elsif flag == '--set-metadata'
         k, v = value.split('=', 2)
         # bd 1.3.4 refuses keys outside this pattern; the fake must too.

@@ -232,7 +232,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		return path, nil
 	})
 	bind(server, api, "list_orders", "List orders known to Gas City.", "GET", noArgs("/api/v1/orders"))
-	bind(server, api, "dispatch_review", "Start a manual Code Review run or preview matching changes with dryRun. With dryRun, settings previews an automation that is not saved yet.", "POST",
+	bind(server, api, "dispatch_review", "Start a manual Code Review run or preview matching changes with dryRun. A started review returns its run as changes[].runId, the ID get_run opens. A change already being reviewed, or already reviewed, is skipped and existing names that run: force starts another review of a finished one and spends tokens again; an active one is never duplicated. With dryRun, settings previews an automation that is not saved yet.", "POST",
 		func(in apigen.DispatchReviewJSONRequestBody) (string, any) { return "/api/v1/reviews/dispatch", in })
 	bind(server, api, "list_review_orders", "List configured Code Review automations with each one's last activity (time, outcome, run).", "GET", func(in apigen.ListReviewOrdersParams) (string, any) {
 		if in.PausedOnly {

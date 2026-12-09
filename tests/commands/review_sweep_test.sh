@@ -36,7 +36,7 @@ max_parallel_reviews = 1
 max_reviews_per_sweep = 1
 TOML
 t_status 'first sweep starts only eligible review, including old renamed path' 0 sweep
-t_contains 'identifies workflow' '#7 -> demo-root-demo-1' "$T_OUT"
+t_contains 'names the review run, not its workflow root' '#7 -> demo-1' "$T_OUT"
 t_status 'immutable source snapshot' 0 jq -e '.sources[0].metadata | .["bf.change_number"] == 7 and .["bf.mode"] == "report" and .["bf.head_sha"] == "3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d" and .["bf.reviewed_label"] == "ai-reviewed"' "$BF_SWEEP_STATE"
 cp -f "$BF_FAKE_STATE/calls" "$T_SCRATCH/before"
 t_status 'next sweep respects active limit' 0 sweep
@@ -106,14 +106,36 @@ t_status 'settings preview only' 2 manual --settings "$unsaved" --order review-d
 "$T_ROOT/bin/bulletfarm" --city "$city" order disable review-demo || exit 1
 t_status 'manual URL dispatch uses its watch even off schedule' 0 manual https://github.com/example-org/widgets/pull/7
 t_eq 'started exact change' started "$(printf '%s' "$T_OUT" | jq -r '.status')"
+# The run every surface opens is the review bead, never gc's workflow root.
+t_eq 'start returns the review run id' 'demo-1/demo-root-demo-1' \
+  "$(printf '%s' "$T_OUT" | jq -r '.changes[0] | "\(.runId)/\(.workflowId)"')"
+t_status 'request for an active review refuses' 0 manual https://github.com/example-org/widgets/pull/7
+t_eq 'refusal names the active run' 'skipped/demo-1/true/true' \
+  "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.existing.runId)/\(.existing.active)/\(.existing.sameHead)"')"
+t_contains 'refusal says the run is active' 'run demo-1 is active at the same head' "$(printf '%s' "$T_OUT" | jq -r '.reason')"
 t_status 'force still respects the active review' 0 manual --order review-demo --force 7
-t_eq 'second active request skipped' skipped "$(printf '%s' "$T_OUT" | jq -r '.status')"
+t_eq 'second active request skipped' skipped/demo-1 "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.existing.runId)"')"
+t_eq 'no second intake while one is active' 1 "$(jq '.sources|length' "$BF_SWEEP_STATE")"
 jq '.roots[0].status="closed" | .roots[0].metadata["gc.outcome"]="pass"' "$BF_SWEEP_STATE" > "$T_SCRATCH/done"
 mv -f "$T_SCRATCH/done" "$BF_SWEEP_STATE"
 t_status 'prior success skipped' 0 manual --order review-demo 7
-t_eq 'prior success reason' skipped "$(printf '%s' "$T_OUT" | jq -r '.status')"
+t_eq 'prior success names the finished run of the same head' 'skipped/demo-1/false/true/pass' \
+  "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.existing.runId)/\(.existing.active)/\(.existing.sameHead)/\(.existing.outcome)"')"
+t_contains 'finished refusal says so and offers force' 'at head 3f1c2b7e9a0d was already reviewed: run demo-1 finished at ' "$(printf '%s' "$T_OUT" | jq -r '.reason')"
+t_contains 'finished refusal offers force' 'Use force for another review of the same head.' "$(printf '%s' "$T_OUT" | jq -r '.reason')"
+t_status 'the text refusal names the run' 0 "$T_ROOT/bin/bulletfarm" --city "$city" review --order review-demo 7
+t_contains 'text names the existing run' 'Existing run: demo-1' "$T_OUT"
+jq '.sources[0].metadata["bf.head_sha"]="0000000000000000000000000000000000000001"' "$BF_SWEEP_STATE" > "$T_SCRATCH/older"
+cp -f "$BF_SWEEP_STATE" "$T_SCRATCH/same-head"
+mv -f "$T_SCRATCH/older" "$BF_SWEEP_STATE"
+t_status 'a review of an earlier head still needs force' 0 manual --order review-demo 7
+t_eq 'earlier-head refusal names its run' 'skipped/demo-1/false' \
+  "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.existing.runId)/\(.existing.sameHead)"')"
+t_contains 'earlier-head refusal says which head' 'already reviewed at an earlier head (head 000000000000): run demo-1' "$(printf '%s' "$T_OUT" | jq -r '.reason')"
+mv -f "$T_SCRATCH/same-head" "$BF_SWEEP_STATE"
 t_status 'force starts a fresh review' 0 manual --order review-demo --force 7
 t_eq 'second intake' 2 "$(jq '.sources|length' "$BF_SWEEP_STATE")"
+t_eq 'forced start returns its own run id' started/demo-2 "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.changes[0].runId)"')"
 t_status 'numeric change requires watch' 2 manual 7
 jq '(.sources[]) |= (.status="closed" | .metadata["bf.review_outcome"]="cancel")' "$BF_SWEEP_STATE" > "$T_SCRATCH/canceled"
 mv -f "$T_SCRATCH/canceled" "$BF_SWEEP_STATE"
@@ -122,6 +144,7 @@ t_status 'a scheduled sweep skips the canceled head' 0 sweep
 t_contains 'same revision stays canceled' 'started 0' "$T_OUT"
 t_status 'manual review skips the canceled revision' 0 manual --order review-demo 7
 t_eq 'operator gets a skipped result' skipped "$(printf '%s' "$T_OUT" | jq -r '.status')"
+t_contains 'cancellation is named with its run' 'was canceled: run demo-' "$(printf '%s' "$T_OUT" | jq -r '.reason')"
 jq '(.sources[].metadata["bf.head_sha"])="previous"' "$BF_SWEEP_STATE" > "$T_SCRATCH/previous"
 mv -f "$T_SCRATCH/previous" "$BF_SWEEP_STATE"
 # Run now: the same sweep, answered as JSON for the control center.

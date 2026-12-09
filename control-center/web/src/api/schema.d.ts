@@ -2290,15 +2290,36 @@ export interface components {
             order: string;
             /** @enum {string} */
             status: "started" | "preview" | "skipped";
+            /** @description Why nothing started. A skip because of an earlier review names its run, also given in existing. */
             reason?: string;
             changes: {
                 number: number;
                 title: string;
                 url: string;
                 headSha: string;
+                /** @description The started review's run ID, the one getRun, `bulletfarm show` and the panel open. */
+                runId?: string;
+                /** @description gc's workflow root for the review; not a run ID. */
                 workflowId?: string;
+                /** @description Same as runId, kept for older clients. */
                 beadId?: string;
             }[];
+            /** @description The review run a skipped request would have duplicated. */
+            existing?: components["schemas"]["ReviewExistingRun"];
+        };
+        ReviewExistingRun: {
+            /** @description Run ID to open. */
+            runId: string;
+            /** @description The review is still running. force does not start another while it is active: abort it first. */
+            active: boolean;
+            /** @description The revision that run reviews or reviewed. */
+            headSha: string;
+            /** @description It is the change's current head. force starts another review of a finished one. */
+            sameHead: boolean;
+            /** @description How a finished review ended: pass, fail or cancel. */
+            outcome?: string;
+            /** @description When a finished review ended. */
+            finishedAt?: string;
         };
         ReviewHistoryEntry: {
             id: string;

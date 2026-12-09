@@ -2852,7 +2852,7 @@ components:
       properties:
         order: { type: string }
         status: { type: string, enum: [started, preview, skipped] }
-        reason: { type: string }
+        reason: { type: string, description: "Why nothing started. A skip because of an earlier review names its run, also given in existing." }
         changes:
           type: array
           items:
@@ -2863,8 +2863,25 @@ components:
               title: { type: string }
               url: { type: string }
               headSha: { type: string }
-              workflowId: { type: string }
-              beadId: { type: string }
+              runId: { type: string, description: "The started review's run ID, the one getRun, `bulletfarm show` and the panel open." }
+              workflowId: { type: string, description: "gc's workflow root for the review; not a run ID." }
+              beadId: { type: string, description: "Same as runId, kept for older clients." }
+        existing:
+          allOf: [{ $ref: "#/components/schemas/ReviewExistingRun" }]
+          x-go-type-skip-optional-pointer: false
+          description: "The review run a skipped request would have duplicated."
+    ReviewExistingRun:
+      type: object
+      required: [runId, active, headSha, sameHead]
+      properties:
+        runId: { type: string, description: "Run ID to open." }
+        active:
+          type: boolean
+          description: "The review is still running. force does not start another while it is active: abort it first."
+        headSha: { type: string, description: "The revision that run reviews or reviewed." }
+        sameHead: { type: boolean, description: "It is the change's current head. force starts another review of a finished one." }
+        outcome: { type: string, description: "How a finished review ended: pass, fail or cancel." }
+        finishedAt: { type: string, description: "When a finished review ended." }
     ReviewHistoryEntry:
       type: object
       required: [id, orderName, forge, repository, changeNumber, verdict, findingsCount, posted, lanes]
