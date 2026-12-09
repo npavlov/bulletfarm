@@ -128,6 +128,10 @@ type qaOrderSettings struct {
 	Name     string                 `json:"name"`
 	Settings apigen.QaOrderSettings `json:"settings"`
 }
+type qaOrderVerify struct {
+	Name     string                  `json:"name" jsonschema:"AI Manual QA automation (order) name, qa-..."`
+	Settings *apigen.QaOrderSettings `json:"settings,omitempty" jsonschema:"Unsaved settings to assess under this name; leave out to assess the saved automation"`
+}
 
 func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "bulletfarm", Version: version.Get().Version}, nil)
@@ -255,6 +259,10 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "remove_qa_order", "Remove an AI Manual QA order.", "DELETE", func(in orderName) (string, any) { return qaNamed(in.Name), nil })
 	bind(server, api, "sweep_qa_order", "Run one sweep of an enabled AI Manual QA automation now. It starts QA for changes that became ready for review and spends tokens; a disabled or busy automation starts nothing.", "POST",
 		func(in qaOrderName) (string, any) { return qaNamed(in.Name) + "/sweep", nil })
+	bind(server, api, "verify_qa_order", "Dry run of an AI Manual QA automation, saved or given as unsaved settings: for each open PR/MR in its repository, whether its next check would start QA (decision start, with the feature run it would test) or skip it, with the cause (draft, not_seen_as_draft, no_transition, already_started, no_source_feature, ambiguous_source_feature, invalid_change). Read-only: starts nothing, records nothing, writes nothing to the forge, spends no tokens.", "POST",
+		func(in qaOrderVerify) (string, any) {
+			return qaNamed(in.Name) + "/verify", apigen.QaOrderVerifyRequest{Settings: in.Settings}
+		})
 	bind(server, api, "list_qa_order_runs", "List the AI Manual QA runs an automation started, newest first, with outcome, change and times.", "GET",
 		func(in qaOrderRuns) (string, any) {
 			if in.Limit > 0 {

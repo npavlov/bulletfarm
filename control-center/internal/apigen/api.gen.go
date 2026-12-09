@@ -468,6 +468,60 @@ func (e QaOrderSettingsForge) Valid() bool {
 	}
 }
 
+// Defines values for QaVerifyChangeCause.
+const (
+	AlreadyStarted         QaVerifyChangeCause = "already_started"
+	AmbiguousSourceFeature QaVerifyChangeCause = "ambiguous_source_feature"
+	Draft                  QaVerifyChangeCause = "draft"
+	InvalidChange          QaVerifyChangeCause = "invalid_change"
+	NoSourceFeature        QaVerifyChangeCause = "no_source_feature"
+	NoTransition           QaVerifyChangeCause = "no_transition"
+	NotSeenAsDraft         QaVerifyChangeCause = "not_seen_as_draft"
+	ReadyAfterDraft        QaVerifyChangeCause = "ready_after_draft"
+)
+
+// Valid indicates whether the value is a known member of the QaVerifyChangeCause enum.
+func (e QaVerifyChangeCause) Valid() bool {
+	switch e {
+	case AlreadyStarted:
+		return true
+	case AmbiguousSourceFeature:
+		return true
+	case Draft:
+		return true
+	case InvalidChange:
+		return true
+	case NoSourceFeature:
+		return true
+	case NoTransition:
+		return true
+	case NotSeenAsDraft:
+		return true
+	case ReadyAfterDraft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for QaVerifyChangeDecision.
+const (
+	QaVerifyChangeDecisionSkip  QaVerifyChangeDecision = "skip"
+	QaVerifyChangeDecisionStart QaVerifyChangeDecision = "start"
+)
+
+// Valid indicates whether the value is a known member of the QaVerifyChangeDecision enum.
+func (e QaVerifyChangeDecision) Valid() bool {
+	switch e {
+	case QaVerifyChangeDecisionSkip:
+		return true
+	case QaVerifyChangeDecisionStart:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReadinessSourceId.
 const (
 	ReadinessDoctor    ReadinessSourceId = "doctor"
@@ -680,22 +734,22 @@ func (e RigSetupRunMode) Valid() bool {
 
 // Defines values for RunKind.
 const (
-	RunKindFeature RunKind = "feature"
-	RunKindLegacy  RunKind = "legacy"
-	RunKindQa      RunKind = "qa"
-	RunKindReview  RunKind = "review"
+	Feature RunKind = "feature"
+	Legacy  RunKind = "legacy"
+	Qa      RunKind = "qa"
+	Review  RunKind = "review"
 )
 
 // Valid indicates whether the value is a known member of the RunKind enum.
 func (e RunKind) Valid() bool {
 	switch e {
-	case RunKindFeature:
+	case Feature:
 		return true
-	case RunKindLegacy:
+	case Legacy:
 		return true
-	case RunKindQa:
+	case Qa:
 		return true
-	case RunKindReview:
+	case Review:
 		return true
 	default:
 		return false
@@ -1907,6 +1961,59 @@ type QaOrderSettings struct {
 // QaOrderSettingsForge defines model for QaOrderSettings.Forge.
 type QaOrderSettingsForge string
 
+// QaOrderVerifyRequest defines model for QaOrderVerifyRequest.
+type QaOrderVerifyRequest struct {
+	// Settings Unsaved settings to assess under this name, before they are saved. Left out, the saved automation is assessed. The saved automation's observations count only while it watches the same repository.
+	Settings *QaOrderSettings `json:"settings,omitempty"`
+}
+
+// QaOrderVerifyResult defines model for QaOrderVerifyResult.
+type QaOrderVerifyResult struct {
+	Changes []QaVerifyChange `json:"changes"`
+
+	// Enabled Whether the automation is on. A disabled one is assessed as if it were enabled; it starts nothing until enabled.
+	Enabled bool `json:"enabled"`
+
+	// FirstCheck No observation is recorded yet: the next check only records which changes are drafts.
+	FirstCheck bool   `json:"firstCheck"`
+	Forge      string `json:"forge"`
+	Host       string `json:"host"`
+
+	// Message One sentence for a person.
+	Message    string `json:"message"`
+	Order      string `json:"order"`
+	Repository string `json:"repository"`
+
+	// Rig The rig QA would run in.
+	Rig string `json:"rig"`
+}
+
+// QaVerifyChange defines model for QaVerifyChange.
+type QaVerifyChange struct {
+	// Cause Why. ready_after_draft: an observed draft became ready (start). draft: still a draft. not_seen_as_draft: ready when first seen. no_transition: ready at the last check too. already_started: QA already started for this change at this revision. no_source_feature or ambiguous_source_feature: no single finished feature was published at this change and revision. invalid_change: the forge returned it incompletely.
+	Cause QaVerifyChangeCause `json:"cause"`
+
+	// Decision start: the next check would start AI Manual QA for this change; skip: it would not.
+	Decision QaVerifyChangeDecision `json:"decision"`
+
+	// Detail The cause as one sentence for a person.
+	Detail  string `json:"detail"`
+	Draft   bool   `json:"draft"`
+	HeadSha string `json:"headSha"`
+	Number  int    `json:"number"`
+
+	// SourceRunId The finished feature run QA would test, when decision is start.
+	SourceRunId string `json:"sourceRunId,omitempty"`
+	Title       string `json:"title"`
+	Url         string `json:"url"`
+}
+
+// QaVerifyChangeCause Why. ready_after_draft: an observed draft became ready (start). draft: still a draft. not_seen_as_draft: ready when first seen. no_transition: ready at the last check too. already_started: QA already started for this change at this revision. no_source_feature or ambiguous_source_feature: no single finished feature was published at this change and revision. invalid_change: the forge returned it incompletely.
+type QaVerifyChangeCause string
+
+// QaVerifyChangeDecision start: the next check would start AI Manual QA for this change; skip: it would not.
+type QaVerifyChangeDecision string
+
 // QuestionAnswers defines model for QuestionAnswers.
 type QuestionAnswers struct {
 	// Answers Question id (q1..q5) to answer text.
@@ -2930,6 +3037,9 @@ type EditQaOrderJSONRequestBody = QaOrderSettings
 // SetQaOrderEnabledJSONRequestBody defines body for SetQaOrderEnabled for application/json ContentType.
 type SetQaOrderEnabledJSONRequestBody SetQaOrderEnabledJSONBody
 
+// VerifyQaOrderJSONRequestBody defines body for VerifyQaOrder for application/json ContentType.
+type VerifyQaOrderJSONRequestBody = QaOrderVerifyRequest
+
 // CreateReviewOrderJSONRequestBody defines body for CreateReviewOrder for application/json ContentType.
 type CreateReviewOrderJSONRequestBody = ReviewOrderSettings
 
@@ -3070,6 +3180,9 @@ type ServerInterface interface {
 	// Run one sweep of an enabled AI Manual QA automation now. Starts QA for changes that became ready for review and spends tokens.
 	// (POST /api/v1/qa-orders/{name}/sweep)
 	SweepQaOrder(w http.ResponseWriter, r *http.Request, name string)
+	// Dry run of an AI Manual QA automation, saved or given as unsaved settings: which open changes its next check would start QA on, and why it would skip the rest. Starts nothing, records nothing, writes nothing to the forge and spends no tokens.
+	// (POST /api/v1/qa-orders/{name}/verify)
+	VerifyQaOrder(w http.ResponseWriter, r *http.Request, name string)
 	// Read the last doctor and preflight checks and whether a run of them is in progress. Runs nothing.
 	// (GET /api/v1/readiness)
 	GetReadiness(w http.ResponseWriter, r *http.Request)
@@ -4057,6 +4170,39 @@ func (siw *ServerInterfaceWrapper) SweepQaOrder(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SweepQaOrder(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyQaOrder operation middleware
+func (siw *ServerInterfaceWrapper) VerifyQaOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "name" -------------
+	var name string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyQaOrder(w, r, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5644,6 +5790,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/qa-orders/{name}/enabled", wrapper.SetQaOrderEnabled)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/qa-orders/{name}/runs", wrapper.ListQaOrderRuns)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/qa-orders/{name}/sweep", wrapper.SweepQaOrder)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/qa-orders/{name}/verify", wrapper.VerifyQaOrder)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/readiness", wrapper.GetReadiness)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/readiness", wrapper.RunReadinessChecks)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/review-history", wrapper.ListReviewHistory)
@@ -6664,6 +6811,42 @@ func (response SweepQaOrder400JSONResponse) VisitSweepQaOrderResponse(w http.Res
 type SweepQaOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response SweepQaOrder502JSONResponse) VisitSweepQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyQaOrderRequestObject struct {
+	Name string `json:"name"`
+	Body *VerifyQaOrderJSONRequestBody
+}
+
+type VerifyQaOrderResponseObject interface {
+	VisitVerifyQaOrderResponse(w http.ResponseWriter) error
+}
+
+type VerifyQaOrder200JSONResponse QaOrderVerifyResult
+
+func (response VerifyQaOrder200JSONResponse) VisitVerifyQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyQaOrder400JSONResponse Error
+
+func (response VerifyQaOrder400JSONResponse) VisitVerifyQaOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyQaOrder502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response VerifyQaOrder502JSONResponse) VisitVerifyQaOrderResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
 
@@ -8106,6 +8289,9 @@ type StrictServerInterface interface {
 	// Run one sweep of an enabled AI Manual QA automation now. Starts QA for changes that became ready for review and spends tokens.
 	// (POST /api/v1/qa-orders/{name}/sweep)
 	SweepQaOrder(ctx context.Context, request SweepQaOrderRequestObject) (SweepQaOrderResponseObject, error)
+	// Dry run of an AI Manual QA automation, saved or given as unsaved settings: which open changes its next check would start QA on, and why it would skip the rest. Starts nothing, records nothing, writes nothing to the forge and spends no tokens.
+	// (POST /api/v1/qa-orders/{name}/verify)
+	VerifyQaOrder(ctx context.Context, request VerifyQaOrderRequestObject) (VerifyQaOrderResponseObject, error)
 	// Read the last doctor and preflight checks and whether a run of them is in progress. Runs nothing.
 	// (GET /api/v1/readiness)
 	GetReadiness(ctx context.Context, request GetReadinessRequestObject) (GetReadinessResponseObject, error)
@@ -9130,6 +9316,39 @@ func (sh *strictHandler) SweepQaOrder(w http.ResponseWriter, r *http.Request, na
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SweepQaOrderResponseObject); ok {
 		if err := validResponse.VisitSweepQaOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerifyQaOrder operation middleware
+func (sh *strictHandler) VerifyQaOrder(w http.ResponseWriter, r *http.Request, name string) {
+	var request VerifyQaOrderRequestObject
+
+	request.Name = name
+
+	var body VerifyQaOrderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.VerifyQaOrder(ctx, request.(VerifyQaOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerifyQaOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerifyQaOrderResponseObject); ok {
+		if err := validResponse.VisitVerifyQaOrderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

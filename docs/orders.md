@@ -75,8 +75,8 @@ it. Every write is validated with the other QA orders and atomically renamed
 into the city's `orders/` directory.
 
 In the control center, open **Automations → New automation**, choose **AI
-Manual QA**, and complete the wizard: repository, schedule, then a review that
-states the observed-draft-to-ready trigger. Saving returns to **Rules** with
+Manual QA**, and complete the wizard: repository, schedule, a **Verify** dry
+run, then a review that states the observed-draft-to-ready trigger. Saving returns to **Rules** with
 the new rule disabled. Its switch enables it after a confirmation or disables
 it at once; edit and remove behave like their CLI equivalents.
 
@@ -84,6 +84,26 @@ The panel uses `GET /api/v1/qa-orders`, `POST`, `PUT` and `DELETE` on
 `/api/v1/qa-orders/{name}`, and `PUT /api/v1/qa-orders/{name}/enabled`. MCP
 exposes the same operations as `list_qa_orders`, `create_qa_order`,
 `edit_qa_order`, `remove_qa_order` and `set_qa_order_enabled`.
+
+### Verify: a dry run
+
+`bulletfarm qa-order verify qa-NAME [--settings JSON] [--json]` lists every
+open PR/MR in the watched repository with what the next sweep would do: start
+AI Manual QA (with the finished feature run it would test) or skip it, with
+the cause: `draft` (still a draft), `not_seen_as_draft` (ready when first
+seen), `no_transition` (ready at the last check too), `already_started` (QA
+already started for this change at this head), `no_source_feature` or
+`ambiguous_source_feature` (no single finished feature published at this
+change and head), or `invalid_change`. It applies the sweep's own rules to the
+automation's recorded observations and the rig's beads, and writes nothing:
+no observation, no QA run, nothing on the forge, no tokens. A disabled
+automation is assessed as if enabled. `--settings` assesses unsaved settings
+under the name, from a private staging file gc never scans; the saved
+automation's observations count only while it watches the same repository.
+
+The wizard's Verify step, `POST /api/v1/qa-orders/{name}/verify` (body
+`{}` or `{"settings": {...}}`) and the MCP tool `verify_qa_order` run the same
+verb.
 
 A QA file is named `qa-<name>.toml` and contains only `[order]` and `[qa]`:
 

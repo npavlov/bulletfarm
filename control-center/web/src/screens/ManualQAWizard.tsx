@@ -1,9 +1,14 @@
 import { useState } from "react";
-import { createAutomation, editAutomation, type QaOrder, type QaSettings } from "../api/automations";
-import { problem } from "../api/client";
-import { Banner, Button, Dialog, Disclosure, KeyValue, SegmentedControl, Stack, Text, TextField } from "../design-system";
 import {
-  changeWord, defaultInterval, everyWords, orderName, repositoryName, repositoryPlaceholder, shortOrderName, validOrderName,
+  createAutomation, editAutomation, verifyQaAutomation, type QaOrder, type QaSettings, type QaVerifyChange, type QaVerifyResult,
+} from "../api/automations";
+import { problem } from "../api/client";
+import {
+  Banner, Button, DataTable, Dialog, Disclosure, KeyValue, Link, Loader, Pill, Row, SegmentedControl, Stack, Text, TextField,
+  type DataTableColumn,
+} from "../design-system";
+import {
+  changeWord, defaultInterval, everyWords, forgeWord, orderName, repositoryName, repositoryPlaceholder, shortOrderName, validOrderName,
 } from "./automationWords";
 
 interface Props {
@@ -14,7 +19,18 @@ interface Props {
   onSaved: (name: string, settings: QaSettings, enable: boolean) => void;
 }
 
-const steps = ["Repository", "Schedule", "Review and save"] as const;
+const steps = ["Repository", "Schedule", "Verify", "Review and save"] as const;
+const verifyStep = steps.indexOf("Verify");
+
+/** One open change in the dry run: what the next check would do with it, and why. */
+const verifyColumns: readonly DataTableColumn<QaVerifyChange & { id: string }>[] = [
+  { key: "number", label: "Change", render: change => change.url
+    ? <Link href={change.url}>#{change.number} {change.title}</Link> : `#${change.number} ${change.title}` },
+  { key: "draft", label: "State", hideBelow: "narrow", render: change => change.draft ? "Draft" : "Ready for review" },
+  { key: "decision", label: "Next check", render: change => change.decision === "start"
+    ? <Pill tone="ok">Starts QA</Pill> : <Pill tone="idle">Skips</Pill> },
+  { key: "detail", label: "Why", render: change => change.detail },
+];
 
 /** Creates or edits an AI Manual QA automation in a dialog: repository, schedule, then a review of every setting. */
 export function ManualQAWizard({ order, onClose, onSaved }: Props) {
@@ -27,6 +43,7 @@ export function ManualQAWizard({ order, onClose, onSaved }: Props) {
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; detail?: string }>();
+  const [verified, setVerified] = useState<{ busy: boolean; result?: QaVerifyResult; error?: { message: string; detail?: string } }>({ busy: false });
   const name = order?.name ?? orderName("qa", typed);
   const validName = validOrderName("qa", name);
   const validRepo = draft.repository.trim().length > 0;
@@ -35,7 +52,18 @@ export function ManualQAWizard({ order, onClose, onSaved }: Props) {
   function next() {
     setAttempted(true);
     if (step === 0 && (!validName || !validRepo)) return;
+    if (step + 1 === verifyStep) void verify();
     setStep(step + 1);
+  }
+
+  /** A dry run of the settings as they stand: reads the forge, starts nothing, saves nothing. */
+  async function verify() {
+    setVerified({ busy: true });
+    try {
+      setVerified({ busy: false, result: await verifyQaAutomation(name, { ...draft, repository: draft.repository.trim() }) });
+    } catch (e) {
+      setVerified({ busy: false, error: problem(e, "Could not verify the automation.") });
+    }
   }
 
   async function save(enable: boolean) {
@@ -89,6 +117,20 @@ export function ManualQAWizard({ order, onClose, onSaved }: Props) {
         <Disclosure variant="inline" summary="Limits">
           <TextField label="Check timeout" value={draft.timeout ?? ""} placeholder={defaultInterval} onChange={timeout => set({ timeout })} data />
         </Disclosure>
+      </Stack>}
+      {step === verifyStep && <Stack>
+        <Text variant="muted">A dry run with these settings: it reads the open {changeWord(draft.forge)}s in {repo} on {forgeWord(draft.forge)} and says, for each, whether the next check would start AI Manual QA or why it would skip it. It starts nothing, saves nothing and spends no tokens.</Text>
+        {verified.busy && <Loader label="Reading open changes" />}
+        {verified.error && <Banner tone="bad" focusOnChange detail={verified.error.detail}
+          action={<Button size="sm" onClick={() => void verify()}>Try again</Button>}>
+          {verified.error.message} You can still save; the automation checks again on its interval.
+        </Banner>}
+        {verified.result && <Stack gap={2}>
+          <Text>{verified.result.message}</Text>
+          {verified.result.changes.length > 0 && <DataTable label={`Dry run of ${name}`} density="compact" columns={verifyColumns}
+            rows={verified.result.changes.map(change => ({ ...change, id: String(change.number) }))} />}
+          <Row><Button size="sm" disabled={verified.busy} onClick={() => void verify()}>Verify again</Button></Row>
+        </Stack>}
       </Stack>}
       {last && <KeyValue items={[
         { label: "Name", value: name, data: true },

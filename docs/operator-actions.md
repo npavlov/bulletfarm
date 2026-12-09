@@ -50,6 +50,7 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `setQaOrderEnabled` | `qa-order enable NAME` or `qa-order disable NAME` |
 | `sweepQaOrder` | `qa-sweep NAME --json` |
 | `listQaOrderRuns` | `qa-order runs NAME` |
+| `verifyQaOrder` | `qa-order verify NAME --settings JSON` |
 | `listOrders` | `order scheduled` |
 | `getUsage` | `tokens --from DAY --to DAY` |
 | `getUsageReport` | `tokens report [RUN]` |
