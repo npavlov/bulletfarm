@@ -56,10 +56,10 @@ func TestDispatchNamesTheRunItLeftBehind(t *testing.T) {
 	}
 
 	f.SetResponse("bulletfarm dispatch specs/report --mode manual --json", fail(1,
-		"dispatch: preflight failed: profile: rig profile is unconfirmed; review it with bulletfarm profile show, verify and approve\n"))
+		"dispatch: preflight failed: profile: rig profile is unconfirmed (fix: review it with bulletfarm profile show, verify and approve)\n"))
 	_, err = (&Client{Runner: f}).DispatchRun(context.Background(), apigen.RunDispatch{Spec: "specs/report"})
 	if !errors.As(err, &action) || action.RunID != "" ||
-		action.Message != "Could not start the feature: preflight failed: profile: rig profile is unconfirmed; review it with bulletfarm profile show, verify and approve." {
+		action.Message != "Could not start the feature: preflight failed: profile: rig profile is unconfirmed (fix: review it with bulletfarm profile show, verify and approve)." {
 		t.Fatalf("refused before a run: %+v", action)
 	}
 }

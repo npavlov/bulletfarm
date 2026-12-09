@@ -18,7 +18,7 @@ import (
 const (
 	doctorReady = `{"ready":true,"checks":[{"name":"gc","ok":true,"detail":"1.5.1","fix":""},{"name":"forge-auth","ok":true,"detail":"github authenticated","fix":""}]}`
 	doctorFail  = `{"ready":false,"checks":[{"name":"gc","ok":true,"detail":"1.5.1","fix":"stray"},{"name":"forge-auth","ok":false,"detail":"github login unavailable","fix":"Run gh auth login"}]}`
-	preflightNo = `{"city":"/tmp/city","ready":false,"checks":[{"name":"store-rig","ok":true,"detail":"pinned and reachable"},{"name":"forge","ok":false,"detail":"gh is not logged in as gates see it; run gh auth login"},{"name":"forge-push","ok":false,"detail":"the rig has no commit to test a push with; commit to it, then run preflight again"}]}`
+	preflightNo = `{"city":"/tmp/city","ready":false,"checks":[{"name":"store-rig","ok":true,"detail":"pinned and reachable","fix":""},{"name":"forge","ok":false,"detail":"gh is not logged in as gates see it","fix":"run gh auth login"},{"name":"forge-push","ok":false,"detail":"the rig has no commit to test a push with","fix":"commit to it, then run preflight again"}]}`
 )
 
 func postReadiness(t *testing.T, url string) apigen.Readiness {
@@ -124,6 +124,10 @@ func TestReadinessNotReady(t *testing.T) {
 	if preflight.State != apigen.ReadinessNotReady || len(preflight.Checks) != 3 || preflight.Checks[2].Name != "forge-push" ||
 		!strings.Contains(preflight.Checks[2].Detail, "no commit") {
 		t.Fatalf("preflight: %+v", preflight)
+	}
+	if preflight.Checks[0].Fix != "" || preflight.Checks[1].Fix != "run gh auth login" ||
+		preflight.Checks[2].Fix != "commit to it, then run preflight again" {
+		t.Fatalf("preflight fixes: %+v", preflight.Checks)
 	}
 }
 

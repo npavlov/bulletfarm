@@ -2352,8 +2352,8 @@ components:
       properties:
         name: { type: string, description: "The verb's check name, e.g. gc, forge-auth, store-rig, forge-push." }
         ok: { type: boolean }
-        detail: { type: string, description: What the check found. Preflight states its remedy here. }
-        fix: { type: string, description: A suggested fix for a failed check, when the verb gives one apart from `detail`. Empty for a passed check. }
+        detail: { type: string, description: "What the check found; for a failed check, what is wrong." }
+        fix: { type: string, description: "How to fix a failed check, which the verb states apart from `detail`. Empty for a passed check." }
     DependencyStatus:
       type: object
       required: [ok]
