@@ -55,6 +55,7 @@ type api struct {
 	logPath       string
 	terminals     *terminalGrants
 	attach        TerminalAttacher
+	readiness     *readinessTracker
 }
 
 var _ apigen.StrictServerInterface = (*api)(nil)

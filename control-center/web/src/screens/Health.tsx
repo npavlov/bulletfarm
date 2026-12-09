@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { operations } from "../api/schema";
 import { problem, request, requestJSON } from "../api/client";
 import { freshnessOf, useResource, type Resource } from "../api/resource";
 import {
   Banner, Button, ConfirmDialog, DataTable, Divider, ErrorBoundary, Freshness, Grid, KeyValue, type KeyValueItem,
-  PageHeader, Panel, Pill, Skeleton, Stack, Stat, TabPanel, Tabs, Text, Timestamp, useToast,
+  Mono, PageHeader, Panel, Pill, Row, Skeleton, Stack, Stat, TabPanel, Tabs, Text, Timestamp, useToast,
 } from "../design-system";
 import { navigate } from "../routes";
 import { healthTabLabels, type HealthTab } from "./areaTabs";
 import { formatByteDelta, formatBytes, plural } from "./format";
-import { healthWord } from "./vocabulary";
+import { checkWord, healthWord, readinessWord } from "./vocabulary";
 
 type HealthRead = operations["getHealth"]["responses"][200]["content"]["application/json"];
 type StorageHealth = HealthRead["storage"];
@@ -18,11 +18,16 @@ type Artifact = StorageHealth["artifacts"]["groups"][number];
 type Trees = operations["listStaleWorktrees"]["responses"][200]["content"]["application/json"];
 type Tree = Trees["worktrees"][number];
 type Backup = operations["backUpDatabase"]["responses"][201]["content"]["application/json"];
+type Readiness = operations["getReadiness"]["responses"][200]["content"]["application/json"];
+type ReadinessSource = Readiness["sources"][number];
 
 
 const healthPath = "/api/v1/health";
 const root = "/api/v1/maintenance";
 const treePath = root + "/stale-worktrees";
+const readinessPath = "/api/v1/readiness";
+/** How often a run of the checks is read while it is in progress. */
+const followInterval = 1_000;
 
 function formatDelta(growth: StorageGrowth): string {
   if (!growth.available || growth.deltaBytes === undefined) return "Not available";
@@ -214,8 +219,8 @@ interface Check {
   fix: string;
 }
 
-/** Health › Readiness: what the control center depends on, each with its result and what to do. */
-function ReadinessTab({ health }: { health: Resource<HealthRead> }) {
+/** The control center's own dependencies, read with Health. */
+function ServiceChecks({ health }: { health: Resource<HealthRead> }) {
   const read = health.data;
   if (!read) return <NeverRead health={health} />;
   const checks: Check[] = [
@@ -239,7 +244,127 @@ function ReadinessTab({ health }: { health: Resource<HealthRead> }) {
       { key: "detail", label: "Detail" },
       { key: "fix", label: "Fix", hideBelow: "narrow" },
     ]} />
-    <Text variant="small">{failing === 0 ? "Every check passed." : `${failing} ${failing === 1 ? "check needs" : "checks need"} attention.`} Doctor and preflight checks join this table when the API reports them.</Text>
+    <Text variant="small">{failing === 0 ? "Every check passed." : `${failing} ${failing === 1 ? "check needs" : "checks need"} attention.`} Read again with every Health refresh.</Text>
+  </Stack>;
+}
+
+interface VerbCheck {
+  id: string;
+  source: string;
+  name: string;
+  ok: boolean;
+  detail: string;
+  fix: string;
+}
+
+/** What a finished run found, in one sentence for its toast. */
+function readinessOutcome(readiness: Readiness): { tone: "ok" | "bad"; message: string } {
+  if (readiness.ready) return { tone: "ok", message: "Doctor and preflight passed every check." };
+  const failed = readiness.sources.flatMap(source => source.checks.filter(check => !check.ok).map(check => `${source.label.toLowerCase()} ${check.name}`));
+  const unavailable = readiness.sources.filter(source => source.state === "unavailable").map(source => source.label);
+  const parts: string[] = [];
+  if (failed.length > 0) parts.push(`${plural(failed.length, "check")} failed: ${failed.join(", ")}.`);
+  if (unavailable.length > 0) parts.push(`${unavailable.join(" and ")} could not run.`);
+  return { tone: "bad", message: parts.join(" ") || "The checks did not pass." };
+}
+
+function SourceState({ source }: { source: ReadinessSource }) {
+  const state = readinessWord(source.state);
+  return <Row gap={2}>
+    <Pill tone={state.tone}>{state.word}</Pill>
+    <Mono>{source.command}</Mono>
+    {source.checkedAt && <Text variant="small" as="span">
+      {source.state === "running" ? "Last checked " : "Checked "}<Timestamp value={source.checkedAt} />
+    </Text>}
+  </Row>;
+}
+
+/** The one banner over the checks: a run in progress, or a verb that could not run. */
+function ReadinessBanner({ readiness }: { readiness: Readiness }) {
+  if (readiness.running) {
+    const finished = readiness.sources.filter(source => source.state !== "running").length;
+    return <Banner tone="wait" meta={readiness.startedAt ? <>Started <Timestamp value={readiness.startedAt} /></> : undefined}>
+      Running doctor and preflight: {finished} of {readiness.sources.length} finished. Preflight can take tens of seconds.
+    </Banner>;
+  }
+  const unavailable = readiness.sources.filter(source => source.state === "unavailable");
+  if (unavailable.length === 0) return null;
+  return <Banner tone="bad" detail={unavailable.map(source => `${source.command}:\n${source.detail ?? ""}`).join("\n\n")}>
+    {unavailable.map(source => source.label).join(" and ")} could not run. Check that the city exists and gc can reach it, then run the checks again.
+  </Banner>;
+}
+
+/** Doctor and preflight, run on demand: this host's tools and logins, and the city's stores, bindings and forge access. */
+function VerbChecks() {
+  const toast = useToast();
+  const [follow, setFollow] = useState(false);
+  const readiness = useResource<Readiness>(readinessPath, { failure: "Could not read the readiness checks.", interval: follow ? followInterval : 15_000 });
+  const [starting, setStarting] = useState(false);
+  const data = readiness.data;
+  const running = Boolean(data?.running);
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    setFollow(running);
+    if (!data) return;
+    if (wasRunning.current && !running) {
+      const outcome = readinessOutcome(data);
+      toast.show(outcome.tone, outcome.message);
+    }
+    wasRunning.current = running;
+  }, [running, data, toast]);
+
+  async function start() {
+    setStarting(true);
+    try {
+      readiness.setData(await requestJSON<Readiness>(readinessPath, { method: "POST" }, "Could not start the readiness checks."));
+    } catch (e) {
+      const { message, detail } = problem(e, "Could not start the readiness checks.");
+      toast.show("bad", message, { detail });
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  const rows: VerbCheck[] = (data?.sources ?? []).flatMap(source => source.checks.map(check => ({
+    id: `${source.id}:${check.name}`, source: source.label, name: check.name, ok: check.ok, detail: check.detail, fix: check.fix,
+  })));
+  return <Panel title="Doctor and preflight" actions={<Button size="sm" loading={starting || running} disabled={!data}
+    onClick={() => void start()}>{running ? "Running checks" : "Run checks"}</Button>}>
+    <Stack>
+      {!data && (readiness.error
+        ? <Banner tone="bad" detail={readiness.error.detail} action={<Button size="sm" onClick={readiness.refresh}>Retry</Button>}>{readiness.error.message}</Banner>
+        : <Skeleton label="Loading the last readiness checks" rows={2} />)}
+      {data && <>
+        <ReadinessBanner readiness={data} />
+        {!data.checkedAt && !data.running && <Text variant="muted">
+          Not run since the control center started. Run checks runs the doctor (tools, harness and forge logins) and preflight (tiers, rig
+          binding, bead stores, project profile, worktree base and forge access as gates see it) on this host. The result stays here until the next run.
+        </Text>}
+        <KeyValue items={data.sources.map(source => ({ label: source.label, value: <SourceState source={source} /> }))} />
+        <DataTable<VerbCheck> label="Doctor and preflight checks" density="compact" rows={rows}
+          empty={data.checkedAt ? "No checks were reported." : "No checks yet."}
+          columns={[
+            { key: "source", label: "Source", sortable: true },
+            { key: "name", label: "Check", sortable: true, render: row => <Mono>{row.name}</Mono> },
+            { key: "ok", label: "Result", sortable: true, sortValue: row => row.ok ? 1 : 0, render: row => {
+              const word = checkWord(row.ok);
+              return <Pill tone={word.tone}>{word.word}</Pill>;
+            } },
+            { key: "detail", label: "Message" },
+            { key: "fix", label: "Suggested fix", hideBelow: "narrow", render: row => row.fix || (row.ok ? "—" : "Stated in the message.") },
+          ]} />
+      </>}
+    </Stack>
+  </Panel>;
+}
+
+/** Health › Readiness: the service's dependencies, and the doctor and preflight checks run on demand. */
+function ReadinessTab({ health }: { health: Resource<HealthRead> }) {
+  return <Stack>
+    <Panel title="Control center">
+      <ServiceChecks health={health} />
+    </Panel>
+    <VerbChecks />
   </Stack>;
 }
 

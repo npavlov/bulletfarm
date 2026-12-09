@@ -450,6 +450,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the last doctor and preflight checks and whether a run of them is in progress. Runs nothing.
+         * @description Each source keeps the checks of its last finished run, with the time
+         *     they were taken, while a new run is in progress. Nothing is recorded
+         *     before the first runReadinessChecks after the control center starts.
+         */
+        get: operations["getReadiness"];
+        put?: never;
+        /**
+         * Start `bulletfarm doctor` and `gc bulletfarm preflight` for the city and rig; follow them with getReadiness.
+         * @description Returns at once. Preflight can take tens of seconds: it reads both
+         *     bead stores and probes the forge as the gates would. A request while
+         *     a run is in progress joins that run.
+         */
+        post: operations["runReadinessChecks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs": {
         parameters: {
             query?: never;
@@ -1593,6 +1621,57 @@ export interface components {
             backupsBytes: number;
             /** Format: date-time */
             lastBackupAt?: string;
+        };
+        /** @description The doctor and preflight checks, run on demand and held in memory by the control center. */
+        Readiness: {
+            /** @description A run of the checks is in progress. */
+            running: boolean;
+            /**
+             * Format: date-time
+             * @description When the run in progress
+             */
+            startedAt?: string;
+            /**
+             * Format: date-time
+             * @description When the last run finished. Absent before the first.
+             */
+            checkedAt?: string;
+            /** @description Every source ran and every check passed in the last finished run. Absent before the first. */
+            ready?: boolean;
+            sources: components["schemas"]["ReadinessSource"][];
+        };
+        ReadinessSource: {
+            /** @enum {string} */
+            id: "doctor" | "preflight";
+            label: string;
+            /** @description The CLI equivalent, e.g. bulletfarm doctor. */
+            command: string;
+            state: components["schemas"]["ReadinessState"];
+            /**
+             * Format: date-time
+             * @description When `checks` were taken.
+             */
+            checkedAt?: string;
+            /** @description Why the verb could not run (state unavailable) */
+            detail?: string;
+            checks: components["schemas"]["ReadinessCheck"][];
+        };
+        /**
+         * @description notRun: never run since the control center started. running: a run is
+         *     in progress; `checks` are still the last run's. ready: every check
+         *     passed. notReady: at least one check failed. unavailable: the verb
+         *     could not run (bad usage, city not found, gc failed), see `detail`.
+         * @enum {string}
+         */
+        ReadinessState: "notRun" | "running" | "ready" | "notReady" | "unavailable";
+        ReadinessCheck: {
+            /** @description The verb's check name, e.g. gc, forge-auth, store-rig, forge-push. */
+            name: string;
+            ok: boolean;
+            /** @description What the check found. Preflight states its remedy here. */
+            detail: string;
+            /** @description A suggested fix for a failed check */
+            fix: string;
         };
         DependencyStatus: {
             ok: boolean;
@@ -3087,6 +3166,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    getReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last readiness result and the run in progress, if any. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
+                };
+            };
+        };
+    };
+    runReadinessChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checks are running; `running` is true. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
                 };
             };
         };
