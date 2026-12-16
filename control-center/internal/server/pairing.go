@@ -15,6 +15,9 @@ import (
 
 type securePairingKey struct{}
 
+// pairingAgentKey carries the exchange request's User-Agent.
+type pairingAgentKey struct{}
+
 func pairingTransport(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == auth.ExchangePath && r.Method == http.MethodPost {
@@ -22,7 +25,8 @@ func pairingTransport(next http.Handler) http.Handler {
 		}
 		if r.URL.Path == auth.ExchangePath || r.URL.Path == "/api/v1/pairings" || r.URL.Path == "/mcp" {
 			w.Header().Set("Cache-Control", "no-store")
-			r = r.WithContext(context.WithValue(r.Context(), securePairingKey{}, r.TLS != nil))
+			ctx := context.WithValue(r.Context(), securePairingKey{}, r.TLS != nil)
+			r = r.WithContext(context.WithValue(ctx, pairingAgentKey{}, r.UserAgent()))
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -63,7 +67,8 @@ func (a *api) ExchangePairing(ctx context.Context, req apigen.ExchangePairingReq
 	}
 	name := strings.TrimSpace(req.Body.Name)
 	if name == "" {
-		name = "Paired device"
+		agent, _ := ctx.Value(pairingAgentKey{}).(string)
+		name = a.derivedDeviceName(ctx, agent)
 	}
 	if utf8.RuneCountInString(name) > 100 || strings.ContainsFunc(name, unicode.IsControl) {
 		return apigen.ExchangePairing400JSONResponse{Error: "invalid_name", Message: "Use a device name of up to 100 printable characters."}, nil

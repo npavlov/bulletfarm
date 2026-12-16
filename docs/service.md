@@ -134,7 +134,9 @@ because browsers scope the device cookie to the host used for pairing.
 
 Open **Paired devices** under **Network settings**, or run `bulletfarm devices`,
 to see the active registrations, when each device paired and when it last
-connected. Use **Revoke** in the panel or `bulletfarm devices revoke ID`
+connected. A device paired in a browser is named after its browser and system
+(`Safari on iPhone`); a second one alike gets a number (`Safari on iPhone (2)`).
+A client that pairs through the API can send its own name. Use **Revoke** in the panel or `bulletfarm devices revoke ID`
 in the CLI to invalidate its cookie and bearer token and disconnect its
 open event streams. The device needs a new pairing link to reconnect.
 

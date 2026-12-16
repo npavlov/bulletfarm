@@ -58,7 +58,7 @@ func (a *api) browserPairing(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "bad_request", "Could not read the pairing code.")
 		return
 	}
-	c, err := a.redeemCookie(r.Context(), r.PostForm.Get("code"), "Paired device", r.TLS != nil)
+	c, err := a.redeemCookie(r.Context(), r.PostForm.Get("code"), a.derivedDeviceName(r.Context(), r.UserAgent()), r.TLS != nil)
 	if errors.Is(err, auth.ErrNotAuthorized) {
 		writeError(w, 403, "invalid_invitation", "Open a new pairing link from the control center.")
 		return
