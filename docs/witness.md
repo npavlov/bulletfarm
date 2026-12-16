@@ -3,7 +3,8 @@
 Reviewers inspect a proposed change at its recorded head commit. The cheap-tier
 triage reviewer uses the change summary, changed paths, confirmed profile
 surfaces and relevant project rules to select lanes. Surface names and globs
-come from the rig. The same service or manual surface can need different
+come from the rig's confirmed profile; the copy the change carries may be
+older or edited and is reviewed like any other file. The same service or manual surface can need different
 lanes depending on what changed.
 
 | Lane ID | Select it when the change affects | What the reviewer checks |

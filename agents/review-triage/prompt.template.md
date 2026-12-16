@@ -17,11 +17,13 @@ and `$workspace/triage.json` as worktree, changed-file list, diff and receipt.
 Set `city` to `$GC_CITY`. Apply the rig's
 review rules to all relevant changed paths, including both ends of renames.
 
-Read the criteria at `{{ .ConfigDir }}/docs/witness.md`. Load the confirmed
-project profile and compare every changed path with its declared surfaces:
+Read the criteria at `{{ .ConfigDir }}/docs/witness.md`. Load the rig's
+confirmed project profile and compare every changed path with its declared
+surfaces. The change's own `.bulletfarm/profile.toml` may be older or edited:
+review it like any other file, and never block because it differs.
 
 ```bash
-bash "{{ .ConfigDir }}/lib/profile.sh" confirmed "$city" "$rig" "$worktree" |
+bash "{{ .ConfigDir }}/lib/profile.sh" installed "$city" "$rig" |
   ruby "{{ .ConfigDir }}/agents/review-triage/triage.rb" surfaces "$changes"
 ```
 
