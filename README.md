@@ -87,13 +87,13 @@ bulletfarm init --city "$CITY" --rig-path "$RIG"
 gc start "$CITY"
 ```
 
-**3. Confirm your project's commands.** A setup scout reads the repository and drafts its build, test and lint commands; this is the first step that spends tokens. Repeat `profile show` until it shows the scout's proposal, correct it with `profile edit` if needed, then verify and approve it. Runs read the profile from the repository, so commit and push it.
+**3. Confirm your project's commands.** A setup scout reads the repository and drafts its build, test and lint commands; this is the first step that spends tokens. Repeat `profile show` until it shows the scout's proposal, correct it with `profile edit` if needed, then verify and approve it. Runs read the profile from the repository, so commit and push it, together with the entries setup added to `.gitignore`.
 
 ```bash
 bulletfarm --city "$CITY" profile show
 bulletfarm --city "$CITY" profile verify
 bulletfarm --city "$CITY" profile approve
-git -C "$RIG" add .bulletfarm/profile.toml && git -C "$RIG" commit -m "Add the Bullet Farm project profile" && git -C "$RIG" push
+git -C "$RIG" add .bulletfarm/profile.toml .gitignore && git -C "$RIG" commit -m "Add the Bullet Farm project profile" && git -C "$RIG" push
 ```
 
 **4. Dispatch the spec.** The run waits for you to approve the reviewed design; add `--mode automatic` to continue without that stop, or `--flow direct` to skip the design for a small spec.
