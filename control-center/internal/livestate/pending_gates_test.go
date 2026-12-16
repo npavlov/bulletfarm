@@ -44,6 +44,9 @@ func pendingGateFake(iteration, verdict, runMeta string) *gcexec.Fake {
 }
 
 func testIteration(status, attempt, extra string) string {
+	if attempt != "1" {
+		extra += `,"gc.kind":"task"` // as gc 1.5.1 writes a later attempt
+	}
 	return `{"id":"it-1","status":"` + status + `","created_at":"2026-01-02T13:10:00Z","metadata":{"gc.root_bead_id":"unit-wf","gc.logical_bead_id":"test-ctl","gc.step_id":"test","gc.attempt":"` + attempt + `"` + extra + `}}`
 }
 

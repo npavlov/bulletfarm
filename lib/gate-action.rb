@@ -23,7 +23,9 @@ class GateAction < DesignFlow
     @subject = record(@id)
     @m = @subject.fetch('metadata')
     @attempt = Integer(@m.fetch('gc.attempt'))
-    raise 'expected a completed agent assignment' unless @attempt.positive? && @subject['status'] == 'closed' && @m['gc.kind'].to_s.empty?
+    # gc writes no kind on a step's first attempt and "task" on later ones.
+    raise 'expected a completed agent assignment' unless @attempt.positive? && @subject['status'] == 'closed' &&
+      ['', 'task'].include?(@m['gc.kind'].to_s)
     raise 'a blocked receipt requires operator resolution' if @m['gc.failure_class'] == 'hard' || @m['gc.outcome'] == 'fail'
     @root = record(@m.fetch('gc.root_bead_id'))
     @control = record(@m.fetch('gc.logical_bead_id'))

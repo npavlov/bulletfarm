@@ -51,8 +51,11 @@ t_eq 'another role keeps its effort' high/ "$(effort_of solo)"
 # The scratch city's file store runs the native control loop without a
 # controller daemon, durable bead server, or model session.
 sed 's/provider = "bd"/provider = "file"/' "$city/city.toml" > "$city/city.next" && mv -f "$city/city.next" "$city/city.toml" || exit 1
-mkdir -p "$city/agents/control-dispatcher" "$city/.gc/bulletfarm/gates"
-printf 'scope="rig"\nstart_command="gc convoy control --serve"\n' > "$city/agents/control-dispatcher/agent.toml"
+# The control dispatcher comes from gc's core pack, as in a created city: gc
+# finds no other when it routes the steps of a later attempt.
+export GC_HOME="$T_SCRATCH/gc-home"; mkdir -p "$GC_HOME"
+gc doctor --fix --check builtin-pack-imports --city "$city" >/dev/null 2>&1 || exit 1
+mkdir -p "$city/.gc/bulletfarm/gates"
 gate="$city/.gc/bulletfarm/gates/fail"
 printf '#!/bin/bash\nexit 1\n' > "$gate"
 chmod +x "$gate"
