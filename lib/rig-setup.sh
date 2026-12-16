@@ -88,15 +88,18 @@ bf_register_rig() {
   [ -z "$branch" ] || args+=(--default-branch "$branch")
   bf_rig_guard "$rig" || return 1
   if [ -f "$rig/.beads/metadata.json" ] && [ -f "$rig/.beads/config.yaml" ]; then
-    # bd can keep the prefix only in its store. gc adopt also needs it in
-    # the YAML config. Use the actual store prefix when restoring a binding.
+    # A store keeps its prefix: gc adopt needs it in the YAML config (bd can keep
+    # it only in its store) and on the command line, where gc otherwise derives
+    # one from the rig's name and refuses a store that has another.
     local cfg="$rig/.beads/config.yaml" stored_prefix
+    stored_prefix="$(BEADS_DIR="$rig/.beads" bd -C "$rig" config get issue_prefix)" || return 1
+    [[ "$stored_prefix" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { bf_err "invalid stored issue prefix"; return 1; }
     if ! grep -Eq '^issue[-_]prefix[[:space:]]*:' "$cfg"; then
-      stored_prefix="$(BEADS_DIR="$rig/.beads" bd -C "$rig" config get issue_prefix)" || return 1
-      [[ "$stored_prefix" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { bf_err "invalid stored issue prefix"; return 1; }
       printf '\nissue-prefix: "%s"\n' "$stored_prefix" >> "$cfg" || return 1
     fi
-    args+=(--adopt)
+    [ -z "$prefix" ] || [ "$prefix" = "$stored_prefix" ] ||
+      printf '==> keeping the prefix %s of the existing rig store\n' "$stored_prefix"
+    args+=(--adopt --prefix "$stored_prefix")
   elif [ -n "$prefix" ]; then
     args+=(--prefix "$prefix")
   fi

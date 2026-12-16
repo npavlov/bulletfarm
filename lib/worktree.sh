@@ -46,6 +46,29 @@ _bf_worktree_add() {
   printf '%s\n' "$target"
 }
 
+# _bf_worktree_restore RIG TARGET BRANCH COMMIT — as _bf_worktree_add, for a run
+# or unit whose BRANCH may have lost its checkout (its city was removed, or the
+# directory was cleaned up): the branch is checked out again at its own tip, so
+# no commit is lost. One unrelated to COMMIT, or still checked out elsewhere, is
+# refused.
+_bf_worktree_restore() {
+  local rig="$1" target="$2" branch="$3" commit="$4"
+  if ! git -C "$rig" show-ref --verify --quiet "refs/heads/$branch"; then
+    _bf_worktree_add "$@"
+    return
+  fi
+  git -C "$rig" merge-base --is-ancestor "$commit" "refs/heads/$branch" ||
+    git -C "$rig" merge-base --is-ancestor "refs/heads/$branch" "$commit" || {
+      bf_err "worktree: existing branch $branch is unrelated to $commit"
+      return 1
+    }
+  mkdir -p "$(dirname "$target")" || return 1
+  # git refuses a branch registered at a directory that no longer exists.
+  git -C "$rig" worktree prune || return 1
+  git -C "$rig" worktree add "$target" "$branch" >&2 || _bf_worktree_owned "$rig" "$target" "$branch" || return 1
+  printf '%s\n' "$target"
+}
+
 # bf_worktree_run RIG BASE RUN DEFAULT_BRANCH START_COMMIT
 # START_COMMIT is immutable run provenance, recorded by dispatch before this
 # helper runs. Never replace it with the target branch's later position.
@@ -67,7 +90,7 @@ bf_worktree_run() {
     printf '%s\n' "$target"
     return 0
   fi
-  _bf_worktree_add "$rig" "$target" "$branch" "$commit"
+  _bf_worktree_restore "$rig" "$target" "$branch" "$commit"
 }
 
 # bf_worktree_unit RIG BASE RUN UNIT
@@ -81,7 +104,7 @@ bf_worktree_unit() {
   branch="bulletfarm/unit-$run/$unit"
   if _bf_worktree_owned "$rig" "$target" "$branch"; then printf '%s\n' "$target"; return 0; fi
   commit="$(git -C "$parent" rev-parse --verify 'HEAD^{commit}')" || return 1
-  _bf_worktree_add "$rig" "$target" "$branch" "$commit"
+  _bf_worktree_restore "$rig" "$target" "$branch" "$commit"
 }
 
 # bf_worktree_kept_reason RIG TARGET BRANCH

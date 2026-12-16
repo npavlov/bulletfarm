@@ -118,6 +118,16 @@ bf_profile_confirmed_json() (
   bf_profile_json "$snapshot"
 )
 
+# bf_profile_installed_json CITY RIG_NAME — the confirmed profile installed in
+# the rig checkout. Code Review reads this one: the reviewed change may carry
+# an older copy, or edit the file, and neither decides how it is reviewed.
+bf_profile_installed_json() (
+  [ "$#" -eq 2 ] || { bf_err "expected CITY RIG_NAME"; exit 2; }
+  . "$(dirname "${BASH_SOURCE[0]}")/rig-dir.sh"
+  dir="$(bf_rig_dir "$1" "$2")" || exit 2
+  bf_profile_status "$1" "$2" "$dir" && bf_profile_confirmed_json "$1" "$2" "$dir"
+)
+
 # bf_profile_status CITY RIG_NAME RIG_DIR — is the rig's installed profile the
 # one the operator confirmed? Exit 0 when it is, 1 with the reason on stderr.
 # Preflight asks this; it reads the rig checkout and changes nothing.
@@ -185,6 +195,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in checks|run-checks) bf_profile_checks "$@"; exit $? ;; esac
   if [ "${1:-}" = final-checks ]; then shift; bf_profile_final_checks "$@"; exit $?; fi
   if [ "${1:-}" = confirmed ]; then shift; bf_profile_confirmed_json "$@"; exit $?; fi
+  if [ "${1:-}" = installed ]; then shift; bf_profile_installed_json "$@"; exit $?; fi
   if [ "${1:-}" = confirmed-at ]; then shift; bf_profile_confirmed_at "$@"; exit $?; fi
   if [ "${1:-}" = verify ]; then
     [ "$#" -eq 4 ] || { bf_err "expected verify PROFILE WORKTREE REPORT"; exit 2; }

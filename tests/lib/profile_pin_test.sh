@@ -74,4 +74,19 @@ detached="$S/detached"
 git -C "$rig" worktree add -q --detach "$detached" main~1
 t_status 'a detached checkout is on no run' 1 bf_profile_confirmed_json "$city" demo "$detached"
 t_status 'unless the caller names the run' 0 bf_profile_confirmed_json "$city" demo "$detached" demo-old
+
+# A Code Review checks out any head detached, such as one from before the
+# approval. It reads the rig's confirmed profile, never the change's copy.
+printf '[[rig]]\nname = "demo"\npath = "%s"\n' "$rig" > "$city/.gc/site.toml"
+unset BULLETFARM_RIG_DIR GC_RIG GC_RIG_ROOT
+t_status "a review reads the rig's confirmed profile" 0 /bin/bash "$T_ROOT/lib/profile.sh" installed "$city" demo
+t_eq 'with the commands confirmed now' '["lint","test"]' "$(jq -c '.commands | keys' <<< "$T_OUT")"
+t_status 'an unknown rig has none' 2 /bin/bash "$T_ROOT/lib/profile.sh" installed "$city" nowhere
+for prompt in "$T_ROOT/agents/review-triage/prompt.template.md" "$T_ROOT/template-fragments/rules.template.md"; do
+  t_contains "${prompt#"$T_ROOT/"} tells a review to use it" 'installed' "$(cat "$prompt")"
+done
+t_not_contains "triage never checks the change's copy" 'profile.sh" confirmed' "$(cat "$T_ROOT/agents/review-triage/prompt.template.md")"
+printf '\n' >> "$rig/.bulletfarm/profile.toml"
+t_status 'an unconfirmed edit in the rig checkout is refused' 1 /bin/bash "$T_ROOT/lib/profile.sh" installed "$city" demo
+git -C "$rig" checkout -q -- .bulletfarm/profile.toml
 t_done

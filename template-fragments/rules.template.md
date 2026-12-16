@@ -23,6 +23,8 @@ Before a run reads or executes project profile commands, load the confirmed
 profile with `bash "{{ .ConfigDir }}/lib/profile.sh" confirmed CITY RIG_NAME WORKTREE`
 using the assigned city, rig name and worktree. Use the returned JSON for
 command selection. If confirmation is missing or the file has changed, report
-the need for operator review. The setup scout checks proposed profiles during
+the need for operator review. A Code Review run uses `installed CITY RIG_NAME`
+instead, the rig's own confirmed profile: the reviewed change's copy may
+differ, which is no reason to block. The setup scout checks proposed profiles during
 discovery using the dedicated verification commands in its assignment.
 {{- end }}

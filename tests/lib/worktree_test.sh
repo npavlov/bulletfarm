@@ -39,4 +39,22 @@ t_status "remove published clean unit" 0 bf_worktree_remove "$rig" "$base" run-a
 t_status "removal is repeatable" 0 bf_worktree_remove "$rig" "$base" run-a storage
 t_status "remove published clean run" 0 bf_worktree_remove "$rig" "$base" run-a
 t_status "run branch removed" 1 git -C "$rig" show-ref --verify --quiet refs/heads/bulletfarm/run-run-a
+
+# The city was lost with its worktrees: the rig keeps the branches, still
+# registered at directories that are gone. A new base checks them out again.
+run="$(bf_worktree_run "$rig" "$base" run-b main "$start")" || exit 1
+git -C "$run" -c user.name=Demo -c user.email=demo@example.test commit --allow-empty -qm design
+unit="$(bf_worktree_unit "$rig" "$base" run-b api)" || exit 1
+git -C "$unit" -c user.name=Demo -c user.email=demo@example.test commit --allow-empty -qm "unit work"
+t_status "a branch checked out elsewhere is not taken" 1 bf_worktree_run "$rig" "$T_SCRATCH/second" run-b main "$start"
+t_eq "the live checkout keeps it" "$run" "$(bf_worktree_run "$rig" "$base" run-b main "$start")"
+rm -rf "$base"
+run="$(bf_worktree_run "$rig" "$T_SCRATCH/recovered" run-b main "$start")" || exit 1
+t_eq "a lost run checkout returns at its own tip" design "$(git -C "$run" log -1 --format=%s)"
+unit="$(bf_worktree_unit "$rig" "$T_SCRATCH/recovered" run-b api)" || exit 1
+t_eq "a lost unit checkout keeps its commits" "unit work" "$(git -C "$unit" log -1 --format=%s)"
+stray="$(git -C "$rig" -c user.name=Demo -c user.email=demo@example.test commit-tree -m stray "$(git -C "$rig" rev-parse 'HEAD^{tree}')")"
+git -C "$rig" branch bulletfarm/run-run-c "$stray"
+t_status "an unrelated branch of that name is refused" 1 bf_worktree_run "$rig" "$T_SCRATCH/recovered" run-c main "$start"
+t_contains "naming it" "existing branch bulletfarm/run-run-c is unrelated" "$T_OUT"
 t_done
