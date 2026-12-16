@@ -46,8 +46,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
             ruby --disable-gems "$BF_RECEIPT_LIB/unit-failure.rb" "$city" "$rig" "$run" "$member" || exit 75
           fi ;;
       esac
-      "${gc_bd[@]}" update "$bead" --set-metadata gc.failure_class=hard \
-        --set-metadata gc.outcome=fail --set-metadata "gc.failure_reason=$reason" >/dev/null || exit 75 ;;
+      # gc runs no check on an attempt that closed failed, and starts the next
+      # one whatever its failure class: lower the step's bound first.
+      ruby --disable-gems "$BF_RECEIPT_LIB/gate-halt.rb" "$city" "$rig" "$bead" "$reason" || exit 75 ;;
     0|1) ;; # A malformed receipt goes to the gate for a normal retry.
     2) exit 2 ;; # No bulletfarm-cc: a person must install it.
     *) exit 75 ;;

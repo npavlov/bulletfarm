@@ -1,5 +1,6 @@
-# Stop a gc step at the attempt a gate rejected, for a person: no further
-# attempt, so no agent works again on a cause only a person can fix.
+# Stop a gc step at the attempt a gate rejected, or whose receipt is blocked
+# (lib/receipt.sh), for a person: no further attempt, so no agent works again
+# on a cause only a person can fix.
 #
 # gc 1.5.1's ralph step control evaluates a closed attempt by running its
 # check, and after any check that did not pass it starts the next attempt
