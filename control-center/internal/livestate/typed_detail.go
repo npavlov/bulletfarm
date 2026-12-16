@@ -350,8 +350,24 @@ func setTrackUnits(detail *apigen.RunDetail, rows []runBead) {
 		return
 	}
 	units := make([]apigen.Unit, 0, len(rows))
+	// A checked step is two beads with the same fields: its control, closed once
+	// the gate has decided, and each attempt an agent works on. The step is one
+	// row: the control, held by whoever holds its latest attempt.
+	controls, latest := map[string]bool{}, map[string]runBead{}
+	for _, row := range rows {
+		if row.Meta["gc.kind"] == "ralph" {
+			controls[row.ID] = true
+		}
+		step := row.Meta["gc.logical_bead_id"]
+		if last, seen := latest[step]; step != "" && (!seen || last.Created < row.Created) {
+			latest[step] = row
+		}
+	}
 	for _, row := range rows {
 		m := row.Meta
+		if controls[m["gc.logical_bead_id"]] {
+			continue
+		}
 		id := m["bf.unit_id"]
 		// gc copies its members' fields onto a closed scope body: no work of its own.
 		if id == "" || m["gc.kind"] == "scope" || (detail.Run.Kind == "review" && m["bf.review_phase"] == "") ||
@@ -361,7 +377,7 @@ func setTrackUnits(detail *apigen.RunDetail, rows []runBead) {
 		status := firstNonempty(m["bf.phase"], row.Status)
 		units = append(units, apigen.Unit{
 			Id: row.ID, RunId: detail.Run.Id, Title: row.Title, Status: status,
-			Type: firstNonempty(m["bf.review_phase"], m["bf.role"]), Assignee: row.Assignee,
+			Type: firstNonempty(m["bf.review_phase"], m["bf.role"]), Assignee: firstNonempty(row.Assignee, latest[row.ID].Assignee),
 		})
 	}
 	if len(units) == 0 {

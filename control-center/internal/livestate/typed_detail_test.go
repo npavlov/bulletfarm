@@ -151,3 +151,24 @@ func TestScopeBodyIsNoUnit(t *testing.T) {
 		t.Fatalf("units = %+v", detail.Units)
 	}
 }
+
+// A checked step and the attempts at it are one row.
+func TestCheckedStepIsOneUnit(t *testing.T) {
+	step := func(id, status, assignee, kind, control, created string) runBead {
+		return runBead{ID: id, Title: "Plan", Status: status, Assignee: assignee, Created: created,
+			Meta: beadFields{"bf.unit_id": "qa-plan", "bf.role": "qa-planner", "gc.kind": kind, "gc.logical_bead_id": control}}
+	}
+	detail := apigen.RunDetail{Run: apigen.Run{Id: "demo-qa", Kind: "qa"}}
+	setTrackUnits(&detail, []runBead{
+		step("second", "closed", "agent-2", "", "control", "2026-12-16T20:02:00Z"),
+		step("first", "closed", "agent-1", "", "control", "2026-12-16T20:01:00Z"),
+		step("control", "open", "", "ralph", "", "2026-12-16T20:00:00Z"),
+	})
+	if len(detail.Units) != 1 {
+		t.Fatalf("units = %+v", detail.Units)
+	}
+	// Still open: the gate has not decided, although the agent is done.
+	if u := detail.Units[0]; u.Id != "control" || u.Status != "open" || u.Assignee != "agent-2" {
+		t.Fatalf("unit = %+v", u)
+	}
+}
