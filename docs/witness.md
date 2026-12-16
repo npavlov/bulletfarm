@@ -57,7 +57,11 @@ triage worker prepares inputs in the city's private
 fetches the forge's PR or MR head ref, verifies the immutable SHA and
 checks out that commit detached. The helper compares the forge head before
 and after collecting the file list and diff. It installs the three inputs
-together under `inputs/` with write permissions removed. The rig checkout
+together under `inputs/` with write permissions removed. `inputs/target` is the
+branch the change targets: reviewers get the rig's rules from it, so a change
+that edits `AGENTS.md`, `REVIEW.md` or another rule file cannot instruct its own
+reviewers. The edited file is reviewed as content and governs reviews once it is
+merged. The rig checkout
 and its branches are untouched.
 
 The triage check validates `triage.json`, chooses the matching fixed-tier

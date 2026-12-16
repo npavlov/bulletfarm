@@ -291,6 +291,8 @@ Edit the automation and choose its rig.
 ### `[review.filters]`: which PRs/MRs qualify
 
 The table and each key are optional. An empty list means "no restriction".
+On a public repository set `authors`: reviewers read the change with the
+operator's own harness, and anyone can open a PR there.
 A PR/MR is reviewed only when it passes **every** filter:
 
 | Key | Type | Default | Passes when | Entry rule |

@@ -50,7 +50,7 @@ BF_TEST_PIPELINE_LIVE=1 /bin/bash tests/pipeline/full_run_test.sh
 
 # The web UI
 (cd control-center/web && pnpm install --frozen-lockfile && pnpm generate:api --check \
-  && pnpm typecheck && pnpm lint && pnpm guard && pnpm test && pnpm build)
+  && pnpm typecheck && pnpm lint && pnpm guard && pnpm duplicates && pnpm test && pnpm build)
 ```
 
 `make lint` uses the staticcheck version CI pins when you install that one:
@@ -119,6 +119,7 @@ with both.
 | `pnpm typecheck` | same |
 | `pnpm lint` — includes the design-system rules for screens | same |
 | `pnpm guard` — the design-system guard tests alone, so a bypass shows as its own failed step | same |
+| `pnpm duplicates` — copied code across the web UI, the Go service, the pack and its prompts; fails above the threshold in `.jscpd.json`. Runs locally only | same |
 | `pnpm test` — every test, the guard included | same |
 | `pnpm build` | same |
 
