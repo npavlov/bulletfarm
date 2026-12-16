@@ -25,6 +25,7 @@ git -C "$remote" update-ref refs/merge-requests/7/head "$sha"
 git config --file "$GIT_CONFIG_GLOBAL" "url.file://$remote.insteadOf" https://gitlab.com/example-group/tools/widgets.git
 sed "s/3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d/$sha/g" "$BF_FAKE_DIR/mr-7.http" > "$T_SCRATCH/mr"
 mv -f "$T_SCRATCH/mr" "$BF_FAKE_DIR/mr-7.http"
+sed -i.bak "s/3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d/$sha/g" "$BF_FAKE_DIR/pipelines-7.http"
 export GC_BIN="$T_SCRATCH/bin/gc" BF_REVIEW_META="$T_SCRATCH/intake" BF_REVIEW_UPDATES="$T_SCRATCH/updates"
 cat > "$GC_BIN" <<'FAKE'
 #!/bin/sh
@@ -38,7 +39,13 @@ chmod +x "$GC_BIN"
 jq -n --arg sha "$sha" '[{id:"review-1",metadata:{"bf.head_sha":$sha,"bf.forge":"gitlab","bf.host":"gitlab.com",
  "bf.repository":"example-group/tools/widgets","bf.change_number":7,"bf.mode":"report","bf.max_inline_comments":1,"bf.reviewed_label":"needs review"}}]' > "$BF_REVIEW_META"
 checkout() { "$T_ROOT/commands/review-sweep/checkout.sh" "$city" demo review-1 "$work"; }
+BF_FAKE_SCENARIO=checks_forbidden t_status "CI results that cannot be read do not stop the review" 0 checkout
+t_status "they are unknown, with the reason" 0 jq -e --arg sha "$sha" \
+  '.state == "unknown" and .head_sha == $sha and (.reason | contains("not authorized"))' "$work/inputs/checks.json"
+find "$work/inputs" -type d -exec chmod u+w {} + && rm -rf "$work/inputs"
 t_status "isolated checkout uses immutable forge ref" 0 checkout
+t_status "reviewers get the CI results of the reviewed head" 0 jq -e --arg sha "$sha" \
+  '.state == "failed" and .head_sha == $sha and .checks[0].name == "lint" and (.read_at | length) == 20' "$work/inputs/checks.json"
 t_eq "exact pinned checkout HEAD" "$sha" "$(git -C "$work/inputs/checkout" rev-parse HEAD)"
 t_status "snapshot contains a diff" 0 test -s "$work/inputs/diff.patch"
 t_status "snapshot contains changed paths" 0 jq -e 'length > 0' "$work/inputs/changes.json"

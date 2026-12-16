@@ -57,6 +57,13 @@ same_head || { echo 'checkout: proposal head changed before reading the diff' >&
 read_forge changed-paths "$number" > "$stage/changes.json"
 read_forge diff "$number" --raw > "$stage/diff.patch"
 same_head || { echo 'checkout: proposal head changed while reading the diff' >&2; exit 1; }
+# The project's CI results for this head, as evidence for the reviewers. A
+# review never waits for the CI and never fails because it cannot be read.
+checks="$(BF_FORGE_RETRIES=1 BF_FORGE_MAX_WAIT=5 read_forge checks "$number" "$head_sha")" || :
+jq -e --arg sha "$head_sha" '.head_sha == $sha' <<< "$checks" >/dev/null 2>&1 ||
+  checks="$(jq -nc --arg sha "$head_sha" --arg why "$(jq -r '.error.message // empty' <<< "$checks" 2>/dev/null || :)" \
+    '{head_sha: $sha, state: "unknown", checks: [], reason: (if $why == "" then "the forge did not answer" else $why end)}')"
+jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.read_at = $at' <<< "$checks" > "$stage/checks.json"
 find "$stage" \( -type f -o -type d \) -exec chmod a-w {} +
 # rename(2), unlike mv into an existing directory, never nests the stage.
 ruby --disable-gems -e 'begin; File.rename(*ARGV); rescue Errno::EEXIST, Errno::ENOTEMPTY; end' "$stage" "$inputs"

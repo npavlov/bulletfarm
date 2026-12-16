@@ -56,8 +56,13 @@ triage worker prepares inputs in the city's private
 `.gc/bulletfarm/reviews/RIG/INTAKE/` directory. Its isolated Git repository
 fetches the forge's PR or MR head ref, verifies the immutable SHA and
 checks out that commit detached. The helper compares the forge head before
-and after collecting the file list and diff. It installs the three inputs
-together under `inputs/` with write permissions removed. `inputs/target` is the
+and after collecting the file list and diff. It installs the inputs
+together under `inputs/` with write permissions removed. `inputs/checks.json`
+is the project's CI results for that head, read once when the inputs are
+prepared ([check results](forge.md#check-results)), with `read_at`. Reviewers
+use them as evidence: a failing check is context and not automatically a
+finding. A review does not wait for the CI, and results that cannot be read
+are recorded as `unknown` with the reason instead of failing the review. `inputs/target` is the
 branch the change targets: reviewers get the rig's rules from it, so a change
 that edits `AGENTS.md`, `REVIEW.md` or another rule file cannot instruct its own
 reviewers. The edited file is reviewed as content and governs reviews once it is
