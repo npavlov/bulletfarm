@@ -20,7 +20,7 @@ const unavailableWords = {
 } as const;
 
 /** The feature's local build in an isolated environment: the Local build tab. */
-export function RunEnvironment({ run, title = run }: { run: string; title?: string }) {
+export function RunEnvironment({ run, title = run, finished = false }: { run: string; title?: string; finished?: boolean }) {
   const toast = useToast();
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState<Problem>();
@@ -71,12 +71,13 @@ export function RunEnvironment({ run, title = run }: { run: string; title?: stri
   const state = preview ? environmentWords[preview.state] ?? { word: humanize(preview.state), tone: "idle" as const } : undefined;
   return <Panel title="Local build" actions={preview && (active
     ? <Button size="sm" disabled={Boolean(pending) || preview.state === "stopping"} loading={pending === "DELETE"} onClick={() => setConfirmStop(true)}>Stop local build…</Button>
-    : unavailable ? undefined
+    : unavailable || finished ? undefined
       : <Button size="sm" disabled={Boolean(pending)} loading={pending === "PUT"} onClick={() => void change("PUT")}>Start local build</Button>)}>
     <Stack>
       {error && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={() => { setError(undefined); setRevision(n => n + 1); }}>Retry</Button>}>{error.message}</Banner>}
       {!preview && !error && <Loader label="Reading the local build" />}
-      {unavailable && !active && <Banner tone="idle" title="Not set up"
+      {finished && !active && <Banner tone="idle" title="Run finished">A local build starts only while its run is open.</Banner>}
+      {unavailable && !finished && !active && <Banner tone="idle" title="Not set up"
         action={<Button size="sm" href="#/settings/project">Open project profile</Button>}>{unavailableWords[unavailable]}</Banner>}
       {preview && state && <>
         <Row>
