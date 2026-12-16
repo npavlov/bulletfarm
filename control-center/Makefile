@@ -12,7 +12,9 @@
 GO        ?= go
 BIN       := bin/bulletfarm-cc
 PKG       := github.com/npavlov/bulletfarm/control-center
-VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# The version is the pack's: pack.toml is the one place it is written.
+DIRTY     := $(shell git describe --always --dirty --exclude='*' 2>/dev/null | grep -q -e '-dirty$$' && echo +dirty)
+VERSION   ?= $(shell sed -n 's/^version = "\([^"]*\)".*/\1/p' ../pack.toml | head -n 1)$(DIRTY)
 COMMIT    ?= $(shell git rev-parse HEAD 2>/dev/null)
 DATE      ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS   := -s -w \

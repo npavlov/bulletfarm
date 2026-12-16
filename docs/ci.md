@@ -1,14 +1,86 @@
 # Continuous integration
 
-Three GitHub Actions workflows in `.github/workflows/` run on every push to any
-branch and on every pull request. Each step runs a command you can also run
-locally, listed below.
+**The workflows are switched off.** All three are disabled in the repository's
+GitHub settings, so a push or a pull request runs no checks, and neither does
+the weekly identity scan. Until they are on again, whoever pushes runs the
+checks: see [Before a push](#before-a-push). Releases do not need CI either
+([release procedure](release.md)).
+
+See their state, and switch them on again (this needs GitHub Actions minutes
+and write access to the repository):
+
+```bash
+gh workflow list --all
+gh workflow enable pack.yml
+gh workflow enable control-center.yml
+gh workflow enable identity.yml
+```
+
+When they are on, the three GitHub Actions workflows in `.github/workflows/` run
+on every push to any branch and on every pull request. Each step runs a
+command you can also run locally, listed below.
 
 | Workflow | Jobs | What it proves |
 |---|---|---|
 | `pack.yml` — Pack checks | `Pack (macos-latest)`, `Pack (ubuntu-latest)` | gc and bd at the pack's floors accept the pack and a rendered city; every shell script parses; the contract tests pass. |
 | `control-center.yml` — Control center checks | `Go`, `Web` | The Go service is formatted, vetted, statically checked, tested and builds, and its generated API code matches `api/openapi.yaml`. The web UI typechecks, lints, keeps to the design system, passes its tests and builds. |
 | `identity.yml` — Identity scan | `Identity scan` | No forbidden names, secrets or private email addresses in the tracked files or in the commits being pushed. |
+
+## Before a push
+
+Run the parts for what you touched, and all of them before a release. Nothing
+here spends tokens or writes to a forge.
+
+```bash
+# Always: names, secrets and addresses, in the files and the unpushed commits
+tools/identity-scan.sh
+
+# The pack: lint, a rendered city, the contract tests under /bin/bash
+gc lint .
+demo=$(mktemp -d) && git init -q "$demo/rig"
+city/create.sh --render-only --city "$demo/city" --rig-name demo --rig-path "$demo/rig"
+gc config show --validate --city "$demo/city"
+tests/run.sh
+
+# Formulas, gates or dispatch: the whole pipeline with fixture workers (macOS, needs Dolt and tmux)
+BF_TEST_PIPELINE_LIVE=1 /bin/bash tests/pipeline/full_run_test.sh
+
+# The Go service; staticcheck runs when it is installed
+(cd control-center && make lint && make generate && git diff --exit-code -- internal/apigen && make test && make build)
+
+# The web UI
+(cd control-center/web && pnpm install --frozen-lockfile && pnpm generate:api --check \
+  && pnpm typecheck && pnpm lint && pnpm guard && pnpm test && pnpm build)
+```
+
+`make lint` uses the staticcheck version CI pins when you install that one:
+`go install honnef.co/go/tools/cmd/staticcheck@VERSION`, with VERSION from
+`.github/workflows/control-center.yml`.
+
+**Linux.** CI runs the pack checks on Ubuntu too, where bash, `sed` and `grep`
+differ from macOS. With Docker, from the repository root:
+
+```bash
+docker run --rm -e LANG=C.UTF-8 -v "$PWD":/src:ro golang:1.26 bash -c '
+  set -e
+  apt-get update -qq && apt-get install -y -qq jq ruby tmux procps >/dev/null
+  git config --global --add safe.directory "*"
+  git clone -q /src /work && cd /work
+  .github/scripts/install-gas-city.sh /usr/local/bin
+  gc lint .
+  tests/run.sh'
+```
+
+It tests the last commit, in a clone inside the container. Run it from a
+normal checkout: the Git directory of a linked worktree is outside it.
+
+| Disabled check | Local replacement |
+|---|---|
+| Pack checks, macOS | the pack block and the pipeline line above, on a Mac |
+| Pack checks, Ubuntu | the container above |
+| Control center checks, Go and Web | the two control center blocks above |
+| Identity scan, on a push or pull request | `tools/identity-scan.sh`, or the hook in [Locally](#locally) |
+| Identity scan, weekly over the whole history | `tools/identity-scan.sh --all-history`; `tools/release.sh` always runs it |
 
 ## Pack checks
 

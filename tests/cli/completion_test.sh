@@ -4,6 +4,10 @@ bf="$T_ROOT/bin/bulletfarm"
 "$bf" completion bash > "$T_SCRATCH/bash" || exit 1
 "$bf" completion zsh > "$T_SCRATCH/zsh" || exit 1
 t_status 'Bash completion parses' 0 /bin/bash -n "$T_SCRATCH/bash"
+t_contains 'help shows the line for Bash' 'eval "$(bulletfarm completion bash)"' "$("$bf" completion --help)"
+t_status 'that line loads the completion, also in Bash 3.2' 0 /bin/bash -c '
+  PATH="$1:$PATH"; eval "$(bulletfarm completion bash)"; complete -p bulletfarm
+' check "$T_ROOT/bin"
 t_status 'current installed verb after global flags' 0 /bin/bash -c '
   source "$1"
   COMP_WORDS=("$2" --rig sample dis); COMP_CWORD=3; _bulletfarm_complete

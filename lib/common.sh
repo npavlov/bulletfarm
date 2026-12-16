@@ -55,3 +55,15 @@ bf_pack_min_gc() {
   [ -f "$pack_toml" ] || return 1
   bf_first_version "$(grep -E '^[[:space:]]*requires_gc[[:space:]]*=' "$pack_toml" | head -n 1)"
 }
+
+# bf_pack_version — the product version: `version` in pack.toml's [pack]
+# table. It is the one place the version is written; the control center build
+# (control-center/Makefile) and tools/release.sh read it from there too.
+bf_pack_version() {
+  local pack_toml version
+  pack_toml="$(bf_pack_dir)/pack.toml"
+  [ -f "$pack_toml" ] || return 1
+  version="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' "$pack_toml" | head -n 1)"
+  [ -n "$version" ] || return 1
+  printf '%s\n' "$version"
+}

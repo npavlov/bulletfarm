@@ -1,0 +1,75 @@
+# Changelog
+
+What changes for operators, newest version first. The version is the one
+`bulletfarm --version` prints. How a release is made: `docs/release.md`.
+
+## 0.1.0 - Unreleased
+
+The first release. Bullet Farm takes a written feature specification and
+produces a draft pull or merge request whose checks passed, using coding
+agents that run on your own machine under [Gas City](https://github.com/gastownhall/gascity).
+
+### What it does
+
+- **Pipeline.** Dispatch a spec folder committed to your repository. In the
+  **full** flow an Architect writes `design.md`, an independent Design Reviewer
+  checks it, specialists (Backend, Frontend, Fullstack, Security) implement its
+  units in separate worktrees, and an Integrator merges them. In the **direct**
+  flow one agent implements a small spec, followed by a Tester unless you
+  switch it off. You choose whether a reviewed design waits for your approval
+  (`manual`, the default) or proceeds (`automatic`).
+- **Clarifying questions.** Before the design or the code, the agent may ask up
+  to five questions, each with the default it would otherwise take. The run
+  waits, without a live session, until you answer.
+- **Your project's own checks decide.** Build, test and lint commands come from
+  a project profile that setup drafts and you approve. Optional final checks
+  cover integration or contract tests and their prerequisites. Only a gate
+  pushes and opens the draft, after every required check passed.
+- **Code Review.** Review one pull or merge request on demand, or watch a
+  repository with an automation. Specialist reviewers record findings and a
+  final reviewer verifies them. A new automation starts disabled and
+  report-only: nothing is posted until you choose to publish.
+- **AI Manual QA.** On request, or when a draft becomes ready for review, an
+  agent plans scenarios from the spec's criteria and runs them in an isolated
+  local build through HTTP or a browser.
+- **Control center.** One program with the web UI inside, on
+  `127.0.0.1:7788`: runs, designs, changed files, agents, automations, a
+  terminal in the run's worktree, storage health and settings. Other devices
+  need a token obtained by pairing.
+- **Guzzoline.** Tokens and estimated cost by run, unit, role and model, with
+  budgets and model prices you can edit.
+- **The same actions everywhere.** The `bulletfarm` command, the panel and an
+  MCP server offer the same operator actions; the terminal is local only.
+
+### Requirements
+
+- macOS or Linux, on arm64 or amd64.
+- Gas City (`gc`) 1.5.1 or newer and Beads (`bd`) 1.3.4 or newer, with Dolt
+  and an author identity set in it (`dolt config --global`).
+- Git, tmux, jq, Ruby 2.6 or newer and Bash 3.2 or newer.
+- Claude Code, logged in. Runs use your own subscription or API account and
+  spend its tokens.
+- `gh` or `glab`, logged in for your repository's forge.
+- For browser scenarios in AI Manual QA: the Playwright MCP server, configured
+  in Claude Code. Without it those scenarios are reported as untested.
+
+`bulletfarm doctor` checks the tools and logins on a machine.
+
+### Known limits
+
+- **Codex is not verified end to end.** It can be selected when a city is
+  created, but Claude Code is the supported harness in this release.
+- **GitLab is checked against recorded and hand-written responses only**, not
+  against a live GitLab.
+- **The macOS programs are not signed with an Apple certificate or notarized.**
+  An archive downloaded with a browser is quarantined; `docs/install.md` says
+  what to do.
+- **A city keeps the build it was created with.** Installing a newer version
+  does not move existing cities; `docs/install.md` has the step that does.
+- **One administrator.** There are no user accounts. The built-in listener
+  speaks plain HTTP: use LAN access only on a network you trust.
+- **Agents run with the harness's permission prompts switched off**, as your
+  user, so your files and logins are within their reach. Use Bullet Farm on
+  repositories and specs you trust.
+- **Not included:** chat with an agent, Jira, Slack or Confluence, bug triage,
+  deployment. The pipeline ends at the draft.

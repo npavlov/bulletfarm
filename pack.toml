@@ -1,6 +1,8 @@
 [pack]
 name = "bulletfarm"
 schema = 2
+# The product version: bulletfarm --version, bulletfarm-cc version and the
+# release archives all take it from this line (docs/release.md).
 version = "0.1.0"
 description = "Bullet Farm: a spec goes in, a reviewed merge request comes out."
 # The lowest gc this pack is tested against. gc parses this field but does

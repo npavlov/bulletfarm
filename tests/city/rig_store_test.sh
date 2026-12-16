@@ -55,7 +55,8 @@ esac
 exit 0
 STUB
 printf '#!/bin/sh\necho "bd version 1.3.4"\n' > "$S/bin/bd"
-chmod +x "$S/bin/gc" "$S/bin/bd"
+printf '#!/bin/sh\necho Demo\n' > "$S/bin/dolt"
+chmod +x "$S/bin/gc" "$S/bin/bd" "$S/bin/dolt"
 export BF_STUB_LOG="$S/gc.log" PATH="$S/bin:$PATH"
 : > "$BF_STUB_LOG"
 create() { "$BASH" "$CREATE" "$@"; }

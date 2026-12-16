@@ -41,7 +41,7 @@ if [ "$positional" = 0 ] && [[ "$cur" == -* ]]; then
   {
     printf '%s\n' --city --rig --help
     if [ -z "$verb" ] || { [[ "$verb" =~ ^[a-z][a-z0-9-]*$ ]] && [ -f "$commands/$verb/command.toml" ]; }; then
-      if [ -z "$verb" ]; then printf '%s\n' --json; else
+      if [ -z "$verb" ]; then printf '%s\n' --json --version; else
         grep -Eo -- '--[a-z][a-z0-9-]*' "$commands/$verb/help.md"
         grep -Eq '^json[[:space:]]*=[[:space:]]*true' "$commands/$verb/command.toml" && printf '%s\n' --json
       fi

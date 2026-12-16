@@ -6,6 +6,7 @@ pack="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 . "$pack/lib/rig-dir.sh"
 . "$pack/lib/rig-origin.sh"
 . "$pack/lib/tiers.sh"
+. "$pack/lib/beads.sh"
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" = 1 ]; then cat "$pack/commands/doctor/help.md"; exit 0; fi
 if [ "${#BF_ARGS[@]}" -gt 0 ]; then bf_err 'doctor: unexpected arguments'; exit 2; fi
@@ -50,6 +51,9 @@ case "$forge" in github) cli=gh ;; gitlab) cli=glab ;; *) bf_err 'doctor: expect
 version gc "${GC_BIN:-gc}" "$(bf_pack_min_gc)" version
 version bd bd "$BF_MIN_BD" version
 version dolt dolt "" version
+if bf_dolt_identity; then record dolt-identity 1 'author identity set' ""; else
+  record dolt-identity 0 'Dolt has no author identity, so gc cannot create a store' "Run $BF_DOLT_IDENTITY_FIX"
+fi
 version tmux tmux "" -V
 version git git "" --version
 version jq jq "" --version

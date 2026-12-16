@@ -115,6 +115,13 @@ if [ -f "$CITY_DIR/city.toml" ]; then
   bf_err "$CITY_DIR already holds a city.toml; refusing to overwrite it"
   exit 2
 fi
+# What the stores need is checked before anything is written, so a corrected
+# host can run this again with the same --city.
+if [ "$RENDER_ONLY" -eq 0 ]; then
+  command -v gc >/dev/null 2>&1 || { bf_err "gc is not on PATH"; exit 1; }
+  command -v bd >/dev/null 2>&1 || { bf_err "bd is not on PATH"; exit 1; }
+  bf_dolt_identity || { bf_err "Dolt has no author identity, so gc cannot create the city's store; run: $BF_DOLT_IDENTITY_FIX"; exit 1; }
+fi
 mkdir -p "$CITY_DIR"
 CITY_DIR="$(cd "$CITY_DIR" && pwd)"
 case "$RIG_PATH/" in
@@ -186,9 +193,6 @@ EOF
   say "rendered only (--render-only): no stores were created"
   exit 0
 fi
-
-command -v gc >/dev/null 2>&1 || { bf_err "gc is not on PATH"; exit 1; }
-command -v bd >/dev/null 2>&1 || { bf_err "bd is not on PATH"; exit 1; }
 
 # The store servers start on demand (gc 1.5.1 runs one bd proxy and Dolt
 # server per store). Whatever happens next, do not leave them running.

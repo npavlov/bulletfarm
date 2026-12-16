@@ -179,7 +179,11 @@ if [ "$noninteractive" -eq 0 ]; then
   case "$answer" in y|Y|yes|YES|Yes) ;; *) bf_err "init cancelled"; exit 1 ;; esac
 fi
 
-# Check repository access before modifying either checkout or creating stores.
+# Check the host and repository access before modifying either checkout or creating stores.
+if [ "$setup_mode" = init ] && ! bf_dolt_identity; then
+  bf_err "Dolt has no author identity, so gc cannot create the city's store; run: $BF_DOLT_IDENTITY_FIX"
+  exit 1
+fi
 bf_forge_use "$forge" "$repo" "$host"
 if ! bf_forge_get_repo >/dev/null; then
   bf_err "cannot read $forge repository $repo on $host"

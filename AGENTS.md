@@ -44,7 +44,8 @@ asynchronously.
 | `docs/` | Operator guide, concepts, `docs/decisions/` for recorded design decisions and `docs/design/` for control center UI proposals. |
 | `.github/` | GitHub Actions workflows (`workflows/`) and their helper scripts (`scripts/`). See `docs/ci.md`. |
 | `Formula/` | Homebrew formula for installing the pack and control center. |
-| `tools/` | The source installer and repository maintenance scripts run locally and in CI, not part of the pack (e.g. `identity-scan.sh`). |
+| `tools/` | The installer (from source or from a release archive), the list of files an installed pack consists of (`pack-files.sh`), the release script (`release.sh`, see `docs/release.md`) and repository maintenance scripts run locally and in CI (e.g. `identity-scan.sh`). |
+| `CHANGELOG.md` | What changes for operators, per version. |
 | `tests/` | Contract tests for the pack: `tests/<area>/<name>_test.sh`, run by `tests/run.sh`; shared assertions in `tests/helpers.sh`. |
 | `tests/fixtures/<area>/` | Recorded or hand-written responses and fakes the tests replay, e.g. `tests/fixtures/forge/` (fake `gh`/`glab`, see `docs/forge.md`). Invented data only. |
 
