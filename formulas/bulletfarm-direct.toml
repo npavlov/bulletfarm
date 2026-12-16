@@ -25,6 +25,10 @@ required = true
 description = "A suspended agent that never starts; it holds the answers step for a person."
 required = true
 
+# The steps are one gc scope: when a step fails, gc skips the steps after it
+# and the workflow ends failed. Without it gc starts the next step's agent: a
+# step is released when its blocker closes, whatever the outcome.
+#
 # The same clarify contract as the full flow: Solo may ask up to five
 # design-changing questions before writing code. Its gate writes questions.md
 # and closes the parked answers step when there are none; otherwise
@@ -34,7 +38,7 @@ id = "clarify"
 title = "Clarify the spec for {{run_id}}"
 condition = "{{questions}} == ask"
 description = "Read the spec in {{spec_dir}}, the rules and the code, then return only the questions whose answers change the design. Do not change any file."
-metadata = { "gc.run_target" = "{{solo}}", "bf.role" = "solo", "bf.action" = "clarify", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.flow" = "direct" }
+metadata = { "gc.scope_ref" = "direct", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "gc.run_target" = "{{solo}}", "bf.role" = "solo", "bf.action" = "clarify", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.flow" = "direct" }
 
 [steps.check]
 max_attempts = 3
@@ -48,14 +52,14 @@ id = "answers"
 title = "Answer clarifying questions for {{run_id}}"
 condition = "{{questions}} == ask"
 description = "Held for the operator: `bulletfarm answer {{run_id}}`. Closed at once when there are no questions."
-metadata = { "gc.run_target" = "{{parking}}", "bf.run_id" = "{{run_id}}", "bf.action" = "answers" }
+metadata = { "gc.scope_ref" = "direct", "gc.scope_role" = "member", "gc.run_target" = "{{parking}}", "bf.run_id" = "{{run_id}}", "bf.action" = "answers" }
 
 [[steps]]
 id = "solo"
 title = "Implement the specification for {{run_id}}"
 needs = ["clarify", "answers"]
 description = "Implement the whole specification in {{spec_dir}} on the assigned run branch, then write the Solo receipt. Read questions.md in the spec folder first when it exists."
-metadata = { "gc.run_target" = "{{solo}}", "bf.role" = "solo", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.flow" = "direct" }
+metadata = { "gc.scope_ref" = "direct", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "gc.run_target" = "{{solo}}", "bf.role" = "solo", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.flow" = "direct" }
 
 [steps.check]
 max_attempts = 3
@@ -63,3 +67,10 @@ max_attempts = 3
 mode = "exec"
 path = "{{solo_gate}}"
 timeout = "30m"
+
+# The scope's body: gc closes it with the scope's outcome; no agent claims it.
+[[steps]]
+id = "direct"
+title = "Settle the direct workflow of {{run_id}}"
+needs = ["solo"]
+metadata = { "gc.kind" = "scope", "gc.scope_name" = "direct", "gc.scope_role" = "body" }

@@ -238,7 +238,7 @@ loop do
     if %w[architect design-reviewer backend frontend fullstack security tester integrator].include?(role) && m['gc.attempt']
       work(item,role)
       activity = true
-    elsif target.end_with?('core.control-dispatcher') && %w[ralph workflow-finalize drain check].include?(m['gc.kind'])
+    elsif target.end_with?('core.control-dispatcher') && %w[ralph workflow-finalize drain check scope-check].include?(m['gc.kind'])
       cmd(*NATIVE,'convoy','control',item.fetch('id'))
       activity = true
     end

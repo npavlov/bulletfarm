@@ -12,11 +12,14 @@ required = true
 description = "Absolute city-local executable installed by lib/unit-gate.sh."
 required = true
 
+# The steps are one gc scope: when a step fails, gc skips the steps after it
+# and the workflow ends failed. Without it gc starts the next step's agent: a
+# step is released when its blocker closes, whatever the outcome.
 [[steps]]
 id = "implement"
 title = "Implement the unit in {{convoy_id}}"
 description = "Read the unit assignment from the single member of convoy {{convoy_id}}. Work in the assigned unit checkout and follow the Hand receipt contract."
-metadata = { "bf.tier" = "standard", "gc.run_target" = "{{implementer}}" }
+metadata = { "gc.scope_ref" = "unit", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.tier" = "standard", "gc.run_target" = "{{implementer}}" }
 
 [steps.check]
 max_attempts = 3
@@ -25,3 +28,10 @@ max_attempts = 3
 mode = "exec"
 path = "{{unit_gate}}"
 timeout = "30m"
+
+# The scope's body: gc closes it with the scope's outcome; no agent claims it.
+[[steps]]
+id = "unit"
+title = "Settle the unit in {{convoy_id}}"
+needs = ["implement"]
+metadata = { "gc.kind" = "scope", "gc.scope_name" = "unit", "gc.scope_role" = "body" }

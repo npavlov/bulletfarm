@@ -21,6 +21,10 @@ required = true
 description = "A suspended agent that never starts; it holds the answers step for a person."
 required = true
 
+# The steps are one gc scope: when a step fails, gc skips the steps after it
+# and the workflow ends failed. Without it gc starts the next step's agent: a
+# step is released when its blocker closes, whatever the outcome.
+#
 # Before the design: the same Architect may ask up to five design-changing
 # questions. Its gate writes questions.md and closes the answers step when
 # there are none; otherwise `bulletfarm answer` closes it. The answers step is
@@ -34,7 +38,7 @@ id = "clarify"
 title = "Clarify the spec for {{run_id}}"
 condition = "{{questions}} == ask"
 description = "Read planning assignment {{assignment}}. Read the spec, rules and code, then return only the questions whose answers change the design."
-metadata = { "gc.run_target" = "{{architect}}", "bf.run_id" = "{{run_id}}", "bf.plan_assignment" = "{{assignment}}", "bf.action" = "clarify" }
+metadata = { "gc.scope_ref" = "design", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "gc.run_target" = "{{architect}}", "bf.run_id" = "{{run_id}}", "bf.plan_assignment" = "{{assignment}}", "bf.action" = "clarify" }
 
 [steps.check]
 max_attempts = 3
@@ -49,14 +53,14 @@ id = "answers"
 title = "Answer clarifying questions for {{run_id}}"
 condition = "{{questions}} == ask"
 description = "Held for the operator: `bulletfarm answer {{run_id}}`. Closed at once when there are no questions."
-metadata = { "gc.run_target" = "{{parking}}", "bf.run_id" = "{{run_id}}", "bf.action" = "answers" }
+metadata = { "gc.scope_ref" = "design", "gc.scope_role" = "member", "gc.run_target" = "{{parking}}", "bf.run_id" = "{{run_id}}", "bf.action" = "answers" }
 
 [[steps]]
 id = "plan"
 title = "Design the feature for {{run_id}}"
 needs = ["clarify", "answers"]
 description = "Read planning assignment {{assignment}} for the mode, generation, checkout, spec, receipt directory and any operator note. Read questions.md in the spec folder first when it exists."
-metadata = { "gc.run_target" = "{{architect}}", "bf.run_id" = "{{run_id}}", "bf.plan_assignment" = "{{assignment}}" }
+metadata = { "gc.scope_ref" = "design", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "gc.run_target" = "{{architect}}", "bf.run_id" = "{{run_id}}", "bf.plan_assignment" = "{{assignment}}" }
 
 [steps.check]
 max_attempts = 3
@@ -65,3 +69,10 @@ max_attempts = 3
 mode = "exec"
 path = "{{plan_gate}}"
 timeout = "5m"
+
+# The scope's body: gc closes it with the scope's outcome; no agent claims it.
+[[steps]]
+id = "design"
+title = "Settle the design workflow of {{run_id}}"
+needs = ["plan"]
+metadata = { "gc.kind" = "scope", "gc.scope_name" = "design", "gc.scope_role" = "body" }

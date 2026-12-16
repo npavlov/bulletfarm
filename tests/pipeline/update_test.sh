@@ -66,7 +66,7 @@ drive() {
     rows="$(engine bd ready --limit 0 --json 2>/dev/null)" || return 1
     step="$(jq -r '[.[] | select((.metadata["gc.routed_to"] // "") | endswith("bulletfarm.solo")) | .id][0] // empty' <<< "$rows")"
     if [ -n "$step" ]; then printf '%s' "$step"; return 0; fi
-    ids="$(jq -r '.[] | select(((.metadata["gc.routed_to"] // "") | endswith("core.control-dispatcher")) and (.metadata["gc.kind"] | IN("ralph","workflow-finalize","check"))) | .id' <<< "$rows")"
+    ids="$(jq -r '.[] | select(((.metadata["gc.routed_to"] // "") | endswith("core.control-dispatcher")) and (.metadata["gc.kind"] | IN("ralph","workflow-finalize","check","scope-check"))) | .id' <<< "$rows")"
     for id in $ids; do engine convoy control "$id" >/dev/null 2>&1 || true; done
     sleep 0.2
   done
