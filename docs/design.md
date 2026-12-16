@@ -123,7 +123,7 @@ mode it instead releases the reviewed design to the operator. Approval is
 refused if the bytes differ from the passing verdict. Saving an operator edit
 invalidates that verdict and queues a fresh independent review before approval.
 
-Open the feature under **Features** in the panel. Its technical design is editable
+Open the feature under **Runs** in the panel. Its technical design is editable
 while the run awaits approval. Save edits to send that revision through review
 again, approve the currently reviewed revision, or include a revision note to
 send the design back to the Architect. Equivalent CLI operations are available

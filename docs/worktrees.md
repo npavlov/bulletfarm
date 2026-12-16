@@ -86,8 +86,9 @@ Both surfaces run the same pack commands and ownership checks as the CLI.
 
 ## Run previews
 
-Select an active feature under **Features**, or open `/#/features/RUN-ID`. Under
-**Local build**, select **Start preview**. When the build passes its
+Open a feature under **Runs**, or `/#/runs/RUN-ID/environment`. On its
+**Local build** tab, select **Start local build**. It starts only while the run
+is open; a finished run shows why instead. When the build passes its
 profile health check the panel shows the running state and recent log
 lines. **Open local build** opens its isolated URL on the host. A paired
 device can start, inspect and stop the build and see the host URL.
