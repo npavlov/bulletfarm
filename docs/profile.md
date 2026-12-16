@@ -295,15 +295,48 @@ What the final gate does:
    regular check does, and the same agent works again. An advisory check
    that fails is recorded as failed and does not block publication.
 
+### What the run verified
+
 The gate records the commands it ran on the run (`bf.verification`): each
 command, what a final check verifies, its result (`passed`, `failed` or
-`skipped`), its exit code, why it was skipped, and the scenarios Testers left
-to Manual QA. The run's Verification tab, `bulletfarm show` and the MCP tool
-`get_run` (`verification`) show that list. The draft description gains a
-`## Verification` section listing each command and its result, and names the
-final checks that did not pass as left to Manual QA. A rework publishes onto
-the existing draft and leaves its description as it was; the run's record
-still shows the latest verification.
+`skipped`), its exit code, why it was skipped, each acceptance criterion, and
+the scenarios Testers left to Manual QA. The run's Verification tab,
+`bulletfarm show` and the MCP tool `get_run` (`verification`) show that list.
+
+Receipts name the commands and tests that verified each criterion
+([roles](roles.md#what-verified-each-criterion)). The gate joins them with the
+results of the commands it ran itself and records one state per criterion:
+
+| State | When |
+|---|---|
+| verified | Every command the receipts name for it passed. A command the final gate ran counts with that result; another one with the result in the receipt. |
+| left to Manual QA | A Tester reserved it, a command named for it failed, was skipped or did not run, or no command covers it. The reason says which. |
+| not recorded | No receipt says what verified it: receipts written before they carried the mapping, or an agent that left it out. |
+
+A full run lists the criteria of every unit in the design, each from the
+latest round that built the unit. A direct run lists Solo's and the Tester's.
+
+The draft description gets a `## Verification` section with each command and
+its result, each criterion and its state, and the final checks that did not
+pass as left to Manual QA. Every publication, a rework included, refreshes
+that section and nothing else. Two invisible comments delimit it:
+
+```
+<!-- bulletfarm-verification -->
+...
+<!-- /bulletfarm-verification -->
+```
+
+- Text outside the section is kept byte for byte. From the first heading
+  someone added inside it, the text moves below the section.
+- A section written before the markers existed is recognized by the gate's own
+  lines. A description without the section gets one at its end.
+- The gate reads the description after the push and sends it back whole in one
+  request. A forge that fails at either leaves it unchanged, and the gate
+  tries again (exit 75).
+- A change that is ready for review is refreshed too and stays ready. One that
+  merged or closed before the push refuses the rework; one that merged during
+  it keeps the section it was merged with.
 
 Profile verification runs a final check's prerequisites first. When they do
 not hold on the setup host the report records the check as `unavailable`

@@ -29,6 +29,14 @@ def finish(step, role, content)
   cmd('/bin/bash', File.join(PACK, 'lib/receipt.sh'), 'finish', CITY, 'fixture', role, path, @run, bead, data['attempt'].to_s)
 end
 
+# The description the publication gate last sent to the fake forge.
+def published_description(method)
+  forge = File.join(File.dirname(CITY), 'forge')
+  call = File.readlines(File.join(forge, 'calls')).map(&:split).select { |_, m, path| m == method && path.match?(%r{/pulls(/10)?\z}) }.last
+  raise "the gate sent no #{method}" unless call
+  JSON.parse(File.read(File.join(forge, "body.#{call.first}.json"))).fetch('body')
+end
+
 def clarify(step, role)
   bead = step.fetch('id')
   m = step.fetch('metadata')
@@ -89,16 +97,18 @@ def work(step, role)
       sha = cmd(*git,'rev-parse','HEAD')
       @tips[id] = sha
       fields.merge!('unit_id'=>id,'commits'=>[{'sha'=>sha,'subject'=>"Deliver #{id}"}],
-        'files'=>[{'path'=>"src/#{id}",'status'=>(@rework ? 'modified' : 'added')}],'outside_surface'=>[],'commands'=>[],
+        'files'=>[{'path'=>"src/#{id}",'status'=>(@rework ? 'modified' : 'added')}],'outside_surface'=>[],
+        'commands'=>[{'name'=>'test','command'=>'test -f specs/report/source.md','exit_code'=>0}],
         'acceptance'=>JSON.parse(member.fetch('bf.unit_acceptance')).map { |criterion|
-          {'criterion'=>criterion,'met'=>true,'evidence'=>'Observed the assigned behavior in a focused check.'}
+          {'criterion'=>criterion,'met'=>true,'evidence'=>'Observed the assigned behavior in a focused check.',
+           'commands'=>['test'],'test_ids'=>["check-#{id}"]}
         })
     else
       raise 'unrequested Tester' unless id == 'first'
       raise 'missing implementation' unless File.read(File.join(tree,'src',id)).strip == (@rework ? "Revised #{id}" : id)
       fields.merge!('head_sha'=>cmd(*git,'rev-parse','HEAD'),
         'commands'=>[{'name'=>'test','command'=>'test -f specs/report/source.md','exit_code'=>0}],
-        'acceptance'=>[{'criterion'=>"Read #{id}",'test_ids'=>["read-#{id}"],'result'=>'pass','evidence'=>"Read #{id} in its checkout."}])
+        'acceptance'=>[{'criterion'=>"Read #{id}",'test_ids'=>["read-#{id}"],'result'=>'pass','evidence'=>"Read #{id} in its checkout.",'commands'=>['test']}])
       @tested << id
     end
     finish(step,role == 'tester' ? 'tester' : 'implementer',fields)
@@ -192,6 +202,16 @@ loop do
         rows('show', workflow).first.fetch('metadata')['gc.formula_name'] == 'bulletfarm-publish'
       break
     end
+    # Each publication states every criterion of the design; the rework built
+    # one unit and refreshes the section on the draft that is already open.
+    recorded = JSON.parse(run.fetch('metadata').fetch('bf.verification'))
+    states = recorded.fetch('criteria').map { |c| [c['unit'], c['state']] }
+    raise "criteria were not recorded as verified: #{states}" unless states.map(&:first).uniq == %w[first second] &&
+      states.all? { |_, state| state == 'verified' }
+    sent = published_description(@rework ? 'PATCH' : 'POST')
+    raise 'the description does not state the published revision and its criteria' unless
+      sent.include?("ran these commands on #{remote[0, 12]}") && sent.include?('- Verified: Read first (unit `first`) — by `test`')
+    raise 'the refresh changed the rest of the description' if @rework && !sent.start_with?("See the linked issue.\n\n<!-- bulletfarm-verification -->\n")
     break if @rework
     @rework = true
     @tested = []

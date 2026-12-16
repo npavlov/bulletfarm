@@ -47,3 +47,10 @@ GET repos/example-org/widgets/pulls/7/reviews?per_page=100&page=1 human-reviews.
 # The recorded discussion stays the same while it is read again: without this
 # route the untagged sequence above answers empty first and comments later.
 @discussions GET repos/example-org/widgets/issues/7/comments?per_page=100&page=1 issue-comments-marked.http
+
+# description: read before it is refreshed, then replaced in one request
+@no_body GET repos/example-org/widgets/pulls/7 pr-7-no-body.http
+@merged GET repos/example-org/widgets/pulls/7 pr-7-merged.http
+@body_missing GET repos/example-org/widgets/pulls/7 pr-7-body-missing.http
+PATCH repos/example-org/widgets/pulls/7 pr-7.http
+PATCH repos/example-org/widgets/pulls/10 pr-created.http

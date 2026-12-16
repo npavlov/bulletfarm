@@ -2654,8 +2654,9 @@ components:
       type: object
       description: >-
         The commands the final gate ran on the run branch before publishing (the profile's checks and its
-        final checks), each with its result, and the scenarios Testers left to Manual QA. Recorded by the
-        gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list.
+        final checks), each with its result, what verified each acceptance criterion, and the scenarios
+        Testers left to Manual QA. Recorded by the gate as bf.verification; the panel, `bulletfarm show`
+        and MCP `get_run` show the same list.
       required: [head, commands, manualQa]
       properties:
         head: { type: string, description: The run branch revision the commands ran on. }
@@ -2663,6 +2664,12 @@ components:
         commands:
           type: array
           items: { $ref: "#/components/schemas/RunVerifiedCommand" }
+        criteria:
+          type: array
+          description: >-
+            Each acceptance criterion with the commands and tests that verified it, or why it is left to
+            Manual QA. Absent when the gate recorded no criteria (runs published before it did).
+          items: { $ref: "#/components/schemas/RunCriterion" }
         manualQa:
           type: array
           description: Criteria a Tester reserved for on-demand Manual QA.
@@ -2682,6 +2689,34 @@ components:
           description: "skipped: a final check whose prerequisites did not hold on the gate's host, or one not run because another could not."
         exitCode: { type: integer, x-go-type-skip-optional-pointer: false }
         reason: { type: string, description: Why a final check was skipped. }
+    RunCriterion:
+      type: object
+      required: [criterion, criterionState]
+      properties:
+        criterion: { type: string }
+        unit: { type: string, description: The design unit it belongs to; absent in the direct flow. }
+        criterionState:
+          type: string
+          enum: [verified, manual_qa, not_recorded]
+          description: >-
+            verified: every command the receipts name for it passed. manual_qa: left to Manual QA, because a
+            Tester reserved it, a command named for it did not pass, or no command covers it (reason says
+            which). not_recorded: no receipt says what verified it, as in receipts written before they did.
+        verifiedBy:
+          type: array
+          description: Present only when verified.
+          items: { $ref: "#/components/schemas/RunCriterionCheck" }
+        reason: { type: string, description: Why it is left to Manual QA. }
+    RunCriterionCheck:
+      type: object
+      required: [role, command]
+      properties:
+        role: { type: string, description: "The role whose receipt names it, e.g. tester, solo or backend." }
+        command: { type: string, description: "The command's name, e.g. test or final_checks.integration." }
+        tests:
+          type: array
+          description: The tests it ran for the criterion, when the receipt names them.
+          items: { type: string }
     RunManualQaItem:
       type: object
       required: [criterion, reason]

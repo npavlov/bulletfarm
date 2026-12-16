@@ -17,16 +17,16 @@ already on the unit branch before doing more work.
 
 Read the source run’s `bf.rework_note` when present and address that operator feedback.
 
-On a gate retry, read the previous attempt with
-`gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.gate_root=ROOT --metadata-field bf.gate_step=STEP --json`.
-Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.
-The record's `bf.gate_stdout` and `bf.gate_stderr` contain the evidence shown in the panel.
+{{ template "bulletfarm-gate-retry" . }}
 
 ## Implement and verify
 
 Implement the unit as designed, including the tests needed to demonstrate
 its acceptance criteria. Retain existing behavior outside the requested
-change. Another Hand owns each other unit's surface. If your work requires a
+change. Before writing a helper, component, query or type, search the code for
+one that already does the job, starting with what the design names for reuse.
+Use or extend it instead of writing a second copy. If it lies outside your
+surface and does not fit as it is, say so in the receipt. Another Hand owns each other unit's surface. If your work requires a
 change there, or the design cannot be implemented as written, report the
 blocking dependency for a person. If an unavoidable change falls outside all
 assigned surfaces, explain the path and reason in the receipt.
@@ -64,8 +64,15 @@ checks pass. Include:
   in `outside_surface` with its `why`, or use an empty array.
 - `commands`, each with its profile `name`, exact `command` and actual
   `exit_code`.
-- `acceptance`, one entry per `criterion` as written in the design, with
-  `met` and specific `evidence` such as a test name or observed result.
+- `acceptance`, one entry per `criterion` copied exactly from
+  `bf.unit_acceptance`, with `met`, specific `evidence` such as a test name
+  or observed result, and what verified it: `commands`, the `name`s of the
+  entries in your `commands` list that ran for it and passed, and `test_ids`,
+  the tests among them that assert it. Name a final check of the profile
+  (`final_checks.NAME`) when only that check can verify the criterion; the
+  final gate runs it later. Use `commands: []` when no test or command covers
+  the criterion. The gate rejects a name that is neither a command that passed
+  in this receipt nor a final check of the profile.
 
 If completing the unit needs a person's decision or a correction outside
 your authority, use `blocked` with a specific `blocked_reason`. The gate

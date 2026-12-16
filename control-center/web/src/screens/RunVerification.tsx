@@ -3,13 +3,14 @@ import type { components } from "../api/schema";
 import { Button, DataTable, EmptyState, LogView, Mono, Panel, Pill, Stack, Text, Timestamp } from "../design-system";
 import { GateActions } from "./GateActions";
 import { gateResultWord, gateStepWord } from "./runWords";
-import { verifiedCheckWord } from "./vocabulary";
+import { criterionRoleWord, criterionStateWord, verifiedCheckWord } from "./vocabulary";
 
 type Detail = components["schemas"]["RunDetail"];
 type Gate = NonNullable<Detail["gates"]>[number];
 type GateRow = Gate & { id: string; key: string; name: string };
 type Verified = NonNullable<Detail["verification"]>;
 type VerifiedRow = Verified["commands"][number] & { id: string };
+type CriterionRow = NonNullable<Verified["criteria"]>[number] & { id: string };
 
 function rowKey(gate: Gate): string {
   return `${gate.unit || ""}/${gate.step}/${gate.round ?? 1}/${gate.attempt}/${gate.id}`;
@@ -47,13 +48,23 @@ function verifiedDetail(row: VerifiedRow): string {
   return notes.length ? notes.join(" · ") : "—";
 }
 
+/** The commands and tests that verified a criterion, or why nothing did. */
+function verifiedBy(row: CriterionRow) {
+  if (!row.verifiedBy?.length) return row.reason || "—";
+  return <Stack gap={1}>{row.verifiedBy.map(check => <Text as="span" key={`${check.role}/${check.command}/${check.tests?.join()}`}>
+    <Mono>{check.command}</Mono>{check.tests?.length ? <> · <Mono>{check.tests.join(", ")}</Mono></> : null} · {criterionRoleWord(check.role)}
+  </Text>)}</Stack>;
+}
+
 /** What the final gate verified on the run branch before publishing, and what it left to Manual QA. */
 function FinalVerification({ verification }: { verification: Verified }) {
   const rows: VerifiedRow[] = verification.commands.map(command => ({ ...command, id: command.name }));
+  const criteria: CriterionRow[] | undefined = verification.criteria?.map((item, index) => ({ ...item, id: `criterion-${index}` }));
+  // With criteria recorded, the ones left to Manual QA are in their own table.
   const left = [
     ...verification.commands.filter(c => c.final && c.checkResult !== "passed")
       .map(c => ({ id: c.name, criterion: c.verifies ? `${c.name} — ${c.verifies}` : c.name, reason: `Final check ${verifiedCheckWord(c.checkResult).word.toLowerCase()}` })),
-    ...verification.manualQa.map((item, index) => ({ id: `qa-${index}`, criterion: item.criterion, reason: item.reason })),
+    ...(criteria ? [] : verification.manualQa).map((item, index) => ({ id: `qa-${index}`, criterion: item.criterion, reason: item.reason })),
   ];
   return <Panel title="Final verification">
     <Stack>
@@ -68,6 +79,12 @@ function FinalVerification({ verification }: { verification: Verified }) {
           { key: "checkResult", label: "Result", render: row => { const word = verifiedCheckWord(row.checkResult); return <Pill tone={word.tone}>{word.word}</Pill>; } },
           { key: "reason", label: "Detail", hideBelow: "narrow", render: verifiedDetail },
         ]} />
+      {criteria ? <DataTable<CriterionRow> label="Acceptance criteria" density="compact" rows={criteria} columns={[
+        { key: "criterion", label: "Acceptance criterion", render: row => row.unit
+          ? <Stack gap={1}><Text as="span">{row.criterion}</Text><Text as="span" variant="small">Unit {row.unit}</Text></Stack> : row.criterion },
+        { key: "criterionState", label: "Result", render: row => { const word = criterionStateWord(row.criterionState); return <Pill tone={word.tone}>{word.word}</Pill>; } },
+        { key: "verifiedBy", label: "Verified by, or why not", render: verifiedBy },
+      ]} /> : <Text variant="small">What verified each acceptance criterion was not recorded for this run.</Text>}
       {left.length > 0 && <DataTable label="Left to Manual QA" density="compact" rows={left} columns={[
         { key: "criterion", label: "Left to Manual QA" },
         { key: "reason", label: "Why" },

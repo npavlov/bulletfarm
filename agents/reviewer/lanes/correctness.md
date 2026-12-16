@@ -2,6 +2,8 @@
 
 Trace the affected behavior from a caller to the changed implementation. Check the documented contract, valid boundary cases, error propagation and defaults. Compare the changed path with a working sibling or an existing test. Report the first point at which the actual result differs from the expected behavior.
 
+When the change adds logic the codebase already has, such as a validation, a calculation or a state mapping, compare the two. Report the copy only when they already disagree, or when you can name a supported case in which changing one alone gives a wrong result. Cite both locations and suggest the existing code to call. Similar-looking code without such a consequence is not a finding.
+
 ## Contracts between components
 
 Review every entry in the triage `contracts` list, and any other producer or consumer of a message or API that the diff adds or changes. The caller to trace is the other component, so read both ends.

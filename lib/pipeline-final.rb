@@ -2,6 +2,7 @@ require 'tempfile'
 require 'time'
 require_relative 'design-flow'
 require_relative 'gate-halt'
+require_relative 'verification'
 
 class GateRejected < StandardError; end
 
@@ -60,7 +61,6 @@ class RunGate < DesignFlow
         reject("unit #{unit} disagrees with its approved specialist assignment") unless
           m['bf.implementation_role'] == plan_unit.fetch('role') && m['bf.tester'].to_s == plan_unit.fetch('tester').to_s
       end
-      manual_qa_from(m['bf.tester_receipt']) if m['bf.tester'].to_s == 'true'
       head = m.fetch(m['bf.tester'].to_s == 'true' ? 'bf.tested_head' : 'bf.hand_head')
       verify_head(head, "the run branch is missing the verified tip of #{unit}")
       entry = receipt.fetch('units').find { |u| u['unit_id'] == unit }
@@ -74,15 +74,37 @@ class RunGate < DesignFlow
     reject('the approved design was changed during implementation') unless Digest::SHA256.file(@design).hexdigest == field('design_sha256')
   end
 
-  # The Manual QA scenarios a Tester receipt reserved, for the run's record.
-  def manual_qa_from(path)
-    return unless path.is_a?(String) && File.file?(path)
-    @manual_qa ||= []
-    JSON.parse(File.read(path)).fetch('manual_qa', []).each do |item|
-      entry = {criterion: item.fetch('criterion'), reason: item['reason'].to_s}
-      @manual_qa << entry unless @manual_qa.include?(entry)
+  # The planned acceptance criteria and the receipts that say what verified
+  # them: Solo's and the Tester's of a direct run, or each design unit's from
+  # the latest round that built it (a rework may have built only some units).
+  def acceptance_receipts
+    @acceptance_receipts ||= if field('flow') == 'direct'
+      files = [['solo', @meta['bf.solo_receipt']]]
+      files << ['tester', @meta['bf.tester_receipt']] if field('tester').to_s == 'true'
+      [[], files.map { |role, path| receipt_source(role, nil, path) }.compact]
+    else
+      units = inspect_design.fetch('plan').fetch('units')
+      rows = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json'))
+      built = rows.map { |row| row.fetch('metadata', {}) || {} }.select { |m| m['bf.unit_id'] && m['bf.unit_paths'] }.group_by { |m| m['bf.unit_id'] }
+      planned = units.flat_map do |u|
+        (u.fetch('acceptance') + u.fetch('security_acceptance', [])).map { |criterion| {unit: u.fetch('id'), criterion: criterion} }
+      end
+      receipts = units.flat_map do |u|
+        unit = u.fetch('id')
+        m = built.fetch(unit, []).max_by { |meta| meta.fetch('bf.rework_generation', 0).to_i } || {}
+        hand = receipt_source(m.fetch('bf.implementation_role', 'implementer'), unit, m['bf.implementer_receipt'])
+        [hand, (receipt_source('tester', unit, m['bf.tester_receipt']) if m['bf.tester'].to_s == 'true')].compact
+      end
+      [planned, receipts]
     end
-  rescue JSON::ParserError, KeyError, TypeError
+  end
+
+  # A receipt that is gone or unreadable leaves its criteria not recorded.
+  def receipt_source(role, unit, path)
+    return unless path.is_a?(String) && File.file?(path)
+    receipt = JSON.parse(File.read(path))
+    {role: role, unit: unit, receipt: receipt} if receipt.is_a?(Hash)
+  rescue JSON::ParserError
     nil
   end
 
@@ -114,10 +136,9 @@ class RunGate < DesignFlow
   end
 
   # What the final gate verified, on the run: every command it ran with its
-  # result, the final checks it skipped and the scenarios left to Manual QA.
+  # result, the final checks it skipped, each acceptance criterion with what
+  # verified it, and the scenarios left to Manual QA.
   def record_verification(head, checks, finals)
-    previous = JSON.parse(@meta['bf.verification'].to_s) rescue nil
-    manual = @manual_qa || (previous.is_a?(Hash) && previous['manual_qa'].is_a?(Array) ? previous['manual_qa'] : [])
     commands = checks.map do |c|
       {name: c['name'], command: c['command'], final: false, advisory: false, result: c['exit_code'] == 0 ? 'passed' : 'failed',
        exit_code: c['exit_code']}
@@ -126,7 +147,14 @@ class RunGate < DesignFlow
       {name: c['name'], command: c['command'], final: true, advisory: c['advisory'] == true, verifies: c['verifies'],
        result: c['result'], exit_code: c['exit_code'], reason: c['reason']}.compact
     end
-    update('verification' => JSON.generate(head: head, recorded_at: Time.now.utc.iso8601, commands: commands, manual_qa: manual))
+    planned, receipts = acceptance_receipts
+    criteria = Verification.criteria(planned, receipts, commands)
+    verified = criteria.select { |c| c[:state] == 'verified' }.map { |c| [c[:unit], Verification.criterion_key(c[:criterion])] }
+    manual = receipts.flat_map { |r| r[:receipt].fetch('manual_qa', []).map { |m| [r[:unit], m] } }
+                     .reject { |unit, m| verified.include?([unit, Verification.criterion_key(m.fetch('criterion'))]) }
+                     .map { |_, m| {criterion: m.fetch('criterion'), reason: m['reason'].to_s} }.uniq
+    update('verification' => JSON.generate(head: head, recorded_at: Time.now.utc.iso8601, commands: commands,
+                                           criteria: criteria, manual_qa: manual))
   end
 
   def full_checks(head, final: false)
@@ -154,32 +182,46 @@ class RunGate < DesignFlow
   end
 
   # The draft description with what the final gate verified: each command
-  # and its result, and the final checks left to Manual QA.
+  # and its result, each acceptance criterion and what verified it, and what
+  # was left to Manual QA.
   def verified_body(body)
-    record = JSON.parse(@meta['bf.verification'].to_s)
-    code = ->(s) { s.include?('`') ? "`` #{s} ``" : "`#{s}`" }
-    lines = ['', '## Verification', '', "The final gate ran these commands on #{record.fetch('head')[0, 12]} before opening this draft:", '']
-    left = []
-    record.fetch('commands').each do |c|
-      what = c['verifies'] ? "#{c['verifies']} (#{code.(c['command'])})" : code.(c['command'])
-      note = []
-      note << 'advisory' if c['advisory']
-      note << "exit #{c['exit_code']}" if c['result'] == 'failed'
-      note << c['reason'] if c['reason']
-      lines << "- #{c['result'].capitalize}: #{code.(c['name'])} — #{what}#{note.empty? ? '' : " (#{note.join('; ')})"}"
-      left << "#{code.(c['name'])}#{c['verifies'] ? " — #{c['verifies']}" : ''}" if c['final'] && c['result'] != 'passed'
-    end
-    unless left.empty?
-      lines += ['', 'Left to Manual QA: these final checks did not pass on this revision.', '']
-      left.each { |l| lines << "- #{l}" }
-    end
     out = File.join(File.dirname(body), "verified-#{File.basename(body)}")
-    Tempfile.create('draft', File.dirname(body)) do |t|
-      t.write(File.read(body).chomp + "\n" + lines.join("\n") + "\n")
-      t.close
-      File.rename(t.path, out)
-    end
+    write_text(out, Verification.splice(File.read(body, encoding: 'UTF-8'), verification_section))
     out
+  end
+
+  def verification_section
+    Verification.section(JSON.parse(field('verification')))
+  end
+
+  def write_text(path, text)
+    Tempfile.create('draft', File.dirname(path)) do |t|
+      t.binmode
+      t.write(text)
+      t.close
+      File.rename(t.path, path)
+    end
+  end
+
+  # An existing draft keeps its description except for the Verification
+  # section, which states the revision just pushed. The whole description is
+  # read first and sent back in one request, so a forge that fails leaves it
+  # as it was and the gate tries again. A ready change is refreshed like a
+  # draft and stays ready; one that merged or closed since the push keeps the
+  # verification it was closed with.
+  def refresh_verification(number, dir)
+    change = forge('bf_forge_read_body', number.to_s)
+    unless change['state'] == 'open'
+      warn "final gate: change #{number} is #{change['state']}; its description was left as it is"
+      return
+    end
+    body = change['body']
+    raise 'forge returned no description' unless body.is_a?(String)
+    updated = Verification.splice(body, verification_section)
+    return if updated == body
+    file = File.join(dir, 'refreshed-description.md')
+    write_text(file, updated)
+    forge('bf_forge_update_body', number.to_s, file)
   end
 
   # Push the verified revision to the run branch on origin. gc runs this gate
@@ -211,8 +253,10 @@ class RunGate < DesignFlow
         draft['url'] == field('pr_url') && [base, head].include?(draft['head_sha'])
     end
     push(head)
+    existing = !draft.nil?
     draft ||= forge('bf_forge_open_draft', @branch, title, verified_body(body), field('target'))
     raise 'forge returned an invalid draft link' unless draft['url'].to_s.match?(/\Ahttps?:\/\//) && draft['number'].is_a?(Integer)
+    refresh_verification(draft['number'], File.dirname(body)) if existing || draft['existing'] == true
     update('pr_url' => draft.fetch('url'), 'pr_number' => draft.fetch('number'), 'published_head' => head, 'phase' => 'draft')
     command(*@bd, 'close', @run, '--reason', "Draft #{draft.fetch('url')}")
   end
@@ -227,6 +271,11 @@ class RunGate < DesignFlow
       reject('receipt belongs to an earlier workflow') unless root == field('build_workflow')
     end
     reject('receipt checkout or branch does not match the run') unless receipt['worktree'] == @tree && receipt['branch'] == @branch
+    problem = Verification.mapping_problem(receipt) do
+      JSON.parse(command('/bin/bash', File.join(__dir__, 'profile.sh'), 'confirmed', @city, @name, @tree))
+          .fetch('final_checks', {}).keys.map { |key| "final_checks.#{key}" }
+    end
+    reject(problem) if problem
     head = command('git', '-C', @tree, 'rev-parse', 'HEAD').strip
     verify_head(field('implementation_base'), 'run branch no longer contains its assigned base') if field('flow') == 'direct'
     if role == 'solo'
@@ -264,7 +313,6 @@ class RunGate < DesignFlow
         reject('the implementation drain did not pass') unless drain.length == 1 && drain.first.fetch('metadata')['gc.outcome'] == 'pass'
       end
       verify_units(receipt)
-      @manual_qa ||= []
       reject('receipt target branch differs') unless receipt['base_branch'] == field('target')
       title = receipt.fetch('pr').fetch('title')
       body = File.join(report_dir, 'draft.md')
@@ -273,9 +321,7 @@ class RunGate < DesignFlow
       if role == 'tester'
         verify_head(field('solo_head'), 'tester revision does not contain the passing Solo revision')
         update('tester_receipt' => file)
-        manual_qa_from(file)
       end
-      @manual_qa ||= []
       solo = JSON.parse(File.read(field('solo_receipt')))
       title = @item.fetch('title')
       body = File.join(report_dir, 'direct-draft.md')

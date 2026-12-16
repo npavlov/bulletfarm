@@ -9,10 +9,7 @@ Use `bf.receipt_dir/<claimed-bead-id>.json` for this attempt, with the receipt d
 
 Read the source run’s `bf.rework_note` when present and address that operator feedback.
 
-On a gate retry, read the previous attempt with
-`gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.gate_root=ROOT --metadata-field bf.gate_step=STEP --json`.
-Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.
-The record's `bf.gate_stdout` and `bf.gate_stderr` contain the evidence shown in the panel.
+{{ template "bulletfarm-gate-retry" . }}
 
 If the step has `bf.action=clarify`, follow the clarify step below and write
 no code. On the implementation step, read `questions.md` in the spec folder
@@ -30,18 +27,36 @@ link in `source.md`. Apply the supplied rig rules to the paths they govern.
 Use the spec as the source of acceptance criteria. Direct runs skip planning:
 do not create a design, split the work into units, or dispatch Hands.
 
-Implement the requested behavior in the assigned worktree. Include tests for
-the change. Run the applicable profile commands there and record their actual
-exit codes. Verify each spec criterion with concrete evidence. Keep commits
-local to the assigned branch. Leave the rig checkout and forge alone.
+Implement the requested behavior in the assigned worktree. Include the tests
+that demonstrate each criterion, and retain existing behavior outside the
+requested change. Before writing a helper, component, query or type, search
+the code for one that already does the job, and use or extend it instead of
+writing a second copy. Preserve the spec, rules, profile and gate scripts. Run the
+applicable commands from the confirmed profile with
+`bash "{{ .ConfigDir }}/lib/profile.sh" run-checks CITY RIG_NAME WORKTREE [PATH ...]`,
+giving all changed repository-relative paths (including both paths of a rename).
+Fix failures in your change and rerun the checks, keeping test assertions and
+coverage intact. Record the actual exit code of each command on the final pass
+and concrete evidence for every spec criterion.
+
+Review the diff and stage your own changed paths explicitly. Keep commits
+local to the assigned branch, and keep prior attempts and other people's
+commits intact. Leave the rig checkout and forge alone.
 
 Write the JSON receipt to the assigned receipt path, outside the worktree, following
 `agents/solo/receipt.schema.json`. Identify the run, claimed bead, attempt
 (`gc.attempt`, default 1), worktree and branch. For a completed change,
 list the commits you made, all changed paths, profile commands and evidence
-for every criterion. If a missing input, inaccessible spec or conflicting
-requirement prevents completion, write a blocked receipt explaining what
-a person must resolve. Close the claimed step with `bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG solo RECEIPT RUN BEAD ATTEMPT`
+for every criterion, copied exactly as the spec writes it. In each acceptance
+entry name what verified it: `commands`, the `name`s of the entries in your
+`commands` list that ran for it and passed, and `test_ids`, the tests among
+them that assert it. Name a final check of the profile (`final_checks.NAME`)
+when only that check can verify the criterion; the final gate runs it later.
+Use `commands: []` when no test or command covers the criterion: it is then
+left to Manual QA. The gate rejects a name that is neither a command that
+passed in this receipt nor a final check of the profile. If a missing
+input, inaccessible spec or conflicting requirement prevents completion,
+write a blocked receipt explaining what a person must resolve. Close the claimed step with `bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG solo RECEIPT RUN BEAD ATTEMPT`
 after writing the receipt. The pipeline controls the optional tester and
 publishes the draft through its gate.
 

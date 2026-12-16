@@ -48,7 +48,11 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       (.commands[] | "Check  \(.checkResult)  \(.name)\(if .advisory then " (advisory)" else "" end)  \(.command)\(if .checkResult == "failed" and .exitCode != null then "  (exit \(.exitCode))" else "" end)",
         (if .verifies then "  Verifies: \(.verifies)" else empty end), (if .reason then "  \(.reason)" else empty end)),
       (.commands[] | select(.final and .checkResult != "passed") | "Left to Manual QA: \(.name)\(if .verifies then " — \(.verifies)" else "" end)"),
-      (.manualQa[] | "Left to Manual QA: \(.criterion)\(if .reason != "" then " (\(.reason))" else "" end)")),
+      (if .criteria then (.criteria[] | "Criterion  \(.criterionState | rw_criterion_word)  \(.criterion)\(if .unit then "  (unit \(.unit))" else "" end)",
+          (.verifiedBy[]? | "  By: \(.command)\(if (.tests // []) | length > 0 then " (\(.tests | join(", ")))" else "" end) — \(.role | rw_criterion_role)"),
+          (if .reason then "  \(.reason)" else empty end))
+       else "Acceptance criteria: what verified each one was not recorded",
+         (.manualQa[] | "Left to Manual QA: \(.criterion)\(if .reason != "" then " (\(.reason))" else "" end)") end)),
     (if .design then "\nDesign\n\(.design)" else empty end),
     (.units[] | "Unit  \(.id)  \(.status | rw_unit_word)  \(.title)",
       (if .implementationRole then "  Specialist: \(.implementationRole)  Tester: \(if .tester then "assigned" else "omitted" end)" else empty end)),

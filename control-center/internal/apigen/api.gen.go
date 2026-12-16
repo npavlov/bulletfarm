@@ -900,6 +900,27 @@ func (e RunChangesState) Valid() bool {
 	}
 }
 
+// Defines values for RunCriterionCriterionState.
+const (
+	ManualQa    RunCriterionCriterionState = "manual_qa"
+	NotRecorded RunCriterionCriterionState = "not_recorded"
+	Verified    RunCriterionCriterionState = "verified"
+)
+
+// Valid indicates whether the value is a known member of the RunCriterionCriterionState enum.
+func (e RunCriterionCriterionState) Valid() bool {
+	switch e {
+	case ManualQa:
+		return true
+	case NotRecorded:
+		return true
+	case Verified:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunDispatchFlow.
 const (
 	Direct RunDispatchFlow = "direct"
@@ -2713,6 +2734,38 @@ type RunChanges struct {
 // RunChangesState Unavailable provenance and worktrees are distinct from a real empty diff.
 type RunChangesState string
 
+// RunCriterion defines model for RunCriterion.
+type RunCriterion struct {
+	Criterion string `json:"criterion"`
+
+	// CriterionState verified: every command the receipts name for it passed. manual_qa: left to Manual QA, because a Tester reserved it, a command named for it did not pass, or no command covers it (reason says which). not_recorded: no receipt says what verified it, as in receipts written before they did.
+	CriterionState RunCriterionCriterionState `json:"criterionState"`
+
+	// Reason Why it is left to Manual QA.
+	Reason string `json:"reason,omitempty"`
+
+	// Unit The design unit it belongs to; absent in the direct flow.
+	Unit string `json:"unit,omitempty"`
+
+	// VerifiedBy Present only when verified.
+	VerifiedBy []RunCriterionCheck `json:"verifiedBy,omitempty"`
+}
+
+// RunCriterionCriterionState verified: every command the receipts name for it passed. manual_qa: left to Manual QA, because a Tester reserved it, a command named for it did not pass, or no command covers it (reason says which). not_recorded: no receipt says what verified it, as in receipts written before they did.
+type RunCriterionCriterionState string
+
+// RunCriterionCheck defines model for RunCriterionCheck.
+type RunCriterionCheck struct {
+	// Command The command's name, e.g. test or final_checks.integration.
+	Command string `json:"command"`
+
+	// Role The role whose receipt names it, e.g. tester, solo or backend.
+	Role string `json:"role"`
+
+	// Tests The tests it ran for the criterion, when the receipt names them.
+	Tests []string `json:"tests,omitempty"`
+}
+
 // RunDetail defines model for RunDetail.
 type RunDetail struct {
 	// BaseCommit Immutable dispatch commit used as the original change baseline.
@@ -2994,9 +3047,12 @@ type RunTerminalSession struct {
 	Worktree string `json:"worktree"`
 }
 
-// RunVerificationRecord The commands the final gate ran on the run branch before publishing (the profile's checks and its final checks), each with its result, and the scenarios Testers left to Manual QA. Recorded by the gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list.
+// RunVerificationRecord The commands the final gate ran on the run branch before publishing (the profile's checks and its final checks), each with its result, what verified each acceptance criterion, and the scenarios Testers left to Manual QA. Recorded by the gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list.
 type RunVerificationRecord struct {
 	Commands []RunVerifiedCommand `json:"commands"`
+
+	// Criteria Each acceptance criterion with the commands and tests that verified it, or why it is left to Manual QA. Absent when the gate recorded no criteria (runs published before it did).
+	Criteria []RunCriterion `json:"criteria,omitempty"`
 
 	// Head The run branch revision the commands ran on.
 	Head string `json:"head"`

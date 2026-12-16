@@ -1,0 +1,10 @@
+{
+  "path": ["src", "../internal", "../cmd", "../../lib", "../../commands", "../../city", "../../agents", "../../template-fragments"],
+  "format": ["typescript", "tsx", "css", "go", "ruby", "bash", "markdown"],
+  "ignore": ["**/*.test.*", "**/*_test.go", "**/schema.d.ts", "**/apigen/**", "**/node_modules/**", "**/dist/**"],
+  "noSymlinks": true,
+  "minLines": 8,
+  "minTokens": 60,
+  "threshold": 0.3,
+  "reporters": ["console"]
+}

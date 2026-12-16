@@ -21,6 +21,8 @@
 #   bf_forge_add_label NUMBER LABEL           creates the label when missing
 #   bf_forge_remove_label NUMBER LABEL
 #   bf_forge_open_draft SOURCE TITLE BODY_FILE [TARGET]
+#   bf_forge_read_body NUMBER                 a PR/MR's state and description
+#   bf_forge_update_body NUMBER BODY_FILE     replaces its description only
 #   bf_forge_read_issue NUMBER                title, body, labels
 #   bf_forge_exec CMD...                      CMD with the forge's credentials
 #                                             (lib/forge-env.sh); no JSON
@@ -966,6 +968,43 @@ _bf_forge_open_draft_impl() {
 }
 bf_forge_open_draft() { _bf_forge_run _bf_forge_open_draft_impl "$@"; }
 
+# ---------------------------------------------------------------- description
+
+# The description exactly as stored. A response that is not this PR/MR, or
+# carries no description field, is an error: a caller that writes back what
+# it read must never mistake one for an empty description.
+_bf_forge_read_body_impl() {
+  local field=body id=number path=pulls
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "read_body: NUMBER must be a positive integer, got '${1:-}'"; return; }
+  if [ "$_BF_FORGE" = gitlab ]; then field=description id=iid path=merge_requests; fi
+  _bf_forge_req GET "$_BF_REPO_EP/$path/$1" || return
+  jq -e --argjson n "$1" --arg f "$field" --arg id "$id" '
+    select(type == "object" and .[$id] == $n and has($f) and (.[$f] | type == "string" or . == null))
+    | {number: .[$id],
+       state: (if .merged_at then "merged" elif .state == "open" or .state == "opened" or .state == "locked" then "open" else .state end),
+       draft: (.draft // .work_in_progress // false), body: (.[$f] // "")}' "$_BF_T/body" > "$_BF_T/description" 2>/dev/null ||
+    { _bf_forge_fail 1 "unexpected response from GET $_BF_REPO_EP/$path/$1: no description"; return; }
+  cat "$_BF_T/description"
+}
+bf_forge_read_body() { _bf_forge_run _bf_forge_read_body_impl "$@"; }
+
+# One request carries the whole description and no other field, so title,
+# labels and draft state stay as they are.
+_bf_forge_update_body_impl() {
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "update_body: NUMBER must be a positive integer, got '${1:-}'"; return; }
+  [ -f "${2:-}" ] || { _bf_forge_usage "update_body: body file not found: '${2:-}'"; return; }
+  if [ "$_BF_FORGE" = github ]; then
+    jq -n --rawfile b "$2" '{body: $b}' > "$_BF_T/req.json" || return 1
+    _bf_forge_req PATCH "$_BF_REPO_EP/pulls/$1" "$_BF_T/req.json" || return
+    jq -e '{number, url: .html_url}' "$_BF_T/body" || _bf_forge_fail 1 "unexpected response while updating the description"
+  else
+    jq -n --rawfile b "$2" '{description: $b}' > "$_BF_T/req.json" || return 1
+    _bf_forge_req PUT "$_BF_REPO_EP/merge_requests/$1" "$_BF_T/req.json" || return
+    jq -e '{number: .iid, url: .web_url}' "$_BF_T/body" || _bf_forge_fail 1 "unexpected response while updating the description"
+  fi
+}
+bf_forge_update_body() { _bf_forge_run _bf_forge_update_body_impl "$@"; }
+
 # ---------------------------------------------------------------- issues
 
 _bf_forge_read_issue_impl() {
@@ -1012,13 +1051,15 @@ _bf_forge_main() {
     add-label) bf_forge_add_label "$@" ;;
     remove-label) bf_forge_remove_label "$@" ;;
     open-draft) bf_forge_open_draft "$@" ;;
+    read-body) bf_forge_read_body "$@" ;;
+    update-body) bf_forge_update_body "$@" ;;
     read-issue) bf_forge_read_issue "$@" ;;
     *)
       bf_err "usage: forge.sh [--forge github|gitlab] [--repo R] [--host H] OP ARGS"
       bf_err "  OP: config | get-repo | list-prs | get-pr N | changed-paths N | diff N [--raw] | discussions N | feedback N | post-review N FILE"
       bf_err "      post-inline N PATH LINE SIDE BODY_FILE [KEY] | post-summary N BODY_FILE [KEY]"
       bf_err "      add-label N LABEL | remove-label N LABEL | open-draft SRC TITLE BODY_FILE [TARGET]"
-      bf_err "      read-issue N"
+      bf_err "      read-body N | update-body N BODY_FILE | read-issue N"
       return 2 ;;
   esac
 }

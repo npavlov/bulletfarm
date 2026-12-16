@@ -2097,13 +2097,15 @@ export interface components {
             /** @description Lifecycle stages in order, derived from the recorded run metadata. The panel, `bulletfarm show` and MCP `get_run` print the same list. Omitted when the run type is unknown. */
             stages?: components["schemas"]["RunStage"][];
         };
-        /** @description The commands the final gate ran on the run branch before publishing (the profile's checks and its final checks), each with its result, and the scenarios Testers left to Manual QA. Recorded by the gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list. */
+        /** @description The commands the final gate ran on the run branch before publishing (the profile's checks and its final checks), each with its result, what verified each acceptance criterion, and the scenarios Testers left to Manual QA. Recorded by the gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list. */
         RunVerificationRecord: {
             /** @description The run branch revision the commands ran on. */
             head: string;
             /** Format: date-time */
             recordedAt?: string;
             commands: components["schemas"]["RunVerifiedCommand"][];
+            /** @description Each acceptance criterion with the commands and tests that verified it, or why it is left to Manual QA. Absent when the gate recorded no criteria (runs published before it did). */
+            criteria?: components["schemas"]["RunCriterion"][];
             /** @description Criteria a Tester reserved for on-demand Manual QA. */
             manualQa: components["schemas"]["RunManualQaItem"][];
         };
@@ -2124,6 +2126,28 @@ export interface components {
             exitCode?: number;
             /** @description Why a final check was skipped. */
             reason?: string;
+        };
+        RunCriterion: {
+            criterion: string;
+            /** @description The design unit it belongs to; absent in the direct flow. */
+            unit?: string;
+            /**
+             * @description verified: every command the receipts name for it passed. manual_qa: left to Manual QA, because a Tester reserved it, a command named for it did not pass, or no command covers it (reason says which). not_recorded: no receipt says what verified it, as in receipts written before they did.
+             * @enum {string}
+             */
+            criterionState: "verified" | "manual_qa" | "not_recorded";
+            /** @description Present only when verified. */
+            verifiedBy?: components["schemas"]["RunCriterionCheck"][];
+            /** @description Why it is left to Manual QA. */
+            reason?: string;
+        };
+        RunCriterionCheck: {
+            /** @description The role whose receipt names it, e.g. tester, solo or backend. */
+            role: string;
+            /** @description The command's name, e.g. test or final_checks.integration. */
+            command: string;
+            /** @description The tests it ran for the criterion, when the receipt names them. */
+            tests?: string[];
         };
         RunManualQaItem: {
             criterion: string;

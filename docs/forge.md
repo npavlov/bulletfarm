@@ -191,6 +191,8 @@ files, so text with quotes, backticks or newlines needs no escaping.
 | `bf_forge_add_label N LABEL` | `add-label N LABEL` | `{number, labels}` after the change |
 | `bf_forge_remove_label N LABEL` | `remove-label N LABEL` | `{number, labels}` after the change |
 | `bf_forge_open_draft SOURCE TITLE BODY_FILE [TARGET]` | `open-draft ...` | `{number, url, existing}` |
+| `bf_forge_read_body N` | `read-body N` | `{number, state, draft, body}`: the description exactly as stored, `""` when empty |
+| `bf_forge_update_body N BODY_FILE` | `update-body N FILE` | `{number, url}` after replacing the whole description; title, labels and draft state are not sent |
 | `bf_forge_read_issue N` | `read-issue N` | **Issue** |
 
 ### Shapes
@@ -374,7 +376,16 @@ On failure stdout carries one error object and stderr one readable line:
 | add label | `GET labels/:name`, `POST labels` if missing, `POST issues/:n/labels` | `GET labels/:name`, `POST labels` if missing, `PUT merge_requests/:iid` `add_labels` |
 | remove label | `DELETE issues/:n/labels/:name` (404 = already absent) | `PUT merge_requests/:iid` `remove_labels` |
 | open draft | `POST repos/:r/pulls` `draft: true`; on 422 an open PR for the branch is returned with `existing: true` | `POST …/merge_requests` with a `Draft:` title; on 409 the open MR for the branch, `existing: true` |
+| read description | `GET repos/:r/pulls/:n` | `GET …/merge_requests/:iid` |
+| replace description | `PATCH repos/:r/pulls/:n` with `body` | `PUT …/merge_requests/:iid` with `description` |
 | issue | `GET repos/:r/issues/:n` | `GET projects/:id/issues/:iid` |
+
+A response without a description field is an error (exit 1), never an empty
+description: the publication gate writes back what it read, with only its
+Verification section replaced ([what the run
+verified](profile.md#what-the-run-verified)). Neither forge offers a
+conditional update, so an edit someone saves between the gate's read and its
+write, which follow each other directly, is overwritten.
 
 Without `TARGET`, `open_draft` targets the repository's default branch. New
 labels get the colour `#ededed`. A label name may not contain a comma (GitLab

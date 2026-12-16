@@ -28,10 +28,7 @@ If the step has `bf.action=clarify`, follow the clarify step below and do not
 write a design. On the planning step, read `questions.md` in the spec folder
 first when it exists; its answers are binding.
 
-On a gate retry, read the previous attempt with
-`gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.gate_root=ROOT --metadata-field bf.gate_step=STEP --json`.
-Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.
-The record's `bf.gate_stdout` and `bf.gate_stderr` contain the evidence shown in the panel.
+{{ template "bulletfarm-gate-retry" . }}
 
 ## Write the design
 
@@ -50,7 +47,9 @@ the plan's units, not repeated in prose; the test plan is a short list.
 
 Explain the requested behavior and how to implement it. Identify the
 components and files involved, interfaces and data shapes, callers affected
-and any compatibility or failure cases they must handle. Map the spec's
+and any compatibility or failure cases they must handle. Name the existing
+helpers, components and patterns the units must reuse or extend, and give logic
+that two units need to one of them. Map the spec's
 acceptance criteria to observable checks using the project's own profile
 commands. Use the fixed headings `## Summary` (near the top) and
 `## Open questions` (write "None." when empty); on a revision add

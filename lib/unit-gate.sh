@@ -75,6 +75,8 @@ branch="bulletfarm/unit-$run/$unit"
 jq -e --arg unit "$unit" --arg role "$role" --arg tree "$tree" --arg branch "$branch" \
   '(.role==$role) and ($role=="tester" or .unit_id==$unit) and .worktree==$tree and .branch==$branch' "$receipt" >/dev/null ||
   { bf_err 'receipt must name the assigned role, unit checkout and branch'; exit 1; }
+# What the receipt says verified each criterion must be a command that passed.
+ruby --disable-gems "$dir/verification.rb" check "$city" "$name" "$tree" "$receipt" || exit "$?"
 tip="$(git -C "$tree" rev-parse HEAD)" || exit 75
 if [ "$role" = tester ]; then
   hand="$(field bf.hand_head <<< "$assignment")" || exit 75

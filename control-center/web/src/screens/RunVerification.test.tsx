@@ -81,8 +81,34 @@ it("states what the final gate verified, why a check was skipped and what was le
   const left = screen.getByRole("region", { name: "Left to Manual QA" });
   expect(within(left).getByText("final_checks.contract — The API contract")).toBeVisible();
   expect(within(left).getByText("Export opens in a browser")).toBeVisible();
+  // A record without criteria says so instead of implying they were verified.
+  expect(screen.getByText("What verified each acceptance criterion was not recorded for this run.")).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Acceptance criteria" })).toBeNull();
   // The gate attempts still follow.
   expect(screen.getByRole("region", { name: "Gate attempts: Run checks" })).toBeVisible();
+});
+
+it("shows for each acceptance criterion what verified it, or that it was left to Manual QA or not recorded", () => {
+  renderWithToasts(<RunVerification run="feature-one" onChange={vi.fn()} detail={{ run, units: [],
+    verification: { head: "0123456789abcdef0123", commands: [
+      { name: "test", command: "./scripts/check", final: false, advisory: false, checkResult: "passed", exitCode: 0 },
+    ], criteria: [
+      { criterion: "Totals are exported", unit: "api", criterionState: "verified", verifiedBy: [
+        { role: "tester", command: "test", tests: ["TestTotals"] }, { role: "implementer", command: "lint" }] },
+      { criterion: "Export opens in a browser", criterionState: "manual_qa", reason: "needs a browser" },
+      { criterion: "Old criterion", criterionState: "not_recorded" },
+    ], manualQa: [{ criterion: "Export opens in a browser", reason: "needs a browser" }] } }} />);
+  const rows = within(screen.getByRole("region", { name: "Acceptance criteria" })).getAllByRole("row").slice(1) as HTMLElement[];
+  expect(rows).toHaveLength(3);
+  expect(within(rows[0] as HTMLElement).getByText("Verified")).toHaveAttribute("data-tone", "ok");
+  expect(rows[0]).toHaveTextContent("Unit api");
+  expect(rows[0]).toHaveTextContent("test · TestTotals · Tester");
+  expect(rows[0]).toHaveTextContent("lint · Hand");
+  expect(within(rows[1] as HTMLElement).getByText("Left to Manual QA")).toHaveAttribute("data-tone", "wait");
+  expect(rows[1]).toHaveTextContent("needs a browser");
+  expect(within(rows[2] as HTMLElement).getByText("Not recorded")).toHaveAttribute("data-tone", "idle");
+  // The criterion's own row says it; the Manual QA table does not repeat it.
+  expect(screen.queryByRole("region", { name: "Left to Manual QA" })).toBeNull();
 });
 
 it("explains an empty verification history", () => {

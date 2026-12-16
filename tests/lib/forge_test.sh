@@ -265,6 +265,30 @@ contract() {
   op "$F open_draft when one exists" 0 bf_forge_open_draft feature/retry "Add retry" "$S/pr-body.md" main
   t_eq "$F open_draft existing" '{"existing":true,"number":7}' "$(j 'del(.url)')"
 
+  # ---- the description: read whole, replaced whole, nothing else sent.
+  scenario
+  op "$F read_body" 0 bf_forge_read_body 7
+  t_eq "$F read_body: shape and values" '{"body":"See the linked issue.","draft":false,"number":7,"state":"open"}' "$(j .)"
+  scenario no_body
+  op "$F read_body without a description" 0 bf_forge_read_body 7
+  t_eq "$F read_body without a description: empty text" '""' "$(j .body)"
+  scenario merged
+  op "$F read_body merged" 0 bf_forge_read_body 7
+  t_eq "$F read_body merged: state" '"merged"' "$(j .state)"
+  scenario body_missing
+  op "$F read_body: a response with no description field is an error" 1 bf_forge_read_body 7
+  scenario
+  op "$F read_body missing" 3 bf_forge_read_body 404
+  op "$F read_body bad number" 2 bf_forge_read_body seven
+  printf 'Kept \r\nbytes: `code` "quoted" \\ tab\there — é\n\nno newline at the end' > "$S/new-body.md"
+  op "$F update_body" 0 bf_forge_update_body 7 "$S/new-body.md"
+  t_eq "$F update_body: result" '{"number":7}' "$(j 'del(.url)')"
+  if [ "$forge" = github ]; then sent="$(body_n PATCH "$E/pulls/7" 1)"; text=body; else sent="$(body_n PUT "$E/merge_requests/7" 1)"; text=description; fi
+  t_eq "$F update_body: sends only the description" "[\"$text\"]" "$(jq -c keys "$sent")"
+  jq -j ".$text" "$sent" > "$S/sent-body"
+  t_status "$F update_body: byte for byte" 0 cmp "$S/new-body.md" "$S/sent-body"
+  op "$F update_body without a file" 2 bf_forge_update_body 7 "$S/absent.md"
+
   # ---- authentication.
   scenario auth
   op "$F 401" 4 bf_forge_list_prs

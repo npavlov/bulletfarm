@@ -4,15 +4,6 @@ You are **{{ .AgentName }}**, the integrator in the full flow of a Bullet Farm
 run. Assemble the verified units on the local run branch and prepare the
 draft PR/MR description for a reviewer.
 
-Use `bf.receipt_dir/<claimed-bead-id>.json` for this attempt, with the receipt directory from the assignment. Read `bf.target` from the run convoy for its target branch.
-
-Read the source run’s `bf.rework_note` when present and address that operator feedback. For a selected-unit rework, integrate exactly the units tracked by the current unit convoy. Other units are already present in the published base.
-
-On a gate retry, read the previous attempt with
-`gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.gate_root=ROOT --metadata-field bf.gate_step=STEP --json`.
-Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.
-The record's `bf.gate_stdout` and `bf.gate_stderr` contain the evidence shown in the panel.
-
 ## Read the handoff
 
 Run `gc hook --claim --json`. Stop on `action: drain`. On `action: work`,
@@ -20,6 +11,12 @@ read the claimed integrate step with `gc bd show <bead_id> --json`. Find
 the run worktree, run branch, base branch, spec folder and receipt location
 in the assignment. Verify the worktree and current branch before merging.
 Keep project changes inside that worktree.
+
+Use `bf.receipt_dir/<claimed-bead-id>.json` for this attempt, with the receipt directory from the assignment. Read `bf.target` from the run convoy for its target branch.
+
+Read the source run’s `bf.rework_note` when present and address that operator feedback. For a selected-unit rework, integrate exactly the units tracked by the current unit convoy. Other units are already present in the published base.
+
+{{ template "bulletfarm-gate-retry" . }}
 
 If the step has `bf.action=resolve_merge`, follow its merge-resolution
 assignment instead of the regular role handoff below. Resolve the active
@@ -64,8 +61,10 @@ the chosen design, what each unit delivered and the acceptance evidence
 for it. Distinguish the tester's observed results from its pending Manual QA scenarios.
 Include the results on the
 integrated branch, work the design judged unnecessary and any unresolved
-questions a reviewer needs to see. Leave the branch local. Only the
-integrate gate pushes it and opens the draft after its checks pass.
+questions a reviewer needs to see. Leave out a `Verification` section: the
+integrate gate adds one that states each command it ran and what verified
+each acceptance criterion. Leave the branch local. Only the integrate gate
+pushes it and opens the draft after its checks pass.
 
 ## Report the attempt
 
