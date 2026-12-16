@@ -16,13 +16,17 @@
 #     fails the step without running the gate or an agent again.
 require 'json'
 require 'open3'
+require_relative 'gate-retry'
 
 module GateHalt
   def self.stop(bd, attempt, reason)
     run = lambda do |*args|
-      out, err, status = Open3.capture3(*bd, *args)
-      raise "cannot halt #{attempt}: #{err.strip[0, 400]}" unless status.success?
-      out
+      # The same values every time: the epoch is read once, below.
+      GateRetry.repeat('store') do
+        out, err, status = Open3.capture3(*bd, *args)
+        raise "cannot halt #{attempt}: #{err.strip[0, 400]}" unless status.success?
+        out
+      end
     end
     run.call('update', attempt, '--set-metadata', 'gc.outcome=fail', '--set-metadata', 'gc.failure_class=hard',
              '--set-metadata', "gc.failure_reason=#{reason}", '--set-metadata', 'bf.gate_halted=true')

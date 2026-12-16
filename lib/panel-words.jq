@@ -113,6 +113,8 @@ def rw_waiting($run; $phase):
      clarifying: "\($asker): clarifying questions", city_stopped: "You: start the city",
      city_suspended: "You: resume the city", rig_suspended: "You: resume the rig"}[$phase]
     // if ($phase | rw_finished) then "Nobody: finished"
+       # A gate that waits out an outage of the forge or the bead store.
+       elif $next.outage != null and ($next.holder // "") == "" then $advance
        elif $run.kind == "feature" and ($next.holder // "") == "" and $waiting != ""
          and $waiting != "Gas City to advance the recorded workflow"
          and ($phase | IN("planning", "design_review", "implementing", "testing", "integrating", "updating")) then $advance

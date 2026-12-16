@@ -267,7 +267,7 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 		attemptClosed := map[string]string{}
 		reasons := attemptReasons(steps)
 		for _, row := range steps {
-			if logical := row.Meta["gc.logical_bead_id"]; logical != "" && row.Meta["gc.kind"] == "" && row.Closed != "" {
+			if logical := row.Meta["gc.logical_bead_id"]; logical != "" && agentAttempt(row) && row.Closed != "" {
 				attemptClosed[logical+"/"+row.Meta["gc.attempt"]] = row.Closed
 			}
 		}

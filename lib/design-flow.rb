@@ -6,12 +6,15 @@ require_relative 'pipeline-build'
 require_relative 'pipeline-plan'
 require_relative 'pipeline-direct'
 require_relative 'clarify'
+require_relative 'gate-retry'
 
 # The forge configuration cannot be used: a person must change a setting.
 class ForgeConfigError < StandardError; end
 # The forge refused the CLI's credentials (lib/forge.sh exit 4). Callers that
 # do not handle it treat it as any other forge error.
 class ForgeAuthError < StandardError; end
+# The bead store stayed out of reach for as long as a gate may wait for it.
+class StoreUnavailable < StandardError; end
 
 # The run convoy is the authority for planning. A native human gate blocks
 # closure of the run while the operator reads the editable design.
@@ -28,10 +31,21 @@ class DesignFlow
     @branch = "bulletfarm/run-#{run}"
   end
 
+  # Store commands a gate may repeat: the same command leaves the same state.
+  REPEATABLE = %w[show list update close].freeze
+
   def command(*args, input: '')
+    return store_command(args) if GateRetry.active? && args[0, @bd.size] == @bd && REPEATABLE.include?(args[@bd.size])
     out, err, status = Open3.capture3(*args, stdin_data: input)
     raise(err.strip.empty? ? "#{args.first} failed (#{status.exitstatus})" : err.strip) unless status.success?
     out
+  end
+
+  def store_command(args)
+    GateRetry.command('store', *args)
+  rescue GateRetry::CommandFailed => e
+    raise e.message if GateRetry::PERMANENT.fetch('store').match?(e.message)
+    raise StoreUnavailable, e.message
   end
 
   # The forge recorded on the run at dispatch wins; a run without one uses the
@@ -314,6 +328,9 @@ if $PROGRAM_NAME == __FILE__
   rescue DesignRevisionRequested => e
     warn "design: revision requested: #{e.message}"
     exit 4
+  rescue StoreUnavailable => e
+    warn "design: #{e.message}"
+    exit 75
   rescue StandardError => e
     warn "design: #{e.message}"
     exit 1

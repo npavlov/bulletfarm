@@ -26,27 +26,37 @@ required = true
 [vars.gate]
 required = true
 
+# The steps are one gc scope: when a step fails, gc skips the steps after it
+# and the workflow ends failed. Without it gc starts the next step's agent: a
+# step is released when its blocker closes, whatever the outcome.
 [[steps]]
 id = "plan"
 title = "Plan Manual QA for {{source_run}}"
 description = "Read the pinned spec at {{spec}} and criteria at {{criteria}}. Write a criterion-linked browser/HTTP plan to {{receipts}}/<iteration-id>.json before exercising the product."
-metadata = { "gc.run_target" = "{{planner}}", "bf.run_id" = "{{qa_run}}", "bf.qa_source" = "{{source_run}}", "bf.qa_head" = "{{head}}", "bf.worktree" = "{{tree}}", "bf.spec_dir" = "{{spec}}", "bf.qa_criteria" = "{{criteria}}", "bf.receipt_dir" = "{{receipts}}", "bf.role" = "qa-planner", "bf.unit_id" = "qa-plan" }
+metadata = { "gc.scope_ref" = "qa", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "gc.run_target" = "{{planner}}", "bf.run_id" = "{{qa_run}}", "bf.qa_source" = "{{source_run}}", "bf.qa_head" = "{{head}}", "bf.worktree" = "{{tree}}", "bf.spec_dir" = "{{spec}}", "bf.qa_criteria" = "{{criteria}}", "bf.receipt_dir" = "{{receipts}}", "bf.role" = "qa-planner", "bf.unit_id" = "qa-plan" }
 [steps.check]
 max_attempts = 1
 [steps.check.check]
 mode = "exec"
 path = "{{gate}}"
-timeout = "2m"
+timeout = "5m"
 
 [[steps]]
 id = "exercise"
 title = "Exercise the finished feature from {{source_run}}"
 needs = ["plan"]
 description = "Read the validated QA plan in {{receipts}}/plan.json. Exercise the feature on its isolated preview at {{url}}. Write the report to {{receipts}}/<iteration-id>.json."
-metadata = { "gc.run_target" = "{{reviewer}}", "bf.run_id" = "{{qa_run}}", "bf.qa_source" = "{{source_run}}", "bf.qa_head" = "{{head}}", "bf.worktree" = "{{tree}}", "bf.spec_dir" = "{{spec}}", "bf.qa_criteria" = "{{criteria}}", "bf.qa_url" = "{{url}}", "bf.receipt_dir" = "{{receipts}}", "bf.role" = "manual-qa", "bf.unit_id" = "qa" }
+metadata = { "gc.scope_ref" = "qa", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "gc.run_target" = "{{reviewer}}", "bf.run_id" = "{{qa_run}}", "bf.qa_source" = "{{source_run}}", "bf.qa_head" = "{{head}}", "bf.worktree" = "{{tree}}", "bf.spec_dir" = "{{spec}}", "bf.qa_criteria" = "{{criteria}}", "bf.qa_url" = "{{url}}", "bf.receipt_dir" = "{{receipts}}", "bf.role" = "manual-qa", "bf.unit_id" = "qa" }
 [steps.check]
 max_attempts = 1
 [steps.check.check]
 mode = "exec"
 path = "{{gate}}"
-timeout = "2m"
+timeout = "5m"
+
+# The scope's body: gc closes it with the scope's outcome; no agent claims it.
+[[steps]]
+id = "qa"
+title = "Settle Manual QA of {{source_run}}"
+needs = ["exercise"]
+metadata = { "gc.kind" = "scope", "gc.scope_name" = "qa", "gc.scope_role" = "body" }

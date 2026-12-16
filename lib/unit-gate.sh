@@ -26,7 +26,7 @@ if [ "$mode" = check ] || [ "$mode" = check-tester ]; then
     /bin/bash "$dir/unit-gate.sh" "verify-${role}" "$city" "$name" "$rig" "$base"
 fi
 { [ "$mode" = verify-implementer ] || [ "$mode" = verify-tester ]; } && [ -n "${GC_BEAD_ID:-}" ] || { bf_err 'unit gate needs its gc iteration'; exit 75; }
-beads() { "${GC_BIN:-gc}" --city "$city" --rig "$name" bd "$@"; }
+beads() { bf_gate_store "$city" "$name" "$@"; }
 metadata() {
   local data
   data="$(beads show "$1" --json)" || return 1
@@ -47,7 +47,9 @@ attempt="$(jq -er '(.["gc.attempt"] // "1") | tostring | select(test("^[1-9][0-9
 unit_exit() {
   local rc=$? logical cap
   trap - EXIT
-  if [ "$rc" = 1 ] && jq -e 'has("bf.unit_needs")' <<< "$assignment" >/dev/null; then
+  # An outage the gate could not wait out uses the attempt like a refusal. An
+  # operator's retry of the gate is no attempt of its own.
+  if { [ "$rc" = 1 ] || { [ "$rc" = 75 ] && [ -n "${BF_GATE_STARTED:-}" ]; }; } && jq -e 'has("bf.unit_needs")' <<< "$assignment" >/dev/null; then
     logical="$(field gc.logical_bead_id <<< "$iteration")" || exit 75
     cap="$(metadata "$logical" | field gc.max_attempts)" || exit 75
     if [ "$attempt" -ge "$cap" ]; then

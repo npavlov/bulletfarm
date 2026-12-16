@@ -83,6 +83,9 @@ jq -n --arg source "$source_id" --arg qa "$qa" --arg head "$head" --arg id "$id"
    {id:"keyboard-control",criterion:"Graphical control is keyboard accessible.",driver:"browser",action:"Focus and activate the control.",expected:"The control responds to keyboard input."}]}' > "$dest"
 engine bd close "$id" >/dev/null || exit 1
 native_gate 'native QA gate validates the criterion-linked plan' "$control"
+# The steps share a gc scope: its check releases the next one.
+settled="$(jq -er '.[]|select(.metadata["gc.kind"]=="scope-check" and .metadata["gc.step_id"]=="plan")|.id' <<< "$rows")" || exit 1
+t_status 'the plan settles in its scope' 0 engine convoy control "$settled"
 rows="$(engine bd list --all --include-ephemeral --limit 0 --metadata-field "gc.root_bead_id=$root" --json)"
 id="$(jq -er '.[]|select(.metadata["gc.step_ref"]=="exercise.iteration.1")|.id' <<< "$rows")" || exit 1
 observed="$(drive recorded-result "$id" 1 GET /result)" || exit 1
@@ -101,5 +104,22 @@ t_eq 'preview stopped' stopped "$(bf env status "$qa" --json | jq -r .state)"
 t_status 'feature history contains every result and original published head' 0 jq -e --arg head "$head" \
   '.reports[0] | .state=="done" and .headSha==$head and (.criteria|map(.result))==["pass","untested"]' <<< "$(bf qa reports "$source_id" --json)"
 t_contains 'human-readable QA history is also available through the pack CLI' '[untested] Graphical control is keyboard accessible.'   "$(engine bulletfarm qa reports "$source_id")"
+# A plan that cannot be written ends this QA run: the preview is released at
+# once, and no session is started for the exercise step.
+start="$(bf qa "$source_id" --json)" || exit 1
+qa="$(jq -er .qaRunId <<< "$start")" || exit 1
+root="$(engine bd show "$qa" --json | jq -r '.[0].metadata["bf.qa_workflow"]')"
+rows="$(engine bd list --all --include-ephemeral --limit 0 --metadata-field "gc.root_bead_id=$root" --json)"
+id="$(jq -er '.[]|select(.metadata["gc.step_ref"]=="plan.iteration.1")|.id' <<< "$rows")" || exit 1
+control="$(jq -er '.[]|select(.metadata["gc.kind"]=="ralph" and .metadata["gc.step_id"]=="plan")|.id' <<< "$rows")" || exit 1
+jq -n --arg source "$source_id" --arg qa "$qa" --arg head "$head" --arg id "$id" \
+  '{receipt:"bulletfarm/qa-plan/v1",role:"qa-planner",run_id:$qa,source_run_id:$source,head_sha:$head,bead_id:$id,attempt:1,status:"blocked",
+    summary:"The spec cannot be exercised.",blocked_reason:"The spec names a screen this build does not have."}' > "$city/.gc/bulletfarm/receipts/$qa/$id.json"
+engine bd close "$id" >/dev/null || exit 1
+t_status 'a blocked plan fails its step' 0 engine convoy control "$control"
+t_eq 'no session can claim the exercise step' 0 "$(engine bd ready --limit 0 --json | jq '[.[]|select((.metadata["gc.routed_to"] // "")|endswith("bulletfarm.manual-qa"))]|length')"
+t_eq 'the preview is released' stopped "$(bf env status "$qa" --json | jq -r .state)"
+t_eq 'the run is blocked with the reason' 'blocked/The spec names a screen this build does not have.' \
+  "$(bf qa reports "$source_id" --json | jq -r --arg qa "$qa" '.reports[]|select(.qaRunId==$qa)|"\(.state)/\(.blockedReason)"')"
 t_eq 'source checkout unchanged' "$source_status" "$(git -C "$rig" status --porcelain --untracked-files=no)"
 t_done

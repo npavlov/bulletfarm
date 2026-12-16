@@ -138,3 +138,16 @@ func TestReworkKeepsTheDispatchCommitAsBase(t *testing.T) {
 		t.Fatalf("base commit %q, want the dispatch commit", detail.BaseCommit)
 	}
 }
+
+// gc closes a scope's body with its members' fields on it; it is not one of
+// the steps an agent worked on.
+func TestScopeBodyIsNoUnit(t *testing.T) {
+	detail := apigen.RunDetail{Run: apigen.Run{Id: "demo-qa", Kind: "qa"}}
+	setTrackUnits(&detail, []runBead{
+		{ID: "plan", Title: "Plan", Status: "closed", Meta: beadFields{"bf.unit_id": "qa-plan", "bf.role": "qa-planner"}},
+		{ID: "body", Title: "Settle", Status: "closed", Meta: beadFields{"bf.unit_id": "qa-plan", "bf.role": "qa-planner", "gc.kind": "scope"}},
+	})
+	if len(detail.Units) != 1 || detail.Units[0].Id != "plan" || detail.Run.Progress.Total != 1 {
+		t.Fatalf("units = %+v", detail.Units)
+	}
+}

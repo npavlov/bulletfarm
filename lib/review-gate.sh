@@ -20,7 +20,7 @@ if [ "$action" = check ]; then
     /bin/bash "$dir/review-gate.sh" verify "$city" "$name" "$rig" "$base" "$run" "$assignment"
 fi
 [ "$action" = verify ] && [[ "${GC_BEAD_ID:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 75
-row="$("${GC_BIN:-gc}" --city "$city" --rig "$name" bd show "$GC_BEAD_ID" --json)" || exit 75
+row="$(bf_gate_store "$city" "$name" show "$GC_BEAD_ID" --json)" || exit 75
 attempt="$(jq -er --arg id "$GC_BEAD_ID" 'if type=="array" then .[0] else . end | select(.id==$id) |
   (.metadata["gc.attempt"] // 1) | tostring | select(test("^[1-9][0-9]*$"))' <<< "$row")" || exit 75
 receipt="$city/.gc/bulletfarm/receipts/$run/$GC_BEAD_ID.json"
@@ -34,7 +34,7 @@ if [ "$rc" = 4 ]; then
   logical="$(jq -er 'if type=="array" then .[0] else . end | .metadata["gc.logical_bead_id"] | strings' <<< "$row")" || exit 75
   reason="Design revision requested: $(jq -er '.summary' "$receipt")" || exit 75
   ruby --disable-gems "$dir/gate-halt.rb" "$city" "$name" "$GC_BEAD_ID" "$reason" || exit 75
-  "${GC_BIN:-gc}" --city "$city" --rig "$name" bd update "$logical" \
+  bf_gate_store "$city" "$name" update "$logical" \
     --set-metadata gc.failure_class=hard --set-metadata gc.outcome=fail \
     --set-metadata "gc.failure_reason=$reason" >/dev/null || exit 75
   exit 1

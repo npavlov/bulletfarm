@@ -353,7 +353,8 @@ func setTrackUnits(detail *apigen.RunDetail, rows []runBead) {
 	for _, row := range rows {
 		m := row.Meta
 		id := m["bf.unit_id"]
-		if id == "" || (detail.Run.Kind == "review" && m["bf.review_phase"] == "") ||
+		// gc copies its members' fields onto a closed scope body: no work of its own.
+		if id == "" || m["gc.kind"] == "scope" || (detail.Run.Kind == "review" && m["bf.review_phase"] == "") ||
 			(detail.Run.Kind == "qa" && m["bf.role"] != "qa-planner" && m["bf.role"] != "manual-qa") {
 			continue
 		}

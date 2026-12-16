@@ -246,6 +246,7 @@ func (c *Client) RunsAndUnits(ctx context.Context) ([]apigen.Run, []apigen.Unit,
 	// a change of either is a run change.
 	addListStages(runs, shown, byRun)
 	addListActivity(runs, byRun)
+	c.applyGateOutages(runs)
 	c.applyListHalt(ctx, runs)
 	var units []apigen.Unit
 	for _, row := range roots {

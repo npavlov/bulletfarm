@@ -15,7 +15,7 @@ id = "test"
 title = "Test the implementation in {{convoy_id}}"
 needs = ["implement"]
 description = "Read the single unit member in convoy {{convoy_id}}. Test the assigned implementation at its recorded Hand head in the unit worktree. Record integration and end-to-end criteria for on-demand Manual QA."
-metadata = { "bf.tier" = "standard", "gc.run_target" = "{{tester}}", "bf.role" = "tester" }
+metadata = { "gc.scope_ref" = "unit", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.tier" = "standard", "gc.run_target" = "{{tester}}", "bf.role" = "tester" }
 
 [steps.check]
 max_attempts = 3
@@ -23,3 +23,10 @@ max_attempts = 3
 mode = "exec"
 path = "{{tester_gate}}"
 timeout = "30m"
+
+# The scope's body: gc closes it with the scope's outcome; no agent claims it.
+[[steps]]
+id = "unit"
+title = "Settle the unit in {{convoy_id}}"
+needs = ["test"]
+metadata = { "gc.kind" = "scope", "gc.scope_name" = "unit", "gc.scope_role" = "body" }

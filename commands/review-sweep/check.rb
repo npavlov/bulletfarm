@@ -8,6 +8,7 @@ require 'json'
 require 'open3'
 
 require_relative 'publish'
+require_relative '../../lib/gate-retry'
 require_relative '../../agents/review-final/check'
 
 # A valid receipt that says its step cannot be done; its reason is for a person.
@@ -26,12 +27,29 @@ class WitnessCheck
     raise 'review workspace does not belong to this intake' unless File.realpath(@meta.fetch('bf.workspace')) == @workspace
     @intake = show(@id).fetch('metadata')
     @head = @intake.fetch('bf.head_sha')
+    GateRetry.name(run: @id, step: @meta['bf.lane'] || @meta.fetch('bf.review_phase'))
+    control = @meta['gc.logical_bead_id'].to_s
+    GateRetry.timeout = show(control).fetch('metadata')['gc.check_timeout'] unless control.empty?
+  end
+
+  # A check that gc cuts off says nothing, and a lost lane would release the
+  # final review. Stop the review first when the time runs out.
+  def run
+    GateRetry.watch(-> { stop(WitnessInfrastructureError.new('its check ran out of time')) }) { locked }
   end
 
   def gc(*args)
+    # Store commands repeat safely; a cook that may have happened does not.
+    return store(*args) if args.first == 'bd'
     text, status = Open3.capture2(@gc, '--city', @city, '--rig', @rig, *args)
     raise WitnessInfrastructureError, "gc #{args.first(2).join(' ')} exited #{status.exitstatus}" unless status.success?
     text
+  end
+
+  def store(*args)
+    GateRetry.command('store', @gc, '--city', @city, '--rig', @rig, *args)
+  rescue GateRetry::CommandFailed => e
+    raise WitnessInfrastructureError, "gc #{args.first(2).join(' ')} exited #{e.code}: #{GateRetry.line(e.message)}"
   end
 
   def show(id)
@@ -153,9 +171,7 @@ class WitnessCheck
       raise 'verified handoff changed after final review; request a fresh manual review'
     end
     if @intake.fetch('bf.mode') == 'post'
-      current, status = Open3.capture2('/bin/bash', File.join(__dir__, 'discussions.sh'),
-                                       @city, @rig, @id, @workspace, '--current')
-      raise WitnessInfrastructureError, 'could not refresh human discussions' unless status.success?
+      current = current_discussions
       snapshot = WitnessDecisions.inputs(lanes, JSON.parse(current))
       unless snapshot.fetch('input_digest') == record.fetch('input_digest')
         raise 'human discussions changed after final review; request a fresh review before posting'
@@ -164,11 +180,18 @@ class WitnessCheck
     WitnessPublication.new(@city, @rig, @id, @workspace, @intake).run(handoff.fetch('findings'), lanes.map { |r| r.fetch('lane') })
   end
 
+  # A read, before anything is posted.
+  def current_discussions
+    GateRetry.command('forge', '/bin/bash', File.join(__dir__, 'discussions.sh'), @city, @rig, @id, @workspace, '--current')
+  rescue GateRetry::CommandFailed => e
+    raise WitnessInfrastructureError, "could not refresh human discussions: #{GateRetry.line(e.message)}"
+  end
+
   def digest(record)
     Digest::SHA256.hexdigest(JSON.generate(record))
   end
 
-  def run
+  def locked
     dir = File.join(@city, '.gc', 'bulletfarm', 'run-locks', @rig)
     FileUtils.mkdir_p(dir, mode: 0700)
     File.open(File.join(dir, @id), 'a', 0600) do |lock|
@@ -226,6 +249,7 @@ class WitnessCheck
 end
 
 begin
+  GateRetry.start(ARGV.fetch(0), ENV.fetch('GC_BEAD_ID'), run: '', step: 'review')
   WitnessCheck.new(ARGV.fetch(0),ARGV.fetch(1),ENV.fetch('GC_BEAD_ID')).run
 rescue WitnessInfrastructureError => e
   warn "code review gate: #{e.message}"
@@ -233,4 +257,6 @@ rescue WitnessInfrastructureError => e
 rescue StandardError => e
   warn "code review gate: #{e.message}"
   exit 1
+ensure
+  GateRetry.finish
 end

@@ -197,6 +197,7 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 		}
 		addListStages(runs, shown, related)
 		addListActivity(runs, related)
+		c.applyGateOutages(runs)
 		c.applyListHalt(ctx, runs)
 		return runs, nil
 	}
@@ -278,6 +279,7 @@ func (c *Client) withCityHalt(ctx context.Context) func(apigen.RunDetail, error)
 		}
 		runs := []apigen.Run{detail.Run}
 		runs[0].NextAction = detail.NextAction
+		c.applyGateOutages(runs)
 		c.applyListHalt(ctx, runs)
 		detail.NextAction = runs[0].NextAction
 		detail.Run.NextAction = detail.NextAction

@@ -610,5 +610,65 @@
   },
   "state": "Failed",
   "waitingFor": "Nobody: finished"
+ },
+ {
+  "name": "a gate waiting out a forge outage",
+  "run": {
+   "id": "w",
+   "title": "w",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "phase": "integrating",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "active",
+    "currentStep": "Integrating",
+    "waitingFor": "The forge: the integrate gate tries again until 13:10 UTC. HTTP 502",
+    "advanceBy": "The forge",
+    "outage": {
+     "outageOf": "forge",
+     "gate": "integrate gate",
+     "reason": "HTTP 502",
+     "since": "2026-01-02T13:00:00Z",
+     "retriesUntil": "2026-01-02T13:10:00Z"
+    }
+   }
+  },
+  "state": "Integrating",
+  "waitingFor": "The forge"
+ },
+ {
+  "name": "a review gate waiting for the bead store",
+  "run": {
+   "id": "x",
+   "title": "x",
+   "status": "open",
+   "kind": "review",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "active",
+    "currentStep": "Code Review workflow",
+    "waitingFor": "The bead store: the docs gate tries again until 13:10 UTC. connection refused",
+    "advanceBy": "The bead store",
+    "outage": {
+     "outageOf": "store",
+     "gate": "docs gate",
+     "reason": "HTTP 502",
+     "since": "2026-01-02T13:00:00Z",
+     "retriesUntil": "2026-01-02T13:10:00Z"
+    }
+   }
+  },
+  "state": "Reviewing",
+  "waitingFor": "The bead store"
  }
 ]

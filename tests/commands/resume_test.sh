@@ -126,7 +126,7 @@ EOF
 chmod +x "$S/exec/git-remote-https"
 git -C "$rig" config remote.origin.pushurl https://fixture.invalid/example-org/widgets.git
 checked_gate() { GC_BEAD_ID="$new-publish" GIT_EXEC_PATH="$S/exec" /bin/bash "$T_ROOT/lib/final-gate.sh" check "$city" demo "$rig" "$base" "$run" publisher; }
-t_status 'a refused push halts the step (gc reads the halt on exit 75)' 75 checked_gate
+t_status 'a refused push halts the step' 1 checked_gate
 t_eq 'the gate evidence records exit 1' 1 "$(meta "$new-publish-gate" bf.gate_exit)"
 t_contains 'the evidence names git authentication' "git push authentication: origin refused the rig's git credentials" "$(meta "$new-publish-gate" bf.gate_stderr)"
 t_eq 'the attempt is a halted hard failure' hard/fail/true "$(meta "$new-publish" gc.failure_class)/$(meta "$new-publish" gc.outcome)/$(meta "$new-publish" bf.gate_halted)"

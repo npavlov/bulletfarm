@@ -30,9 +30,33 @@ class PushAuthError < StandardError
   end
 end
 
+# Origin answered and refused the commit (a hook, a moved branch): no outage.
+class PushRejected < StandardError; end
+
 class RunGate < DesignFlow
   def reject(message)
     raise GateRejected, message
+  end
+
+  # The forge's own answers: settings a person fixes, never an outage.
+  FORGE_SETTINGS = [ForgeConfigError, ForgeAuthError].freeze
+
+  # Every forge call of this gate may be repeated: it reads, or it opens the
+  # draft of a branch, which the forge allows once (the open one is returned).
+  # The description is the exception, see refresh_verification.
+  def forge(*args)
+    return super if @forge_once
+    GateRetry.repeat('forge', final: FORGE_SETTINGS) { super }
+  end
+
+  # Repeats several forge calls together, from the first one.
+  def forge_together
+    GateRetry.repeat('forge', final: FORGE_SETTINGS) do
+      @forge_once = true
+      yield
+    ensure
+      @forge_once = false
+    end
   end
 
   def verify_head(sha, message)
@@ -123,7 +147,7 @@ class RunGate < DesignFlow
 
   # lib/profile.sh final-checks MODE on the run checkout: [results, status].
   def final_checks_json(mode)
-    output, status = Open3.capture2('/bin/bash', File.join(__dir__, 'profile.sh'), 'final-checks', mode, @city, @name, @tree)
+    output, status = Open3.capture2(GateRetry::PROJECT, '/bin/bash', File.join(__dir__, 'profile.sh'), 'final-checks', mode, @city, @name, @tree)
     raise "final checks could not run (#{status.exitstatus})" unless (mode == 'probe' ? [0] : [0, 1, 3]).include?(status.exitstatus)
     [JSON.parse(output), status.exitstatus]
   end
@@ -173,7 +197,7 @@ class RunGate < DesignFlow
   def full_checks(head, final: false)
     reject('run branch must be clean') unless command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
     final_prerequisites(head) if final
-    output, status = Open3.capture2('/bin/bash', File.join(__dir__, 'profile.sh'), 'run-checks', @city, @name, @tree)
+    output, status = Open3.capture2(GateRetry::PROJECT, '/bin/bash', File.join(__dir__, 'profile.sh'), 'run-checks', @city, @name, @tree)
     STDOUT.write(output)
     unless status.success?
       raise 'profile checks could not run' if [2, 75, 126, 127].include?(status.exitstatus)
@@ -219,30 +243,33 @@ class RunGate < DesignFlow
   # An existing draft keeps its description except for the Verification
   # section, which states the revision just pushed. The whole description is
   # read first and sent back in one request, so a forge that fails leaves it
-  # as it was and the gate tries again. A ready change is refreshed like a
+  # as it was. Both are repeated together: what a person wrote while the forge
+  # was away is kept. A ready change is refreshed like a
   # draft and stays ready; one that merged or closed since the push keeps the
   # verification it was closed with.
   def refresh_verification(number, dir)
-    change = forge('bf_forge_read_body', number.to_s)
-    unless change['state'] == 'open'
-      warn "final gate: change #{number} is #{change['state']}; its description was left as it is"
-      return
+    forge_together do
+      change = forge('bf_forge_read_body', number.to_s)
+      unless change['state'] == 'open'
+        warn "final gate: change #{number} is #{change['state']}; its description was left as it is"
+        next
+      end
+      body = change['body']
+      raise 'forge returned no description' unless body.is_a?(String)
+      updated = Verification.splice(body, verification_section)
+      next if updated == body
+      file = File.join(dir, 'refreshed-description.md')
+      write_text(file, updated)
+      forge('bf_forge_update_body', number.to_s, file)
     end
-    body = change['body']
-    raise 'forge returned no description' unless body.is_a?(String)
-    updated = Verification.splice(body, verification_section)
-    return if updated == body
-    file = File.join(dir, 'refreshed-description.md')
-    write_text(file, updated)
-    forge('bf_forge_update_body', number.to_s, file)
   end
 
   # Push the verified revision to the run branch on origin. gc runs this gate
   # with HOME set to the city and no terminal: git reads only the rig's own
   # configuration, and its credential helper (the forge CLI) gets the CLI
   # configuration and tokens every forge call gets (lib/forge-env.sh). A
-  # refused authentication is a setting only a person can fix; any other push
-  # failure may pass on a later attempt.
+  # refused authentication is a setting only a person can fix; publish repeats
+  # any other failed push for a while, unless origin rejected the commit.
   def push(head)
     out, err, status = forge_shell('bf_forge_exec', 'git', '-C', @tree, 'push', 'origin', "#{head}:refs/heads/#{@branch}",
                                    env: {'GIT_TERMINAL_PROMPT' => '0', 'GCM_INTERACTIVE' => 'never'})
@@ -250,6 +277,8 @@ class RunGate < DesignFlow
     text = "#{err}\n#{out}"
     raise ForgeConfigError, err.strip if status.exitstatus == 2 && out.start_with?('{"error"')
     raise PushAuthError, PushAuthError.line(text) if PushAuthError.match?(text)
+    rejected = text.lines.map(&:strip).find { |l| l.match?(/\[(remote )?rejected\]/) }
+    raise PushRejected, "origin rejected the push: #{rejected}" if rejected
     raise "git push to origin failed (#{status.exitstatus}): #{PushAuthError.line(text)}"
   end
 
@@ -265,7 +294,8 @@ class RunGate < DesignFlow
         draft['url'] == field('pr_url') && [base, head].include?(draft['head_sha'])
     end
     raise 'expected a regular draft description file' unless draft || (File.file?(body) && !File.symlink?(body) && File.size?(body))
-    push(head)
+    # One commit to the run's own branch: pushing it again changes nothing.
+    GateRetry.repeat('forge', final: [ForgeConfigError, PushAuthError, PushRejected]) { push(head) }
     existing = !draft.nil?
     draft ||= forge('bf_forge_open_draft', @branch, title, verified_body(body), field('target'))
     raise 'forge returned an invalid draft link' unless draft['url'].to_s.match?(/\Ahttps?:\/\//) && draft['number'].is_a?(Integer)

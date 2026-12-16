@@ -179,7 +179,7 @@ func openGates(root, unit string, steps []runBead) []openGate {
 		}
 		logical := m["gc.logical_bead_id"]
 		n, _ := strconv.Atoi(m["gc.attempt"])
-		if logical != "" && m["gc.kind"] == "" && n > attempts[logical] {
+		if logical != "" && agentAttempt(row) && n > attempts[logical] {
 			latest[logical], attempts[logical] = row, n
 		}
 	}
@@ -199,6 +199,13 @@ func openGates(root, unit string, steps []runBead) []openGate {
 		})
 	}
 	return open
+}
+
+// agentAttempt reports an attempt an agent works on, as opposed to gc's own
+// beads around it. gc writes no kind on a step's first attempt and "task" on
+// the later ones.
+func agentAttempt(row runBead) bool {
+	return row.Meta["gc.kind"] == "" || row.Meta["gc.kind"] == "task"
 }
 
 // placeOpenGates adds the open gates to a run's gates. One waits for the

@@ -370,6 +370,18 @@ class ManualQA < DesignFlow
     raise receipt.fetch('blocked_reason') if receipt['status'] == 'blocked'
   end
 
+  # The gate cannot check this step, and gc starts nothing after it: release
+  # the preview and say so on the run, as far as the store can be reached.
+  def give_up(qa, reason)
+    return if record(qa)['status'] == 'closed'
+    set(qa, 'bf.qa_state'=>'blocked', 'bf.qa_message'=>reason)
+    command(*@bd, 'close', qa, '--reason', 'QA gate could not run')
+  rescue StandardError => e
+    warn "qa: could not record why QA stopped: #{e.message}"
+  ensure
+    Preview.new(@city, @name, qa).stop
+  end
+
   def check_plan(path, iteration, m, dir, qa, id)
     raise 'missing regular QA plan receipt' unless File.file?(path) && !File.symlink?(path)
     raw = File.binread(path)
@@ -460,7 +472,24 @@ if $PROGRAM_NAME == __FILE__
     case action
     when 'start' then state = flow.dispatch
     when 'reports' then state = flow.history
-    when 'gate' then flow.with_source_lock { flow.finish(qa) }; exit 0
+    when 'gate'
+      attempt = ENV.fetch('GC_BEAD_ID')
+      GateRetry.start(city, attempt, run: qa, step: 'qa')
+      begin
+        step = flow.record(attempt).fetch('metadata')
+        GateRetry.name(run: qa, step: step.fetch('gc.step_id', 'qa'))
+        control = step['gc.logical_bead_id'].to_s
+        GateRetry.timeout = flow.record(control).fetch('metadata')['gc.check_timeout'] unless control.empty?
+        GateRetry.watch(-> { flow.give_up(qa, 'The QA gate ran out of time before it could check the receipt') }) do
+          flow.with_source_lock { flow.finish(qa) }
+        end
+      rescue QAInfrastructureError => e
+        flow.give_up(qa, "The QA gate could not check the receipt: #{GateRetry.line(e.message)}")
+        raise
+      ensure
+        GateRetry.finish
+      end
+      exit 0
     else abort 'unknown QA action'
     end
     if json == '1'

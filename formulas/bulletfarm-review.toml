@@ -27,7 +27,7 @@ max_attempts = 1
 [steps.check.check]
 mode = "exec"
 path = "{{gate}}"
-timeout = "2m"
+timeout = "5m"
 
 [[steps]]
 id = "final"
@@ -41,7 +41,7 @@ max_attempts = 1
 [steps.check.check]
 mode = "exec"
 path = "{{gate}}"
-timeout = "2m"
+timeout = "5m"
 
 [[steps]]
 id = "publish"
@@ -55,7 +55,7 @@ max_attempts = 1
 [steps.check.check]
 mode = "exec"
 path = "{{gate}}"
-timeout = "5m"
+timeout = "10m"
 
 # The scope's body: gc closes it with the scope's outcome; no agent claims it.
 [[steps]]

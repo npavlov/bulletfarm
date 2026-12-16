@@ -14,6 +14,7 @@ records = JSON.parse(File.read(path))
 case op
 when 'show' then puts JSON.generate([records.fetch(id)])
 when 'update'
+  sleep 60 if ENV['BF_GATE_HANG'] && fields.any? { |f| f.start_with?('bf.lane_digest.') }
   # bd refuses to close an issue with an open blocker unless forced.
   forced = fields.delete('--force')
   fields.each_slice(2) do |flag, assignment|
@@ -108,7 +109,10 @@ File.write(File.join(other, 'final.json'), JSON.generate('receipt'=>'bulletfarm/
   'head_sha'=>head, 'status'=>'blocked', 'blocked_reason'=>'The checkout moved.'))
 records['review-2'] = {'id'=>'review-2', 'metadata'=>intake.merge('bf.final_step'=>'waiting-final')}
 records['waiting-final'] = {'status'=>'open', 'blocked'=>true, 'metadata'=>{}}
-{'blocked-triage'=>{'bf.review_phase'=>'triage'}, 'blocked-lane'=>{'bf.review_phase'=>'lane', 'bf.lane'=>'docs'},
+File.write(File.join(other, 'findings/security.json'), JSON.generate('receipt'=>'bulletfarm/review-findings/v1', 'review_id'=>'review-2',
+  'head_sha'=>head, 'lane'=>'security', 'status'=>'done', 'findings'=>[]))
+records['hung-control'] = {'metadata'=>{'gc.check_timeout'=>'4s'}}
+{'hung-lane'=>{'bf.review_phase'=>'lane', 'bf.lane'=>'security', 'gc.logical_bead_id'=>'hung-control'}, 'blocked-triage'=>{'bf.review_phase'=>'triage'}, 'blocked-lane'=>{'bf.review_phase'=>'lane', 'bf.lane'=>'docs'},
  'missing-lane'=>{'bf.review_phase'=>'lane', 'bf.lane'=>'tests'}, 'blocked-final'=>{'bf.review_phase'=>'final'}}.each do |step, fields|
   records[step] = {'metadata'=>fields.merge('bf.review_id'=>'review-2', 'bf.rig'=>'demo', 'bf.workspace'=>other)}
 end
@@ -130,6 +134,13 @@ t_eq "the final review the lanes held is failed before any session takes it" 'cl
   "$(jq -r '."waiting-final"|[.status,.metadata["gc.outcome"],.metadata["gc.failure_class"]]|join("/")' "$BF_GATE_STORE")"
 t_status "another lane failing afterwards refuses" 1 gate missing-lane
 t_contains "the first reason is kept" 'The docs lane is blocked' "$(review2)"
+# A gate gc would cut off ends the review itself, or the lost lane would
+# release the final reviewer.
+forget
+jq '."waiting-final".status="open" | ."waiting-final".metadata={}' "$BF_GATE_STORE" > "$T_SCRATCH/reopen" && mv -f "$T_SCRATCH/reopen" "$BF_GATE_STORE"
+t_status "a lane whose check hangs is refused before gc's timeout" 1 env BF_GATE_HANG=1 GC_BEAD_ID=hung-lane ruby "$T_ROOT/commands/review-sweep/check.rb" "$city" demo
+t_eq "the review says so" 'The security lane failed: its check ran out of time' "$(review2)"
+t_eq "and the final review it held does not start" closed/fail "$(jq -r '."waiting-final"|[.status,.metadata["gc.outcome"]]|join("/")' "$BF_GATE_STORE")"
 t_status "a hyphenated lane records its digest under a valid metadata key" 0 gate lane-hyphen
 t_status "the hyphenated lane digest uses underscores" 0 jq -e \
   '."review-1".metadata["bf.lane_digest.concurrency_data"] | length == 64' "$BF_GATE_STORE"
