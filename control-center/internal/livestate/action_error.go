@@ -57,7 +57,7 @@ func refused(kind error, lead, op string, exit *gcexec.ExitError) error {
 var (
 	// "dispatch: ", "bulletfarm: ", "bulletfarm: env: ": the prefixes the
 	// pack's verbs and lib/common.sh's bf_err put before a refusal.
-	verbPrefix = regexp.MustCompile(`^(bulletfarm|[a-z][a-z-]*):\s+`)
+	verbPrefix = regexp.MustCompile(`^(bulletfarm|gate action|[a-z][a-z-]*):\s+`)
 	// dispatch's last line when it recorded a run that did not start.
 	unstarted = regexp.MustCompile(`run ([a-z0-9][a-z0-9-]*) did not start`)
 )

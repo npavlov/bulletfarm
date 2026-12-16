@@ -133,3 +133,25 @@ func TestUpstreamDetailDropsGCNoise(t *testing.T) {
 		t.Fatalf("detail %q error %q", up.Detail, up.Error())
 	}
 }
+
+// gc names the bead store that answered before its own error. The operator
+// reads the error, not that notice.
+func TestActionErrorSkipsTheStoreNotice(t *testing.T) {
+	const notice = `gc bd: answering from the rig "demo" store` + "\n"
+	f := gcexec.NewFake()
+	f.SetResponse("bulletfarm approve demo-x1 --json", fail(1, "design: "+notice+"Issue demo-x1 not found\nHint: this ID may never have existed\n"))
+	_, err := (&Client{Runner: f}).RunDesign(context.Background(), "approve", "demo-x1", "", "", nil)
+	if err == nil || err.Error() != "Could not approve the design: Issue demo-x1 not found." {
+		t.Fatalf("err = %v", err)
+	}
+	f.SetResponse("bulletfarm env --host-runtime start demo-x1 --json", fail(1, notice+"bulletfarm: env: expected an active convoy\n"))
+	_, err = (&Client{Runner: f}).RunEnvironment(context.Background(), "start", "demo-x1", "")
+	if err == nil || err.Error() != "Could not start the local build: expected an active convoy." {
+		t.Fatalf("err = %v", err)
+	}
+	f.SetResponse("bulletfarm retry-gate demo-x1 it-1 --operator admin --json", fail(1, "gate action: "+notice+"Issue it-1 not found\n"))
+	_, err = (&Client{Runner: f}).GateAction(context.Background(), "demo-x1", "it-1", "retry", "admin", "")
+	if err == nil || err.Error() != "Could not retry the gate: Issue it-1 not found." {
+		t.Fatalf("err = %v", err)
+	}
+}

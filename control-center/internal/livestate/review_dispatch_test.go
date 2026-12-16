@@ -91,3 +91,15 @@ func TestReviewWorkflowRootOpensItsReview(t *testing.T) {
 		t.Fatalf("root naming a non-review: %v", err)
 	}
 }
+
+// "Order" is the CLI's word; the panel and MCP say "automation" in a skipped
+// review's reason as they do in a refusal.
+func TestDispatchReviewReasonSaysAutomation(t *testing.T) {
+	f := gcexec.NewFake()
+	f.Set("bulletfarm review --order review-widgets --dry-run --json",
+		`{"order":"review-widgets","status":"skipped","reason":"The order is disabled.","changes":[]}`)
+	got, err := (&Client{Runner: f}).DispatchReview(context.Background(), apigen.ReviewDispatchRequest{Order: "review-widgets", DryRun: true})
+	if err != nil || got.Reason != "The automation is disabled." {
+		t.Fatalf("reason %q %v", got.Reason, err)
+	}
+}

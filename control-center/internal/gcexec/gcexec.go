@@ -46,10 +46,16 @@ func (e *ExitError) Error() string {
 // schema. The pack's verbs declare one, but an older pack can still emit it.
 var rolloutWarning = regexp.MustCompile(`(?m)^gc: warning: command .* does not declare JSON support.*\n?`)
 
-// CleanStderr drops gc's own rollout noise from a command's standard error,
+// storeNotice is gc's notice of which bead store answered. A pack verb that
+// repeats gc's output puts its own prefix before it ("abort: gc bd: answering
+// from ..."), so the notice goes and the prefix stays with the line after it.
+var storeNotice = regexp.MustCompile(`gc bd: answering from [^\n]*\n?`)
+
+// CleanStderr drops gc's own notices from a command's standard error,
 // leaving what the command itself printed.
 func CleanStderr(stderr string) string {
-	return strings.TrimSpace(rolloutWarning.ReplaceAllString(stderr, ""))
+	stderr = rolloutWarning.ReplaceAllString(stderr, "")
+	return strings.TrimSpace(storeNotice.ReplaceAllString(stderr, ""))
 }
 
 type Exec struct {
