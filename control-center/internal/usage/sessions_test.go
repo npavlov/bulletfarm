@@ -75,7 +75,7 @@ func TestImportEndedSessionInRigPathWithSpace(t *testing.T) {
 	  {"id":"gc-ended","status":"closed","closed_at":"2026-01-01T01:10:00Z","metadata":{"template":"demo/bulletfarm.architect","provider":"claude","session_key":"`+key+`","work_dir":"/srv/rigs/demo platform copy","canonical_pool_slot":1}},
 	  {"id":"gc-live","status":"open","metadata":{"template":"demo/bulletfarm.design-reviewer","provider":"claude","work_dir":"/srv/rigs/demo platform copy"}},
 	  {"id":"gc-unstarted","status":"closed","metadata":{"template":"demo/bulletfarm.tester","provider":"claude","work_dir":"/srv/rigs/demo platform copy"}},
-	  {"id":"gc-dog","status":"closed","metadata":{"template":"maintenance.dog","provider":"claude","session_key":"personal"}}]`)
+	  {"id":"gc-own","status":"closed","metadata":{"template":"claude","provider":"claude","session_key":"personal"}}]`)
 	f.SetResponse("session logs gc-ended --tail 1 --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1, Stderr: "no session file found"}})
 	f.SetResponse("session logs gc-unstarted --tail 1 --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1, Stderr: "no session file found"}})
 	logs, _ := json.Marshal(map[string]any{"ok": true, "transcript_path": live})
@@ -101,7 +101,7 @@ func TestImportEndedSessionInRigPathWithSpace(t *testing.T) {
 	check(1, "SELECT COUNT(*) FROM token_usage WHERE session_id='gc-ended' AND source_ref='plan-1' AND run_id='run-a' AND role='architect' AND model='opus-fixture' AND attempt_id='attempt-plan' AND input_tokens=10 AND cache_read_tokens=30")
 	check(1, "SELECT COUNT(*) FROM token_usage WHERE session_id='gc-ended' AND source_ref='plan-2' AND run_id='run-a' AND cache_write_tokens=5")
 	check(1, "SELECT COUNT(*) FROM token_usage WHERE session_id='gc-live' AND run_id='run-a' AND role='design-reviewer' AND model='sonnet-fixture'")
-	check(0, "SELECT COUNT(*) FROM token_usage WHERE session_id='gc-dog'")
+	check(0, "SELECT COUNT(*) FROM token_usage WHERE session_id='gc-own'")
 	check(2, "SELECT COUNT(*) FROM usage_attempts")
 	// gc was not asked for the transcript found by key; the live session is
 	// read on every import.
@@ -259,6 +259,46 @@ func TestImportAcceptsGC151SessionList(t *testing.T) {
 	f.Set("session list --state all --json", `{"ok":false,"error":{"message":"city not running"}}`)
 	if err := Import(ctx, f, "", st); err == nil || !strings.Contains(err.Error(), "city not running") {
 		t.Fatalf("real failure hidden: %v", err)
+	}
+}
+
+// The city's own agents work for no rig and no run: gc's maintenance agent is
+// counted under its whole name, whichever rig the control center serves
+// (bf-1rk.3.23). gc's control dispatcher is no harness, and a city agent
+// without a transcript is no failure.
+func TestImportCityAgents(t *testing.T) {
+	ctx := context.Background()
+	projects := claudeHome(t)
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "usage.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	writeFile(t, filepath.Join(projects, "-srv-city--gc-agents-bd-dog-1", "k-dog.jsonl"),
+		`{"type":"assistant","timestamp":"2026-03-01T04:00:10Z","message":{"id":"m1","model":"fixture","usage":{"input_tokens":5,"cache_read_input_tokens":400}}}`+"\n")
+	f := gcexec.NewFake()
+	f.Set("session list --state all --json", `{"sessions":[]}`)
+	f.Set(sessionBeadsCmd, `[
+	  {"id":"hq-dog","status":"closed","metadata":{"template":"bd.dog","provider":"claude","session_key":"k-dog","work_dir":"/srv/city/.gc/agents/bd.dog-1"}},
+	  {"id":"hq-silent","status":"open","metadata":{"template":"tools.watcher","provider":"claude"}},
+	  {"id":"hq-control","status":"open","metadata":{"template":"core.control-dispatcher","provider":"claude"}},
+	  {"id":"other-rig","status":"closed","metadata":{"template":"shop/tools.helper","provider":"claude","session_key":"k-other"}}]`)
+	f.Set("bd list --all --include-ephemeral --limit 0 --has-metadata-key gc.session_id --json",
+		`[{"id":"hq-w1","status":"closed","closed_at":"2026-03-01T04:05:00Z","metadata":{"gc.claimed_at":"2026-03-01T04:00:00Z","gc.session_id":"hq-dog"}}]`)
+	f.SetResponse("session logs hq-silent --tail 1 --json", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1, Stderr: "no session file found"}})
+	if err := Import(ctx, f, "demo", st); err != nil {
+		t.Fatal(err)
+	}
+	if n := countCalls(f, "session logs hq-control --tail 1 --json"); n != 0 {
+		t.Fatalf("looked for the control dispatcher's transcript")
+	}
+	groups, err := st.Usage(ctx, "role", store.UsageFilter{}, nil)
+	if err != nil || len(groups) != 1 || groups[0].Key != "bd.dog" || groups[0].Tokens != 405 {
+		t.Fatalf("roles %+v: %v", groups, err)
+	}
+	groups, err = st.Usage(ctx, "track", store.UsageFilter{}, nil)
+	if err != nil || len(groups) != 1 || groups[0].Key != store.CityAgentsTrack {
+		t.Fatalf("tracks %+v: %v", groups, err)
 	}
 }
 

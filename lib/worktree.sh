@@ -129,7 +129,10 @@ bf_worktree_kept_reason() {
 
 # bf_worktree_remove RIG BASE RUN [UNIT]
 # Shared by abort, harvest and stale-assignment cleanup. Operators may first
-# archive or publish retained work, then retry the same cleanup.
+# archive or publish retained work, then retry the same cleanup. A checkout
+# that is already gone (its city was lost) has nothing to clean but git's
+# record of it and the branch: returns 3 when the branch is kept, because its
+# commits are on no origin branch.
 bf_worktree_remove() {
   if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then bf_err 'usage: bf_worktree_remove RIG BASE RUN [UNIT]'; return 2; fi
   local rig="$1" base="$2" run="$3" unit="${4:-}" rel branch target tip
@@ -142,11 +145,19 @@ bf_worktree_remove() {
   fi
   target="$(_bf_worktree_path "$rig" "$base" "$rel")" || return 1
   if [ ! -e "$target" ]; then
-    if git -C "$rig" show-ref --verify --quiet "refs/heads/$branch"; then
-      bf_err "worktree: assignment path is missing; preserved branch $branch"
+    tip="$(git -C "$rig" rev-parse -q --verify "refs/heads/$branch^{commit}")" || return 0
+    # Forgets only worktrees whose directory is gone and that are not locked.
+    git -C "$rig" worktree prune || return 1
+    if git -C "$rig" worktree list --porcelain | grep -Fxq "branch refs/heads/$branch"; then
+      bf_err "worktree: $branch is checked out somewhere else than $target"
       return 1
     fi
-    return 0
+    if [ -z "$(git -C "$rig" for-each-ref --count=1 --format='%(refname)' --contains "$tip" refs/remotes/origin/)" ]; then
+      bf_err "worktree: the checkout $target is gone; kept branch $branch, whose commits are not on origin"
+      return 3
+    fi
+    git -C "$rig" update-ref -d "refs/heads/$branch" "$tip"
+    return
   fi
   _bf_worktree_owned "$rig" "$target" "$branch" || { bf_err "worktree: unexpected checkout at $target"; return 1; }
   if [ -z "$unit" ]; then
@@ -219,7 +230,7 @@ bf_worktree_update() (
   tmp="$(mktemp "$gate_dir/.check.XXXXXX")" || return 1
   trap 'rm -f "$tmp"' EXIT
   {
-    printf '#!/bin/bash\n. %q\n' "$BF_WORKTREE_LIB/worktree.sh"
+    printf '#!/bin/bash\n. %q\n' "$(bf_installed_path "$BF_WORKTREE_LIB/worktree.sh")"
     printf 'bf_worktree_check_merge %q %q %q %q %q %q %q\n' "$city" "$rig_name" "$rig" "$dir" "$branch" "$ours" "$theirs"
   } > "$tmp" && chmod 700 "$tmp" && mv -f "$tmp" "$gate" || return 1
   "${GC_BIN:-gc}" --city "$city" --rig "$rig_name" formula cook bulletfarm-update --attach "$step" \

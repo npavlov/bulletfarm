@@ -82,6 +82,17 @@ export function readinessWord(state: string): StateWord {
   }
 }
 
+/** Which Bullet Farm pack the city names, in Health › Readiness. */
+export function cityPackWord(packState: string): StateWord {
+  switch (packState) {
+    case "current": return { word: "Follows upgrades", tone: "ok" };
+    case "pinned": return { word: "Pinned to one version", tone: "wait" };
+    case "missing": return { word: "Version removed", tone: "bad" };
+    case "none": return { word: "No pack", tone: "bad" };
+    default: return { word: humanize(packState) || "Unknown", tone: "idle" };
+  }
+}
+
 /** One doctor or preflight check. */
 export function checkWord(ok: boolean): StateWord {
   return ok ? { word: "Passed", tone: "ok" } : { word: "Failed", tone: "bad" };

@@ -2,6 +2,7 @@
 # lib/cc-binary.sh — find bulletfarm-cc, the control center binary that
 # validates receipts, finishes budget steps and answers the inspection verbs.
 # Every script that runs it resolves it here. Bash 3.2 compatible.
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 BF_CC_BINARY_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 # bf_cc_binary — print the absolute path of bulletfarm-cc: BULLETFARM_CC_BIN
@@ -41,5 +42,5 @@ bf_cc_missing() {
 bf_gate_env() {
   local binary
   binary="$(bf_cc_binary)" || return 0
-  printf 'export BULLETFARM_CC_BIN=%q\n' "$binary"
+  printf 'export BULLETFARM_CC_BIN=%q\n' "$(bf_installed_path "$binary")"
 }

@@ -318,8 +318,9 @@ operators configure the role's tier at the city level.
 ## City pack and routing
 
 `city/create.sh` renders the city's own `pack.toml` from
-`city/pack.toml.in`. Its `[imports.bulletfarm]` section points to the pack
-checkout. The binding name `bulletfarm` determines both the operator command
+`city/pack.toml.in`. Its `[imports.bulletfarm]` section points to the
+installed pack, by the path upgrades keep (`bf_pack_installed` in
+`lib/common.sh`), or to the checkout setup ran from. The binding name `bulletfarm` determines both the operator command
 namespace (`gc bulletfarm <verb>`) and each rig agent's qualified name
 (`<rig>/bulletfarm.<role>`). Formula steps address these names through
 `metadata.gc.run_target`. Keep the binding name when changing the source

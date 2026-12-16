@@ -231,7 +231,8 @@ func ImportClaude(ctx context.Context, r gcexec.Runner, rig string, st *store.St
 }
 
 // importProviders resolves transcripts of gc sessions, open and closed, not
-// the user's global list of personal chats. Each session is independently
+// the user's global list of personal chats: those of the rig's Bullet Farm
+// agents and of the city's own agents. Each session is independently
 // committed so a missing archived transcript cannot starve newer sessions.
 func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store.Store, providers map[string]bool) error {
 	sessions, err := listSessions(ctx, r)
@@ -244,7 +245,8 @@ func importProviders(ctx context.Context, r gcexec.Runner, rig string, st *store
 	}
 	var owned []session
 	for _, s := range sessions {
-		if providers[s.Provider] && strings.HasPrefix(path.Base(s.Template), "bulletfarm.") && (rig == "" || s.Rig == rig) {
+		rigAgent := strings.HasPrefix(path.Base(s.Template), "bulletfarm.") && (rig == "" || s.Rig == rig)
+		if providers[s.Provider] && (rigAgent || s.cityAgent()) {
 			owned = append(owned, s)
 		}
 	}
@@ -341,7 +343,7 @@ func finalImportCurrent(ctx context.Context, st *store.Store, sessionID string) 
 
 // sessionAttempts are the claimed iterations of one session as stored.
 func sessionAttempts(s session, claims []assignment) []store.UsageAttempt {
-	role := strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")
+	role := s.role()
 	attempts := make([]store.UsageAttempt, 0, len(claims))
 	for _, a := range claims {
 		if a.id == "" {
@@ -368,6 +370,11 @@ func importSession(ctx context.Context, r gcexec.Runner, s session, claims []ass
 		// An ended session that claimed no work and left no transcript, such
 		// as one that failed to start, has nothing to import now or later.
 		return st.RecordTranscriptImport(ctx, store.TranscriptImport{SessionID: s.ID, Final: true})
+	}
+	if err != nil && s.cityAgent() {
+		// A city agent may run a plain command instead of a harness, which
+		// its session does not say. It has no transcript to miss.
+		return nil
 	}
 	if err != nil {
 		return err
@@ -406,7 +413,7 @@ func importSession(ctx context.Context, r gcexec.Runner, s session, claims []ass
 func readClaude(ctx context.Context, src io.Reader, s session, claims []assignment) ([]store.UsageRecord, error) {
 	reader := bufio.NewReader(src)
 	var records []store.UsageRecord
-	role := strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")
+	role := s.role()
 	// Claude Code records the effort it sent on each assistant record; the
 	// request record before a response carries it as output_config.effort.
 	requested := ""

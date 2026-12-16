@@ -17,6 +17,8 @@ cat > "$S/bin/gc" <<'EOF'
 # `config show --json`: the resolved config, when the test provides one.
 case " $* " in
   *" config show --json "*) [ -n "${FAKE_GC_CONFIG:-}" ] && cat "$FAKE_GC_CONFIG"; exit 0 ;;
+  *" rig list --json "*) printf '{"rigs":[{"name":"city","hq":true},{"name":"widget","default_branch":"%s"}]}' "${FAKE_BRANCH-main}"; exit 0 ;;
+  *" order list --json "*) printf '{"orders":[{"name":"%s","enabled":true}]}' "${FAKE_ORDER:-dolt-cleanup}"; exit 0 ;;
 esac
 for a in "$@"; do
   if [ "$a" = bd ]; then
@@ -56,7 +58,18 @@ printf 'home=%s config=%s token=%s prompt=%s askpass=%s\n' "\$HOME" "\${GH_CONFI
 cat "$S/push.error" >&2
 exit 128
 EOF
-printf '#!/bin/sh\nGIT_EXEC_PATH=%s exec %s "$@"\n' "$S/exec" "$real_git" > "$S/bin/git"
+# A fetch from origin, which the tests give network URLs, reads $S/target.git.
+cat > "$S/bin/git" <<EOF
+#!/bin/bash
+args=()
+fetch=0
+for arg in "\$@"; do
+  [ "\$arg" = fetch ] && fetch=1
+  [ "\$fetch:\$arg" = 1:origin ] && arg="$S/target.git"
+  args+=("\$arg")
+done
+GIT_EXEC_PATH="$S/exec" exec "$real_git" "\${args[@]}"
+EOF
 chmod +x "$S/exec/git-remote-https"
 cat > "$S/bin/claude" <<'EOF'
 #!/bin/sh
@@ -90,7 +103,19 @@ printf 'issue-prefix: widget\ndolt.auto-commit: on\n' > "$S/rig/.beads/config.ya
 # A confirmed project profile, as bulletfarm profile approve leaves it.
 mkdir -p "$S/rig/.bulletfarm" "$S/city/.gc/bulletfarm/profiles/widget"
 printf 'schema=1\nlanguages=[]\n[surfaces]\nsource=["**"]\n[commands]\n' > "$S/rig/.bulletfarm/profile.toml"
-ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$S/rig/.bulletfarm/profile.toml" > "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
+git init -q --bare "$S/target.git"
+git clone -q "$S/target.git" "$S/target" 2>/dev/null
+# confirm_profile — confirm the rig's profile and commit it to origin's main.
+confirm_profile() {
+  ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$S/rig/.bulletfarm/profile.toml" > "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
+  push_profile "$S/rig/.bulletfarm/profile.toml"
+}
+push_profile() {
+  mkdir -p "$S/target/.bulletfarm" && cp -f "$1" "$S/target/.bulletfarm/profile.toml"
+  git -C "$S/target" add -A && git -C "$S/target" -c user.name=Fixture -c user.email=fixture@example.invalid commit -q --allow-empty -m Profile &&
+    git -C "$S/target" push -q origin HEAD:refs/heads/main
+}
+confirm_profile || exit 1
 
 run_preflight() {
   # run_preflight [VAR=value...] — preflight with stubs first on PATH.
@@ -112,7 +137,7 @@ preflight_args() {
 
 # Everything in order.
 t_status "ready" 0 run_preflight
-for check in gc-version bd-version tiers agent-tiers harness harness-auth rig effort store-city store-rig profile worktree-base forge-repo forge forge-push; do
+for check in gc-version bd-version city-pack tiers agent-tiers harness harness-auth rig effort store-city store-rig profile profile-branch worktree-base forge-repo forge forge-push; do
   t_contains "check $check passes" "ok    $check" "$T_OUT"
 done
 t_contains "says ready" "preflight: ready" "$T_OUT"
@@ -319,7 +344,7 @@ command = "./scripts/contract"
 requires = ['test -e "$S/contract-ready"']
 advisory = true
 EOF
-ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$S/rig/.bulletfarm/profile.toml" > "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
+confirm_profile || exit 1
 t_status "a required final check this host cannot run" 1 run_preflight
 t_contains "names the check and its prerequisite" "FAIL  final_checks.integration unavailable to gates: prerequisite \`test -e \"$S/runtime-ready\"\` failed (exit 1); the final gate stops before publishing" "$T_OUT"
 t_contains "names the setting to fix" "or set final_checks.integration.advisory = true in .bulletfarm/profile.toml and approve it" "$T_OUT"
@@ -333,7 +358,39 @@ t_contains "the final gate will run it" "ok    final_checks.integration its prer
 t_status "setup leaves final checks out" 0 preflight_args -- --setup
 t_not_contains "no final check rows during setup" "final_checks" "$T_OUT"
 cp -f "$S/profile.bak" "$S/rig/.bulletfarm/profile.toml"
-ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$S/rig/.bulletfarm/profile.toml" > "$S/city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
+confirm_profile || exit 1
+
+# Dispatch reads the profile committed on the target branch, so one that is
+# confirmed but not there is not ready (bf-1rk.3.19).
+printf 'schema=1\nlanguages=["other"]\n[surfaces]\nsource=["**"]\n[commands]\n' > "$S/other.toml"
+push_profile "$S/other.toml"
+t_status "the target branch carries another profile" 1 run_preflight
+t_contains "the installed one is still confirmed" "ok    profile " "$T_OUT"
+t_contains "says dispatch would refuse" "FAIL  profile-branch   dispatch to main would be refused: the target branch carries a different rig profile than the one confirmed; commit .bulletfarm/profile.toml as confirmed to main and push it" "$T_OUT"
+json_fixes "profile not on the target branch"
+git -C "$S/target" rm -q .bulletfarm/profile.toml && push_profile /dev/null && git -C "$S/target" rm -q .bulletfarm/profile.toml &&
+  git -C "$S/target" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm Remove && git -C "$S/target" push -q origin HEAD:refs/heads/main
+t_status "the target branch carries none" 1 run_preflight
+t_contains "says it is not committed" "the confirmed rig profile is not committed on the target branch" "$T_OUT"
+json_fixes "a target branch origin does not have" FAKE_BRANCH=missing
+t_contains "names the branch" "cannot fetch the target branch missing from origin" "$T_OUT"
+json_fixes "a rig without a default branch" FAKE_BRANCH=
+confirm_profile || exit 1
+
+# The pack the city names (bf-1rk.4.4) and what an idle city costs (bf-1rk.3.23).
+cp -f "$S/city/pack.toml" "$S/pack.bak"
+sed "s|^source = .*|source = \"$S/Cellar/bulletfarm/0.0.9/libexec/bulletfarm/build.old\"|" "$S/pack.bak" > "$S/city/pack.toml"
+t_status "the pack's version was removed" 1 run_preflight
+t_contains "names the path and the fix" "FAIL  city-pack        $S/city/pack.toml names the Bullet Farm pack at $S/Cellar/bulletfarm/0.0.9/libexec/bulletfarm/build.old, which is not there" "$T_OUT"
+t_contains "the exact command" "run bulletfarm --city '$S/city' upgrade-city" "$T_OUT"
+t_not_contains "checks that need gc to load the city are not guessed at" "store-city" "$T_OUT"
+json_fixes "missing pack"
+cp -f "$S/pack.bak" "$S/city/pack.toml"
+t_status "gc's model-run maintenance order" 0 run_preflight FAKE_ORDER=mol-dog-stale-db
+t_contains "its cost is named" "ok    idle-cost        gc's order mol-dog-stale-db starts a model session every four hours" "$T_OUT"
+t_status "without it" 0 run_preflight
+t_not_contains "nothing is said" "idle-cost" "$T_OUT"
+t_contains "a city under a temporary directory is named" "ok    city-location    $S/city is under a temporary directory" "$T_OUT"
 
 # forge-push: the publication gate's push, as a dry run that writes nothing,
 # and the forge login, both in the environment gc gives a gate.

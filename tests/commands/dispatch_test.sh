@@ -41,10 +41,11 @@ printf 'issue-prefix: hq\ndolt.auto-commit: on\n' > "$city/.beads/config.yaml"
 printf 'issue-prefix: widget\ndolt.auto-commit: on\n' > "$rig/.beads/config.yaml"
 printf '.beads/\n' > "$rig/.git/info/exclude"
 
-dispatch() {
+dispatch() { dispatch_args specs/report --flow direct "$@"; }
+dispatch_args() {
   env -u GC_CITY -u GC_CITY_PATH -u GC_PACK_DIR -u GC_RIG -u GC_RIG_ROOT -u BULLETFARM_RIG_DIR \
     PATH="$S/bin:$PATH" GC_BIN="$S/bin/gc" BULLETFARM_FORGE=github BULLETFARM_FORGE_REPO=example-org/widgets BULLETFARM_WORKTREE_BASE="$S/worktrees" \
-    "$BASH" "$T_ROOT/bin/bulletfarm" --city "$city" --rig widget dispatch specs/report --flow direct "$@"
+    "$BASH" "$T_ROOT/bin/bulletfarm" --city "$city" --rig widget dispatch "$@"
 }
 created() { grep -c ' bd create ' "$S/gc.log" 2>/dev/null || true; }
 
@@ -65,9 +66,11 @@ ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$rig/.bulletfarm
 t_status "uncommitted profile is refused" 1 dispatch --json
 t_contains "says to commit the profile" "not committed on the target branch" "$T_OUT"
 t_eq "still no run recorded" 0 "$(created)"
-t_status "preflight passes the installed profile" 0 env PATH="$S/bin:$PATH" GC_BIN="$S/bin/gc" BULLETFARM_FORGE=github BULLETFARM_FORGE_REPO=example-org/widgets \
+t_status "preflight says dispatch would refuse" 1 env PATH="$S/bin:$PATH" GC_BIN="$S/bin/gc" BULLETFARM_FORGE=github BULLETFARM_FORGE_REPO=example-org/widgets \
   BULLETFARM_WORKTREE_BASE="$S/worktrees" "$BASH" "$T_ROOT/bin/bulletfarm" --city "$city" --rig widget preflight
-t_contains "profile check passes" "ok    profile" "$T_OUT"
+t_contains "although the installed profile is confirmed" "ok    profile " "$T_OUT"
+t_contains "because the target branch lacks it" "FAIL  profile-branch   dispatch to main would be refused" "$T_OUT"
+t_eq "which is all that fails" 1 "$(printf '%s\n' "$T_OUT" | grep -c '^FAIL')"
 
 # A different profile committed on the target branch is refused too.
 cp -f "$rig/.bulletfarm/profile.toml" "$S/confirmed.toml"
@@ -102,4 +105,14 @@ second="$(cat "$city/.gc/bulletfarm/profiles/widget/confirmed.sha256")"
 t_status "a run dispatched after the approval" 1 dispatch --json
 t_contains "pins the newly approved profile" "\"bf.profile_sha256\":\"$second\"" "$(grep ' bd create ' "$S/gc.log")"
 t_not_contains "not the earlier one" "$first" "$(grep ' bd create ' "$S/gc.log")"
+
+# A profile approved later but not pushed yet refuses new runs only: a run
+# being resumed keeps its own commit and profile.
+printf 'schema=1\nlanguages=[]\n[surfaces]\nsource=["**"]\n[commands]\ntest="false"\n' > "$rig/.bulletfarm/profile.toml"
+ruby -rdigest -e 'puts Digest::SHA256.file(ARGV[0]).hexdigest' "$rig/.bulletfarm/profile.toml" > "$city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
+t_status "a new run is refused" 1 dispatch --json
+t_contains "because of the branch" "carries a different rig profile" "$T_OUT"
+t_status "a resumed run goes on to read its record" 1 dispatch_args --resume widget-r1 --json
+t_contains "which this store cannot answer" "store unavailable" "$T_OUT"
+t_not_contains "preflight does not stop it" "preflight failed" "$T_OUT"
 t_done

@@ -10,6 +10,8 @@ T_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T_FAILS=0
 T_COUNT=0
 T_SCRATCH=""
+# Scratch cities live under /tmp (t_scratch), which setup refuses.
+export BULLETFARM_ALLOW_TEMPORARY=1
 
 t_fail() { T_FAILS=$((T_FAILS + 1)); printf '  not ok: %s\n' "$*"; }
 t_ok() { :; }

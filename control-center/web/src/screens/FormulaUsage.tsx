@@ -100,6 +100,9 @@ export function FormulaUsage() {
         }))} empty="No claims or measured usage for this execution." />
       </Stack>
     </Panel>}
+    {data && data.cityAgents.observations > 0 && <Text variant="small">
+      City agents, which work for no run (gc's own maintenance, for example): {plural(data.cityAgents.observations, "response")}, {formatTokens(data.cityAgents.tokens)} tokens, {cost(data.cityAgents)}.
+    </Text>}
     {data && data.unattributed.observations > 0 && <Text variant="small">
       Unattributed usage: {plural(data.unattributed.observations, "response")}, {formatTokens(data.unattributed.tokens)} tokens, {cost(data.unattributed)}.
     </Text>}

@@ -24,6 +24,17 @@ t_status "rig inside city" 2 create --city "$S" --rig-name widget --rig-path "$S
 t_status "unknown flag" 2 create --frobnicate
 t_eq "nothing created" "no" "$([ -e "$S/c0" ] && echo yes || echo no)"
 
+# A city under a temporary directory is lost when the system empties it
+# (bf-1rk.3.19): refused unless the operator insists. The tests' own scratch
+# is one, which tests/helpers.sh accepts.
+# No gc on PATH: were the city accepted, setup would stop before it creates one.
+t_status "a temporary directory" 2 env BULLETFARM_ALLOW_TEMPORARY=0 PATH=/usr/bin:/bin "$BASH" "$CREATE" --city "$S/new/c0" --rig-name widget --rig-path "$S/rig"
+t_contains "is named with the reason" "the city is under a temporary directory: $S/new/c0" "$T_OUT"
+t_contains "and the way to insist" "--allow-temporary" "$T_OUT"
+t_eq "and nothing is created" "no" "$([ -e "$S/new" ] && echo yes || echo no)"
+t_status "TMPDIR counts" 2 env BULLETFARM_ALLOW_TEMPORARY= TMPDIR="$HOME/bf-no-such-tmp/" PATH=/usr/bin:/bin "$BASH" "$CREATE" --city "$HOME/bf-no-such-tmp/c0" --rig-name widget --rig-path "$S/rig"
+t_status "--render-only makes no city to lose" 0 env BULLETFARM_ALLOW_TEMPORARY=0 "$BASH" "$CREATE" --render-only --city "$S/trial" --rig-name widget --rig-path "$S/rig"
+
 # Render a codex city.
 t_status "render" 0 create --render-only --city "$S/city" --rig-name Widget-Shop --rig-path "$S/rig" --harness codex
 C="$S/city"
@@ -61,6 +72,12 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
   t_contains "agents are stamped with the rig" 'dir = "Widget-Shop"' "$show"
   t_contains "tier flag rendered for codex" 'flag_args = ["--model", "gpt-5.6-luna", "-c", "model_reasoning_effort=medium"]' "$show"
   t_not_contains "no duplicate import of the pack" "rigs.imports" "$show"
+  # What an idle city runs (bf-1rk.3.23): the pack's cleanup, which needs no
+  # model, instead of gc's order that starts one. gc's own order is listed
+  # only in a city with the bd pack, which --render-only leaves out.
+  orders="$(gc --city "$C" order list 2>/dev/null)"
+  t_contains "the pack's cleanup order runs a command" "dolt-cleanup         exec" "$orders"
+  t_contains "gc's model-run order is skipped" 'skip = ["mol-dog-stale-db"]' "$(cat "$C/city.toml")"
   t_status "commands discovered" 0 gc --city "$C" bulletfarm --help
   t_contains "preflight is a verb" "preflight" "$T_OUT"
 else

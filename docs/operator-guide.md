@@ -95,11 +95,73 @@ served only to the panel on the host, never to paired devices or MCP.
 | A step failed after its last attempt | Read the gate error and fix its cause, then **Resume** (`bulletfarm resume RUN`, MCP `resume_run`). The run keeps its branch, worktree and finished work; only the failed step's remaining work runs again, and the confirmation says whether that spends tokens. |
 | Review feedback requires changes | Use the run's rework flow with the selected review snapshot; new work is checked and published through the same gates. |
 | A run must stop | Use **Abort** or `bulletfarm abort RUN`. Preserve its history and inspect worktrees before cleanup. |
+| Bullet Farm was upgraded, or `city-pack` fails in doctor or preflight | Run `bulletfarm --city CITY upgrade-city` once its runs have finished, or **Health → Readiness → Move to installed version…**; see [Upgrade](install.md#upgrade). |
+| Preflight's `profile-branch` check fails | The confirmed profile is not on the branch runs start from, so dispatch would refuse. Commit and push `.bulletfarm/profile.toml` there, or pull the branch's and confirm it with `bulletfarm profile verify` and `approve`. |
+| The city's directory is gone | Follow [A city was lost](#a-city-was-lost). |
 | A draft exists | Keep the feature worktree through PR/MR approval and merge. Use **Health → Stale worktrees** only for eligible closed work. |
 | Spend is growing | Inspect **Guzzoline** by formula, run, unit, role and model. Configure model prices and budgets; missing prices or telemetry remain explicit rather than becoming zero cost. |
 | Storage is growing | Inspect **Health** for measured database/artifact growth. Back up SQLite, clean eligible stale worktrees and, only when intended, reset derived history. |
 | A remote device needs access | Enable LAN listening, restart the service and pair the device with a short-lived one-time QR/link. List and revoke paired devices in **Settings**. |
 | The service is unhealthy | Run `bulletfarm health`, `bulletfarm-cc service status` and inspect the log path from `bulletfarm-cc service logs`. |
+
+## A city was lost
+
+The city's directory disappeared: deleted by hand, or by the system because it
+was under `/tmp` (macOS removes files there after about three days without
+access). Setup therefore refuses a city or worktree base in a temporary
+directory, and preflight names one (`city-location`, `worktree-base`).
+
+**What survives**, because it is in the rig or on the forge:
+
+- the rig's bead store, `RIG/.beads`: every run and review with its state, its
+  PR/MR and its published revision. **Do not delete it.** A new city adopts it;
+- all commits: pushed branches on the forge, and the run and unit branches
+  (`bulletfarm/run-…`, `bulletfarm/unit-…`) in the rig's clone;
+- the project profile file, `RIG/.bulletfarm/profile.toml`.
+
+**What is lost:** uncommitted work in run worktrees that were inside the city;
+the confirmation of the profile; the rig's settings, provider and tier edits
+and automations; token history, budgets, prices and paired devices; receipts,
+and the findings of report-only reviews (a published review is on the forge).
+
+**What to do, in this order:**
+
+1. **Stop what still runs for the lost city.** `gc stop OLD-CITY` removes it
+   from the supervisor. Then look for leftovers with
+   `ps ax -o pid,command | grep OLD-CITY`: its control center (stop a service
+   with `bulletfarm-cc service uninstall`), agent sessions, and its store
+   servers (`bd db-proxy-child`, `dolt sql-server`), which `gc stop` can no
+   longer stop. End those processes by number with `kill PID`. For the rig's own
+   store run `bd dolt stop` in the rig.
+2. **Create the city again, in a permanent directory, for the same rig path
+   and under the same rig name**, which the recorded runs carry:
+   `bulletfarm init --city NEW-CITY --rig-path RIG --rig-name NAME`.
+   Setup adopts the rig's store and keeps its prefix. Do not start the city
+   yet.
+3. **Abort the runs that had not finished.** `bulletfarm --city NEW-CITY
+   status` lists them; for each, `bulletfarm --city NEW-CITY abort RUN`. Their
+   worktrees and gates went with the city, so they cannot be resumed, and a
+   started city would send agents to them. Abort names the branches it keeps
+   because their commits exist nowhere else (`Kept branch: …`); delete such a
+   branch with `git -C RIG branch -D BRANCH` once you no longer need it.
+4. **Confirm the profile again:** `bulletfarm --city NEW-CITY profile show`,
+   `profile verify`, `profile approve`.
+5. **Put your own settings back:** edits to `city.toml` and `providers.toml`,
+   `.gc/bulletfarm/forge.env` if gates used a token, and the automations (a new
+   one starts disabled). A change that was reviewed at its current revision is
+   not reviewed again: the rig's store remembers it.
+6. **Check and start:** `bulletfarm --city NEW-CITY preflight` until it is
+   ready, then `gc start NEW-CITY`.
+7. **Install the control center for the new city**
+   (`bulletfarm-cc service install -city NEW-CITY`), set budgets and prices and
+   pair your devices again.
+8. **Dispatch the specs of the aborted runs again.** Finished runs need
+   nothing: rework and review fixes check their branch out again.
+
+**To lose less next time**, keep the city's `city.toml`, `pack.toml`,
+`providers.toml` and `orders/` in a private Git repository (setup wrote a
+`.gitignore` that leaves the rest out), copy `.gc/bulletfarm.conf` now and then,
+and back up the history with `bulletfarm --city CITY db backup FILE`.
 
 ## Interfaces and references
 

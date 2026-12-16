@@ -54,7 +54,7 @@ it("adds a model price from the header in a dialog that states the re-costing", 
 it("puts Edit limits in the header of the Budgets tab and Formulas in a tab of its own", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (url === "/api/v1/runs") return Response.json({ runs: [] });
-    if (url.startsWith("/api/v1/usage/report")) return Response.json({ formulas: [], unattributed: { observations: 0, tokens: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costMicrousd: null, unpriced: 0 }, handoffMethod: "Claim to first response." });
+    if (url.startsWith("/api/v1/usage/report")) return Response.json({ formulas: [], unattributed: { observations: 0, tokens: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costMicrousd: null, unpriced: 0 }, cityAgents: { observations: 0, tokens: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costMicrousd: null, unpriced: 0 }, handoffMethod: "Claim to first response." });
     return Response.json([{ scope: "run", run: "", used: 0, limit: 0, status: "unlimited", override: false }]);
   }));
   const view = render(<Guzzoline tab="budgets" query="" />);

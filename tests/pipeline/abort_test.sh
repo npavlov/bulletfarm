@@ -40,6 +40,16 @@ t_eq 'unpublished commit retained' unpublished "$(git -C "$unpublished" log -1 -
 t_eq 'three retained worktrees reported' 3 "$(jq -r '.retainedWorktrees|length' <<< "$result")"
 t_status 'aborting an interrupted graph never executes its gate' 1 test -e "$T_SCRATCH/gate-invoked"
 t_status 'repeated abort retries guarded cleanup' 0 bf "$main"
+# The city was lost with its worktrees (bf-1rk.3.19): the unfinished run is
+# aborted and cleaned, and its unpublished work stays on its branch.
+lost="$(feature 'Run of a lost city')" || exit 1
+lost_tree="$(bf_worktree_run "$rig" "$BULLETFARM_WORKTREE_BASE" "$lost" main "$(git -C "$rig" rev-parse refs/remotes/origin/main^{commit})")" || exit 1
+git -C "$lost_tree" -c user.name=Fixture -c user.email=fixture@example.invalid commit --allow-empty -qm 'lost work' || exit 1
+rm -rf "$BULLETFARM_WORKTREE_BASE/$lost"
+result="$(bf "$lost")" || exit 1
+t_eq 'the lost run is aborted' aborted "$(field "$lost" '.metadata["bf.phase"]')"
+t_eq 'its branch is reported, not a checkout that is gone' "0 bulletfarm/run-$lost" "$(jq -r '"\(.retainedWorktrees|length) \(.keptBranches[0])"' <<< "$result")"
+t_eq 'with its work' 'lost work' "$(git -C "$rig" log -1 --format=%s "bulletfarm/run-$lost")"
 qa="$(engine bd create 'Manual QA' --type convoy --metadata "{\"bf.rig\":\"demo\",\"bf.qa_source\":\"$other\",\"bf.qa_head\":\"sample\",\"bf.qa_state\":\"running\"}" --silent)" || exit 1
 held="$(engine bd create 'Held QA worker' --metadata "{\"bf.run_id\":\"$qa\"}" --silent)" || exit 1
 engine bd update "$held" --status deferred >/dev/null || exit 1

@@ -8,6 +8,7 @@ import {
 } from "../design-system";
 import { navigate } from "../routes";
 import { healthTabLabels, type HealthTab } from "./areaTabs";
+import { CityPack } from "./CityPack";
 import { formatByteDelta, formatBytes, plural } from "./format";
 import { checkWord, healthWord, readinessWord } from "./vocabulary";
 
@@ -368,6 +369,7 @@ function ReadinessTab({ health }: { health: Resource<HealthRead> }) {
     <Panel title="Control center">
       <ServiceChecks health={health} />
     </Panel>
+    <CityPack onMoved={health.refresh} />
     <VerbChecks />
   </Stack>;
 }

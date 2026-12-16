@@ -29,6 +29,8 @@ mkdir -p "$prefix"
 prefix="$(cd "$prefix" && pwd -P)"
 root="$prefix/libexec/bulletfarm"
 mkdir -p "$root" "$prefix/bin"
+previous=""
+if [ -x "$root/current/bin/bulletfarm" ]; then previous="$("$root/current/bin/bulletfarm" --version | sed 's/ (.*//')" || true; fi
 for name in bulletfarm bulletfarm-cc; do
   link="$prefix/bin/$name"
   if [ -e "$link" ] || [ -L "$link" ]; then
@@ -106,3 +108,12 @@ RUBY
 stage=""
 printf 'Installed %s in %s/bin. Run bulletfarm doctor to check the host.\n' \
   "$("$prefix/bin/bulletfarm" --version | sed 's/ (.*//')" "$prefix"
+if [ -n "$previous" ]; then
+  cat <<EOF
+
+It replaces $previous. The commands and gates of every city that follows this
+installation use the new version from now on; the agents of a running city do
+when it reloads. For each city, once its runs have finished:
+  bulletfarm --city CITY upgrade-city
+EOF
+fi

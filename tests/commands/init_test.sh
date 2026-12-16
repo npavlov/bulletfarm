@@ -94,6 +94,12 @@ t_status "existing city is preserved" 2 wizard city "$S/other" yes
 cli() { PATH="$S/bin:$PATH" "$T_ROOT/bin/bulletfarm" init "$@" </dev/null; }
 t_status "non-interactive minimal flags" 0 cli --yes --city "$S/minimal" --rig-path="$S/rig" --repo example/widget
 t_contains "safe run mode by default" "Run mode:       manual" "$T_OUT"
+t_status "a temporary city directory" 2 env BULLETFARM_ALLOW_TEMPORARY=0 PATH="$S/bin:$PATH" \
+  "$T_ROOT/bin/bulletfarm" init --yes --city "$S/temporary" --rig-path "$S/rig" --repo example/widget
+t_contains "says how to insist" "--allow-temporary" "$T_OUT"
+mkdir -p "$S/unfinished/.gc/bulletfarm"; touch "$S/unfinished/city.toml" "$S/unfinished/.gc/bulletfarm/setup-unfinished"
+t_status "init starts an unfinished city over" 0 cli --yes --city "$S/unfinished" --rig-path "$S/rig" --repo example/widget
+t_eq "and finishes it" "no" "$([ -e "$S/unfinished/.gc/bulletfarm/setup-unfinished" ] && echo yes || echo no)"
 t_status "missing repository" 2 cli --yes --city "$S/missing" --rig-path "$S/rig"
 t_eq "missing answer writes nothing" no "$([ -e "$S/missing" ] && echo yes || echo no)"
 t_status "bad mode" 2 cli --yes --city "$S/bad" --rig-path "$S/rig" --repo example/widget --mode invalid

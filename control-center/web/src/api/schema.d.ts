@@ -556,6 +556,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/city/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read which Bullet Farm pack the city names, the installed one and the runs in flight (`bulletfarm upgrade-city --check`). */
+        get: operations["getCityPack"];
+        put?: never;
+        /**
+         * Move the city to the installed Bullet Farm pack and run preflight (`bulletfarm upgrade-city`).
+         * @description Points the city and the gate scripts of its runs at the installation,
+         *     has a running city reload it and runs preflight for each rig. Refused
+         *     while a run is in flight unless `force` is set: its agents restart and
+         *     lose the attempt they are on. It can take minutes and is not cancelled
+         *     when the client goes away.
+         */
+        post: operations["upgradeCity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs": {
         parameters: {
             query?: never;
@@ -1200,6 +1225,8 @@ export interface components {
             track: "pipeline" | "witness" | "qa";
             stoppedSessions: string[];
             retainedWorktrees: string[];
+            /** @description Run and unit branches kept because their checkout was already gone and their commits are not on origin. Absent from an older pack. */
+            keptBranches?: string[];
         };
         BudgetChange: {
             /** @enum {string} */
@@ -1225,7 +1252,7 @@ export interface components {
             override: boolean;
         };
         UsageGroup: {
-            /** @description The group's value. Empty for usage the grouping cannot place: unattributed runs, roles or units, and, in effort groups, responses whose transcript recorded no effort (labelled Not recorded). */
+            /** @description The group's value. Empty for usage the grouping cannot place: unattributed runs, roles or units, the city's own agents in run groups (track City agents, a line of its own), and, in effort groups, responses whose transcript recorded no effort (labelled Not recorded). */
             key: string;
             label: string;
             /** @description Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it. */
@@ -1379,6 +1406,8 @@ export interface components {
             execution?: components["schemas"]["ExecutionUsage"] | null;
             /** @description Usage whose run no claim, active run or run history knows, retained instead of dropped. */
             unattributed: components["schemas"]["UsageSummary"];
+            /** @description Usage of the city's own agents (gc's maintenance agents, for example), which work for no run or rig. Not part of unattributed. */
+            cityAgents: components["schemas"]["UsageSummary"];
             /** @description Explains the first-response wait proxy and why input tokens are not a context-reread measurement. */
             handoffMethod: string;
         };
@@ -1896,6 +1925,38 @@ export interface components {
             detail: string;
             /** @description How to fix a failed check, which the verb states apart from `detail`. Empty for a passed check. */
             fix: string;
+        };
+        /** @description The Bullet Farm pack a city names in its pack.toml, next to the installed one. */
+        CityPack: {
+            /**
+             * @description current: the path upgrades keep, or a checkout. pinned: one installed version's own directory, which the city leaves only by an upgrade and which an upgrade may remove. missing: no pack there, so gc cannot load the city. none: pack.toml names no pack.
+             * @enum {string}
+             */
+            packState: "current" | "pinned" | "missing" | "none";
+            /** @description The path in pack.toml. */
+            source: string;
+            /** @description The version at that path; empty when unknown. */
+            version: string;
+            /** @description The path an upgrade points the city at. */
+            installed: string;
+            installedVersion: string;
+            /** @description Runs with an open workflow. Empty when the pack is missing, because gc then cannot read the city. */
+            activeRuns: string[];
+        };
+        CityUpgradeRequest: {
+            /** @description Move the city although a run is in flight: its agents restart and lose the attempt they are on. */
+            force?: boolean;
+        };
+        CityUpgrade: {
+            pack: components["schemas"]["CityPack"];
+            /** @description What was changed. */
+            changes: string[];
+            /** @description What is left to a person, such as starting a stopped city. */
+            next: string[];
+            /** @description Whether preflight passed for every rig. */
+            ready: boolean;
+            /** @description The preflight checks that failed. */
+            checks: components["schemas"]["ReadinessCheck"][];
         };
         DependencyStatus: {
             ok: boolean;
@@ -3707,6 +3768,61 @@ export interface operations {
                     "application/json": components["schemas"]["Readiness"];
                 };
             };
+        };
+    };
+    getCityPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The city's pack. It is readable when gc cannot load the city because that pack is gone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CityPack"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    upgradeCity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CityUpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description The city moved; `ready` and `checks` say what preflight found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CityUpgrade"];
+                };
+            };
+            /** @description A run is in flight, or whether one is cannot be read. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
         };
     };
     listRuns: {

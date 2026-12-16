@@ -739,6 +739,45 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Readiness" }
+  /api/v1/city/pack:
+    get:
+      operationId: getCityPack
+      tags: [system]
+      summary: Read which Bullet Farm pack the city names, the installed one and the runs in flight (`bulletfarm upgrade-city --check`).
+      responses:
+        "200":
+          description: The city's pack. It is readable when gc cannot load the city because that pack is gone.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CityPack" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+    post:
+      operationId: upgradeCity
+      tags: [system]
+      summary: Move the city to the installed Bullet Farm pack and run preflight (`bulletfarm upgrade-city`).
+      description: |
+        Points the city and the gate scripts of its runs at the installation,
+        has a running city reload it and runs preflight for each rig. Refused
+        while a run is in flight unless `force` is set: its agents restart and
+        lose the attempt they are on. It can take minutes and is not cancelled
+        when the client goes away.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CityUpgradeRequest" }
+      responses:
+        "200":
+          description: The city moved; `ready` and `checks` say what preflight found.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CityUpgrade" }
+        "409":
+          description: A run is in flight, or whether one is cannot be read.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
   /api/v1/runs:
     post:
       operationId: dispatchRun
@@ -1767,6 +1806,7 @@ components:
         track: { type: string, enum: [pipeline, witness, qa] }
         stoppedSessions: { type: array, items: { type: string } }
         retainedWorktrees: { type: array, items: { type: string } }
+        keptBranches: { type: array, items: { type: string }, description: "Run and unit branches kept because their checkout was already gone and their commits are not on origin. Absent from an older pack." }
     BudgetChange:
       type: object
       required: [scope]
@@ -1789,7 +1829,7 @@ components:
       type: object
       required: [key, label, track, sessionOverhead, tokens, input, output, cacheRead, cacheWrite, costMicrousd, unpriced]
       properties:
-        key: { type: string, description: "The group's value. Empty for usage the grouping cannot place: unattributed runs, roles or units, and, in effort groups, responses whose transcript recorded no effort (labelled Not recorded)." }
+        key: { type: string, description: "The group's value. Empty for usage the grouping cannot place: unattributed runs, roles or units, the city's own agents in run groups (track City agents, a line of its own), and, in effort groups, responses whose transcript recorded no effort (labelled Not recorded)." }
         label: { type: string }
         sessionOverhead: { type: boolean, description: "Role and unit groups only: the responses of this role or unit made outside the claimed step (session start, closing turn), listed apart from the claimed work with the same key. Always false for other groupings, whose totals include it." }
         track: { type: string, description: Track for a run or unit group. }
@@ -1877,7 +1917,7 @@ components:
         agents: { type: array, items: { $ref: "#/components/schemas/AgentUsage" }, description: One row per participating attempt, model and effort. Token totals sum exactly to execution usage, including an unattributed row when necessary. }
     UsageReport:
       type: object
-      required: [formulas, unattributed, handoffMethod]
+      required: [formulas, unattributed, cityAgents, handoffMethod]
       properties:
         formulas: { type: array, items: { $ref: "#/components/schemas/FormulaUsage" } }
         execution:
@@ -1887,6 +1927,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/ExecutionUsage"
         unattributed: { $ref: "#/components/schemas/UsageSummary", description: "Usage whose run no claim, active run or run history knows, retained instead of dropped." }
+        cityAgents: { $ref: "#/components/schemas/UsageSummary", description: "Usage of the city's own agents (gc's maintenance agents, for example), which work for no run or rig. Not part of unattributed." }
         handoffMethod: { type: string, description: Explains the first-response wait proxy and why input tokens are not a context-reread measurement. }
     ModelPrice:
       type: object
@@ -2434,6 +2475,34 @@ components:
         ok: { type: boolean }
         detail: { type: string, description: "What the check found; for a failed check, what is wrong." }
         fix: { type: string, description: "How to fix a failed check, which the verb states apart from `detail`. Empty for a passed check." }
+    CityPack:
+      type: object
+      description: The Bullet Farm pack a city names in its pack.toml, next to the installed one.
+      required: [packState, source, version, installed, installedVersion, activeRuns]
+      properties:
+        packState:
+          type: string
+          description: "current: the path upgrades keep, or a checkout. pinned: one installed version's own directory, which the city leaves only by an upgrade and which an upgrade may remove. missing: no pack there, so gc cannot load the city. none: pack.toml names no pack."
+          enum: [current, pinned, missing, none]
+          x-enum-varnames: [CityPackCurrent, CityPackPinned, CityPackMissing, CityPackNone]
+        source: { type: string, description: The path in pack.toml. }
+        version: { type: string, description: The version at that path; empty when unknown. }
+        installed: { type: string, description: The path an upgrade points the city at. }
+        installedVersion: { type: string }
+        activeRuns: { type: array, items: { type: string }, description: "Runs with an open workflow. Empty when the pack is missing, because gc then cannot read the city." }
+    CityUpgradeRequest:
+      type: object
+      properties:
+        force: { type: boolean, description: "Move the city although a run is in flight: its agents restart and lose the attempt they are on." }
+    CityUpgrade:
+      type: object
+      required: [pack, changes, next, ready, checks]
+      properties:
+        pack: { $ref: "#/components/schemas/CityPack" }
+        changes: { type: array, items: { type: string }, description: What was changed. }
+        next: { type: array, items: { type: string }, description: "What is left to a person, such as starting a stopped city." }
+        ready: { type: boolean, description: Whether preflight passed for every rig. }
+        checks: { type: array, items: { $ref: "#/components/schemas/ReadinessCheck" }, description: The preflight checks that failed. }
     DependencyStatus:
       type: object
       required: [ok]

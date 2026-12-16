@@ -38,6 +38,9 @@ agents that run on your own machine under [Gas City](https://github.com/gastownh
   need a token obtained by pairing.
 - **Guzzoline.** Tokens and estimated cost by run, unit, role and model, with
   budgets and model prices you can edit.
+- **Upgrades keep cities working.** A city follows the installed version;
+  `bulletfarm upgrade-city` moves an older one, checks it and refuses while a
+  run is in flight. An idle city spends no tokens.
 - **The same actions everywhere.** The `bulletfarm` command, the panel and an
   MCP server offer the same operator actions; the terminal is local only.
 

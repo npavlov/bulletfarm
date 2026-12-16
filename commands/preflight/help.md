@@ -1,13 +1,21 @@
 Check that this machine and city are ready for a Bullet Farm run.
 
-Checks: gc and bd versions; the tier table (a model and a reasoning effort
+Checks: gc and bd versions; the Bullet Farm pack the city names (city-pack:
+it fails when the pack is gone, and then nothing else can be checked; a city
+that names one version's own directory passes with a warning, and fails
+doctor; upgrade-city fixes both); the tier table (a model and a reasoning effort
 per tier) and every agent's tier; the default harness CLI and Claude Code
 authentication; the rig binding; the model and effort each role starts with
 (one "role" line per role, then the effort check, which also fails when your
 Claude Code user settings set env.CLAUDE_CODE_EFFORT_LEVEL); both bead stores
-(durability pin and a read); the rig's project profile is confirmed; the
-worktree base is writable; the forge CLI (gh or glab) is logged in for the
+(durability pin and a read); the rig's project profile is confirmed, and the
+target branch carries it (profile-branch, which fetches that branch), since
+dispatch refuses a run otherwise; the worktree base is writable; the forge CLI (gh or glab) is logged in for the
 rig's remote.
+
+Two lines appear only when they apply, and do not fail preflight:
+city-location, for a city under a temporary directory, and idle-cost, when
+gc's order mol-dog-stale-db is on and starts a model session every four hours.
 
 Each FAIL line says what is wrong, then, after "; ", how to fix it.
 

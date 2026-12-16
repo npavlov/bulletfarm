@@ -192,6 +192,17 @@ restart. The API is `GET`/`POST /api/v1/readiness`; the MCP tools are
 `get_readiness` and `run_readiness_checks`, which returns at once while
 preflight runs.
 
+### Move a city to the installed version
+
+After an upgrade of Bullet Farm, `bulletfarm --city CITY upgrade-city` points
+the city at the installed pack and runs preflight; `--check` only reads which
+pack the city names, the installed one and the runs in flight. It refuses while
+a run is in flight unless `--force` is given. Run the installed `bulletfarm`,
+not `gc bulletfarm upgrade-city`, which is the city's own pack. The API is
+`GET`/`POST /api/v1/city/pack`, the MCP tools are `get_city_pack` and
+`upgrade_city`. When to use it, and what a city names:
+[Upgrade](install.md#upgrade).
+
 ### Project profile
 
 `bulletfarm profile show|edit|verify|approve|discover` reviews the commands
@@ -447,7 +458,10 @@ The MCP tool is `abort_run`.
 Abort suspends active Bullet Farm sessions assigned exclusively to the run,
 stops its preview and removes its safely archived worktrees. The command
 reports any checkouts with local files or unpublished commits. After saving
-those changes, repeat the command to retry cleanup. When a session also
+those changes, repeat the command to retry cleanup. A checkout that is already
+gone, as after [a lost city](operator-guide.md#a-city-was-lost), does not stop
+it: the branch is removed when origin has its commits, and otherwise kept and
+named (`Kept branch`, `keptBranches`). When a session also
 holds unrelated work, abort reports the conflict and leaves its runtime and
 checkouts available. Code Review keeps its audit files and skips the canceled
 revision on scheduled sweeps. To request that revision again, use

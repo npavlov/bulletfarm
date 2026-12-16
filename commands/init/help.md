@@ -2,7 +2,15 @@ Set up a new city and its first rig. Run `bulletfarm init` and answer the
 prompts. Use `--city DIR` to select the new city's directory and `--rig PATH`
 to select the repository. Review the summary and enter yes to create the
 city, bind the rig and run preflight. If preflight fails, the city stays in
-place so you can correct the reported checks and rerun preflight. Entering no or ending input cancels setup.
+place so you can correct the reported checks and rerun preflight. If setup
+stops before the rig is bound, correct what it reports and run the same
+command again: it starts the unfinished city over. Entering no or ending
+input cancels setup.
+
+A city or worktree base under a temporary directory (/tmp, TMPDIR) is refused,
+because the system empties it and a lost city takes its settings, automations
+and unpublished work with it. --allow-temporary (or
+BULLETFARM_ALLOW_TEMPORARY=1) accepts one for a trial.
 
 The rig must not track .beads/ in git and must not be the Bullet Farm
 repository itself: gc keeps the rig's bead store in <rig>/.beads and rewrites
@@ -32,4 +40,4 @@ origin. Supply --repo when origin has no usable repository path. A flag override
 
 Example:
 
-  bulletfarm init --yes --city /tmp/demo-city --rig-path ~/src/widget --repo example/widget
+  bulletfarm init --yes --city ~/cities/widget --rig-path ~/src/widget --repo example/widget

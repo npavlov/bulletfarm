@@ -7,6 +7,7 @@ pack="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 . "$pack/lib/rig-origin.sh"
 . "$pack/lib/tiers.sh"
 . "$pack/lib/beads.sh"
+. "$pack/lib/city-pack.sh"
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" = 1 ]; then cat "$pack/commands/doctor/help.md"; exit 0; fi
 if [ "${#BF_ARGS[@]}" -gt 0 ]; then bf_err 'doctor: unexpected arguments'; exit 2; fi
@@ -48,6 +49,14 @@ elif [ -n "${BULLETFARM_CITY_DIR:-}${GC_CITY_PATH:-}${GC_CITY:-}${BULLETFARM_RIG
   bf_err 'doctor: resolve the selected city and rig with --city and --rig'; exit 2
 fi
 case "$forge" in github) cli=gh ;; gitlab) cli=glab ;; *) bf_err 'doctor: expected github or gitlab'; exit 2 ;; esac
+if [ -n "$city" ]; then
+  problem="$(bf_city_pack_problem "$city" "$pack")"
+  if [ -z "$problem" ]; then record city-pack 1 "Bullet Farm ${BF_PACK_VERSION:-of an unknown version} at $BF_PACK_SOURCE" ""; else
+    record city-pack 0 "${problem%%
+*}" "${problem#*
+}"
+  fi
+fi
 version gc "${GC_BIN:-gc}" "$(bf_pack_min_gc)" version
 version bd bd "$BF_MIN_BD" version
 version dolt dolt "" version

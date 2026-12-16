@@ -155,11 +155,15 @@ func (s *Store) UsageReport(ctx context.Context, selected string, prices []apige
 		return report, err
 	}
 	rates := reportPrices(prices)
-	unattributed := &usageAggregate{}
+	unattributed, cityAgents := &usageAggregate{}, &usageAggregate{}
 	for _, row := range records {
 		run, ok := runs[row.run]
 		if !ok {
-			unattributed.add(row, rates)
+			if row.run == "" && cityAgentRole(row.role) {
+				cityAgents.add(row, rates)
+			} else {
+				unattributed.add(row, rates)
+			}
 			continue
 		}
 		row.formula = run.formula
@@ -168,7 +172,7 @@ func (s *Store) UsageReport(ctx context.Context, selected string, prices []apige
 		}
 		run.records = append(run.records, row)
 	}
-	report.Unattributed = unattributed.finish()
+	report.Unattributed, report.CityAgents = unattributed.finish(), cityAgents.finish()
 
 	formulas := map[string]*apigen.FormulaUsage{}
 	costKnown := map[string]bool{}

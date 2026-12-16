@@ -63,6 +63,10 @@ type Client struct {
 	// their launch command only.
 	Settings SessionSettingsReader
 
+	// Installed runs the installed pack's own CLI (InstalledCLI): the verbs
+	// that must work when the pack the city names does not.
+	Installed gcexec.Runner
+
 	// halt keeps the last gc status answer for a few seconds (see CityHalt).
 	halt cityHaltCache
 }

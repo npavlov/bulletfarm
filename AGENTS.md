@@ -32,7 +32,7 @@ asynchronously.
 | `pack.toml` | The Gas City pack definition. The repository root is the pack root. |
 | `city/` | Templates a new city is created from (`city.toml.in`, `pack.toml.in`, `providers.toml`, `gitignore`) and `create.sh`, which makes a city from them. |
 | `formulas/` | Work graphs: one `.toml` per track (pipeline, review, QA). |
-| `orders/` | Scheduled tracks every city runs from the pack (none yet). Review orders are not here: they live in the city, one per watched repository (`<city>/orders/review-<name>.toml`, see `docs/orders.md`). |
+| `orders/` | Scheduled tracks every city runs from the pack: `dolt-cleanup`, gc's stale-database cleanup without a model. Review orders are not here: they live in the city, one per watched repository (`<city>/orders/review-<name>.toml`, see `docs/orders.md`). |
 | `template-fragments/` | Shared Gas City prompt fragments used across agent roles and harnesses. |
 | `agents/<role>/` | One directory per agent role: its prompt template and receipt schema. `agents/clarify.schema.json` is the clarify receipt the Architect and Solo share. |
 | `bin/` | `bulletfarm`, the operator CLI: dispatches `bulletfarm <verb>` to `commands/<verb>/run.sh` (see `docs/cli.md`). |
@@ -358,6 +358,16 @@ scratch city before building on it):
   `GC_*` and `BEADS_*` passed. What a gate needs from its installer's
   environment (e.g. `BULLETFARM_CC_BIN`) goes into the installed gate script.
 - bd refuses to close an issue that has an open blocker.
+- A city names its pack by path in `pack.toml`. When that path is gone gc
+  loads nothing of the city: no `gc bulletfarm` verb, no `gc bd`. What must
+  work then runs through the installed `bulletfarm` CLI.
+- gc keeps a symbolic link in that path as written. A running city reloads
+  when `pack.toml` changes, but not when the link moves: `gc reload CITY`
+  does that. Scripts that outlive a command (gates) name the pack by
+  `bf_installed_path` (`lib/common.sh`), never by its versioned directory.
+- `[orders] skip` in `city.toml` tolerates an order that does not exist;
+  `[[orders.overrides]]` for one is an error.
+- `gc init` refuses a directory it initialized before.
 - A step's control starts another attempt after any check that did not
   pass, until `gc.max_attempts`, whatever the failure class. A gate stops a
   step for a person through `lib/gate-halt.rb`: it marks the attempt halted
@@ -375,7 +385,7 @@ Shell targets bash 3.2 (macOS `/bin/bash`): no `declare -A`, `mapfile`,
 ```bash
 tests/run.sh                         # every contract test, under /bin/bash
 tests/run.sh lib                     # one area
-city/create.sh --city /tmp/c --rig-name demo --rig-path ~/src/demo [--harness codex]
+city/create.sh --allow-temporary --city /tmp/c --rig-name demo --rig-path ~/src/demo [--harness codex]
 city/create.sh --render-only ...     # config files only, no stores
 gc config show --validate --city /tmp/c
 gc --city /tmp/c bulletfarm preflight   # exit 0 ready, 1 a check failed, 2 cannot run

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -64,6 +65,8 @@ type Exec struct {
 	// CityDir is passed as --city so results do not depend on the working
 	// directory of the control center.
 	CityDir string
+	// Env is added to this process's environment.
+	Env []string
 	// Timeout bounds one invocation. Zero means 30 seconds.
 	Timeout time.Duration
 	// Logger, when set, records every invocation at debug level with its
@@ -106,6 +109,9 @@ func (e Exec) Run(ctx context.Context, args ...string) ([]byte, error) {
 		full = append([]string{"--city", e.CityDir}, args...)
 	}
 	cmd := exec.CommandContext(ctx, bin, full...)
+	if len(e.Env) > 0 {
+		cmd.Env = append(os.Environ(), e.Env...)
+	}
 	if e.CityDir != "" {
 		cmd.Dir = e.CityDir
 	}

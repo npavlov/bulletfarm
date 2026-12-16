@@ -9,9 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -127,7 +125,7 @@ func readCodex(ctx context.Context, src io.Reader, s session, claims []assignmen
 			return nil, fmt.Errorf("read Codex rollout line %d: %w", line, err)
 		}
 		record.Effort = effort
-		record.Role = strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")
+		record.Role = s.role()
 		attribute(&record, claims)
 		*records = append(*records, record)
 		if atEnd {

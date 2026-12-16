@@ -54,10 +54,18 @@ const witnessRuns = `witness(run) AS (
 	UNION SELECT run_id FROM token_usage WHERE run_id<>'' AND (role GLOB 'review-*' OR role GLOB 'reviewer*')
 )`
 
+// CityAgentsTrack is the track of the city's own agents, such as gc's
+// maintenance agent bd.dog: they work for no run and no rig. Their role is
+// their pack-qualified name, the only roles with a dot.
+const CityAgentsTrack = "City agents"
+
+func cityAgentRole(role string) bool { return strings.Contains(role, ".") }
+
 const usageTracks = `, ` + witnessRuns + `, classified AS (
 	SELECT p.*, CASE WHEN role IN ('qa-planner','manual-qa') THEN 'Manual QA'
 		WHEN w.run IS NOT NULL OR role GLOB 'review-*' OR role GLOB 'reviewer*' THEN 'Code Review'
 		WHEN role IN ('architect','design-reviewer','backend','frontend','fullstack','implementer','integrator','security','solo','tester') OR run_id IN (SELECT id FROM runs) THEN 'Pipeline'
+		WHEN role GLOB '*.*' THEN '` + CityAgentsTrack + `'
 		ELSE 'Unattributed' END track
 	FROM priced p LEFT JOIN witness w ON w.run=p.run_id
 )`
@@ -74,6 +82,9 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 	// Role and unit groups list a session's out-of-claim responses (its
 	// session overhead) apart from the claimed work of the same key.
 	overhead := "0"
+	// Run groups list the city's own agents apart from usage whose run is not
+	// known: both have an empty key.
+	city := "0"
 	order := "tokens DESC, k, ov"
 	switch group {
 	case "day":
@@ -89,7 +100,8 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 		label = "CASE WHEN k='' THEN 'Not recorded' ELSE k END"
 	case "run":
 		key, track, order = "u.run_id", "min(u.track)", "cost DESC NULLS LAST, tokens DESC, k, ov"
-		label = `coalesce((SELECT nullif(repository,'')||' #'||change_number FROM reviews WHERE id=k AND k<>''), (SELECT nullif(title,'') FROM runs WHERE id=k), k)`
+		city = "u.run_id='' AND u.track='" + CityAgentsTrack + "'"
+		label = `CASE WHEN city THEN '` + CityAgentsTrack + `' ELSE coalesce((SELECT nullif(repository,'')||' #'||change_number FROM reviews WHERE id=k AND k<>''), (SELECT nullif(title,'') FROM runs WHERE id=k), k) END`
 	case "unit":
 		if run == "" {
 			return nil, ErrUsageGroup
@@ -130,11 +142,11 @@ func (s *Store) Usage(ctx context.Context, group string, f UsageFilter, prices [
 	if len(where) > 0 {
 		filter = " WHERE " + strings.Join(where, " AND ")
 	}
-	// key, track, label and order above are selected exclusively from fixed expressions.
+	// key, track, city, label and order above are selected exclusively from fixed expressions.
 	q := pricedUsage + usageTracks + `, grouped AS (
-		SELECT coalesce(` + key + `,'') k, ` + overhead + ` ov, ` + track + ` track, sum(u.tokens) tokens, sum(input_tokens) input,
+		SELECT coalesce(` + key + `,'') k, ` + overhead + ` ov, ` + city + ` city, ` + track + ` track, sum(u.tokens) tokens, sum(input_tokens) input,
 		sum(output_tokens) output, sum(cache_read_tokens) cache_read, sum(cache_write_tokens) cache_write,
-		` + completeCost + ` cost, count(u.id)-count(u.amount) unpriced FROM classified u` + filter + ` GROUP BY k, ov
+		` + completeCost + ` cost, count(u.id)-count(u.amount) unpriced FROM classified u` + filter + ` GROUP BY k, ov, city
 	)
 	SELECT k, ` + label + `, ov, track, tokens, input, output, cache_read, cache_write, cost, unpriced FROM grouped ORDER BY ` + order
 	rows, err := s.DB.QueryContext(ctx, q, args...)

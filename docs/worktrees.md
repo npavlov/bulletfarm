@@ -27,7 +27,9 @@ after the stale sweep confirms a merged change, call
 changes (including untracked and ignored files) and whether an origin tracking
 ref contains the current tip. If anything needs saving, it leaves the checkout
 in place with a diagnostic. A successful cleanup removes the assigned worktree
-and its local branch.
+and its local branch. When the checkout itself is gone, cleanup forgets git's
+record of it and removes the branch if an origin tracking ref contains its tip;
+otherwise it keeps the branch, says so and returns 3.
 
 To bring in the latest changes from origin, call
 `bf_worktree_update CITY RIG_NAME RIG BASE RUN DEFAULT_BRANCH STEP_BEAD FLOW`

@@ -176,6 +176,9 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		func(in rigName) (string, any) { return "/api/v1/rigs/" + url.PathEscape(in.Name), nil })
 	bind(server, api, "get_readiness", "Read the last doctor and preflight checks (each with name, ok, detail and suggested fix, and when it was taken) and whether a run of them is in progress. Runs nothing.", "GET", noArgs("/api/v1/readiness"))
 	bind(server, api, "run_readiness_checks", "Start bulletfarm doctor and gc bulletfarm preflight for the city and rig. Returns at once; preflight can take tens of seconds, so poll get_readiness until running is false. Joins a run already in progress.", "POST", noArgs("/api/v1/readiness"))
+	bind(server, api, "get_city_pack", "Read which Bullet Farm pack the city names (packState current, pinned to one version, missing or none), the installed version and the runs in flight. After an upgrade of Bullet Farm, pinned or missing means upgrade_city is needed.", "GET", noArgs("/api/v1/city/pack"))
+	bind(server, api, "upgrade_city", "Move the city to the installed Bullet Farm pack: point the city and its runs' gate scripts at it, reload a running city and run preflight. Refused while a run is in flight; force moves it anyway, and those runs' agents restart and lose the attempt they are on. Can take minutes.", "POST",
+		func(in apigen.CityUpgradeRequest) (string, any) { return "/api/v1/city/pack", in })
 	bind(server, api, "retry_gate", "Re-run a pending gate verification on the same agent attempt.", "POST", func(in gateRequest) (string, any) { return gateRoute(in.ID, in.Gate, "retry"), nil })
 	bind(server, api, "skip_gate", "Record an operator skip for a pending gate with a reason.", "POST", func(in skipGateRequest) (string, any) {
 		return gateRoute(in.ID, in.Gate, "skip"), apigen.SkipGateJSONRequestBody{Reason: in.Reason}
