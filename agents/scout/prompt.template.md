@@ -64,6 +64,19 @@ script, or the runtime's status command), and a short `verifies` naming the
 behavior it checks. Take both from the project's CI or scripts, never invent
 them. Its evidence key is `final_checks.NAME`. Leave `advisory` out; a
 person decides whether a check may be skipped.
+
+When the project serves a user interface or an HTTP API, propose its local
+build too: AI Manual QA and the operator's local build do not work without it.
+Follow "Run an isolated local build" in the profile document. It needs a
+`start` that listens on `$BF_ENV_HOST` and `$BF_ENV_PORT` and keeps its data in
+`$BF_ENV_DATA`, through options or variables the project already has, with what
+it must build first; a `stop`; and an `[environment]` table with `health` and
+`url`. Health runs right after start, so let it retry for up to 30 seconds. A
+server that stays in the foreground is ended with its start command, so
+`stop = "true"` is enough for it. The evidence key is `environment.health`.
+When the project cannot take its port or data location from outside, leave the
+table out and say so in the summary.
+
 The verification report records a final check whose prerequisites do not
 hold on this host as `unavailable`; mention it in your summary. Preserve
 the project files and the previously confirmed profile. A person decides

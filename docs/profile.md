@@ -407,5 +407,10 @@ expanded `BF_ENV_URL`. Start uses the assigned address and stores its
 mutable files or isolated database under the assigned data directory.
 Health exits zero when the build is ready. Stop releases resources
 belonging to this instance. Setup verifies these commands with a scratch
-port and data directory. Leave out the environment table for rigs
-without a local preview.
+port and data directory. A start command that stays in the foreground is
+ended with its processes after `stop`, so `stop = "true"` is enough for it.
+Health first runs right after start: let it retry, for example with
+`curl --retry 30 --retry-delay 1 --retry-connrefused`. The build has 30 seconds
+to become healthy, with everything the start command does first. The scout
+proposes this table for a project that serves a user interface or an API. Leave
+it out for rigs without a local preview; AI Manual QA then refuses to start.
