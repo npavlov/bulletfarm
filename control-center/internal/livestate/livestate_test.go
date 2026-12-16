@@ -274,17 +274,18 @@ func TestSkippedDependentIsVisibleInRunDetail(t *testing.T) {
 func TestOnlyLatestCompletedIterationCanReceiveGateActions(t *testing.T) {
 	root := "workflow"
 	steps := []runBead{
-		{ID: "logical", Status: "open", Meta: beadFields{"gc.kind": "ralph", "gc.check_mode": "exec"}},
+		{ID: "logical", Status: "open", Meta: beadFields{"gc.kind": "ralph", "gc.check_mode": "exec", "gc.max_attempts": "2"}},
 		{ID: "previous", Status: "closed", Meta: beadFields{"gc.logical_bead_id": "logical", "gc.step_id": "solo", "gc.attempt": "1"}},
 		{ID: "current", Status: "open", Meta: beadFields{"gc.logical_bead_id": "logical", "gc.step_id": "solo", "gc.attempt": "2"}},
 	}
 	gates := make(map[string]apigen.RunGate)
-	addPendingGateControls(root, "", steps, gates)
+	refused := map[string]string{"previous": "1", "current": "1"}
+	placeOpenGates(openGates(root, "", steps), refused, true, gates)
 	if len(gates) != 0 {
 		t.Fatalf("stale operator action exposed: %+v", gates)
 	}
 	steps[2].Status = "closed"
-	addPendingGateControls(root, "", steps, gates)
+	placeOpenGates(openGates(root, "", steps), refused, true, gates)
 	if len(gates) != 1 || gates["workflow/solo/2"].ControlId != "current" {
 		t.Fatalf("missing current gate: %+v", gates)
 	}

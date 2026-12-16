@@ -87,6 +87,16 @@ t_status 'show a passed review' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/ci
 t_contains 'finished header' 'demo-rv  example/widgets #8  [Finished]' "$T_OUT"
 t_contains 'verdict word' 'Code Review: review-widgets  Approved' "$T_OUT"
 
+# A failed one, as the control center derives it from the ended workflow.
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-rf","title":"example/widgets #9","status":"in_progress","kind":"review","source":"https://example.test/pull/9"},"mode":"report","units":[],"nextAction":{"state":"blocked","currentStep":"Code Review Fail","waitingFor":"Nothing; the review failed. Triage is blocked: no confirmed profile","advanceBy":"Operator: fix the cause, then request the review again"},"review":{"orderName":"review-widgets","headSha":"abc","lanes":[],"findings":[],"failureReason":"Triage is blocked: no confirmed profile"}}'
+FAKE
+t_status 'show a failed review' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-rf
+t_contains 'failed header' 'demo-rf  example/widgets #9  [Failed]' "$T_OUT"
+t_contains 'why it failed' 'Failure: Triage is blocked: no confirmed profile' "$T_OUT"
+t_not_contains 'a review has no design approval' 'Design approval' "$T_OUT"
+
 # What the final gate verified: each command with its result, what a final
 # check verifies, why one was skipped and what was left to Manual QA.
 cat > "$BULLETFARM_CC_BIN" <<'FAKE'

@@ -406,6 +406,11 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
       // The run detail does not know whether the abort kept any worktree, so it promises none.
       return auto("Nothing; the run was aborted", "Aborted. No agent works on it any more.");
     case "failed":
+      if (run.kind === "review") {
+        const reason = detail?.review?.failureReason;
+        return { ...auto("You: fix the cause, then request the review again",
+          reason ? `The review failed. ${reason}` : "The review failed before it recorded a result."), tone: "bad", title: "Failed" };
+      }
       return auto("You: inspect the evidence and start another run", "The run failed. Its recorded evidence can be inspected.");
     case "cancelled":
       return auto("Nothing; the run was cancelled", "Cancelled.");

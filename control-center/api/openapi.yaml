@@ -2861,6 +2861,7 @@ components:
         changeUrl: { type: string }
         headSha: { type: string }
         verdict: { type: string }
+        failureReason: { type: string, description: "Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed." }
         posted: { type: boolean, x-go-type-skip-optional-pointer: false }
         lanes: { type: array, items: { type: string } }
         findings: { type: array, items: { $ref: "#/components/schemas/ReviewFinding" } }

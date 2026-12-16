@@ -152,7 +152,9 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   const phase: RunPhase | undefined = detail ? runPhase(detail.run, detail) : undefined;
   const state = phase ? phaseWord(phase) : undefined;
   const next = detail ? nextStep(detail.run, detail, askerWord(questions.data)) : undefined;
-  const open = detail ? detail.run.status !== "closed" && phase !== "aborted" : false;
+  // A Code Review is over with its workflow; its bead stays open until the automation's next sweep.
+  const ended = phase === "aborted" || (kind === "review" && Boolean(state?.finished));
+  const open = detail ? detail.run.status !== "closed" && !ended : false;
   const qaFailed = kind === "qa" && Boolean(detail?.qa?.criteria?.some(c => c.result === "fail"));
 
   function copyId() {

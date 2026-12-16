@@ -2281,6 +2281,8 @@ export interface components {
             changeUrl?: string;
             headSha: string;
             verdict?: string;
+            /** @description Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed. */
+            failureReason?: string;
             posted?: boolean;
             lanes: string[];
             findings: components["schemas"]["ReviewFinding"][];

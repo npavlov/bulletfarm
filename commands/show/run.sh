@@ -22,7 +22,7 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
   jq -r -L "$dir/../../lib" 'include "panel-words";
     "\(.run.id)  \(.run.title)  [\(rw_phase(.run; .) | rw_word)]",
     (if .flow then "Flow: \(.flow | rw_flow_word)" else empty end),
-    (if .mode and .flow != "direct" then "Design approval: \(.mode | rw_mode_word)" else empty end),
+    (if .mode and .flow == "full" then "Design approval: \(.mode | rw_mode_word)" else empty end),
     (if (.stages // []) | length > 0 then "Stages: " + ([.stages[] | .label + " " +
       ({done: "✓", current: "▶ now", waiting: "◆ you", blocked: "✗ blocked", failed: "✗ failed", pending: "·", skipped: "– skipped"}[.state] // .state) +
       (if .detail then " (\(.detail))" else "" end)] | join(" › ")) else empty end),
@@ -42,6 +42,7 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
     (if .review.orderName then "Code Review: \(.review.orderName)  \(if .review.verdict then (.review.verdict | rw_verdict_word) else (rw_phase(.run; .) | rw_word) end)",
       "Target: \(.review.changeUrl // .run.source)", "Reviewed revision: \(.review.headSha)",
       "Review lanes: \(.review.lanes | join(", "))",
+      (.review.failureReason // empty | "Failure: \(.)"),
       (if .review.posted != null then "Posted: \(.review.posted)" else empty end),
       (.review.findings[]? | "Finding  \(.severity)/\(.confidence)  \(.path):\(.line)  \(.claim)\n  Evidence: \(.evidence)\n  Suggested fix: \(.suggestedFix)") else empty end),
     (.verification // empty | "Verification on \(.head[0:12]):",

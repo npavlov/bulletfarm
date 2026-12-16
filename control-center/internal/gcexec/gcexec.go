@@ -58,6 +58,15 @@ func CleanStderr(stderr string) string {
 	return strings.TrimSpace(storeNotice.ReplaceAllString(stderr, ""))
 }
 
+// CleanOutput drops gc's store notices from output a gate recorded: every gc
+// command the gate ran prints one, and none says anything about the check.
+func CleanOutput(output string) string {
+	if !storeNotice.MatchString(output) {
+		return output
+	}
+	return strings.TrimSpace(storeNotice.ReplaceAllString(output, ""))
+}
+
 type Exec struct {
 	// Binary is the gc executable; "gc" resolves through PATH.
 	Binary string

@@ -38,6 +38,7 @@ func TestReviewTaskBeadOpensWhenGCSaysItIsNotAConvoy(t *testing.T) {
 			}
 			f.Set(list+"--metadata-field bf.run_id=demo-9f5", "[]")
 			f.Set(list+"--metadata-field gc.root_bead_id=review-workflow", "[]")
+			f.Set(strings.TrimSuffix(list, "bd list --all --include-ephemeral --include-gates --limit 0 --json ")+endedReviewsQuery, "[]")
 			for _, read := range []func(*Client, context.Context, string) (apigen.RunDetail, error){(*Client).GetRun, (*Client).GetRunProgress} {
 				detail, err := read(&Client{Runner: f, Rig: tt.rig}, context.Background(), "demo-9f5")
 				if err != nil {
@@ -65,9 +66,14 @@ func listFake(convoys, shown []string, show, reviews, failed string) *gcexec.Fak
 	f.Set("--rig app bd show --include-dependents --json "+strings.Join(ids, " "), show)
 	f.Set("--rig app bd list --all --include-ephemeral --status closed --metadata-field gc.outcome=fail --brief --limit 0 --json", firstNonempty(failed, "[]"))
 	f.Set("--rig app "+pendingChecksQuery, "[]")
+	f.Set("--rig app "+endedReviewsQuery, "[]")
 	f.Set("--rig app "+undatedUnitsQuery, "[]")
 	return f
 }
+
+// endedReviewsQuery reads the closed review workflows, read only when an open
+// review records no outcome; its intakes have no creation time here.
+const endedReviewsQuery = "bd list --all --include-ephemeral --status closed --has-metadata-key gc.var.review_bead --brief --skip-labels --limit 0 --json"
 
 // undatedUnitsQuery reads the listed runs' unit records, for their stages,
 // when a listed run has no creation time to bound the query.

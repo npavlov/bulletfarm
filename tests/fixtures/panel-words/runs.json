@@ -461,5 +461,105 @@
   },
   "state": "Aborted",
   "waitingFor": "Nobody: finished"
+ },
+ {
+  "name": "a gate still checking the design",
+  "run": {
+   "id": "s",
+   "title": "s",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "active",
+    "currentStep": "Planning",
+    "waitingFor": "The plan gate to check attempt 1",
+    "advanceBy": "The plan gate"
+   },
+   "phase": "planning"
+  },
+  "state": "Planning",
+  "waitingFor": "The plan gate"
+ },
+ {
+  "name": "a gate that refused the last attempt",
+  "run": {
+   "id": "t",
+   "title": "t",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "waiting",
+    "currentStep": "Gate decision",
+    "waitingFor": "Operator decision on the plan gate, which stopped at attempt 3",
+    "advanceBy": "Operator: retry or skip the gate; Gas City owns the next transition",
+    "pendingGate": {
+     "id": "t-3-gate",
+     "step": "plan",
+     "attempt": 3,
+     "status": "closed",
+     "outcome": "fail",
+     "controlId": "t-3"
+    }
+   },
+   "phase": "planning"
+  },
+  "state": "Gate decision",
+  "waitingFor": "You: gate decision"
+ },
+ {
+  "name": "a review that passed and no sweep closed",
+  "run": {
+   "id": "u",
+   "title": "u",
+   "status": "in_progress",
+   "kind": "review",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "completed",
+    "currentStep": "Code Review Pass",
+    "waitingFor": "Nothing; the review result is recorded",
+    "advanceBy": "Operator can inspect verified findings and the reviewed change"
+   }
+  },
+  "state": "Finished",
+  "waitingFor": "Nobody: finished"
+ },
+ {
+  "name": "a review that failed and no sweep closed",
+  "run": {
+   "id": "v",
+   "title": "v",
+   "status": "in_progress",
+   "kind": "review",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "blocked",
+    "currentStep": "Code Review Fail",
+    "waitingFor": "Nothing; the review failed. Triage is blocked: no confirmed profile",
+    "advanceBy": "Operator: fix the cause, then request the review again"
+   }
+  },
+  "state": "Failed",
+  "waitingFor": "Nobody: finished"
  }
 ]

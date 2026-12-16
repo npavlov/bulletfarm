@@ -2528,17 +2528,20 @@ type ReviewOrderSettingsMode string
 
 // ReviewRun defines model for ReviewRun.
 type ReviewRun struct {
-	ChangeNumber int             `json:"changeNumber"`
-	ChangeUrl    string          `json:"changeUrl,omitempty"`
-	Findings     []ReviewFinding `json:"findings"`
-	Forge        ReviewRunForge  `json:"forge"`
-	HeadSha      string          `json:"headSha"`
-	Host         string          `json:"host,omitempty"`
-	Lanes        []string        `json:"lanes"`
-	OrderName    string          `json:"orderName"`
-	Posted       *bool           `json:"posted,omitempty"`
-	Repository   string          `json:"repository"`
-	Verdict      string          `json:"verdict,omitempty"`
+	ChangeNumber int    `json:"changeNumber"`
+	ChangeUrl    string `json:"changeUrl,omitempty"`
+
+	// FailureReason Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed.
+	FailureReason string          `json:"failureReason,omitempty"`
+	Findings      []ReviewFinding `json:"findings"`
+	Forge         ReviewRunForge  `json:"forge"`
+	HeadSha       string          `json:"headSha"`
+	Host          string          `json:"host,omitempty"`
+	Lanes         []string        `json:"lanes"`
+	OrderName     string          `json:"orderName"`
+	Posted        *bool           `json:"posted,omitempty"`
+	Repository    string          `json:"repository"`
+	Verdict       string          `json:"verdict,omitempty"`
 }
 
 // ReviewRunForge defines model for ReviewRun.Forge.

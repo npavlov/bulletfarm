@@ -56,6 +56,7 @@ func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead,
 	next := recordedNextAction(run, root)
 	addRunFailure(&next, run, root.Meta, failure)
 	addPendingGate(&next, run, root.Meta, firstPendingGate(detail.Gates))
+	addUnsettledGate(&next, run, firstUnsettledGate(detail.Gates))
 	if run.Status != "closed" && next.State == "active" {
 		setActiveOrDependencyAction(&next, related)
 	}
@@ -95,8 +96,8 @@ func firstPendingGate(gates []apigen.RunGate) *apigen.RunGate {
 
 // addPendingGate reports a gate that stopped for the operator's decision:
 // the run waits for the operator to retry or skip it. The runs list and the
-// run detail both call it, with the gate addPendingGateControls found in the
-// same recorded workflow steps. A run that already stopped keeps its state;
+// run detail both call it, with the gate placeOpenGates found in the
+// same recorded facts. A run that already stopped keeps its state;
 // a blocked unit's advice then names the gate, since retrying or skipping it
 // is what can still continue the workflow.
 func addPendingGate(next *apigen.RunNextAction, run apigen.Run, meta beadFields, gate *apigen.RunGate) {
@@ -115,6 +116,18 @@ func addPendingGate(next *apigen.RunNextAction, run apigen.Run, meta beadFields,
 	next.WaitingFor = fmt.Sprintf("Operator decision on the %s, which stopped at attempt %d", gateName(gate), gate.Attempt)
 	next.AdvanceBy = "Operator: retry or skip the gate; Gas City owns the next transition"
 	next.Holder = ""
+}
+
+// addUnsettledGate names the gate that has still to check a finished attempt
+// when nothing else is recorded about what the run waits for: a project's full
+// checks can take many minutes, with no agent session at work. An assignment a
+// session holds, or a unit dependency, replaces it (setActiveOrDependencyAction).
+func addUnsettledGate(next *apigen.RunNextAction, run apigen.Run, gate *apigen.RunGate) {
+	if gate == nil || run.Kind != "feature" || next.State != "active" || next.WaitingFor != baseWaitingFor {
+		return
+	}
+	next.WaitingFor = fmt.Sprintf("The %s to check attempt %d", gateName(gate), gate.Attempt)
+	next.AdvanceBy = "The " + gateName(gate)
 }
 
 // gateName is "test gate for unit api", or "integrate gate".
@@ -241,14 +254,20 @@ func setReviewNextAction(next *apigen.RunNextAction, meta beadFields) {
 			next.State = "completed"
 			next.WaitingFor = "Nothing; the review result is recorded"
 			next.AdvanceBy = "Operator can inspect verified findings and the reviewed change"
-		} else if outcome == "cancel" {
+		} else if outcome == "cancel" || outcome == "canceled" {
 			next.State = "blocked"
 			next.WaitingFor = "Nothing; review cancellation is recorded"
 			next.AdvanceBy = "Operator can explicitly dispatch another review"
 		} else {
 			next.State = "blocked"
-			next.WaitingFor = "Resolution of the recorded review failure"
-			next.AdvanceBy = "Operator can retry the one-off review or re-enable its order"
+			next.WaitingFor = "Nothing; the review failed. The run's gates show what stopped it"
+			if reason := meta["bf.review_failure"]; reason != "" {
+				next.WaitingFor = "Nothing; the review failed. " + reason
+			}
+			next.AdvanceBy = "Operator: fix the cause, then request the review again"
+		}
+		if finished := meta["bf.review_finished_at"]; finished != "" {
+			next.LastTransitionAt = finished
 		}
 		return
 	}
