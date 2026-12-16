@@ -160,7 +160,7 @@ if msg="$(bf_check_providers "$CITY_DIR/providers.toml" 2>&1)"; then
   pass tiers "providers.toml maps $BF_TIERS for $BF_HARNESSES"
 else
   fail tiers "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')" \
-    "map every tier ($BF_TIERS) to a model and an effort for each harness in $CITY_DIR/providers.toml, as the pack's city/providers.toml does"
+    "set it in $CITY_DIR/providers.toml as $PACK_DIR/city/providers.toml does"
 fi
 if msg="$(bf_check_agent_tiers "$PACK_DIR" 2>&1)"; then
   pass agent-tiers "every agent names a tier"
@@ -185,6 +185,28 @@ else
     else
       fail harness-auth "Claude Code could not confirm authentication" "run claude auth status, or log in with claude auth login"
     fi
+    # auth status reads the operator's user settings, which agents do not load.
+    file="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" missing=""
+    while read -r key; do
+      [ -n "$key" ] || continue
+      case "$key" in
+        env.*) [ -n "$(_bf_provider_env "$CITY_DIR/providers.toml" claude "${key#env.}")" ] && continue ;;
+      esac
+      missing="${missing:+$missing, }$key"
+    done <<EOF
+$(bf_claude_personal_access "$file" | tr ',' '\n' | tr -d ' ')
+EOF
+    if [ -n "$missing" ]; then
+      pass agent-access "agents do not load $file, which sets $missing: if they cannot start or reach their model, put what they need in env under [providers.claude] in $CITY_DIR/providers.toml"
+    else
+      pass agent-access "agents use nothing from the operator's own Claude Code settings"
+    fi
+    # Only Manual QA's browser scenarios need it; runs and reviews do not.
+    if command -v npx >/dev/null 2>&1; then
+      pass qa-browser "npx starts the Playwright MCP server for browser scenarios in AI Manual QA"
+    else
+      pass qa-browser "npx is not on PATH, so AI Manual QA reports browser scenarios as untested; install Node.js 20 or newer to run them"
+    fi
   fi
 fi
 
@@ -205,13 +227,12 @@ rm -f "$errf"
 # (city patches included), so the operator sees what every agent runs on
 # before a run spends a token.
 check_roles() {
-  local rig="" config table role harness tier model effort override missing="" claude=0 file level
+  local rig="" config table role harness tier model effort override missing=""
   [ "$RIG_OK" -eq 1 ] && rig="$BF_RIG_NAME"
   config="$("$GC" --city "$CITY_DIR" config show --json 2>/dev/null)" || config=""
   table="$(bf_role_table "$PACK_DIR" "$CITY_DIR" "$rig" "$config")"
   while IFS="$(printf '\t')" read -r role harness tier model effort override; do
     [ -n "$role" ] || continue
-    [ "$harness" = claude ] && claude=1
     if [ -z "$model" ] || ! bf_effort_valid "$effort"; then
       missing="${missing:+$missing, }$role"
     fi
@@ -227,16 +248,6 @@ EOF
   if [ -n "$missing" ]; then
     fail effort "no model or no effort ($BF_EFFORTS) for: $missing" "map every tier to a model and an effort in $CITY_DIR/providers.toml"
     return
-  fi
-  # A settings env applies inside Claude Code and beats --effort.
-  if [ "$claude" -eq 1 ]; then
-    file="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
-    level="$(bf_claude_effort_env "$file")"
-    if [ -n "$level" ]; then
-      fail effort "$file sets env.CLAUDE_CODE_EFFORT_LEVEL=$level, which Claude Code applies over --effort, so every Claude Code agent would run at $level" \
-        "remove env.CLAUDE_CODE_EFFORT_LEVEL from $file"
-      return
-    fi
   fi
   # One summary for readers without the role lines (--json, the panel).
   pass effort "every role starts with an explicit model and effort, not the operator's settings: $(printf '%s\n' "$table" \

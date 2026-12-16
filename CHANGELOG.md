@@ -44,6 +44,11 @@ agents that run on your own machine under [Gas City](https://github.com/gastownh
 - **Upgrades keep cities working.** A city follows the installed version;
   `bulletfarm upgrade-city` moves an older one, checks it and refuses while a
   run is in flight. An idle city spends no tokens.
+- **Agents get nothing of yours.** They start without your own Claude Code
+  settings, hooks, plugins, skills, memory, MCP servers and account connectors
+  (mail, calendar, notes): only with the project's rules and the tools of their
+  role. A login or proxy kept in your own settings goes into the city's
+  `providers.toml`; `preflight` says when that may be needed.
 - **The same actions everywhere.** The `bulletfarm` command, the panel and an
   MCP server offer the same operator actions; the terminal is local only.
 
@@ -56,8 +61,8 @@ agents that run on your own machine under [Gas City](https://github.com/gastownh
 - Claude Code, logged in. Runs use your own subscription or API account and
   spend its tokens.
 - `gh` or `glab`, logged in for your repository's forge.
-- For browser scenarios in AI Manual QA: the Playwright MCP server, configured
-  in Claude Code. Without it those scenarios are reported as untested.
+- For browser scenarios in AI Manual QA: Node.js 20 or newer and Google Chrome.
+  Without them those scenarios are reported as untested.
 
 `bulletfarm doctor` checks the tools and logins on a machine.
 

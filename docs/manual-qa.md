@@ -77,6 +77,12 @@ response samples are not retained in the trace.
 
 ### Browser scenarios with Playwright MCP
 
+Only the Manual QA role has a browser: the `browser` option in the city's
+`providers.toml` starts a pinned Playwright MCP server with `npx`, so the host
+needs Node.js 20 or newer and Google Chrome. The browser runs headless with a
+profile that is gone after the session. Your own Playwright configuration is
+not used. With Codex, Manual QA has no browser yet.
+
 Browser scenarios require actual Playwright MCP browser tools against the
 assigned preview URL. Navigate only to that loopback origin, inspect browser
 snapshots, perform the planned action and capture a screenshot when it adds

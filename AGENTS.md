@@ -110,6 +110,13 @@ A file that fits none of these needs a new row here in the same change.
   effort: strong high, standard high, cheap medium. Fable runs only the
   Architect and the Design reviewer; all of Code Review (lanes and the final
   reviewer) runs on Opus at most.
+- **Agents get nothing of the operator's own.** A Claude Code agent starts with
+  the rig's rules and what its role names, never with the operator's settings,
+  hooks, plugins, skills, memory, MCP servers or account connectors: agents run
+  unattended and read untrusted text. `city/providers.toml` sets this and
+  `preflight` refuses a city without it. A tool a role needs (the browser of
+  Manual QA) is an option there that the role's `agent.toml` names. The
+  operator's own terminal keeps the operator's setup.
 - **Strong plans, standard implements.** The architect runs on the strong tier. It
   writes the system design and assigns each full-flow unit to a fixed specialist:
   Backend, Frontend, Fullstack or Security. Assign Security when the unit

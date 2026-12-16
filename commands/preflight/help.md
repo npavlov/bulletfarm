@@ -6,8 +6,9 @@ that names one version's own directory passes with a warning, and fails
 doctor; upgrade-city fixes both); the tier table (a model and a reasoning effort
 per tier) and every agent's tier; the default harness CLI and Claude Code
 authentication; the rig binding; the model and effort each role starts with
-(one "role" line per role, then the effort check, which also fails when your
-Claude Code user settings set env.CLAUDE_CODE_EFFORT_LEVEL); both bead stores
+(one "role" line per role, then the effort check); that Claude Code agents
+start without your own settings, plugins, MCP servers and account connectors
+(part of the tiers check); both bead stores
 (durability pin and a read); the rig's project profile is confirmed, and the
 target branch carries it (profile-branch, which fetches that branch), since
 dispatch refuses a run otherwise; the worktree base is writable; the forge CLI (gh or glab) is logged in for the
@@ -16,6 +17,10 @@ rig's remote.
 Two lines appear only when they apply, and do not fail preflight:
 city-location, for a city under a temporary directory, and idle-cost, when
 gc's order mol-dog-stale-db is on and starts a model session every four hours.
+
+For Claude Code, agent-access names a login, provider or proxy kept in your own
+settings, which agents do not load, and qa-browser says whether AI Manual QA can
+run browser scenarios. Neither fails preflight.
 
 Each FAIL line says what is wrong, then, after "; ", how to fix it.
 

@@ -129,10 +129,8 @@ option_defaults = { effort = "medium" }
 `gc bulletfarm preflight` prints one `role` line per role with the harness,
 tier, model and effort a new session starts with, resolved through
 `gc config show --json` so city patches count (`--json`: a `roles` array).
-Its `effort` check fails when a role resolves no model or effort, or when the
-operator's Claude Code user settings (`$CLAUDE_CONFIG_DIR` or `~/.claude`,
-`settings.json`) set `env.CLAUDE_CODE_EFFORT_LEVEL`: Claude Code applies a
-settings env inside the process, over `--effort` and over the provider's pin.
+Its `effort` check fails when a role resolves no model or effort. The operator's
+user settings cannot change it: agents do not load them (see "Isolation").
 `lib/tiers.sh` refuses a tier without exactly one valid effort, a built-in
 effort option left in place, an override declared before the model option or
 given a default, a missing level, an `effort` in a provider's
@@ -206,6 +204,44 @@ recorded effort (`docs/guzzoline.md`, "Reasoning effort").
 Sessions already running keep their effort; new sessions start with the
 configured one. A `[[patches.agent]]` block in the included
 `providers.toml` applies like one in `city.toml`.
+
+## Isolation from the operator's own setup
+
+Status: accepted 2026-12-16 (bf-1rk.3.29). Until then an agent loaded whatever
+the operator had configured in Claude Code. In live runs that was 215 MCP tools,
+among them account connectors that read and send mail, in unattended sessions
+that read untrusted changes; hooks and notes of earlier sessions as well.
+
+`[providers.claude]` therefore has:
+
+```toml
+env = { CLAUDE_CODE_EFFORT_LEVEL = "", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1" }
+args_append = ["--setting-sources", "project", "--strict-mcp-config"]
+```
+
+- `--setting-sources project`: no user or local settings, and with them no user
+  hooks, plugins, skills, `CLAUDE.md` or settings `env`. gc's own hooks still
+  work, because gc passes them with `--settings`.
+- `--strict-mcp-config`: no MCP servers but those the role's option adds, and no
+  account connectors. The rig's `.mcp.json` is not loaded either.
+- The memory variable: Claude Code's notes of one session do not reach another.
+
+A role's tool is an option, like its effort. `browser = "playwright"` in
+`agents/manual-qa/agent.toml` renders `--mcp-config` with a pinned server.
+
+Measured with Claude Code 2.1.340, Sonnet, an empty directory, one operator's
+setup: 38.9k tokens of context before the first answer without the flags, 19.5k
+with them; 215 MCP tools without, none with. `tests/pipeline/agent_launch_test.sh`
+checks what gc really launches.
+
+What this does not do: agents still run as the operator's user, with their files
+and command-line logins. Claude Code's own login keeps working. A login helper,
+provider or proxy that lives in `~/.claude/settings.json` does not reach agents:
+put the variables in `env` above. Codex still reads `~/.codex/config.toml`.
+
+**Adopting it in an existing city.** `preflight` fails the `tiers` check until
+`<city>/providers.toml` has the two lines above. For browser scenarios copy the
+`browser` option from `city/providers.toml` too.
 
 ## Claude tier mapping
 

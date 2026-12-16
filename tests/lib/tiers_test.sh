@@ -157,20 +157,45 @@ sed 's/^option_defaults = { permission_mode = "unrestricted" }/option_defaults =
 t_status "an effort in option_defaults" 1 bf_check_providers "$S/deadeffort.toml"
 t_contains "explains it is ignored" "option_defaults.effort ('low') is ignored by gc" "$T_OUT"
 
-grep -v '^env = { CLAUDE_CODE_EFFORT_LEVEL = "" }$' "$P" > "$S/nopin.toml"
+grep -v '^env = { CLAUDE_CODE_EFFORT_LEVEL = "", ' "$P" > "$S/nopin.toml"
 t_status "Claude Code's effort variable not pinned" 1 bf_check_providers "$S/nopin.toml"
 t_contains "names the variable" 'must pin env CLAUDE_CODE_EFFORT_LEVEL = ""' "$T_OUT"
-sed 's/^env = { CLAUDE_CODE_EFFORT_LEVEL = "" }$/[providers.claude.env]\nCLAUDE_CODE_EFFORT_LEVEL = ""\n[providers.claude]/' "$P" > "$S/pintable.toml"
+sed 's/^env = { CLAUDE_CODE_EFFORT_LEVEL = "", .*/[providers.claude.env]\nCLAUDE_CODE_EFFORT_LEVEL = ""\n[providers.claude]/' "$P" > "$S/pintable.toml"
 t_eq "the pin is read from an env table too" "set:" "$(_bf_provider_env "$S/pintable.toml" claude CLAUDE_CODE_EFFORT_LEVEL)"
-sed 's/^env = { CLAUDE_CODE_EFFORT_LEVEL = "" }$/env = { CLAUDE_CODE_EFFORT_LEVEL = "max" }/' "$P" > "$S/pinmax.toml"
+sed 's/^env = { CLAUDE_CODE_EFFORT_LEVEL = "", /env = { CLAUDE_CODE_EFFORT_LEVEL = "max", /' "$P" > "$S/pinmax.toml"
 t_status "Claude Code's effort variable set" 1 bf_check_providers "$S/pinmax.toml"
 
-# The operator's Claude Code settings: only a non-empty env value matters.
-printf '{"effortLevel":"xhigh","env":{"CLAUDE_CODE_EFFORT_LEVEL":"max"}}\n' > "$S/settings.json"
-t_eq "a settings env level is found" max "$(bf_claude_effort_env "$S/settings.json")"
-printf '{"effortLevel":"xhigh","env":{"OTHER":"1"}}\n' > "$S/settings.json"
-t_eq "effortLevel alone does not override --effort" "" "$(bf_claude_effort_env "$S/settings.json")"
-t_eq "no settings file" "" "$(bf_claude_effort_env "$S/absent.json")"
+# Claude Code agents start without anything of the operator's own.
+grep -v '^args_append = ' "$P" > "$S/noargs.toml"
+t_status "agents that load the operator's setup" 1 bf_check_providers "$S/noargs.toml"
+t_contains "names the settings flag" 'args_append must hold "--setting-sources", "project"' "$T_OUT"
+t_contains "names the connector flag" 'args_append must hold "--strict-mcp-config"' "$T_OUT"
+sed 's/^args_append = .*/args_append = ["--setting-sources", "user,project", "--strict-mcp-config"]/' "$P" > "$S/usersource.toml"
+t_status "the user's settings source among others" 1 bf_check_providers "$S/usersource.toml"
+sed 's/^args_append = .*/args_append = ["--setting-sources", "project"]/' "$P" > "$S/connectors.toml"
+t_status "the operator's MCP servers" 1 bf_check_providers "$S/connectors.toml"
+t_not_contains "reports only what is missing" '--setting-sources' "$T_OUT"
+sed 's/, CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1"//' "$P" > "$S/memory.toml"
+t_status "memory kept between runs" 1 bf_check_providers "$S/memory.toml"
+t_contains "names the variable" 'CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1"' "$T_OUT"
+
+# Only Manual QA has a browser, and the option it names exists.
+browsers=""
+for f in "$T_ROOT"/agents/*/agent.toml; do
+  b="$(_bf_agent_option "$f" browser)"
+  [ -z "$b" ] || browsers="$browsers$(basename "$(dirname "$f")")=$b "
+done
+t_eq "the one role with a browser" "manual-qa=playwright " "$browsers"
+t_contains "the browser option offers it" playwright "$(_bf_option_choices "$P" claude browser | cut -f1)"
+t_eq "its MCP configuration is JSON with a pinned version" 1 \
+  "$(sed -n "s/.*\"--mcp-config\", '\(.*\)'\].*/\1/p" "$P" | jq '[.mcpServers.playwright.args[] | select(test("^@playwright/mcp@[0-9.]+$"))] | length')"
+
+# What the operator's settings may hold that an agent needs: names, no values.
+printf '{"apiKeyHelper":"/x","effortLevel":"max","env":{"ANTHROPIC_BASE_URL":"https://example.invalid","HTTPS_PROXY":"p","OTHER":"1"}}\n' > "$S/settings.json"
+t_eq "login, provider and proxy are named" "apiKeyHelper, env.ANTHROPIC_BASE_URL, env.HTTPS_PROXY" "$(bf_claude_personal_access "$S/settings.json")"
+printf '{"effortLevel":"max","env":{"OTHER":"1"}}\n' > "$S/settings.json"
+t_eq "other settings are not" "" "$(bf_claude_personal_access "$S/settings.json")"
+t_eq "no settings file" "" "$(bf_claude_personal_access "$S/absent.json")"
 
 # Agents: a model name, a missing tier, the [option_defaults] table form.
 mkdir -p "$S/pack/agents/a" "$S/pack/agents/b" "$S/pack/agents/c"

@@ -40,7 +40,14 @@ option_defaults = { permission_mode = "unrestricted" }
 # gc copies CLAUDE_CODE_EFFORT_LEVEL from its own environment into every
 # session, and Claude Code lets that variable beat --effort. Pinned empty here,
 # it is ignored and the tier's --effort applies.
-env = { CLAUDE_CODE_EFFORT_LEVEL = "" }
+# Auto memory is off: what one session noted must not steer another run.
+env = { CLAUDE_CODE_EFFORT_LEVEL = "", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1" }
+# An agent gets the rig's own rules and what its role names, nothing of the
+# operator's: no user settings, hooks, plugins or skills, and no MCP servers or
+# account connectors (mail, calendar, notes). Agents run unattended and read
+# untrusted text. A login, proxy or certificate kept in the operator's
+# ~/.claude/settings.json does not reach them either: put it in env above.
+args_append = ["--setting-sources", "project", "--strict-mcp-config"]
 # gc names a tier for the short title-generation call.
 title_model = "cheap"
 
@@ -88,6 +95,20 @@ choices = [
   { value = "high", label = "High", flag_args = ["--effort", "high"] },
   { value = "xhigh", label = "Extra high", flag_args = ["--effort", "xhigh"] },
   { value = "max", label = "Max", flag_args = ["--effort", "max"] },
+]
+
+# The browser a role works with; only Manual QA names it (agents/manual-qa).
+# npx fetches the pinned server on first use. It drives the host's Chrome,
+# headless, with a profile that is gone after the session, and writes outside
+# the worktree.
+[[providers.claude.options_schema]]
+key = "browser"
+label = "Browser"
+type = "select"
+default = ""
+choices = [
+  { value = "", label = "None" },
+  { value = "playwright", label = "Playwright MCP", flag_args = ["--mcp-config", '{"mcpServers":{"playwright":{"command":"npx","args":["-y","@playwright/mcp@0.0.87","--headless","--isolated","--output-dir","${TMPDIR:-/tmp}/bulletfarm-browser"]}}}'] },
 ]
 
 # --- Codex CLI -------------------------------------------------------------

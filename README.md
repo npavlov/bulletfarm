@@ -158,7 +158,7 @@ For a persistent city use `bulletfarm init`, as in the quickstart. Setup makes n
 - **Host:** macOS or Linux with Gas City (`gc`) 1.5.1 or later, Beads (`bd`) 1.3.4 or later, Dolt, tmux, Git, jq, Ruby 2.6 or later and Bash 3.2 or later. `brew install gastownhall/gascity/gascity` brings `gc`, `bd`, Dolt, tmux and jq. Dolt needs an author identity of its own: `dolt config --global --add user.name "Your Name"`, and the same for `user.email`.
 - **Forge:** an authenticated `gh` or `glab`. Gates run without your shell's environment, so they need a login stored in a file or a token in the city; see [push credentials](docs/forge.md#push-credentials).
 - **Agent harness:** Claude Code, authenticated. Runs spend your own subscription's or API account's tokens. Codex uses the same tier and provider seams and can be selected during city creation; it is not verified end to end yet.
-- **Trust:** agents run as your user with the harness's permission prompts switched off, so they can work unattended. Use Bullet Farm on repositories and specs you trust.
+- **Trust:** agents run as your user with the harness's permission prompts switched off, so they can work unattended. They do not get your own Claude Code settings, plugins, MCP servers or account connectors. Use Bullet Farm on repositories and specs you trust.
 
 ## Documentation
 

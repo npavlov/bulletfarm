@@ -16,8 +16,9 @@
 #   bf_tier_effort FILE H TIER    the effort a tier starts with on harness H
 #   bf_role_table PACK CITY RIG [CONFIG_JSON]
 #                                 the model and effort every role starts with
-#   bf_claude_effort_env FILE     the CLAUDE_CODE_EFFORT_LEVEL a Claude Code
-#                                 settings file sets in its env, if any
+#   bf_claude_personal_access FILE
+#                                 what a Claude Code settings file holds that
+#                                 an agent may need to reach its model
 #   bf_harness_command FILE NAME  the program that starts a harness by hand
 #
 # Checks print one line per problem on stderr and return 1 if there was any.
@@ -208,8 +209,40 @@ bf_check_providers() {
       bad=1
     fi
     _bf_check_efforts "$file" "$h" || bad=1
+    if [ "$h" = claude ]; then _bf_check_isolation "$file" || bad=1; fi
   done
   return $bad
+}
+
+# _bf_check_isolation FILE — Claude Code agents start without the operator's
+# own settings, hooks, plugins, skills, memory, MCP servers and account
+# connectors. They run unattended on untrusted text, so what they can reach is
+# what this file gives them.
+_bf_check_isolation() {
+  local file="$1" bad=0 words
+  words="$(_bf_flag_words "$(_bf_provider_args "$file" claude)")"
+  if [ "$(printf '%s\n' "$words" | awk 'prev == "--setting-sources" { v = $0 } { prev = $0 } END { print v }')" != project ]; then
+    bf_err "$file: [providers.claude] args_append must hold \"--setting-sources\", \"project\"; without it every agent loads the operator's own settings, hooks, plugins and skills"
+    bad=1
+  fi
+  if ! printf '%s\n' "$words" | grep -qx -- --strict-mcp-config; then
+    bf_err "$file: [providers.claude] args_append must hold \"--strict-mcp-config\"; without it every agent can use the operator's MCP servers and account connectors, such as mail"
+    bad=1
+  fi
+  if [ "$(_bf_provider_env "$file" claude CLAUDE_CODE_DISABLE_AUTO_MEMORY)" != "set:1" ]; then
+    bf_err "$file: [providers.claude] must set env CLAUDE_CODE_DISABLE_AUTO_MEMORY = \"1\"; notes of earlier sessions would otherwise steer a run"
+    bad=1
+  fi
+  return $bad
+}
+
+# _bf_provider_args FILE HARNESS — args_append of [providers.HARNESS], a
+# one-line array; empty when unset.
+_bf_provider_args() {
+  awk -v h="$2" '
+    /^[[:space:]]*\[/ { line = $0; gsub(/[[:space:]]/, "", line); inblock = (line == "[providers." h "]"); next }
+    inblock && /^[[:space:]]*args_append[[:space:]]*=/ { sub(/^[^=]*=[[:space:]]*/, ""); print; exit }
+  ' "$1"
 }
 
 # _bf_check_efforts FILE HARNESS — every tier starts with exactly one valid
@@ -390,13 +423,15 @@ bf_role_table() {
   done
 }
 
-# bf_claude_effort_env FILE — the non-empty CLAUDE_CODE_EFFORT_LEVEL that a
-# Claude Code settings file sets under "env". Claude Code applies a settings
-# env to its own process, and that variable beats --effort, so a value in the
-# operator's user settings would override the city's effort for every agent.
-bf_claude_effort_env() {
+# bf_claude_personal_access FILE — the keys of a Claude Code settings file
+# that hold a login, provider, proxy or certificate, comma separated. Agents do
+# not load the operator's user settings, so what one of these gives them must
+# be in the city's providers.toml. Names only: the values may be secrets.
+bf_claude_personal_access() {
   [ -f "$1" ] || return 0
-  jq -r '(.env // {}) | .CLAUDE_CODE_EFFORT_LEVEL // empty | strings' "$1" 2>/dev/null || true
+  jq -r '[(["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh"][] as $k | select(has($k)) | $k),
+          ((.env // {}) | keys[] | select(test("^(ANTHROPIC_|AWS_|CLAUDE_CODE_(USE_|OAUTH_|CLIENT_|SKIP_.*_AUTH)|(HTTPS?|NO)_PROXY$|NODE_EXTRA_CA_CERTS$|CLOUD_ML_REGION$)"; "i")) | "env." + .)]
+         | join(", ")' "$1" 2>/dev/null || true
 }
 
 # bf_city_harness CITY — the workspace provider selected at setup.

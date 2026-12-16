@@ -67,8 +67,7 @@ model (`token_usage.effort`): a level such as `low`, `medium`, `high`,
 `xhigh` or `max`, or empty when the transcript recorded none. The effort a
 tier or role is configured with (`docs/decisions/providers.md`, "Reasoning
 effort") is what a session is launched with; the recorded effort is what was
-actually sent, which an operator's own Claude Code settings or environment
-can still change. Spend can be grouped by effort (`group=effort`, "Not
+actually sent. Spend can be grouped by effort (`group=effort`, "Not
 recorded" for responses without one) and limited to one (`effort=<level>`,
 or `effort=unrecorded`) in the panel, `bulletfarm usage` and `get_usage`. The
 formula report splits an attempt's row by model and effort.

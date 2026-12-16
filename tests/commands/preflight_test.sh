@@ -164,13 +164,24 @@ t_status "json roles" 0 preflight_args FAKE_GC_CONFIG="$S/config.json" -- --json
 t_contains "json: a role" '{"role":"tester","harness":"claude","tier":"standard","model":"claude-opus-5-5","effort":"low","override":true}' "$T_OUT"
 t_contains "json: a tier effort" '{"role":"architect","harness":"claude","tier":"strong","model":"claude-fable-5-2","effort":"high","override":false}' "$T_OUT"
 
-# The operator's Claude Code settings: effortLevel never reaches an agent
-# (--effort wins), but an env CLAUDE_CODE_EFFORT_LEVEL would.
-printf '{"effortLevel":"max","model":"opus"}\n' > "$S/claude-config/settings.json"
-t_status "the operator's effortLevel does not matter" 0 run_preflight
-printf '{"env":{"CLAUDE_CODE_EFFORT_LEVEL":"max"}}\n' > "$S/claude-config/settings.json"
-t_status "an effort level in the operator's settings env" 1 run_preflight
-t_contains "names the file and the fix" "FAIL  effort           $S/claude-config/settings.json sets env.CLAUDE_CODE_EFFORT_LEVEL=max, which Claude Code applies over --effort" "$T_OUT"
+# Agents do not load the operator's Claude Code settings: an effort there does
+# not matter, a login or proxy there is missing for them and is named.
+printf '{"effortLevel":"max","model":"opus","env":{"CLAUDE_CODE_EFFORT_LEVEL":"max"}}\n' > "$S/claude-config/settings.json"
+t_status "the operator's effort does not matter" 0 run_preflight
+t_contains "nothing of the operator's is used" "ok    agent-access     agents use nothing from the operator's own Claude Code settings" "$T_OUT"
+printf '{"apiKeyHelper":"/x","env":{"HTTPS_PROXY":"secret-proxy"}}\n' > "$S/claude-config/settings.json"
+t_status "a login and proxy in the operator's settings" 0 run_preflight
+t_contains "are named with the place to put them" "$S/claude-config/settings.json, which sets apiKeyHelper, env.HTTPS_PROXY: if they cannot start or reach their model, put what they need in env under [providers.claude] in $S/city/providers.toml" "$T_OUT"
+t_not_contains "without their values" secret-proxy "$T_OUT"
+cp -f "$S/city/providers.toml" "$S/providers.bak"
+sed 's/^env = { /&HTTPS_PROXY = "p", /' "$S/providers.bak" > "$S/city/providers.toml"
+t_status "a proxy the city sets too" 0 run_preflight
+t_contains "is not named" "which sets apiKeyHelper: if" "$T_OUT"
+grep -v '^args_append = ' "$S/providers.bak" > "$S/city/providers.toml"
+t_status "a city whose agents load the operator's setup" 1 run_preflight
+t_contains "is not ready" "FAIL  tiers" "$T_OUT"
+t_contains "and the reason is given" "can use the operator's MCP servers and account connectors" "$T_OUT"
+cp -f "$S/providers.bak" "$S/city/providers.toml"
 cp -f "$S/city/city.toml" "$S/city.bak"
 sed 's/^provider = "claude"/provider = "codex"/' "$S/city.bak" > "$S/city/city.toml"
 t_status "a Codex-only city ignores Claude Code's settings" 0 run_preflight
