@@ -94,6 +94,14 @@ t_eq 'huge patch full length' 20006 "$(jq -r .selected.lines <<< "$T_OUT")"
 t_eq 'huge patch under the cap' yes "$(jq -j .selected.patch <<< "$T_OUT" | wc -c | awk '{ print ($1 <= 1048576) ? "yes" : "no" }')"
 t_eq 'huge patch ends at a whole line' yes "$(jq -j .selected.patch <<< "$T_OUT" | tail -c 1 | od -An -c | grep -q '\\n' && printf yes || printf no)"
 rm -f "$tree/huge.txt"
+# Rework starts again from the published head; the change under review stays the whole feature.
+git -C "$tree" stash -q -u
+cp -f "$BF_CHANGES_STATE" "$T_SCRATCH/state.saved"
+printf '[{"id":"%s","issue_type":"convoy","metadata":{"bf.rig":"demo","bf.flow":"direct","bf.start_commit":"%s","bf.implementation_base":"%s","bf.rework_generation":"1"}}]\n' \
+  "$run" "$baseline" "$(git -C "$tree" rev-parse HEAD)" > "$BF_CHANGES_STATE"
+t_status 'reworked run' 0 "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo changes "$run" --json
+t_eq 'reworked run still shows its published change' "$baseline committed.txt" "$(jq -r '"\(.baseCommit) \([.files[].path] | join(" "))"' <<< "$T_OUT")"
+cp -f "$T_SCRATCH/state.saved" "$BF_CHANGES_STATE"
 git -C "$tree" reset -q --hard "$baseline"
 git -C "$tree" clean -qfd
 t_status 'empty run is distinct' 0 "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo changes "$run" --json

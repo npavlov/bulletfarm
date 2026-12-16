@@ -152,7 +152,11 @@ begin
 
   is_feature = %w[full direct].include?(metadata['bf.flow'])
   is_qa = ID.match?(metadata['bf.qa_source'].to_s) && SHA.match?(metadata['bf.qa_head'].to_s)
-  baseline = is_feature ? metadata['bf.implementation_base'].to_s : is_qa ? metadata['bf.qa_head'].to_s : ''
+  # Rework starts the implementation again from the published head. The change
+  # a person reviews is still everything since the run's starting commit.
+  implementation = metadata['bf.implementation_base'].to_s
+  implementation = metadata['bf.start_commit'].to_s if metadata['bf.rework_generation'].to_i.positive? && SHA.match?(metadata['bf.start_commit'].to_s)
+  baseline = is_feature ? implementation : is_qa ? metadata['bf.qa_head'].to_s : ''
   response = { 'runId' => run, 'state' => 'baseline_unavailable', 'baseCommit' => '', 'worktree' => '', 'files' => [] }
   unless SHA.match?(baseline)
     puts JSON.generate(response)
