@@ -136,6 +136,11 @@ problem="$(bf_city_pack_problem "$CITY_DIR" "$PACK_DIR")"
 bf_city_pack "$CITY_DIR"
 if [ -z "$problem" ]; then
   pass city-pack "the city runs Bullet Farm ${BF_PACK_VERSION:+$BF_PACK_VERSION }from $BF_PACK_SOURCE"
+elif [ "$BF_PACK_STATE" = pinned ]; then
+  # A run works there today, so it is ready; doctor fails this.
+  pass city-pack "${problem%%
+*}; ${problem#*
+}"
 else
   fail city-pack "${problem%%
 *}" "${problem#*

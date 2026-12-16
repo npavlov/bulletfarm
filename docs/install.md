@@ -102,8 +102,10 @@ keeps: `PREFIX/libexec/bulletfarm/current`, or
 follows an upgrade without `upgrade-city`: its commands and gates at once, its
 agents when it reloads (`gc reload CITY`). A city created by an older setup
 names one version's own directory instead. It stays on that version,
-and once the directory is gone gc cannot load the city at all; `doctor` and
-`preflight` report either as `city-pack`, and `upgrade-city` repairs both.
+and once the directory is gone gc cannot load the city at all. `doctor` fails
+on either as `city-pack`, with the command to run; `preflight` fails on the
+second and warns about the first, in which runs still work. `upgrade-city`
+repairs both.
 
 `tools/install.sh` keeps earlier versions in
 `PREFIX/libexec/bulletfarm/build.*`. Delete one when no city names it

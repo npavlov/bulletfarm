@@ -36,8 +36,12 @@ begin
   rescue JSON::ParserError
     raise "preflight could not run: #{preflight_err.strip}"
   end
-  unless ready['ready'] == true
-    failing = Array(ready['checks']).reject { |c| c['ok'] }.map do |c|
+  # Whether the target branch carries the confirmed profile is asked below, of
+  # the commit a new run starts from. A resumed run keeps its own commit and
+  # the profile pinned with it.
+  failed, branch = Array(ready['checks']).reject { |c| c['ok'] }.partition { |c| c['name'] != 'profile-branch' }
+  unless ready['ready'] == true || (failed.empty? && !branch.empty?)
+    failing = failed.map do |c|
       fix = c['fix'].to_s
       "#{c['name']}: #{c['detail']}#{" (fix: #{fix})" unless fix.empty?}"
     end

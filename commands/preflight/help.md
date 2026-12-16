@@ -1,9 +1,9 @@
 Check that this machine and city are ready for a Bullet Farm run.
 
 Checks: gc and bd versions; the Bullet Farm pack the city names (city-pack:
-it fails when the pack is gone, and then nothing else can be checked, or when
-the city names one version's own directory; upgrade-city fixes both); the
-tier table (a model and a reasoning effort
+it fails when the pack is gone, and then nothing else can be checked; a city
+that names one version's own directory passes with a warning, and fails
+doctor; upgrade-city fixes both); the tier table (a model and a reasoning effort
 per tier) and every agent's tier; the default harness CLI and Claude Code
 authentication; the rig binding; the model and effort each role starts with
 (one "role" line per role, then the effort check, which also fails when your

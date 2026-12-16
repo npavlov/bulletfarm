@@ -79,6 +79,7 @@ t_status "before the upgrade: pinned to one version" 1 upgrade --check --json
 t_eq "the check names both packs" "pinned|$old|0.1.0|$stable" "$(jq -r '[.packState,.source,.version,.installed]|join("|")' <<< "$T_OUT")"
 t_status "doctor fails" 1 "$bf" --city "$city" doctor --json
 t_contains "doctor names the problem and the command" "run bulletfarm --city '$city' upgrade-city" "$(jq -r '.checks[]|select(.name=="city-pack")|.fix' <<< "$T_OUT")"
+t_contains "preflight warns, since runs still work there" "ok    city-pack        $city/pack.toml names version 0.1.0 by its own directory" "$("$bf" --city "$city" preflight)"
 
 # A run in flight: refuse with its ID and the reason, and change nothing.
 echo '[{"id":"w1","status":"open","metadata":{"gc.kind":"workflow","gc.formula_name":"bulletfarm-unit","gc.var.run_id":"demo-run"}},
