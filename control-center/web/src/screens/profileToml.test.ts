@@ -7,7 +7,7 @@ const parsed: ParsedProfile = {
   schema: 1,
   languages: ["Go"],
   surfaces: { service: ["service/**"] },
-  commands: { test: "./scripts/check --all", build: "./scripts/build", start: './scripts/serve --port "$BF_ENV_PORT"', stop: "./scripts/stop" },
+  commands: { install: "./scripts/fetch --locked", test: "./scripts/check --all", build: "./scripts/build", start: './scripts/serve --port "$BF_ENV_PORT"', stop: "./scripts/stop" },
   surface_commands: { service: { test: "./scripts/check-service" } },
   environment: { health: './scripts/ready "$BF_ENV_URL"', url: "http://127.0.0.1:{port}/" },
 };
@@ -25,6 +25,7 @@ it("writes the form back as profile.toml, keeping per-area commands and the loca
     'service = ["service/**"]',
     "",
     "[commands]",
+    'install = "./scripts/fetch --locked"',
     'test = "./scripts/check --all"',
     'lint = "./scripts/inspect"',
     'start = "./scripts/serve --port \\"$BF_ENV_PORT\\""',
@@ -68,7 +69,7 @@ it("keeps final checks through the form and lists them with their prerequisites"
 
 it("lists commands in the order verification names them", () => {
   expect(commandRows(parsed).map(row => `${row.name}|${row.scope}`)).toEqual([
-    "build|", "test|", "start|", "stop|", "surface_commands.service.test|service", "environment.health|Local build",
+    "install|", "build|", "test|", "start|", "stop|", "surface_commands.service.test|service", "environment.health|Local build",
   ]);
 });
 

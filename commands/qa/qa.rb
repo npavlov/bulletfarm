@@ -309,7 +309,8 @@ class ManualQA < DesignFlow
     # source-run lock that serializes concurrent operator requests.
     preview = JSON.parse(command(RbConfig.ruby, '--disable-gems', File.join(@pack, 'commands/env/preview.rb'),
       'start', @city, @name, qa, tree, '1', input: JSON.generate(profile)))
-    raise "QA preview could not start: #{preview['message']}" unless preview['state'] == 'running'
+    # A slow build goes on starting while the plan is written; its gate waits.
+    raise "QA preview could not start: #{preview['message']}" unless %w[starting running].include?(preview['state']) && !preview['url'].empty?
     gate = command('/bin/bash', File.join(__dir__, 'gate.sh'), 'install', @city, @name, @rig, @base, qa, @run).strip
     assign = "#{qa}-exercise"
     rows = JSON.parse(command(*@bd, 'list', '--all', '--id', assign, '--json'))
@@ -333,6 +334,18 @@ class ManualQA < DesignFlow
     set(qa, 'bf.qa_state'=>'running','bf.qa_workflow'=>root)
   end
 
+  # Scenarios need a ready local build. Its supervisor bounds how long one
+  # may be starting.
+  def await_preview(qa)
+    preview = Preview.new(@city, @name, qa)
+    state = preview.status
+    while state['state'] == 'starting'
+      sleep 1
+      state = preview.status
+    end
+    raise "The local build did not start: #{state['message']}" if state['state'] == 'failed'
+  end
+
   def finish(qa)
     row = record(qa)
     m = row.fetch('metadata')
@@ -352,6 +365,7 @@ class ManualQA < DesignFlow
       receipt = role == 'qa-planner' ? check_plan(path, it, m, dir, qa, id) : check_report(path, it, m, dir, qa, id)
       if role == 'qa-planner' && receipt['status'] == 'done'
         plan = File.join(dir, 'plan.json')
+        await_preview(qa)
         write(plan, JSON.generate(receipt))
         set(qa, 'bf.qa_plan'=>plan, 'bf.qa_plan_sha256'=>Digest::SHA256.file(plan).hexdigest)
         return

@@ -6,6 +6,12 @@ require 'tempfile'
 # A file lock identifies a live instance, so a stale PID cannot signal
 # another process. Stop requests also work while readiness is pending.
 class Preview
+  # Seconds a project gets to install its dependencies, then to become healthy.
+  INSTALL_LIMIT = 600
+  START_LIMIT = 300
+  # Seconds a start or stop request waits before it answers.
+  ANSWER_LIMIT = 50
+
   def initialize(city, rig, run)
     @city, @rig, @run = city, rig, run
     root = File.join(city, '.gc', 'bulletfarm', 'environments')
@@ -78,7 +84,8 @@ class Preview
         end
       end
     end
-    wait_for { |s| s['state'] != 'starting' }
+    # A slow build goes on starting by itself; the caller asks for its status.
+    wait_for(return_late: true) { |s| s['state'] != 'starting' }
   end
 
   def stop
@@ -91,11 +98,11 @@ class Preview
     end
   end
 
-  def wait_for
-    deadline = now + 50
+  def wait_for(return_late: false)
+    deadline = now + ANSWER_LIMIT
     loop do
       snapshot = status
-      return snapshot if yield(snapshot)
+      return snapshot if yield(snapshot) || (return_late && now >= deadline)
       raise 'timed out waiting for preview' if now >= deadline
       sleep 0.1
     end
@@ -136,6 +143,25 @@ class Preview
     end
   ensure
     terminate(pid)
+  end
+
+  # Run the profile's install command to its end, or until a stop is requested.
+  def install(command, tree, environment, stop_requested)
+    pid = launch(command, tree, environment)
+    deadline = now + INSTALL_LIMIT
+    until stop_requested.call
+      _, result = Process.waitpid2(pid, Process::WNOHANG)
+      return if result&.success?
+      raise "The profile install command failed (#{exit_words(result)})." if result
+      raise "The profile install command did not finish within #{INSTALL_LIMIT / 60} minutes." if now >= deadline
+      sleep 0.1
+    end
+  ensure
+    terminate(pid)
+  end
+
+  def exit_words(result)
+    "exit #{result.exitstatus || 128 + result.termsig}"
   end
 
   def check(command, tree, environment, timeout)
@@ -181,15 +207,27 @@ class Preview
     error = ''
     PreviewIsolation.with_instance(@dir, @ports, @run, config.fetch('url')) do |env|
       begin
-        pid = launch(commands.fetch('start'), tree, env)
-        deadline = now + 30
+        address = env.fetch('BF_ENV_URL')
+        if commands.key?('install')
+          save('starting', 'Installing dependencies.', address)
+          install(commands['install'], tree, env, stop_requested)
+        end
+        unless stop_requested.call
+          save('starting', 'Waiting for the build to become healthy.', address)
+          pid = launch(commands.fetch('start'), tree, env)
+        end
+        deadline = now + START_LIMIT
+        ended = nil
         until stop_requested.call
           break if check(config.fetch('health'), tree, env, 2)
-          raise 'The build did not pass its health check within 30 seconds.' if now >= deadline
+          # A start command that ended well left its server in the background.
+          ended ||= Process.waitpid2(pid, Process::WNOHANG)&.last
+          raise "The profile start command failed (#{exit_words(ended)})." if ended && !ended.success?
+          raise "The build did not pass its health check within #{START_LIMIT / 60} minutes." if now >= deadline
           sleep 0.25
         end
         unless stop_requested.call
-          save('running', '', env.fetch('BF_ENV_URL'))
+          save('running', '', address)
           next_check = now + 5
           until stop_requested.call
             if now >= next_check
@@ -205,7 +243,7 @@ class Preview
       ensure
         save('stopping')
         begin
-          ok = check(commands.fetch('stop'), tree, env, 5) if File.directory?(tree)
+          ok = check(commands.fetch('stop'), tree, env, 5) if pid && File.directory?(tree)
           error = 'The profile stop command failed.' if ok == false && error.empty?
         ensure
           terminate(pid)
@@ -234,7 +272,7 @@ if $PROGRAM_NAME == __FILE__
       puts [state['runId'], state['state'], state['url'], state['message']].reject(&:empty?).join('  ')
       puts state['log'] unless state['log'].empty?
     end
-    if (action == 'start' && state['state'] != 'running') || (action == 'stop' && state['state'] == 'failed')
+    if (action == 'start' && !%w[starting running].include?(state['state'])) || (action == 'stop' && state['state'] == 'failed')
       warn "env: #{state['message'].empty? ? state['state'] : state['message']}"
       exit 1
     end

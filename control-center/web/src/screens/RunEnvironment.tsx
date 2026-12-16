@@ -95,7 +95,7 @@ export function RunEnvironment({ run, title = run, finished = false, offer, offe
           <Pill tone={state.tone}>{state.word}</Pill>
           {local && preview.state === "running" && preview.url && <Button size="sm" href={preview.url} external>Open local build</Button>}
         </Row>
-        {!local && preview.url && <KeyValue items={[{ label: "URL on the host", value: preview.url, data: true }]} />}
+        {!local && preview.state === "running" && preview.url && <KeyValue items={[{ label: "URL on the host", value: preview.url, data: true }]} />}
         {preview.message && (preview.state === "failed" ? <Banner tone="bad">{preview.message}</Banner> : <Text variant="muted">{preview.message}</Text>)}
         <LogView label="Recent local build output" lines={preview.log ? preview.log.trimEnd().split("\n") : []} maxLines={10} empty="No output yet." />
       </>}

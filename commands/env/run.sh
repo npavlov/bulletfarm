@@ -29,10 +29,18 @@ if [ "$host" = 0 ]; then
   path="/api/v1/runs/$run/environment"
   if [ -n "$scope" ]; then path="$path?scope=$scope"; fi
   result="$(BF_API_TIMEOUT=70 bf_api_request "$method" "$path")" || exit $?
+  # A slow build goes on starting after the request was answered.
+  if [ "$action" = start ]; then
+    while [ "$(jq -r .state <<< "$result")" = starting ]; do
+      sleep 2
+      result="$(bf_api_request GET "$path")" || exit $?
+    done
+  fi
   if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
     jq -r '[.runId,.state,.url,.message] | map(select(. != null and . != "")) | join("  ")' <<< "$result"
     jq -r '.log | select(. != null and . != "")' <<< "$result"
   fi
+  if [ "$action" = start ] && [ "$(jq -r .state <<< "$result")" != running ]; then exit 1; fi
   exit 0
 fi
 if [ -n "$expected" ] && [ "$expected" != "$scope" ]; then

@@ -13,6 +13,7 @@ languages = []
 client = ["client/**"]
 server = ["server/**"]
 [commands]
+install = "echo install-dependencies"
 test = "echo global-check"
 [surface_commands.client]
 test = "echo client-check; test -f 'client/it works'"
@@ -84,8 +85,9 @@ t_status 'missing receipt returns to Hand' 1 "$gate"
 jq -n --arg tree "$tree" --arg sha "$sha" '{receipt:"bulletfarm/implementer/v1",role:"implementer",run_id:"run-1",unit_id:"widget",worktree:$tree,branch:"bulletfarm/unit-run-1/widget",bead_id:"iteration",attempt:1,status:"done",summary:"Scoped change",commits:[{sha:$sha,subject:"Implement the unit"}],files:[{path:"client/it works",status:"added"}],outside_surface:[],commands:[],acceptance:[{criterion:"Client works",met:true,evidence:"client check"}]}' > "$receipt_dir/iteration.json"
 t_status 'failed scoped check' 1 "$gate"
 t_contains 'failed command returned to engine' 'client-check' "$T_OUT"
-t_eq 'durable stdout matches the failing command' client-check "$(jq -r '.metadata["bf.gate_stdout"] | split("\n") | .[1]' "$T_SCRATCH/gate-record.json")"
+t_eq 'durable stdout matches the failing command' client-check "$(jq -r '.metadata["bf.gate_stdout"] | split("\n") | .[3]' "$T_SCRATCH/gate-record.json")"
 t_status 'durable stderr matches the failure delivered to the agent' 0 jq -e '.metadata["bf.gate_stderr"]|contains("failed (exit 1)")' "$T_SCRATCH/gate-record.json"
+t_eq 'dependencies installed once before the checks' install-dependencies "$(jq -r '.metadata["bf.gate_stdout"] | split("\n") | .[1]' "$T_SCRATCH/gate-record.json")"
 t_not_contains 'whole rig skipped' 'global-check' "$T_OUT"
 t_eq 'unit remains open' no "$(if [ -f "$T_SCRATCH/closed" ]; then echo yes; else echo no; fi)"
 # A criterion verified by a command the receipt does not show passing.

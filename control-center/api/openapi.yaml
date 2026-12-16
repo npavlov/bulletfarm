@@ -2267,7 +2267,7 @@ components:
         schema: { type: integer }
         languages: { type: array, items: { type: string } }
         surfaces: { type: object, additionalProperties: { type: array, items: { type: string } } }
-        commands: { type: object, additionalProperties: { type: string }, description: "build, test, lint, typecheck, format, start and stop." }
+        commands: { type: object, additionalProperties: { type: string }, description: "install, build, test, lint, typecheck, format, start and stop." }
         surface_commands:
           type: object
           additionalProperties: { type: object, additionalProperties: { type: string } }

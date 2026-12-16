@@ -1663,7 +1663,7 @@ export interface components {
             surfaces: {
                 [key: string]: string[];
             };
-            /** @description build, test, lint, typecheck, format, start and stop. */
+            /** @description install, build, test, lint, typecheck, format, start and stop. */
             commands: {
                 [key: string]: string;
             };

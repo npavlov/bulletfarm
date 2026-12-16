@@ -15,6 +15,7 @@ service = ["service/**", "checks/service/**"]
 manual = ["manual/**"]
 
 [commands]
+install = "./scripts/fetch-dependencies --locked"
 build = "./scripts/build"
 test = "./scripts/check --all"
 lint = "./scripts/inspect"
@@ -25,13 +26,15 @@ lint = "./scripts/inspect"
 | `schema` | Integer format version. The current version is 1. |
 | `languages` | A list of distinct, nonempty language names. Use an empty list for a rig without source languages. |
 | `[surfaces]` | At least one named area. Each bare key names an area and maps to a nonempty list of distinct paths or globs relative to the repository root. For example, `service/**` covers files beneath `service/`. |
-| `[commands]` | Shell command strings run from the worktree root. Supported keys are `build`, `test`, `lint`, `typecheck`, `format`, `start` and `stop`. Omit operations the rig does not provide. Keep the table even if it is empty. |
+| `[commands]` | Shell command strings run from the worktree root. Supported keys are `install`, `build`, `test`, `lint`, `typecheck`, `format`, `start` and `stop`. Omit operations the rig does not provide. Keep the table even if it is empty. |
 | `[final_checks.NAME]` | Optional. An integration or contract check the final gate runs on the whole run branch, with its prerequisites. See [Final checks](#final-checks). |
 
-Each command runs by itself in a worktree that holds tracked files only, so a
-command that needs installed dependencies installs them first, from the
-lockfile: `test = "npm ci && npm test"`. The scout proposes commands this way.
-The directory they go to must be ignored by git.
+A worktree starts with tracked files only. `install` puts the project's
+dependencies there, from the lockfile: `install = "npm ci"`. It runs once
+before each set of checks, so a change to the lockfile is always picked up, and
+before the local build starts. A failed install fails the checks. The directory
+it writes to must be ignored by git. Leave it out when the project's tools
+fetch what they need by themselves.
 
 Use bare keys, table headers, quoted strings and arrays of quoted strings.
 The reader accepts comments, single- or double-quoted strings, multiline
@@ -86,13 +89,15 @@ and its approved profile untouched.
 
 `bash lib/profile.sh verify DRAFT WORKTREE REPORT` snapshots the draft,
 checks out the current commit of the supplied worktree in a fresh detached
-worktree and runs the declared commands there. Build and checks run first,
-followed by start and stop. Command output goes to stderr. The report is
+worktree and runs the declared commands there. Install runs first, then build
+and checks, followed by start and stop. Command output goes to stderr. The report is
 published as JSON and gives the draft's SHA-256, the tested commit and each
 command's text, observed outcome, duration in milliseconds and exit code.
 
 A foreground start command still alive after one second is recorded as
 `running` with a null exit code. It remains available for the stop command.
+The local build's health command is repeated until it passes, the start command
+fails or the time limit ends.
 The verifier cleans up process groups and removes the disposable worktree.
 Other commands time out after 300 seconds each. Set
 `BULLETFARM_VERIFY_TIMEOUT` to a positive number of seconds to change this.
@@ -237,8 +242,8 @@ with overlapping or missing ownership, or a full-branch check with no paths
 uses the global verification commands. For a check kind without a global
 command, the full check uses the available surface commands of that kind.
 Identical command strings run once. Both commands require the confirmed
-profile from the worktree. The check set includes build, lint, typecheck and
-test. Formatting and environment start/stop remain separate operations.
+profile from the worktree. The check set includes install, when the profile has
+it, and build, lint, typecheck and test. Formatting and environment start/stop remain separate operations.
 
 ### How the unit gate reports a result
 
@@ -409,8 +414,12 @@ Health exits zero when the build is ready. Stop releases resources
 belonging to this instance. Setup verifies these commands with a scratch
 port and data directory. A start command that stays in the foreground is
 ended with its processes after `stop`, so `stop = "true"` is enough for it.
-Health first runs right after start: let it retry, for example with
-`curl --retry 30 --retry-delay 1 --retry-connrefused`. The build has 30 seconds
-to become healthy, with everything the start command does first. The scout
+Health is one quick check, for example `curl -fsS "$BF_ENV_URL"`: it has two
+seconds to answer and is repeated until it passes. The profile's `install`
+command runs before start and has 10 minutes; the build then has 5 minutes to
+become healthy, with everything the start command does first. A start command
+that exits with an error ends the attempt at once. `bulletfarm env start` waits
+for the result. The panel and MCP show `starting` meanwhile, and AI Manual QA
+writes its plan while a slow build is still starting. The scout
 proposes this table for a project that serves a user interface or an API. Leave
 it out for rigs without a local preview; AI Manual QA then refuses to start.

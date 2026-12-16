@@ -7,7 +7,7 @@ PROFILE_CHECKS = %w[build lint typecheck test].freeze
 def profile_commands(profile)
   flat = {}
   commands = profile.fetch('commands')
-  %w[build test lint typecheck format].each { |k| flat[k] = commands[k] if commands.key?(k) }
+  %w[install build test lint typecheck format].each { |k| flat[k] = commands[k] if commands.key?(k) }
   profile.fetch('surface_commands', {}).each do |area, overrides|
     overrides.each { |k, value| flat["surface_commands.#{area}.#{k}"] = value }
   end
@@ -28,6 +28,8 @@ def final_checks(profile)
   end
 end
 
+# The checks for PATHS, or for the whole rig without any. The profile's install
+# command comes first, once for all of them.
 def profile_checks(profile, paths)
   global = profile.fetch('commands')
   overrides = profile.fetch('surface_commands', {})
@@ -41,6 +43,7 @@ def profile_checks(profile, paths)
   # Narrow only if every path is owned unambiguously by the very same area.
   area = matches.first.first if !matches.empty? && matches.uniq.length == 1 && matches.first.length == 1
   checks = []
+  checks << {name: 'install', command: global['install']} if global.key?('install')
   PROFILE_CHECKS.each do |key|
     if area && overrides.key?(area)
       command = overrides[area][key]

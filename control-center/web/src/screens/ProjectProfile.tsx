@@ -132,6 +132,7 @@ function ProfileEditor({ profile, onSaved, onClose }: { profile: Profile; onSave
         {Object.entries(form.surfaces).map(([area, paths]) => <TagInput key={area} data label={`Area ${area}: paths`} value={paths}
           hint="Paths or globs relative to the repository root, such as service/**. Add or rename areas as TOML."
           onChange={next => setForm({ ...form, surfaces: { ...form.surfaces, [area]: next } })} />)}
+        {commandField("install", form)}
         {checkOperations.map(operation => commandField(operation, form))}
         <Disclosure summary="Local build: start, stop, ready check and address" defaultOpen={hasLocalBuild}>
           <Stack>

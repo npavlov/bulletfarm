@@ -39,7 +39,9 @@ max_attempts = 1
 [steps.check.check]
 mode = "exec"
 path = "{{gate}}"
-timeout = "5m"
+# Also waits for a local build that is still starting: 10 minutes to install
+# dependencies and 5 to become healthy (commands/env/preview.rb).
+timeout = "20m"
 
 [[steps]]
 id = "exercise"

@@ -46,7 +46,8 @@ spec and solo's handoff. The spec's acceptance criteria apply in both flows.
    behaviour. Exercise the feature through its intended entry points,
    including error cases required by the spec. Make assertions that would
    fail if the specified behaviour were missing.
-3. Run the relevant feature-local profile checks in their configured directories.
+3. Run the relevant feature-local profile checks in their configured directories,
+   after the profile's `install` command when there is one.
    If the profile cannot run an appropriate focused check, report that
    missing input instead of running an integration suite. Check that each named test actually ran against the
    implementation under test. A skipped test or a zero exit from an empty

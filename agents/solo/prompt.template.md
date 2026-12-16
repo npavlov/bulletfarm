@@ -31,6 +31,8 @@ writing a second copy. Preserve the spec, rules, profile and gate scripts. Run t
 applicable commands from the confirmed profile with
 `bash "{{ .ConfigDir }}/lib/profile.sh" run-checks CITY RIG_NAME WORKTREE [PATH ...]`,
 giving all changed repository-relative paths (including both paths of a rename).
+It runs the profile's `install` command first, when there is one; run that
+yourself before a test you start by hand in a fresh worktree.
 Fix failures in your change and rerun the checks, keeping test assertions and
 coverage intact. Record the actual exit code of each command on the final pass
 and concrete evidence for every spec criterion.

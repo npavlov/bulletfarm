@@ -11,14 +11,15 @@ export type ParsedProfile = components["schemas"]["ParsedProfile"];
 export type ProfileFinalCheck = components["schemas"]["ProfileFinalCheck"];
 
 /** The operations a profile may name, in the order verification runs them. */
-export const profileOperations = ["build", "test", "lint", "typecheck", "format", "start", "stop"] as const;
+export const profileOperations = ["install", "build", "test", "lint", "typecheck", "format", "start", "stop"] as const;
 export type ProfileOperation = typeof profileOperations[number];
 
-/** The operations that check the code; start and stop belong to the local build. */
+/** The operations that check the code; install prepares them, start and stop belong to the local build. */
 export const checkOperations = ["build", "test", "lint", "typecheck", "format"] as const satisfies readonly ProfileOperation[];
 
 /** What each operation is for, as the form explains it. */
 export const operationHints: Record<ProfileOperation, string> = {
+  install: "Installs the dependencies from the lockfile, once before the checks and before the local build.",
   build: "Builds the project. Output must go to an ignored path.",
   test: "Runs the tests.",
   lint: "Checks style and common mistakes.",

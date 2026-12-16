@@ -193,6 +193,10 @@ A file that fits none of these needs a new row here in the same change.
 - **Gates run the project profile's commands.** A run keeps the confirmed
   profile it started with: dispatch records its digest (`bf.profile_sha256`),
   and approving a changed profile applies to runs dispatched afterwards.
+- **Dependencies are installed once per set of checks.** The profile's optional
+  `install` command runs before the checks of a gate and before the local
+  build, not inside every command. A local build has 10 minutes to install and
+  5 to become healthy; AI Manual QA plans meanwhile.
 - **The draft's CI results are read, never awaited.** Checks come through the
   forge interface, bound to the published revision, when a view or a command
   needs them, with a short in-memory cache; SQLite does not keep them.

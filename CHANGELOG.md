@@ -24,7 +24,8 @@ agents that run on your own machine under [Gas City](https://github.com/gastownh
 - **Your project's own checks decide.** Build, test and lint commands come from
   a project profile that setup drafts and you approve. Optional final checks
   cover integration or contract tests and their prerequisites. Only a gate
-  pushes and opens the draft, after every required check passed.
+  pushes and opens the draft, after every required check passed. An optional
+  `install` command puts the dependencies in place once before the checks.
 - **CI results.** A finished run shows how your project's CI judged the published
   draft, so a failing check does not look finished. You can send the failing
   checks, with the end of their logs, back to the pipeline.

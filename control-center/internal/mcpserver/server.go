@@ -352,7 +352,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 
 	env := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/environment", nil }
 	bind(server, api, "get_run_environment", "Inspect a run's local build and its recent log.", "GET", env)
-	bind(server, api, "start_run_environment", "Start the run's confirmed local build and wait for readiness. A finished feature can start one until its change is merged or its worktree removed; get_run_update says whether it can.", "PUT", env)
+	bind(server, api, "start_run_environment", "Start the run's confirmed local build and wait up to 50 seconds for readiness. While state is starting, read get_run_environment until it is running or failed. A finished feature can start one until its change is merged or its worktree removed; get_run_update says whether it can.", "PUT", env)
 	bind(server, api, "stop_run_environment", "Stop the build and remove its isolated data.", "DELETE", env)
 
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },

@@ -203,11 +203,13 @@ it("keeps edits when switching between Form and TOML, and saves what is on scree
 
   // Form edits show in the TOML.
   await user.type(within(dialog).getByRole("textbox", { name: "Languages" }), "Markdown{Enter}");
+  await user.type(within(dialog).getByRole("textbox", { name: "Command: install" }), "./scripts/fetch");
   await user.click(within(dialog).getByText("Local build: start, stop, ready check and address"));
   await user.type(within(dialog).getByRole("textbox", { name: "Command: start" }), "./scripts/start");
   await user.click(within(dialog).getByRole("radio", { name: "TOML" }));
   const text = within(dialog).getByRole("textbox", { name: "profile.toml" });
   expect((text as HTMLTextAreaElement).value).toContain('languages = ["Go", "Markdown"]');
+  expect((text as HTMLTextAreaElement).value).toContain('[commands]\ninstall = "./scripts/fetch"\n');
   expect((text as HTMLTextAreaElement).value).toContain('start = "./scripts/start"');
 
   // TOML edits show in the form.

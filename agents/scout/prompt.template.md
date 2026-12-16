@@ -18,11 +18,11 @@ Write the proposed TOML at the assigned draft path using the format in
 command. Include only operations evidenced in this rig. Leave out deployment
 and publication.
 
-Each command runs by itself in a fresh checkout that holds tracked files only:
-no dependency is installed there and no other command ran before it. When a
-command needs the project's dependencies, put the install command the CI uses,
-the one that follows the lockfile, in front of it, joined with `&&`. Do so for
-`start` and for final checks too. Leave it out where the command works without.
+The commands run in a fresh checkout that holds tracked files only. When they
+need the project's dependencies, propose `install`: the command the CI uses, the
+one that follows the lockfile. It runs once before the checks and before
+`start`, so leave installation out of the other commands. Leave `install` out
+when the project's tools fetch what they need by themselves.
 
 Every proposed command must leave the worktree clean: the gates fail when
 `git status --porcelain --untracked-files=all` lists anything afterwards.
@@ -71,7 +71,7 @@ Follow "Run an isolated local build" in the profile document. It needs a
 `start` that listens on `$BF_ENV_HOST` and `$BF_ENV_PORT` and keeps its data in
 `$BF_ENV_DATA`, through options or variables the project already has, with what
 it must build first; a `stop`; and an `[environment]` table with `health` and
-`url`. Health runs right after start, so let it retry for up to 30 seconds. A
+`url`. Health is one quick check: it is repeated until the server is ready. A
 server that stays in the foreground is ended with its start command, so
 `stop = "true"` is enough for it. The evidence key is `environment.health`.
 When the project cannot take its port or data location from outside, leave the

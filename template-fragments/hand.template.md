@@ -35,7 +35,9 @@ Preserve the spec, design, rules, profile and gate scripts. Run the applicable
 commands from the confirmed profile in the unit worktree. Use
 `bash "{{ .ConfigDir }}/lib/profile.sh" run-checks CITY RIG_NAME WORKTREE [PATH ...]`
 with all changed repository-relative paths (including both paths of a rename).
-It selects the unit's checks and prints their command and exit code. Fix failures in your unit
+It runs the profile's `install` command, when there is one, then the unit's
+checks, and prints each command and exit code. Run `install` yourself before a
+test you start by hand in a fresh worktree. Fix failures in your unit
 and rerun the checks. Keep test assertions and coverage intact when fixing
 failures. Record the result of each command on the final pass and concrete
 evidence for every acceptance criterion.

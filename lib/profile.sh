@@ -16,7 +16,7 @@ bf_profile_json() {
     def strings: type == "array" and all(.[]; text) and (unique | length) == length;
     def pathglob:
       text and (startswith("/") | not) and (test("(^|/)(\\.\\.?)(/|$)|//") | not);
-    def command_name: IN("build", "test", "lint", "typecheck", "format", "start", "stop");
+    def command_name: IN("install", "build", "test", "lint", "typecheck", "format", "start", "stop");
     reduce (inputs | select(length > 0) | split("\t")) as $r ({};
       ($r[1]) as $line | ($r[2]) as $key
       | if $r[0] == "E" then fail($line; $key)

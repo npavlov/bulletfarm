@@ -29,6 +29,16 @@ ensure
   reap(pid)
 end
 
+# Whether the start command ended with an error. One that ended well left its
+# server in the background.
+def start_failed?(pid)
+  return false unless pid
+  _, status = Process.waitpid2(pid, Process::WNOHANG)
+  !status.nil? && !status.success?
+rescue Errno::ECHILD
+  false
+end
+
 # The worktree's changes, as the gates see them: every path that
 # `git status --porcelain --untracked-files=all` lists, with its content
 # digest so that a later command changing an already dirty file is noticed.
@@ -60,6 +70,7 @@ end
 def check_commands(checkout, commands, timeout, environment, prerequisites = {})
   groups = []
   results = []
+  server = nil
   state = tree_state(checkout)
   begin
     commands.each do |key, command|
@@ -83,12 +94,23 @@ def check_commands(checkout, commands, timeout, environment, prerequisites = {})
       pid = Process.spawn(environment, '/bin/bash', '-c', command, chdir: checkout, pgroup: true,
                           in: File::NULL, out: STDERR, err: STDERR)
       groups << pid
+      server = pid if key == 'start'
       status = nil
       outcome = nil
       loop do
         _, status = Process.waitpid2(pid, Process::WNOHANG)
-        break if status
         elapsed = monotonic - began
+        # The local build asks again until the server is ready, so this does too.
+        if status && key == 'environment.health' && !status.success? && elapsed < timeout && !start_failed?(server)
+          sleep 0.25
+          terminate_group(pid)
+          groups.delete(pid)
+          pid = Process.spawn(environment, '/bin/bash', '-c', command, chdir: checkout, pgroup: true,
+                              in: File::NULL, out: STDERR, err: STDERR)
+          groups << pid
+          next
+        end
+        break if status
         if key == 'start' && elapsed >= [1, timeout].min
           # A foreground server stays up for the following stop command.
           outcome = 'running'

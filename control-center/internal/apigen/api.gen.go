@@ -2273,7 +2273,7 @@ type PairingInvitation struct {
 
 // ParsedProfile defines model for ParsedProfile.
 type ParsedProfile struct {
-	// Commands build, test, lint, typecheck, format, start and stop.
+	// Commands install, build, test, lint, typecheck, format, start and stop.
 	Commands    map[string]string `json:"commands"`
 	Environment *struct {
 		Health string `json:"health,omitempty"`

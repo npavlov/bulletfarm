@@ -20,7 +20,10 @@ Before it records anything, the operation checks the published revision in a
 disposable checkout: its spec folder, that its design is the accepted one, its
 acceptance criteria and Tester handoffs, and that its profile is confirmed
 and configures a preview. A start refused there records no QA run and leaves
-no worktree. If a later step fails, for example the preview does not start,
+no worktree. A build that needs longer than 50 seconds to start goes on
+starting while the plan is written; the plan's gate waits for it, and ends the
+QA run with the reason when the build does not start. If a later step fails
+before that, for example the preview's start command fails at once,
 the QA checkout is removed and the QA run stays open with the reason; the
 error names it, as a failed dispatch does. Start QA again to retry it (the
 request reuses it), or abort it with `bulletfarm abort QA_RUN`, `abort_run` or
