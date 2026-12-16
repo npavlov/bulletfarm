@@ -530,7 +530,8 @@ Directories and globs select tracked files. Exact paths also cover planned
 files before creation. When a new path is identified, include it explicitly
 before working on it. With no paths, selection gives the audience's global
 rules and global description index. Selected records retain their original
-order and provenance.
+order and provenance. For the checkout of a reviewed change the collector reads
+the branch that change targets (`inputs/target` beside it), and fails without it.
 
 Gas City appends the shared `bulletfarm-rig-rules` fragment to every pack
 role's prompt. Sessions claim their assignment after startup. The fragment

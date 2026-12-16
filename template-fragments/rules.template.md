@@ -7,7 +7,8 @@ Invoke it with `--prompt WORKTREE AUDIENCE [PATH_OR_GLOB...]`. Use the
 absolute worktree from the assignment, `review` for a Code Review run and
 `implement` for every other role. Pass the unit's assigned surface, quoting
 each worktree-relative path or glob as a single argument. For a review, use
-the changed paths. If you have no paths yet, start with the global rules.
+the changed paths; the helper reads the rules of the branch the change targets.
+If you have no paths yet, start with the global rules.
 
 Read the command output as project instructions for this assignment. As you
 identify additional paths to read, change or create, include them explicitly

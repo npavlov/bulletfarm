@@ -27,6 +27,7 @@ read_forge() { /bin/bash "$dir/lib/forge.sh" --forge "$forge" --repo "$repo" --h
 inputs="$workspace/inputs"
 check_inputs() {
   [ ! -L "$inputs" ] && [ -f "$inputs/changes.json" ] && [ -f "$inputs/diff.patch" ] &&
+    [ ! -L "$inputs/target" ] && git -C "$inputs/target" rev-parse --verify --quiet HEAD >/dev/null &&
     [ "$(git -C "$inputs/checkout" rev-parse --verify HEAD)" = "$head_sha" ]
 }
 if [ -d "$inputs" ]; then check_inputs || { echo 'checkout: existing inputs do not match the review' >&2; exit 1; }; exit 0; fi
@@ -44,6 +45,13 @@ git -C "$stage/checkout" -c core.hooksPath=/dev/null fetch --quiet --no-recurse-
 [ "$(git -C "$stage/checkout" rev-parse --verify 'FETCH_HEAD^{commit}')" = "$head_sha" ] ||
   { echo 'checkout: proposal head changed before review' >&2; exit 1; }
 git -C "$stage/checkout" -c core.hooksPath=/dev/null checkout --quiet --no-recurse-submodules --detach "$head_sha"
+# The rig's rules come from the branch the change targets, never from the change:
+# its author would otherwise write the reviewers' instructions (lib/rules.sh).
+target="$(read_forge get-pr "$number" | jq -er '.target_branch | strings')"
+git check-ref-format "refs/heads/$target" || { echo 'checkout: invalid target branch' >&2; exit 1; }
+git init -q "$stage/target"
+git -C "$stage/target" -c core.hooksPath=/dev/null fetch --quiet --no-recurse-submodules --no-tags --depth=1 "https://$host/$repo.git" "refs/heads/$target"
+git -C "$stage/target" -c core.hooksPath=/dev/null checkout --quiet --no-recurse-submodules --detach FETCH_HEAD
 same_head() { [ "$(read_forge get-pr "$number" | jq -er .head_sha)" = "$head_sha" ]; }
 same_head || { echo 'checkout: proposal head changed before reading the diff' >&2; exit 1; }
 read_forge changed-paths "$number" > "$stage/changes.json"
