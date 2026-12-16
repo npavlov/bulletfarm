@@ -93,12 +93,14 @@ The claimed bead names everything; a role never guesses a path.
 | Project profile | The rig's profile (bf-0bl.3): surfaces (paths → area) and the build, test, lint, typecheck and format commands. Roles run these commands and no others. | all |
 | Worktree | The run's worktree and branch, outside the rig (`lib/rig-dir.sh`). The rig's own checkout is never touched. | all (the architect only reads code there) |
 | Run mode | `manual` or `automatic`. | architect, Design Reviewer |
-| Receipt path | Where to write the receipt (`bf.receipt_path` on the bead), outside the worktree so it is never committed. | all |
+| Receipt path | Where to write the receipt: `<bf.receipt_dir>/<claimed bead id>.json`, outside the worktree so it is never committed. | all |
 
 ### Receipts
 
 A receipt is one JSON file a role writes when it finishes an attempt, at the
-path its bead names. Then the role closes its step bead. The step's gate:
+path its bead names. Then the role finishes its step with `lib/receipt.sh finish`,
+which marks a blocked attempt as final and applies the run's token budget before
+it closes the bead. The step's gate:
 
 1. validates the receipt against `agents/<role>/receipt.schema.json` (JSON
    Schema 2020-12; the schemas avoid anything a `jq` checker could not
@@ -563,7 +565,7 @@ focused checks from the profile. Integration and end-to-end scenarios go to
 on-demand Manual QA, which exercises the finished feature hands-on. The tested
 revision must contain the implementation changes being evaluated.
 
-The receipt at `bf.receipt_path` follows `agents/tester/receipt.schema.json`.
+The receipt follows `agents/tester/receipt.schema.json`.
 A successful receipt records the tested head SHA, command exit codes, and
 test identifiers, the commands that ran them, pass/fail result and observed evidence for each feature-local criterion. The optional `manual_qa` list records
 remaining integration or end-to-end criteria, why they require Manual QA and

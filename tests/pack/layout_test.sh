@@ -43,6 +43,27 @@ interactive="$(grep -nE '(^|[;&|[:space:]])(cp|mv|rm)[[:space:]]+-[a-zA-Z]*i' $s
 t_eq "no interactive cp/mv/rm" "" "$interactive"
 
 # gc runs a pack command's run.sh directly, so it must be executable in Git.
+# A plain close leaves a blocked attempt to be retried and skips the token budget.
+for role in architect design-reviewer solo tester integrator; do
+  t_contains "$role finishes its step through receipt.sh" "lib/receipt.sh\" finish CITY RIG $role RECEIPT" \
+    "$(cat "agents/$role/prompt.template.md")"
+  t_not_contains "$role never closes its step directly" "gc bd close" "$(cat "agents/$role/prompt.template.md")"
+done
+t_contains "Hands finish their step through receipt.sh" 'lib/receipt.sh" finish CITY RIG implementer RECEIPT' \
+  "$(cat template-fragments/hand.template.md)"
+
+# Pools that differ only in tier, and specialists that share a receipt, link to
+# one file; a real copy drifts.
+same() {
+  local label="$1" first="$2" f
+  shift
+  for f in "$@"; do t_status "$label: $f" 0 cmp "$first" "$f"; done
+}
+same "the reviewer tiers share one prompt" agents/reviewer/prompt.template.md agents/reviewer-{cheap,strong}/prompt.template.md
+same "the Security Reviewer tiers share one prompt" agents/reviewer-security/prompt.template.md agents/reviewer-security-{cheap,strong}/prompt.template.md
+same "reviewers share one receipt" agents/reviewer/receipt.schema.json agents/reviewer-{cheap,strong,security,security-cheap,security-strong}/receipt.schema.json
+same "Hands share one receipt" agents/implementer/receipt.schema.json agents/{backend,frontend,fullstack,security}/receipt.schema.json
+
 modes="$(cd "$T_ROOT" && git ls-files -s 'commands/*/run.sh' 2>/dev/null | awk '$1 != "100755" {print $4}')"
 t_eq "every command run.sh is executable in Git" "" "$modes"
 

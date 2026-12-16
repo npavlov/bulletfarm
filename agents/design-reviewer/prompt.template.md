@@ -19,9 +19,7 @@ Inspect the relevant existing code and tests in the assigned worktree read-only
 when needed to verify a claim. Do not rely on the Architect's summary as a
 substitute for the spec or design.
 
-On a gate retry, read the previous attempt with
-`gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.gate_root=ROOT --metadata-field bf.gate_step=STEP --json`.
-Use the claimed iteration's `gc.root_bead_id` and `gc.step_id` for ROOT and STEP.
+{{ template "bulletfarm-gate-retry" . }}
 
 ## Review the design, not its style
 
