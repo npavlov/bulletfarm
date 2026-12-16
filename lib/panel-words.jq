@@ -19,7 +19,7 @@ def rw_kind_word: rw_kinds[. // "legacy"] // rw_humanize;
 def rw_words: {
   preparing: "Preparing", clarifying: "Clarifying", awaiting_answers: "Awaiting answers", planning: "Planning",
   design_review: "Design review", awaiting_approval: "Awaiting approval", approved: "Approved",
-  implementing: "Implementing", testing: "Testing", integrating: "Integrating",
+  implementing: "Implementing", testing: "Testing", integrating: "Integrating", updating: "Updating",
   gate_decision: "Gate decision", step_failed: "Step failed", blocked: "Blocked", queued: "Queued",
   qa_running: "Testing", reviewing_change: "Reviewing", harvested: "Harvested", finished: "Finished",
   aborted: "Aborted", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped", open: "Open",
@@ -37,7 +37,7 @@ def rw_feature_phase($closed):
   elif IN("planning", "replanning") then "planning"
   elif . == "reviewing" then "design_review"
   elif IN("awaiting_approval", "design_approval") then "awaiting_approval"
-  elif IN("approved", "implementing", "testing", "integrating", "blocked", "failed", "skipped") then .
+  elif IN("approved", "implementing", "testing", "integrating", "updating", "blocked", "failed", "skipped") then .
   elif . == "draft" then (if $closed then "harvested" else "integrating" end)
   elif IN("aborted", "run_aborted") then "aborted"
   elif IN("queuing", "queued") then "queued"
@@ -115,12 +115,12 @@ def rw_waiting($run; $phase):
     // if ($phase | rw_finished) then "Nobody: finished"
        elif $run.kind == "feature" and ($next.holder // "") == "" and $waiting != ""
          and $waiting != "Gas City to advance the recorded workflow"
-         and ($phase | IN("planning", "design_review", "implementing", "testing", "integrating")) then $advance
+         and ($phase | IN("planning", "design_review", "implementing", "testing", "integrating", "updating")) then $advance
        elif ($phase | IN("preparing", "queued")) then
          (if $next.resume != null then "Dispatch; if it stopped, you: resume the run or abort it" else "Gas City" end)
        else {planning: "Architect", design_review: "Design reviewer", approved: "Gas City",
              implementing: (if $run.flow == "direct" then "Solo" else "Hands" end), testing: "Tester",
-             integrating: "Integrate gate", qa_running: "QA agent", reviewing_change: "Reviewers"}[$phase] // $advance end;
+             integrating: "Integrate gate", updating: (if $run.flow == "direct" then "Solo" else "Integrator" end), qa_running: "QA agent", reviewing_change: "Reviewers"}[$phase] // $advance end;
 
 def rw_flow_word: if . == "full" then "Full" elif . == "direct" then "Direct" else rw_humanize end;
 def rw_mode_word: if . == "manual" then "Manual approval" elif . == "automatic" then "Automatic approval" else rw_humanize end;

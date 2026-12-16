@@ -182,6 +182,17 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		next.CurrentStep = "Blocked unit " + unit
 		next.WaitingFor = "Resolution of the blocked receipt or failed unit"
 		next.AdvanceBy = blockedAdvance(&next)
+	case phase == "updating" && run.Status != "closed":
+		// bulletfarm update merged the target branch, or an agent finishes the
+		// merge; only the gate that follows publishes it.
+		next.CurrentStep = "Updating from " + firstNonempty(root.Meta["bf.target"], "the target branch")
+		if root.Meta["bf.verified_head"] != "" {
+			next.WaitingFor = "The publication gate's checks of the merged target branch"
+			next.AdvanceBy = "Publication gate"
+		} else {
+			next.WaitingFor = "An agent to resolve the target branch merge"
+			next.AdvanceBy = updateAgent(root.Meta)
+		}
 	case notStarted(run, root.Meta):
 		// Dispatch recorded the run and has not cooked its first workflow:
 		// either it is still starting it or it stopped. Resume is safe in both.
@@ -197,6 +208,14 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		setReviewNextAction(&next, root.Meta)
 	}
 	return next
+}
+
+// updateAgent finishes a target branch merge that did not go through cleanly.
+func updateAgent(meta beadFields) string {
+	if meta["bf.flow"] == "direct" {
+		return "Solo"
+	}
+	return "Integrator"
 }
 
 // notStarted reports a feature run dispatch recorded but did not start, the

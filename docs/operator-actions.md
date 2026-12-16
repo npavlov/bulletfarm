@@ -26,6 +26,8 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `retryGate` | `retry-gate RUN ITERATION` |
 | `skipGate` | `skip-gate RUN ITERATION --reason TEXT` |
 | `reworkRun` | `rework RUN --note TEXT --failing-checks` |
+| `getRunUpdate` | `update RUN --check` |
+| `updateRun` | `update RUN` |
 | `listReviewFeedback` | `review-fixes RUN` |
 | `applyReviewFeedback` | `review-fixes RUN --snapshot DIGEST --comment ID` |
 | `listManualQaReports` | `qa reports RUN` |
@@ -112,7 +114,7 @@ twenty changes and is shared by every client for a minute. A harvested run
 whose checks fail reads **Checks failing** instead of **Harvested**; a state
 that could not be read is **Unknown**, and an older run is **Not read**.
 
-In the run panel, abort, rework, gate retries and gate skips require explicit
+In the run panel, abort, rework, an update from the target branch, gate retries and gate skips require explicit
 confirmation; a skip also requires a reason. Retrying the currently eligible
 gate attempt destroys nothing, but the check runs again and may re-engage the
 step's agent, which spends tokens, so the panel confirms it too. Draft PR/MR links open the recorded HTTP(S)

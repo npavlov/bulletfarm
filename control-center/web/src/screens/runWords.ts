@@ -22,7 +22,7 @@ export const kindWords: Record<RunKind, string> = {
 /** The lifecycle position of a run, as the panel names it. */
 export type RunPhase =
   | "preparing" | "clarifying" | "awaiting_answers" | "planning" | "design_review" | "awaiting_approval" | "approved"
-  | "implementing" | "testing" | "integrating" | "gate_decision" | "step_failed" | "blocked" | "queued"
+  | "implementing" | "testing" | "integrating" | "updating" | "gate_decision" | "step_failed" | "blocked" | "queued"
   | "qa_running" | "reviewing_change" | "harvested" | "finished" | "aborted" | "failed" | "cancelled"
   | "skipped" | "open" | "unknown" | HaltPhase;
 
@@ -49,6 +49,7 @@ export const phaseWords: Record<RunPhase, PhaseWord> = {
   implementing: { word: "Implementing", tone: "wait" },
   testing: { word: "Testing", tone: "wait" },
   integrating: { word: "Integrating", tone: "wait" },
+  updating: { word: "Updating", tone: "wait" },
   gate_decision: { word: "Gate decision", tone: "bad", needsYou: true },
   step_failed: { word: "Step failed", tone: "bad", needsYou: true },
   blocked: { word: "Blocked", tone: "bad", needsYou: true },
@@ -91,6 +92,7 @@ function featurePhase(raw: string, closed: boolean): RunPhase {
     case "implementing": return "implementing";
     case "testing": return "testing";
     case "integrating": return "integrating";
+    case "updating": return "updating";
     case "draft": return closed ? "harvested" : "integrating";
     case "blocked": return "blocked";
     case "aborted": case "run_aborted": return "aborted";
@@ -266,7 +268,7 @@ export function failedGate(detail: Detail | undefined): Gate | undefined {
     ?? [...gates].reverse().find(gate => gate.step === failure.step && (gate.unit ?? "") === (failure.unit ?? "") && gate.outcome !== "pass");
 }
 
-const agentPhases: readonly RunPhase[] = ["clarifying", "planning", "design_review", "implementing", "testing", "integrating"];
+const agentPhases: readonly RunPhase[] = ["clarifying", "planning", "design_review", "implementing", "testing", "integrating", "updating"];
 
 /**
  * The gate that stopped and waits for the operator to retry or skip it: the
@@ -391,6 +393,8 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
       return auto("Tester", "The Tester is checking the feature against the spec's acceptance criteria.");
     case "integrating":
       return auto("Integrate gate", "The units are being merged and the full checks run before the draft is published.");
+    case "updating":
+      return auto(flow === "direct" ? "Solo" : "Integrator", `${flow === "direct" ? "Solo" : "The Integrator"} is resolving the merge of the target branch; the gate then checks and publishes it.`);
     case "qa_running":
       return auto("QA agent", "The QA agent is exercising the feature and recording evidence.");
     case "reviewing_change":
@@ -445,6 +449,7 @@ const gateStepWords: Record<string, string> = {
   triage: "Triage",
   final: "Final review",
   publish: "Publish",
+  resolve: "Resolve merge",
 };
 
 export function gateStepWord(step: string): string {

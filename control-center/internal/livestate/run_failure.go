@@ -35,7 +35,7 @@ var currentWorkflows = []struct {
 var (
 	planPhases   = []string{"", "preparing", "queuing", "planning", "replanning", "awaiting_answers"}
 	reviewPhases = []string{"reviewing"}
-	buildPhases  = []string{"approved", "implementing", "testing", "integrating"}
+	buildPhases  = []string{"approved", "implementing", "testing", "integrating", "updating"}
 )
 
 // currentWorkflowRoots returns the workflows whose failure stops the run now.
@@ -73,6 +73,23 @@ func failedControl(row runBead) bool {
 type failedStep struct {
 	root, unit string
 	row        runBead
+	// reason is what the step's last attempt recorded when it stopped for a
+	// person: a blocked receipt or a halted gate (lib/gate-halt.rb).
+	reason string
+}
+
+// attemptReasons maps a step control to the reason its last failed attempt
+// recorded. gc's own log only says that the attempt "already failed".
+func attemptReasons(rows []runBead) map[string]string {
+	reasons, latest := map[string]string{}, map[string]int{}
+	for _, row := range rows {
+		control, reason := row.Meta["gc.logical_bead_id"], row.Meta["gc.failure_reason"]
+		attempt, _ := strconv.Atoi(row.Meta["gc.attempt"])
+		if control != "" && reason != "" && row.Meta["gc.outcome"] == "fail" && attempt >= latest[control] {
+			reasons[control], latest[control] = reason, attempt
+		}
+	}
+	return reasons
 }
 
 // later prefers the failure recorded last.
@@ -115,7 +132,7 @@ func runFailure(step *failedStep, gates map[string]apigen.RunGate) *apigen.RunFa
 	if last.Id != "" {
 		failure.GateId = last.Id
 	}
-	reasons := []string{m["gc.failure_reason"], last.Stderr, last.Stdout}
+	reasons := []string{m["gc.failure_reason"], step.reason, last.Stderr, last.Stdout}
 	if len(log) > 0 {
 		reasons = append(reasons, log[len(log)-1].Reason)
 	}
@@ -164,6 +181,7 @@ func (c *Client) addListFailures(ctx context.Context, rows []featureConvoy, byID
 	if err := json.Unmarshal(out, &steps); err != nil {
 		return asUpstream("gc bd list", err)
 	}
+	reasons := attemptReasons(steps)
 	failed := map[string]*failedStep{}
 	for _, row := range steps {
 		root := row.Meta["gc.root_bead_id"]
@@ -171,7 +189,7 @@ func (c *Client) addListFailures(ctx context.Context, rows []featureConvoy, byID
 		if !ok || !failedControl(row) {
 			continue
 		}
-		if step := (failedStep{root: root, row: row}); step.later(failed[id]) {
+		if step := (failedStep{root: root, row: row, reason: reasons[row.ID]}); step.later(failed[id]) {
 			failed[id] = &step
 		}
 	}
@@ -229,6 +247,7 @@ var resumeOffers = map[apigen.RunResumeResumeStep]apigen.RunResume{
 	apigen.RunResumeResumeStepIntegrate: {SpendsTokens: true, Summary: "Resume has the Integrator merge the passed units again."},
 	apigen.RunResumeResumeStepSolo:      {SpendsTokens: true, Summary: "Resume has Solo implement the spec again, without asking questions."},
 	apigen.RunResumeResumeStepTest:      {SpendsTokens: true, Summary: "Resume has the Tester check the passing Solo revision again."},
+	apigen.RunResumeResumeStepMerge:     {SpendsTokens: true, Summary: "Resume has the Integrator, or Solo in a direct run, finish merging the target branch. When you already committed the merge or its repair in the run's worktree, the publication gate checks it and no agent works."},
 	apigen.RunResumeResumeStepReplan:    {SpendsTokens: true, Summary: "Resume has the Architect write a new design revision."},
 	apigen.RunResumeResumeStepReview:    {SpendsTokens: true, Summary: "Resume has an independent reviewer review the design again."},
 }
@@ -262,6 +281,10 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 		return resumeOffer(apigen.RunResumeResumeStepReview)
 	case slices.Contains(buildPhases, phase):
 		switch {
+		case phase == "updating" && meta["bf.verified_head"] != "":
+			return resumeOffer(apigen.RunResumeResumeStepPublish)
+		case phase == "updating":
+			return resumeOffer(apigen.RunResumeResumeStepMerge)
 		case meta["bf.verified_head"] != "" && slices.Contains([]string{"integrate", "solo", "test", "publish"}, step):
 			return resumeOffer(apigen.RunResumeResumeStepPublish)
 		case step == "integrate" && flow == "full" && meta["bf.crew_policy"] == "specialists":

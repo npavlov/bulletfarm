@@ -455,10 +455,12 @@ branch, worktree, starting commit and finished work.
 | `test` (direct) | The Tester, on the passing Solo revision | yes |
 | `plan` or `clarify` (full) | A new Architect design revision | yes |
 | `review` | An independent review of the same design | yes |
+| `publish` or `resolve` of an update (`bulletfarm update`), merge refused | The publication gate when the worktree holds a committed merge the gate has not refused; otherwise the Integrator or Solo finishes the merge | none, or yes |
 
 Publication resume refuses when the run branch moved from the verified
 revision and names the revision to restore: anything else would reach the
-forge unverified. Only the publication gate pushes or opens the draft, and
+forge unverified. An update is the exception: its gate checks the whole merged
+revision, so a repair you committed by hand is published from there. Only the publication gate pushes or opens the draft, and
 it reuses an open draft for the run branch instead of opening a second one.
 A failed unit is not resumed; neither is a run that predates specialist
 crews. `bulletfarm show RUN`, MCP `get_run` and the panel say whether

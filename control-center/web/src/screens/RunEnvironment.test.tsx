@@ -68,17 +68,34 @@ it.each([
   expect(screen.getByText("Stopped")).toBeVisible();
 });
 
-it("offers no Start on a finished run, which the pack refuses, and still stops a build left running", async () => {
-  let state = "running";
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === "/api/v1/profile") return Response.json(profile(localBuild));
-    if (init?.method === "DELETE") state = "stopped";
-    return Response.json({ runId: "bf-one", state, log: "", message: "", url: "" });
-  }));
+const stopped = (state = "stopped") => vi.fn(async (url: string) => url === "/api/v1/profile" ? Response.json(profile(localBuild))
+  : Response.json({ runId: "bf-one", state, log: "", message: "", url: "" }));
+
+it("starts the local build of a finished run whose change is still open", async () => {
+  const fetch = stopped();
+  vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
-  renderWithToasts(<RunEnvironment run="bf-one" title="Export records" finished />);
-  await user.click(await screen.findByRole("button", { name: "Stop local build…" }));
-  await user.click(screen.getByRole("button", { name: "Stop local build" }));
-  expect(await screen.findByText(/starts only while its run is open/)).toBeVisible();
+  const view = renderWithToasts(<RunEnvironment run="bf-one" title="Export records" finished />);
+  expect(await screen.findByText("Stopped")).toBeVisible();
+  // Not before the server says whether it can.
   expect(screen.queryByRole("button", { name: "Start local build" })).toBeNull();
+  view.rerender(<RunEnvironment run="bf-one" title="Export records" finished offer={{ available: true }} />);
+  await user.click(await screen.findByRole("button", { name: "Start local build" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/bf-one/environment", expect.objectContaining({ method: "PUT" }));
 });
+
+it.each(["its change is merged; run the project from main instead", "the run's worktree was removed"])(
+  "offers no Start on a finished run when %s, and still stops a build left running", async reason => {
+    let state = "running";
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/v1/profile") return Response.json(profile(localBuild));
+      if (init?.method === "DELETE") state = "stopped";
+      return Response.json({ runId: "bf-one", state, log: "", message: "", url: "" });
+    }));
+    const user = userEvent.setup();
+    renderWithToasts(<RunEnvironment run="bf-one" title="Export records" finished offer={{ available: false, reason }} />);
+    await user.click(await screen.findByRole("button", { name: "Stop local build…" }));
+    await user.click(screen.getByRole("button", { name: "Stop local build" }));
+    expect(await screen.findByText(`This run's local build cannot start: ${reason}.`)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Start local build" })).toBeNull();
+  });

@@ -9,8 +9,8 @@ directory, worktree base, run ID, target branch and recorded commit, call
 assigned worktree path. Resuming reuses the recorded start even after origin
 moves. The implementation base and published PR/MR head are separate fields.
 A legacy run without a start commit is refused rather than assigned a guessed
-origin. An intentional target update may merge a newer target commit while
-retaining the original `bf.start_commit`.
+origin. An update merges a newer target commit and retains the original
+`bf.start_commit`.
 
 After the design has been committed on the run branch, call
 `bf_worktree_unit RIG BASE RUN UNIT` for each unit. Each Hand starts on
@@ -31,14 +31,45 @@ and its local branch. When the checkout itself is gone, cleanup forgets git's
 record of it and removes the branch if an origin tracking ref contains its tip;
 otherwise it keeps the branch, says so and returns 3.
 
-To bring in the latest changes from origin, call
-`bf_worktree_update CITY RIG_NAME RIG BASE RUN DEFAULT_BRANCH STEP_BEAD FLOW`
-with a stable source bead for that update. A clean merge runs the profile's
-build, lint, typecheck and test commands. A conflict attaches the
-`bulletfarm-update` formula to the source bead, routing resolution to the
-Integrator in a full run or Solo in a direct run. The caller waits for the
-workflow verdict. The check requires both original commits in the resolved
-history, a clean index and working tree, and passing project checks.
+## Update a run from its target branch
+
+`bulletfarm update RUN`, **Update from BRANCH…** on a finished run in the
+panel and the `update_run` MCP tool merge the latest target branch into a run
+whose PR/MR is still open:
+
+1. The target branch is fetched and merged on top of the published commit, in
+   the run's worktree (`bf_worktree_update`). `bf.start_commit` stays; the run
+   records `bf.update_base` and `bf.update_target`, and each update keeps a
+   `RUN-update-N` record with the profile digest the run had before.
+2. A clean merge goes to the publication gate with no agent. When paths
+   conflict, the `bulletfarm-update` formula gives the merge to the Integrator
+   (full) or Solo (direct), which spends tokens.
+3. The gate requires one committed history holding the published commit and the
+   target commit, the merged profile and the unchanged accepted design. It runs
+   the profile's checks and final checks, then pushes to the same PR/MR and
+   refreshes its Verification section. The push only adds commits.
+
+When the merged revision fails its checks nothing is pushed, and the run stops
+on a failed step. `bulletfarm resume RUN` gives the merge to the agent. If you
+commit a resolution or repair in the run's worktree first, resume sends it to
+the gate and no agent works.
+
+An open, aborted or never published run is refused, and so is one whose change
+is merged, closed or holds commits the run did not publish. The same goes for
+a target branch that carries a profile nobody approved, or that conflicts with
+the run's profile or accepted design; the worktree is then left at its
+published commit.
+
+`bulletfarm update RUN --check`, the **Branch** line on the run's Progress tab
+and the `get_run_update` MCP tool say how many commits the run is behind, what
+an update does to the project profile, and whether an update and a local build
+can start. The check fetches the target branch and reads the change from the
+forge when a finished run is opened; it is not polled.
+
+After an update, **Changed files** compares the run with the merged target
+commit, so other people's changes are not listed as the run's.
+
+## Stale worktrees
 
 `bulletfarm --city CITY --rig RIG worktree list-stale --json` lists feature
 assignments only after their recorded PR/MR is confirmed merged. Publishing a
@@ -89,8 +120,10 @@ Both surfaces run the same pack commands and ownership checks as the CLI.
 ## Run previews
 
 Open a feature under **Runs**, or `/#/runs/RUN-ID/environment`. On its
-**Local build** tab, select **Start local build**. It starts only while the run
-is open; a finished run shows why instead. When the build passes its
+**Local build** tab, select **Start local build**. A finished feature can start
+one too, until its change is merged or its worktree is removed; the tab then
+says which, and offers no Start. A forge that cannot be read does not prevent
+a local build. When the build passes its
 profile health check the panel shows the running state and recent log
 lines. **Open local build** opens its isolated URL on the host. A paired
 device can start, inspect and stop the build and see the host URL.
@@ -106,6 +139,8 @@ The equivalent MCP tools are `start_run_environment`,
 `id`. A repeated start returns the same instance. Stopping the build
 runs the profile stop command and removes the preview data directory.
 
-A preview supervisor also stops its instance when the run's convoy closes
-or the control center restarts. A failed read of the convoy keeps the
-preview running until the supervisor can verify closure.
+A build keeps running when its run finishes with a published change. Its
+supervisor stops it when the run is aborted or closes without a published
+change, when the worktree is removed, or when the control center restarts. A
+failed read of the convoy keeps the build running until the supervisor can
+verify closure.

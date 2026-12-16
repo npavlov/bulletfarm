@@ -109,6 +109,8 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	f.Set("bulletfarm retry-gate bf-run-1 gate-1 --operator admin --json", `{"runId":"bf-run-1","gateId":"gate-1","attempt":1,"action":"retry","outcome":"error","operator":"admin"}`)
 	f.Set("bulletfarm skip-gate bf-run-1 gate-1 --operator admin --reason Fixture outage --json", `{"runId":"bf-run-1","gateId":"gate-1","attempt":1,"action":"skip","outcome":"skipped","operator":"admin","reason":"Fixture outage"}`)
+	f.Set("bulletfarm update bf-run-1 --check --json", `{"runId":"bf-run-1","target":"main","targetCommit":"abc","behind":3,"worktree":true,"changeState":"open","profileChange":"incoming","update":{"available":true},"localBuild":{"available":true}}`)
+	f.Set("bulletfarm update bf-run-1 --json", `{"runId":"bf-run-1","phase":"updating","target":"main","targetCommit":"abc","behind":3,"merge":"clean","spendsTokens":false,"summary":"main merged cleanly"}`)
 	f.Set("bulletfarm rework bf-run-1 --note Fix formatting --unit format --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/design.md","plan_generation":1}`)
 	f.Set("bulletfarm rework bf-run-1 --note Fix CI --failing-checks --json", `{"run_id":"bf-run-1","phase":"planning","design_path":"/tmp/design.md","plan_generation":2}`)
 	f.Set("bulletfarm checks bf-run-1 --json", failingChecks)
@@ -286,6 +288,17 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	call("list_run_checks", map[string]any{})
 	call("rework_run", map[string]any{"id": "bf-run-1", "note": "Fix CI", "failingChecks": true})
+	statusJSON, _ := json.Marshal(call("get_run_update", map[string]any{"id": "bf-run-1"}).StructuredContent)
+	var updateRead apigen.RunUpdateStatus
+	if err := json.Unmarshal(statusJSON, &updateRead); err != nil || updateRead.Behind == nil || *updateRead.Behind != 3 ||
+		updateRead.ProfileChange != apigen.Incoming || !updateRead.Update.Available || !updateRead.LocalBuild.Available {
+		t.Fatalf("get_run_update: %s, %v", statusJSON, err)
+	}
+	updatedJSON, _ := json.Marshal(call("update_run", map[string]any{"id": "bf-run-1"}).StructuredContent)
+	var updatedRead apigen.RunUpdateResult
+	if err := json.Unmarshal(updatedJSON, &updatedRead); err != nil || updatedRead.Merge != apigen.Clean || updatedRead.SpendsTokens {
+		t.Fatalf("update_run: %s, %v", updatedJSON, err)
+	}
 	call("start_manual_qa", map[string]any{"id": "bf-run-1"})
 	call("list_manual_qa_reports", map[string]any{"id": "bf-run-1"})
 	changesResult := call("get_run_changes", map[string]any{"id": "bf-run-1", "path": "main.go"})

@@ -37,9 +37,12 @@ const approval = {
 const askedQuestions = { run_id: "expens-a91", phase: "planning", flow: "full", mode: "ask", state: "answered", role: "architect", path: "q.md",
   questions: [{ id: "q1", question: "Keep the limit?", why: "Paging.", default: "Yes", answer: "Yes", answer_source: "default" }] };
 
+const branch = { runId: "expens-a91", target: "main", behind: 0, worktree: true, changeState: "open", profileChange: "same",
+  update: { available: false, reason: "it already contains the latest main" }, localBuild: { available: true } };
+
 function stub(detail: object, extra?: (url: string, init?: RequestInit) => Response | undefined) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => extra?.(url, init)
-    ?? (url.endsWith("/questions") ? Response.json(askedQuestions) : Response.json(detail)));
+    ?? (url.endsWith("/update") ? Response.json(branch) : url.endsWith("/questions") ? Response.json(askedQuestions) : Response.json(detail)));
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
@@ -344,6 +347,55 @@ it("offers the draft, QA and rework for a harvested feature, each confirming fir
   await user.click(screen.getByRole("button", { name: "Rework…" }));
   expect(screen.getByRole("dialog", { name: "Rework" })).toBeVisible();
   expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+});
+
+const harvested = { ...approval, run: { ...feature, status: "closed" }, phase: "draft", proposalUrl: "https://github.com/example/widgets/pull/9",
+  nextAction: { state: "completed", currentStep: "Draft", waitingFor: "", advanceBy: "" } };
+
+it("updates a harvested run from its target branch after a confirmation that names the token cost", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const behind = { ...branch, behind: 3, profileChange: "incoming", update: { available: true } };
+  let refuse = true;
+  const fetch = stub(harvested, (url, init) => !url.endsWith("/update") ? undefined
+    : init?.method !== "POST" ? Response.json(behind)
+      : refuse ? Response.json({ error: "update_refused", message: "Could not update the run: its change is already merged." }, { status: 409 })
+        : Response.json({ runId: "expens-a91", phase: "updating", target: "main", targetCommit: "abc", behind: 3, merge: "clean", spendsTokens: false, summary: "main merged cleanly" }));
+  renderWithToasts(<Harness />);
+  expect(await screen.findByText("3 commits behind main; an update brings in the newly approved project profile")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Update from main…" }));
+  const dialog = screen.getByRole("dialog", { name: "Update from main?" });
+  expect(dialog).toHaveTextContent(/can spend tokens: when main conflicts with the run, the Integrator resolves/);
+  expect(dialog).toHaveTextContent(/newly approved project profile/);
+  expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  await user.click(within(dialog).getByRole("button", { name: "Update from main" }));
+  expect(await within(dialog).findByText("Could not update the run: its change is already merged.")).toBeVisible();
+  refuse = false;
+  await user.click(within(dialog).getByRole("button", { name: "Update from main" }));
+  expect(await screen.findByText("Updating invoice-export-csv: main merged cleanly.")).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("offers no update and no local build once the change is merged, and says why", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  stub(harvested, url => url.endsWith("/update") ? Response.json({ runId: "expens-a91", target: "main", worktree: true, changeState: "merged",
+    update: { available: false, reason: "its change is already merged" },
+    localBuild: { available: false, reason: "its change is merged; run the project from main instead" } })
+    : url.endsWith("/environment") ? Response.json({ runId: "expens-a91", state: "stopped", log: "", message: "", url: "" }) : undefined);
+  renderWithToasts(<Harness />);
+  expect(await screen.findByText("It cannot be updated: its change is already merged")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Update from/ })).toBeNull();
+  await act(async () => { window.location.hash = "/runs/expens-a91/environment"; });
+  expect(await screen.findByText("This run's local build cannot start: its change is merged; run the project from main instead.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Start local build" })).toBeNull();
+});
+
+it("reads the branch of a finished run only", async () => {
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const fetch = stub(approval);
+  renderWithToasts(<Harness />);
+  expect(await screen.findByRole("heading", { level: 1, name: "invoice-export-csv" })).toBeVisible();
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/update"))).toBe(false);
 });
 
 it("keeps the last read run on screen, marked stale, when a refresh fails", async () => {

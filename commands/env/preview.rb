@@ -54,7 +54,7 @@ class Preview
     File.open(File.join(@dir, 'command.lock'), 'a', 0600) do |control|
       control.flock(File::LOCK_EX)
       unless live?
-        raise 'run has finished or is being aborted' if closed_run?
+        raise 'run has finished or is being aborted' if over?
         lease = File.open(@lease, 'a', 0600)
         lease.flock(File::LOCK_EX)
         FileUtils.rm_f(@stop)
@@ -148,7 +148,10 @@ class Preview
     nil # The city can use previews from the CLI before installing the service.
   end
 
-  def closed_run?
+  # Whether the run no longer has a local build. A finished feature keeps its
+  # own until its worktree is cleaned up: its change is then waiting for
+  # review, when a person most wants to look at it.
+  def over?
     Tempfile.create('convoy', @dir) do |out|
       pid = Process.spawn(ENV.fetch('GC_BIN', 'gc'), '--city', @city, '--rig', @rig,
                           'bd', 'show', @run, '--json', pgroup: true, in: File::NULL,
@@ -158,10 +161,14 @@ class Preview
       bead = JSON.parse(out.read)
       bead = bead.first if bead.is_a?(Array)
       bead.is_a?(Hash) && bead['id'] == @run && bead['issue_type'] == 'convoy' &&
-        (bead['status'] == 'closed' || bead.dig('metadata', 'bf.abort_requested').to_s == 'true')
+        (bead.dig('metadata', 'bf.abort_requested').to_s == 'true' || (bead['status'] == 'closed' && !published?(bead['metadata'] || {})))
     end
   rescue SystemCallError, JSON::ParserError
     false # An unavailable store is not evidence of closure.
+  end
+
+  def published?(meta)
+    %w[full direct].include?(meta['bf.flow']) && meta['bf.phase'] == 'draft' && !meta['bf.pr_url'].to_s.empty?
   end
 
   def supervise(tree, profile)
@@ -186,7 +193,7 @@ class Preview
           next_check = now + 5
           until stop_requested.call
             if now >= next_check
-              break if closed_run?
+              break if over? || !File.directory?(tree)
               raise 'The running build failed its health check.' unless check(config.fetch('health'), tree, env, 5)
               next_check = now + 5
             end

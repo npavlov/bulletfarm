@@ -1,6 +1,6 @@
 require 'open3'
 require 'optparse'
-require_relative '../../lib/design-flow'
+require_relative '../../lib/run-workflow'
 
 # Continue a feature run from where it stopped, keeping its provenance and the
 # work already done. Two cases:
@@ -18,17 +18,20 @@ require_relative '../../lib/design-flow'
 # new workflow is a parked publication step that this verb closes itself, so
 # Gas City runs the publication gate on that revision and no agent works.
 class RunResume < DesignFlow
+  include RunWorkflow
+
   # The workflow the run is in, by its recorded phase. The control center
   # reads failures the same way (run_failure.go).
   CURRENT = [['plan_workflow', %w[preparing queuing planning replanning awaiting_answers]],
              ['review_workflow', %w[reviewing]],
-             ['build_workflow', %w[approved implementing testing integrating]]].freeze
+             ['build_workflow', %w[approved implementing testing integrating updating]]].freeze
   # What each resume does, and whether it starts agent work.
   ACTIONS = {
     'publish' => [false, 'the publication gate runs again on the verified run branch; no agent works'],
     'integrate' => [true, 'the Integrator merges the passed units again'],
     'solo' => [true, 'Solo implements the spec again, then the Tester checks it when the run has one'],
     'test' => [true, 'the Tester checks the passing Solo revision again'],
+    'merge' => [true, 'the Integrator, or Solo in a direct run, finishes merging the target branch'],
     'replan' => [true, 'the Architect writes a new design revision'],
     'review' => [true, 'an independent reviewer reviews the design again'],
   }.freeze
@@ -36,10 +39,6 @@ class RunResume < DesignFlow
   def self.not_started?(meta)
     %w[preparing queuing].include?(meta['bf.phase']) &&
       meta['bf.plan_workflow'].to_s.empty? && meta['bf.build_workflow'].to_s.empty?
-  end
-
-  def rows(*filters)
-    JSON.parse(command(*@bd, 'list', '--all', '--include-ephemeral', '--limit', '0', *filters, '--json'))
   end
 
   # The failed step of the current workflow: [workflow key, root id, step, reason].
@@ -71,12 +70,30 @@ class RunResume < DesignFlow
       'replan'
     when 'review_workflow' then 'review'
     else
+      if field('phase') == 'updating'
+        return 'publish' if repaired_by_hand? || !@meta['bf.verified_head'].to_s.empty?
+        return 'merge'
+      end
       return 'publish' if %w[integrate solo test publish].include?(step) && !@meta['bf.verified_head'].to_s.empty?
       return 'integrate' if step == 'integrate' && field('flow') == 'full'
       return 'solo' if %w[clarify solo].include?(step) && field('flow') == 'direct'
       return 'test' if step == 'test' && field('flow') == 'direct'
       raise "the #{step} step cannot be resumed; abort the run and dispatch the spec again"
     end
+  end
+
+  # The run's worktree holds a finished merge the gate has not refused: a
+  # person committed it, or a repair of the refused one. The publication gate
+  # checks that revision, and no agent works.
+  def repaired_by_hand?
+    git = ['git', '-C', @tree]
+    return false if Open3.capture2e(*git, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').last.success?
+    return false unless command(*git, 'status', '--porcelain', '--untracked-files=all').empty?
+    head = command(*git, 'rev-parse', 'HEAD').strip
+    return false if head == @meta['bf.update_rejected_head']
+    return false unless %w[update_base update_target].all? { |key| system(*git, 'merge-base', '--is-ancestor', field(key), head) }
+    update('verified_head' => head)
+    true
   end
 
   # One durable record per resume round. It is also the attach point of the
@@ -89,31 +106,13 @@ class RunResume < DesignFlow
     if old.empty?
       # Only a round that cooks its own workflow attaches it here; the record
       # of any other round is history from the start.
-      status = %w[publish integrate test].include?(action) ? 'open' : 'closed'
+      status = %w[publish integrate test merge].include?(action) ? 'open' : 'closed'
       command(*@bd, 'create', "Resume #{@run}, round #{round}: #{step}", '--id', id, '--silent', '--status', status,
               '--metadata', JSON.generate(attrs))
     elsif attrs.any? { |k, v| old.first.fetch('metadata', {})[k] != v }
       raise 'an interrupted resume of this run recorded a different step; resume again once its workflow ends'
     end
     id
-  end
-
-  def cook(source, formula, vars)
-    edges = record(source).fetch('dependencies', []).select { |d| d['dependency_type'] == 'blocks' }
-    raise 'unexpected resume workflow dependencies' if edges.length > 1
-    return JSON.parse(command(*@gc, 'formula', 'cook', formula, '--attach', source,
-      *vars.flat_map { |k, v| ['--var', "#{k}=#{v}"] }, '--json')).fetch('root_id') if edges.empty?
-    root = edges.first.fetch('id')
-    raise 'unexpected resume workflow' unless record(root).fetch('metadata')['gc.formula_name'] == formula
-    root
-  end
-
-  def receipts
-    File.join(@city, '.gc/bulletfarm/receipts', @run).tap { |dir| FileUtils.mkdir_p(dir) }
-  end
-
-  def install_gate(role)
-    command('/bin/bash', File.join(__dir__, '../../lib/final-gate.sh'), 'install', @city, @name, @rig, @base, @run, role).strip
   end
 
   # Refuse before anything is written, naming what must be redone.
@@ -132,7 +131,7 @@ class RunResume < DesignFlow
       unless command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
         raise "the run worktree #{@tree} has uncommitted changes; remove them and resume"
       end
-      unless File.file?(field('publish_body'))
+      unless field('phase') == 'updating' || File.file?(field('publish_body'))
         raise 'the verified draft description is missing; abort the run and dispatch the spec again'
       end
     when 'integrate'
@@ -148,16 +147,14 @@ class RunResume < DesignFlow
   end
 
   def resume_publish(source)
-    root = cook(source, 'bulletfarm-publish', 'parking' => "#{@name}/bulletfarm.unit-root", 'run_id' => @run,
-                'publish_gate' => install_gate('publisher'))
+    root = cook_publication(source)
     # The gate publishes only for the run's current workflow: record it first.
     update('build_workflow' => root)
-    step = rows('--metadata-field', "gc.root_bead_id=#{root}").find do |row|
-      m = row.fetch('metadata', {}) || {}
-      m['gc.kind'].to_s.empty? && m['bf.role'] == 'publisher' && m['gc.attempt'].to_s == '1'
-    end
-    raise 'the publication workflow has no publication step' unless step
-    command(*@bd, 'close', step.fetch('id'), '--reason', 'Resumed: publish the verified run branch') unless step['status'] == 'closed'
+    release_publication(root, 'Resumed: publish the verified run branch')
+  end
+
+  def resume_merge(source)
+    update('build_workflow' => cook_merge(source, field('update_base'), field('update_target')))
   end
 
   def resume_integrate(source)
@@ -183,6 +180,7 @@ class RunResume < DesignFlow
     case action
     when 'publish' then resume_publish(source)
     when 'integrate' then resume_integrate(source)
+    when 'merge' then resume_merge(source)
     when 'test' then resume_test(source)
     when 'solo' then queue_direct(resume: round)
     when 'review' then queue_design_review(resume: round)

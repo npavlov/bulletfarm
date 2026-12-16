@@ -176,64 +176,55 @@ bf_worktree_remove() {
   git -C "$rig" update-ref -d "refs/heads/$branch" "$tip"
 }
 
-# Internal verification used both after a clean merge and by the gc gate
-# after resolving a conflict. Only verification commands from the profile run.
-BF_WORKTREE_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-bf_worktree_check_merge() (
-  local city="$1" rig_name="$2" rig="$3" dir="$4" branch="$5" ours="$6" theirs="$7"
-  _bf_worktree_owned "$rig" "$dir" "$branch" || return 1
-  cd "$dir" || return 1
-  if git rev-parse --verify -q MERGE_HEAD >/dev/null || ! git diff --quiet || ! git diff --cached --quiet; then
-    bf_err 'worktree: unfinished merge or uncommitted changes'; return 1
-  fi
-  git merge-base --is-ancestor "$ours" HEAD && git merge-base --is-ancestor "$theirs" HEAD || return 1
-  . "$BF_WORKTREE_LIB/profile.sh"
-  bf_profile_checks run-checks "$city" "$rig_name" "$dir" >/dev/null
-)
-
-# bf_worktree_update CITY RIG_NAME RIG BASE RUN DEFAULT_BRANCH STEP_BEAD FLOW
-# STEP_BEAD is the caller's stable gc work item for this update. gc owns the
-# conflict step and gates. An interrupted dispatch can reuse the attachment.
-bf_worktree_update() (
-  [ "$#" -eq 8 ] || { bf_err 'usage: bf_worktree_update CITY RIG_NAME RIG BASE RUN DEFAULT_BRANCH STEP_BEAD FLOW'; return 2; }
-  local city="$1" rig_name="$2" rig="$3" base="$4" run="$5" default="$6" step="$7" flow="$8"
-  local dir branch ours theirs resolver gate_dir gate tmp changes
+# bf_worktree_update RIG BASE RUN PUBLISHED TARGET
+# Merge the commit TARGET, the run's target branch as fetched, into the run
+# checkout at its PUBLISHED commit. Prints what the checkout holds now:
+#
+#   current   PUBLISHED already contains TARGET; nothing was changed
+#   merged    a merge commit of both, no check has run on it yet
+#   conflict  the merge is in progress with conflicting paths
+#
+# Repeating it after an interruption continues the same merge. The gate of the
+# step that publishes the result (lib/pipeline-final.rb) runs every check.
+bf_worktree_update() {
+  [ "$#" -eq 5 ] || { bf_err 'usage: bf_worktree_update RIG BASE RUN PUBLISHED TARGET'; return 2; }
+  local rig="$1" base="$2" run="$3" published="$4" target="$5" dir branch head merging dirty
   _bf_worktree_id "$run" || return 2
-  [[ "$step" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { bf_err "worktree: invalid step bead"; return 2; }
-  city="$(cd "$city" && pwd -P)" || return 1
-  git check-ref-format "refs/heads/$default" || return 2
-  case "$flow" in full) resolver=integrator ;; direct) resolver=solo ;; *) bf_err 'worktree: expected full or direct'; return 2 ;; esac
   dir="$(_bf_worktree_path "$rig" "$base" "$run/run")" || return 1
   branch="bulletfarm/run-$run"
-  _bf_worktree_owned "$rig" "$dir" "$branch" || return 1
-  ours="$(git -C "$dir" rev-parse HEAD)" || return 1
-  if ! theirs="$(git -C "$dir" rev-parse -q --verify MERGE_HEAD)"; then
-    changes="$(git -C "$dir" status --porcelain)" || return 1
-    [ -z "$changes" ] || { bf_err 'worktree: commit or archive local changes before updating'; return 1; }
-    git -C "$dir" fetch --no-tags --no-write-fetch-head origin \
-      "+refs/heads/$default:refs/remotes/origin/$default" >&2 || return 1
-    theirs="$(git -C "$dir" rev-parse --verify "refs/remotes/origin/$default^{commit}")" || return 1
-    if git -C "$dir" merge --no-edit "$theirs" >&2; then
-      bf_worktree_check_merge "$city" "$rig_name" "$rig" "$dir" "$branch" "$ours" "$theirs"
-      return
-    fi
-    git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
-  elif [ "$theirs" != "$(git -C "$dir" rev-parse --verify "refs/remotes/origin/$default^{commit}")" ]; then
-    bf_err "worktree: a different merge is already in progress"
-    return 1
+  _bf_worktree_owned "$rig" "$dir" "$branch" || { bf_err "worktree: missing run $run"; return 1; }
+  head="$(git -C "$dir" rev-parse --verify 'HEAD^{commit}')" || return 1
+  if merging="$(git -C "$dir" rev-parse -q --verify MERGE_HEAD)"; then
+    [ "$merging" = "$target" ] && [ "$head" = "$published" ] ||
+      { bf_err 'worktree: a different merge is already in progress'; return 1; }
+    printf 'conflict\n'; return 0
   fi
-  # gc exec checks must reside inside the city. Each step gets its own
-  # script with fixed, shell-quoted arguments, safe even for paths with spaces.
-  gate_dir="$city/.gc/bulletfarm/merge-gates"
-  mkdir -p "$gate_dir" || return 1
-  gate="$gate_dir/$step-$theirs.sh"
-  tmp="$(mktemp "$gate_dir/.check.XXXXXX")" || return 1
-  trap 'rm -f "$tmp"' EXIT
-  {
-    printf '#!/bin/bash\n. %q\n' "$(bf_installed_path "$BF_WORKTREE_LIB/worktree.sh")"
-    printf 'bf_worktree_check_merge %q %q %q %q %q %q %q\n' "$city" "$rig_name" "$rig" "$dir" "$branch" "$ours" "$theirs"
-  } > "$tmp" && chmod 700 "$tmp" && mv -f "$tmp" "$gate" || return 1
-  "${GC_BIN:-gc}" --city "$city" --rig "$rig_name" formula cook bulletfarm-update --attach "$step" \
-    --var "worktree=$dir" --var "run_id=$run" --var "target=$theirs" \
-    --var "resolver=$rig_name/bulletfarm.$resolver" --var "gate=$gate" --json
-)
+  dirty="$(git -C "$dir" status --porcelain --untracked-files=all)" || return 1
+  [ -z "$dirty" ] || { bf_err 'worktree: commit or archive local changes before updating'; return 1; }
+  if [ "$head" != "$published" ]; then
+    git -C "$dir" merge-base --is-ancestor "$published" "$head" && git -C "$dir" merge-base --is-ancestor "$target" "$head" ||
+      { bf_err "worktree: run $run is not at its published commit"; return 1; }
+    printf 'merged\n'; return 0
+  fi
+  if git -C "$dir" merge-base --is-ancestor "$target" "$head"; then printf 'current\n'; return 0; fi
+  # The project's commit hooks stay out, as for every commit Bullet Farm makes
+  # itself: the gate checks the result.
+  if git -C "$dir" -c user.name='Bullet Farm' -c user.email=noreply@users.noreply.github.com \
+      merge --no-ff --no-verify -m "Merge the target branch into $branch" "$target" >&2; then
+    printf 'merged\n'; return 0
+  fi
+  git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
+  printf 'conflict\n'
+}
+
+# bf_worktree_update_undo RIG BASE RUN PUBLISHED
+# Put the checkout back at PUBLISHED after bf_worktree_update, before anyone
+# worked on the merge. Only a checkout that function found clean reaches this.
+bf_worktree_update_undo() {
+  [ "$#" -eq 4 ] || { bf_err 'usage: bf_worktree_update_undo RIG BASE RUN PUBLISHED'; return 2; }
+  local rig="$1" base="$2" run="$3" published="$4" dir
+  dir="$(_bf_worktree_path "$rig" "$base" "$run/run")" || return 1
+  _bf_worktree_owned "$rig" "$dir" "bulletfarm/run-$run" || return 1
+  git -C "$dir" merge --abort 2>/dev/null || true
+  git -C "$dir" reset -q --hard "$published"
+}

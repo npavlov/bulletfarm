@@ -50,9 +50,9 @@ class GateAction < DesignFlow
     end
     raise 'not the current build workflow' unless @root['id'] == @meta['bf.build_workflow']
     @role = @m.fetch('bf.role')
-    raise 'expected a known pipeline role' unless %w[solo tester integrator publisher].include?(@role)
+    raise 'expected a known pipeline role' unless %w[solo tester integrator publisher resolver].include?(@role)
     # Skipping publication would finish the run without a draft.
-    raise 'the publication gate cannot be skipped; retry it or abort the run' if @role == 'publisher' && @action == 'skip'
+    raise 'the publication gate cannot be skipped; retry it or abort the run' if %w[publisher resolver].include?(@role) && @action == 'skip'
     ['/bin/bash', File.join(__dir__, 'final-gate.sh'), 'verify', @city, @name, @rig, @base, @run, @role]
   end
 

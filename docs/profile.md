@@ -190,8 +190,11 @@ building and checking with the profile it started with:
   unit's. Gates, design checks, the local build and agents calling
   `lib/profile.sh` all use it, so they agree.
 - A worktree whose profile matches neither is refused, naming the digest the
-  run started with. Updating a run from its target branch can bring in the
-  newly confirmed profile; that one is accepted too.
+  run started with. To bring a newly confirmed profile into a finished run,
+  commit and push it to the target branch, then
+  [update the run](worktrees.md#update-a-run-from-its-target-branch)
+  (`bulletfarm update RUN`). The run keeps that profile from then on, and its
+  update record keeps the digest it had before.
 - Manual QA of a finished feature records the feature's digest on the QA run,
   because it builds the feature's published commit.
 - Runs dispatched before digests were recorded accept only the profile

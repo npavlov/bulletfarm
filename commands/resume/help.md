@@ -22,9 +22,15 @@ it the run's current workflow:
 - Planning failed: the Architect writes a new design revision. Design review
   failed: an independent reviewer reviews the same design again.
 
-These start agent work and spend tokens. A draft is opened only by the
+- Updating from the target branch failed (`bulletfarm update`): when the run
+  worktree holds a committed merge the gate has not refused, such as one you
+  finished or repaired by hand, the publication gate checks and publishes it
+  with no agent. Otherwise the Integrator (full) or Solo (direct) finishes or
+  repairs the merge.
+
+Except where no agent works, these start agent work and spend tokens. A draft is opened only by the
 publication gate, and never a second one for the same branch. Abort the run
 instead to discard it.
 
 With --json: `run_id`, `phase`, `resumed` (start, publish, integrate, solo,
-test, replan or review), `resumed_step`, `spends_tokens` and `summary`.
+test, merge, replan or review), `resumed_step`, `spends_tokens` and `summary`.

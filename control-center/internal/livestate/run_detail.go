@@ -133,11 +133,13 @@ func (c *Client) prepareDetail(detail *apigen.RunDetail, root *runBead) (bool, e
 	detail.Mode = meta["bf.mode"]
 	detail.ProposalUrl = meta["bf.pr_url"]
 	// Rework moves the implementation base to the published head; the run's
-	// base stays the target's commit it was dispatched from.
+	// base stays the target's commit it was dispatched from, or the one an
+	// update merged since (commands/changes/changes.rb reads it the same way).
 	detail.BaseCommit = meta["bf.implementation_base"]
 	if meta["bf.rework_generation"] != "" && meta["bf.start_commit"] != "" {
 		detail.BaseCommit = meta["bf.start_commit"]
 	}
+	detail.BaseCommit = firstNonempty(meta["bf.update_target"], detail.BaseCommit)
 	detail.PublishedHead = meta["bf.published_head"]
 	detail.Verification = runVerification(meta["bf.verification"])
 	if detail.Run.Kind == "legacy" {
@@ -261,6 +263,7 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 		// When each attempt's own work closed, by logical step and attempt: the
 		// check runs then, so it times an attempt whose check bead was reaped.
 		attemptClosed := map[string]string{}
+		reasons := attemptReasons(steps)
 		for _, row := range steps {
 			if logical := row.Meta["gc.logical_bead_id"]; logical != "" && row.Meta["gc.kind"] == "" && row.Closed != "" {
 				attemptClosed[logical+"/"+row.Meta["gc.attempt"]] = row.Closed
@@ -269,7 +272,7 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 		for _, row := range steps {
 			m := row.Meta
 			if current[root] && failedControl(row) {
-				if step := (failedStep{root: root, unit: unit, row: row}); step.later(failed) {
+				if step := (failedStep{root: root, unit: unit, row: row, reason: reasons[row.ID]}); step.later(failed) {
 					failed = &step
 				}
 			}

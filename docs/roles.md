@@ -475,6 +475,13 @@ rules bundle; the project profile.
   with its acceptance evidence, what was judged unnecessary, open questions.
 - Its receipt.
 
+**Merging the target branch.** When `bulletfarm update` meets a conflict, the
+integrator (Solo in a direct run) claims a step with `bf.action=resolve_merge`
+and follows `template-fragments/resolve-merge.template.md`: it commits the
+resolved merge and writes a receipt only when it is blocked. The gate checks
+the history, the merged profile, the accepted design and the project's checks,
+then publishes to the same change.
+
 **Who opens the draft: the integrate gate.** The integrator prepares; the
 gate, after its checks pass, pushes the run branch and calls
 `bf_forge_open_draft` (`lib/forge.sh`) with the receipt's title and

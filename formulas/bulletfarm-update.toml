@@ -1,33 +1,46 @@
 formula = "bulletfarm-update"
-description = "Finish a run's interrupted merge from its target branch."
+description = "Finish merging a published run's target branch into it, then publish the result to the same draft."
 
 [requires]
 formula_compiler = ">=2.0.0"
 
 [vars]
-[vars.worktree]
+[vars.resolver]
+description = "The agent that finishes the merge: the Integrator of a full run, Solo of a direct one."
 required = true
 [vars.run_id]
 required = true
+[vars.worktree]
+required = true
+[vars.spec_dir]
+required = true
+[vars.receipt_dir]
+required = true
+[vars.published]
+description = "The published commit the update started from."
+required = true
 [vars.target]
+description = "The target branch commit being merged."
 required = true
-[vars.resolver]
-required = true
-[vars.gate]
+[vars.resolve_gate]
+description = "The publication gate installed by lib/final-gate.sh for the resolver."
 required = true
 
+# `bulletfarm update` cooks this when the target branch does not merge cleanly,
+# and `bulletfarm resume` when the merged revision failed its checks. A clean
+# merge needs no agent: it goes straight to bulletfarm-publish.
 [[steps]]
 id = "resolve"
 title = "Resolve the target branch merge in {{run_id}}"
-description = """Resolve only the active merge in {{worktree}}. Preserve the run's feature and the incoming changes.
-Read the spec, project rules, profile and the conflicting changes first. If the intended behavior is unclear, leave the merge for a person.
-Commit the resolved merge on the assigned branch, run the profile checks and close this step. Leave the forge alone."""
-metadata = { "gc.run_target" = "{{resolver}}", "bf.action" = "resolve_merge", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.merge_target" = "{{target}}" }
+description = """Finish the merge of the target branch commit {{target}} into the run branch in {{worktree}}, which was published at {{published}}. Preserve the run's feature and the incoming changes.
+Read the spec in {{spec_dir}}, the project rules, the profile and the conflicting changes first. When the merge is already committed, the merged revision failed the project's checks: repair only what the merge broke.
+Commit the result on the assigned branch, keep both commits in its history and run the profile checks. Leave the forge alone: the gate publishes."""
+metadata = { "gc.run_target" = "{{resolver}}", "bf.action" = "resolve_merge", "bf.role" = "resolver", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.published" = "{{published}}", "bf.merge_target" = "{{target}}" }
 
 [steps.check]
-max_attempts = 1
+max_attempts = 3
 
 [steps.check.check]
 mode = "exec"
-path = "{{gate}}"
+path = "{{resolve_gate}}"
 timeout = "30m"

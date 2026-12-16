@@ -156,6 +156,8 @@ begin
   # a person reviews is still everything since the run's starting commit.
   implementation = metadata['bf.implementation_base'].to_s
   implementation = metadata['bf.start_commit'].to_s if metadata['bf.rework_generation'].to_i.positive? && SHA.match?(metadata['bf.start_commit'].to_s)
+  # An update merged that target commit into the run: its changes are not the run's.
+  implementation = metadata['bf.update_target'] if SHA.match?(metadata['bf.update_target'].to_s)
   baseline = is_feature ? implementation : is_qa ? metadata['bf.qa_head'].to_s : ''
   response = { 'runId' => run, 'state' => 'baseline_unavailable', 'baseCommit' => '', 'worktree' => '', 'files' => [] }
   unless SHA.match?(baseline)

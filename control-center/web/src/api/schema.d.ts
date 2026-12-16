@@ -1032,6 +1032,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * How far a run is behind its target branch, and whether an update and a local build can start.
+         * @description Fetches the target branch and reads the published change from the forge; changes nothing on the run.
+         */
+        get: operations["getRunUpdate"];
+        put?: never;
+        /**
+         * Merge the latest target branch into a finished run and publish it to the same change.
+         * @description A clean merge is checked and published by the gate with no agent. A conflict is resolved by the Integrator (full) or Solo (direct) first, which spends tokens. The branch is never rewritten.
+         */
+        post: operations["updateRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{runId}/qa": {
         parameters: {
             query?: never;
@@ -1483,6 +1509,48 @@ export interface components {
             units?: string[];
             /** @description Also give the agent the CI checks that fail on the published revision: name, link and, when the forge offers a log, its end with credentials removed. Refused when none failed or they cannot be read. */
             failingChecks?: boolean;
+        };
+        /** @description Whether an action can start now, and the reason when it cannot. */
+        RunOffer: {
+            available: boolean;
+            reason?: string;
+        };
+        RunUpdateStatus: {
+            runId: string;
+            /** @description The run's target branch. */
+            target: string;
+            /** @description The target branch's commit on origin. */
+            targetCommit?: string;
+            /** @description Commits on the target branch the published revision lacks; absent when not known. */
+            behind?: number;
+            /** @description Whether the run's worktree exists. */
+            worktree: boolean;
+            /**
+             * @description The published change on the forge; unknown when there is none or the forge could not be read.
+             * @enum {string}
+             */
+            changeState: "open" | "merged" | "closed_unmerged" | "unknown";
+            /**
+             * @description incoming: an update brings in the newly approved project profile; not_on_target: the approved profile is not on the target branch yet.
+             * @enum {string}
+             */
+            profileChange?: "same" | "incoming" | "not_on_target";
+            update: components["schemas"]["RunOffer"];
+            localBuild: components["schemas"]["RunOffer"];
+        };
+        RunUpdateResult: {
+            runId: string;
+            phase: string;
+            target: string;
+            targetCommit: string;
+            /** @description Commits the update brings in. */
+            behind: number;
+            /** @enum {string} */
+            merge: "clean" | "conflict";
+            /** @description Whether an agent resolves the merge. */
+            spendsTokens: boolean;
+            /** @description What happens next, as a sentence fragment. */
+            summary: string;
         };
         ManualQAHistory: {
             sourceRunId: string;
@@ -2107,7 +2175,7 @@ export interface components {
             design_review_reason?: string | null;
             /** @description Independent reviewer and plan-checker result summary. */
             design_review_summary?: string | null;
-            /** @description After resumeRun: what was resumed (start, publish, integrate, solo, test, replan or review). */
+            /** @description After resumeRun: what was resumed (start, publish, integrate, solo, test, merge, replan or review). */
             resumed?: string;
             /** @description After resumeRun */
             resumed_step?: string;
@@ -2194,7 +2262,7 @@ export interface components {
              */
             tokens?: number;
             gates?: components["schemas"]["RunGate"][];
-            /** @description Immutable dispatch commit used as the original change baseline. */
+            /** @description The target branch commit the run's change is based on; the dispatch commit until an update merges a newer one. */
             baseCommit?: string;
             /** @description Published feature revision available to Manual QA. */
             publishedHead?: string;
@@ -2355,7 +2423,7 @@ export interface components {
              * @enum {string}
              */
             state: "ready" | "empty" | "worktree_unavailable" | "baseline_unavailable";
-            /** @description Immutable implementation baseline */
+            /** @description Implementation baseline (the merged target commit once the run was updated), or the published revision for QA. */
             baseCommit: string;
             /** @description Expected owned run worktree; never created by this read. */
             worktree: string;
@@ -2423,10 +2491,10 @@ export interface components {
         /** @description What resumeRun does for this run now. */
         RunResume: {
             /**
-             * @description start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; the others run that step's agent again.
+             * @description start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; the others run that step's agent again.
              * @enum {string}
              */
-            resumeStep: "start" | "publish" | "integrate" | "solo" | "test" | "replan" | "review";
+            resumeStep: "start" | "publish" | "integrate" | "solo" | "test" | "merge" | "replan" | "review";
             /** @description Whether resuming starts agent work. */
             spendsTokens: boolean;
             /** @description What resuming does, as a sentence. */
@@ -4972,6 +5040,70 @@ export interface operations {
                 };
             };
             /** @description The requested rework cannot be scheduled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    getRunUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's branch against its target. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunUpdateStatus"];
+                };
+            };
+            /** @description The run has no branch to read, such as a review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    updateRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The target was merged, or its conflict handed to an agent; the gate publishes the result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunUpdateResult"];
+                };
+            };
+            /** @description The run cannot be updated; the message says why. */
             409: {
                 headers: {
                     [name: string]: unknown;

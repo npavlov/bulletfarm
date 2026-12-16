@@ -43,12 +43,19 @@ fi
 . "$dir/../../lib/worktree.sh"
 tree=""; profile="{}"
 if [ "$action" = start ]; then
+  convoy="$("${GC_BIN:-gc}" --city "$city" --rig "$BF_RIG_NAME" bd show "$run" --json)" || exit 1
+  state="$(printf '%s' "$convoy" | jq -r --arg run "$run" 'if type=="array" then .[0] else . end |
+    select(.id==$run and .issue_type=="convoy") | if .status=="closed" and (.metadata["bf.flow"] // "" | IN("full","direct")) then "finished" else .status end')" || exit 1
+  case "$state" in
+    open|in_progress|blocked) ;;
+    # A finished feature builds while its change is open and its worktree exists.
+    finished) ruby --disable-gems "$dir/../../lib/run-branch.rb" local-build "$city" "$BF_RIG_NAME" "$BF_RIG_DIR" "$BF_WORKTREE_BASE" "$run" || exit 1 ;;
+    '') bf_err "env: no run $run on this rig"; exit 1 ;;
+    *) bf_err "env: the run is finished, so it has no local build"; exit 1 ;;
+  esac
   tree="$(_bf_worktree_path "$BF_RIG_DIR" "$BF_WORKTREE_BASE" "$run/run")" || exit 1
   _bf_worktree_owned "$BF_RIG_DIR" "$tree" "bulletfarm/run-$run" || { bf_err "env: no assigned run worktree"; exit 1; }
   profile="$(bf_profile_confirmed_json "$city" "$BF_RIG_NAME" "$tree")" || exit 1
   printf '%s' "$profile" | jq -e '.environment != null' >/dev/null || { bf_err 'env: the confirmed profile describes no local build; add an [environment] table to it'; exit 1; }
-  convoy="$("${GC_BIN:-gc}" --city "$city" --rig "$BF_RIG_NAME" bd show "$run" --json)" || exit 1
-  printf '%s' "$convoy" | jq -e --arg run "$run" 'if type=="array" then .[0] else . end |
-    .id==$run and .issue_type=="convoy" and (.status=="open" or .status=="in_progress" or .status=="blocked")' >/dev/null || { bf_err "env: expected an active convoy"; exit 1; }
 fi
 printf '%s' "$profile" | ruby --disable-gems "$dir/preview.rb" "$action" "$city" "$BF_RIG_NAME" "$run" "$tree" "$BF_JSON"

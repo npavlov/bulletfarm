@@ -24,6 +24,8 @@ import { QAResults, ReviewFindings } from "./RunResults";
 import { RunTerminal } from "./RunTerminal";
 import { RunTokens } from "./RunTokens";
 import { RunVerification } from "./RunVerification";
+import { UpdateRunDialog } from "./UpdateRun";
+import { useUpdateStatus } from "./updateStatus";
 import { usePageTitle, useCloseOnViewChange } from "./pageTitle";
 import { isNotFound, runPath } from "./runApi";
 import { runEvents } from "./runFeed";
@@ -120,7 +122,16 @@ function gateErrorLines(gate: NonNullable<Detail["gates"]>[number]): string[] {
   return [...text.split("\n"), ...(gate.truncated ? ["[output truncated]"] : [])];
 }
 
-type Dialogs = "answer" | "rework" | "rework-checks" | "abort" | "resume" | "start-qa" | "qa-rework" | undefined;
+type Dialogs =
+  | "answer"
+  | "rework"
+  | "rework-checks"
+  | "abort"
+  | "resume"
+  | "update"
+  | "start-qa"
+  | "qa-rework"
+  | undefined;
 
 /** One run: header with state and actions, the Next strip, and its tabs. */
 export function RunDetail({ id, view }: { id: string; view: string }) {
@@ -160,6 +171,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   const step = detail ? nextStep(detail.run, detail, askerWord(questions.data)) : undefined;
   const next = step && published ? harvestStep(step, checks.data) : step;
   const open = detail ? detail.run.status !== "closed" && phase !== "aborted" : false;
+  const branch = useUpdateStatus(id, feature && Boolean(detail) && !open);
   const qaFailed = kind === "qa" && Boolean(detail?.qa?.criteria?.some(c => c.result === "fail"));
 
   function copyId() {
@@ -187,6 +199,9 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   // Rework reopens only a finished feature with a published change; an open run refuses it.
   if (detail && feature && detail.proposalUrl && !open) {
     secondary.push(<Button key="rework" onClick={() => setDialog("rework")}>Rework…</Button>);
+  }
+  if (branch.data?.update.available) {
+    secondary.push(<Button key="update" onClick={() => setDialog("update")}>Update from {branch.data.target}…</Button>);
   }
   if (detail && feature && detail.proposalUrl && !open) {
     secondary.unshift(<Button key="qa" onClick={() => setDialog("start-qa")}>Start AI Manual QA…</Button>);
@@ -246,7 +261,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   let content: ReactNode = null;
   if (!detail) content = error ? null : <Loader label="Reading run" />;
   else if (!known && (current === "questions" || !tabs.some(tab => tab.id === current))) content = <Loader label="Reading run" />;
-  else if (current === "progress") content = <RunProgress detail={detail} tokensHref={kind !== "legacy" ? tabHref("tokens") : undefined} />;
+  else if (current === "progress") content = <RunProgress detail={detail} branch={branch.data} tokensHref={kind !== "legacy" ? tabHref("tokens") : undefined} />;
   else if (current === "questions") content = <RunQuestions run={id} questions={questions.data} onAnswered={result => { questions.setData(result); refresh(); }} />;
   else if (current === "design") content = <RunDesign key={id} run={id} title={title} onChanged={refresh} />;
   else if (current === "verification") content = <Stack>
@@ -258,7 +273,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   else if (current === "results") content = <QAResults detail={detail} />;
   else if (current === "findings") content = <ReviewFindings key={id} detail={detail} />;
   else if (current === "tokens") content = <RunTokens run={id} detail={detail} pageProblem={Boolean(error)} />;
-  else if (current === "environment") content = <RunEnvironment key={id} run={id} title={title} finished={!open} />;
+  else if (current === "environment") content = <RunEnvironment key={id} run={id} title={title} finished={!open}
+    offer={branch.data?.localBuild} offerError={branch.error} />;
   else if (current === "qa") content = <ManualQA key={id} run={id} title={title} onRework={refresh} />;
   else if (current === "feedback") content = <ReviewFeedback key={id} run={id} title={title} onStarted={refresh} />;
   else if (current === "terminal") content = <RunTerminal key={id} id={id} />;
@@ -298,6 +314,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     {dialog === "abort" && <AbortRunDialog id={id} title={title} onClose={() => setDialog(undefined)} onAborted={done} />}
     {dialog === "resume" && resumeOffer && <ResumeRunDialog id={id} title={title} resume={resumeOffer}
       onClose={() => setDialog(undefined)} onResumed={done} />}
+    {dialog === "update" && branch.data && <UpdateRunDialog id={id} title={title} direct={detail?.flow === "direct"} status={branch.data}
+      onClose={() => setDialog(undefined)} onUpdated={done} />}
     {dialog === "start-qa" && <StartManualQADialog run={id} title={title} onClose={() => setDialog(undefined)} onStarted={done} />}
     {dialog === "qa-rework" && detail?.qa && <QAReworkDialog report={detail.qa} title={detail.qa.sourceRunId} onClose={() => setDialog(undefined)} onDone={done} />}
   </Stack>;

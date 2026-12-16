@@ -43,13 +43,13 @@ when ['formula', 'cook']
   formula = args.shift
   convoy = args.fetch(args.index('--attach') + 1)
   per_source = %w[bulletfarm-plan bulletfarm-design-review].include?(formula) || formula.start_with?('bulletfarm-crew') ||
-    convoy.include?('-resume-')
+    convoy.match?(/-(?:resume|update)-/)
   id = per_source ? "#{convoy}-workflow" : 'demo-workflow'
   abort 'duplicate workflow' if items.key?(id)
   vars = {}
   args.each_with_index { |value, i| vars.store(*args.fetch(i + 1).split('=', 2)) if value == '--var' }
   items[id] = {'id' => id, 'metadata' => {'gc.input_convoy_id' => convoy, 'gc.formula_name' => formula}}
-  if convoy.include?('-resume-')
+  if convoy.match?(/-(?:resume|update)-/)
     items[id].merge!('status' => 'open')
     items[id]['metadata']['gc.kind'] = 'workflow'
     vars.each { |k, v| items[id]['metadata']["gc.var.#{k}"] = v }
@@ -58,6 +58,11 @@ when ['formula', 'cook']
     # The parked publication step: its first attempt, routed to nobody.
     items["#{id}-publish"] = {'id' => "#{id}-publish", 'status' => 'open', 'metadata' => {'gc.root_bead_id' => id,
       'gc.step_id' => 'publish', 'gc.attempt' => '1', 'bf.role' => 'publisher', 'bf.run_id' => vars.fetch('run_id')}}
+  end
+  if formula == 'bulletfarm-update'
+    items["#{id}-resolve"] = {'id' => "#{id}-resolve", 'status' => 'open', 'metadata' => {'gc.root_bead_id' => id,
+      'gc.step_id' => 'resolve', 'gc.attempt' => '1', 'bf.role' => 'resolver', 'bf.run_id' => vars.fetch('run_id'),
+      'gc.run_target' => vars.fetch('resolver')}}
   end
   if formula == 'bulletfarm-integrate'
     {'hold' => 'bulletfarm-integrate.handoff', 'logical' => 'integrate', 'iteration' => 'integrate'}.each do |key, step|

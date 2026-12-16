@@ -83,7 +83,7 @@ class RunGate < DesignFlow
       files << ['tester', @meta['bf.tester_receipt']] if field('tester').to_s == 'true'
       [[], files.map { |role, path| receipt_source(role, nil, path) }.compact]
     else
-      units = inspect_design.fetch('plan').fetch('units')
+      units = accepted_plan.fetch('units')
       rows = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json'))
       built = rows.map { |row| row.fetch('metadata', {}) || {} }.select { |m| m['bf.unit_id'] && m['bf.unit_paths'] }.group_by { |m| m['bf.unit_id'] }
       planned = units.flat_map do |u|
@@ -97,6 +97,19 @@ class RunGate < DesignFlow
       end
       [planned, receipts]
     end
+  end
+
+  # An update merged other people's work under the implemented design: its
+  # units keep their criteria, while the paths they list may have moved.
+  def accepted_plan
+    return inspect_design.fetch('plan') unless updating?
+    JSON.parse(command('/bin/bash', File.join(__dir__, 'plan.sh'), 'accepted', @city, @name, @tree, @spec, crew_policy, @run))
+  end
+
+  # The run was last reopened by an update, not by a rework.
+  def updating?
+    base = @meta['bf.update_base'].to_s
+    !base.empty? && base == @meta['bf.rework_base']
   end
 
   # A receipt that is gone or unreadable leaves its criteria not recorded.
@@ -242,23 +255,27 @@ class RunGate < DesignFlow
 
   def publish(title, body, head)
     reject("gate #{@meta['bf.unverified_gate']} was skipped; this run has unverified work") if @meta['bf.unverified_gate']
-    raise 'expected a regular draft description file' unless File.file?(body) && !File.symlink?(body) && File.size?(body)
-    if @meta['bf.rework_generation']
+    if @meta['bf.rework_generation'] || @meta['bf.update_generation']
       base = field('rework_base')
       verify_head(base, 'rework no longer contains the previously published revision')
-      reject('rework needs a new verified revision') if head == base
+      reject('a republication needs a new verified revision') if head == base
       draft = forge('bf_forge_get_pr', field('pr_number').to_s)
-      reject('the original change moved or closed before rework publication') unless
+      reject('the original change moved or closed before this publication') unless
         draft['state'] == 'open' && draft['source_branch'] == @branch && draft['target_branch'] == field('target') &&
         draft['url'] == field('pr_url') && [base, head].include?(draft['head_sha'])
     end
+    raise 'expected a regular draft description file' unless draft || (File.file?(body) && !File.symlink?(body) && File.size?(body))
     push(head)
     existing = !draft.nil?
     draft ||= forge('bf_forge_open_draft', @branch, title, verified_body(body), field('target'))
     raise 'forge returned an invalid draft link' unless draft['url'].to_s.match?(/\Ahttps?:\/\//) && draft['number'].is_a?(Integer)
-    refresh_verification(draft['number'], File.dirname(body)) if existing || draft['existing'] == true
+    refresh_verification(draft['number'], existing ? receipts_dir : File.dirname(body)) if existing || draft['existing'] == true
     update('pr_url' => draft.fetch('url'), 'pr_number' => draft.fetch('number'), 'published_head' => head, 'phase' => 'draft')
     command(*@bd, 'close', @run, '--reason', "Draft #{draft.fetch('url')}")
+  end
+
+  def receipts_dir
+    File.join(@city, '.gc/bulletfarm/receipts', @run).tap { |dir| FileUtils.mkdir_p(dir) }
   end
 
   def finish(role, file)
@@ -346,17 +363,65 @@ class RunGate < DesignFlow
     publish(title, body, head)
   end
 
-  # The publication step `bulletfarm resume` cooks: publish the revision the
-  # last role gate verified, through the same checks and push. Nothing an
-  # agent did is repeated, and a moved branch is not that revision.
-  def republish
+  def current_step!
     step = record(ENV.fetch('GC_BEAD_ID')).fetch('metadata')
     raise 'publication attempt belongs to another workflow' unless
       step['bf.run_id'] == @run && step['gc.root_bead_id'] == field('build_workflow')
+  end
+
+  # What an update's result must be, whoever finished the merge: one committed
+  # history holding the published revision and the target commit, with the
+  # profile and the accepted design the merge left.
+  def verify_update(head)
+    reject('the merge of the target branch is not committed') if
+      Open3.capture2e('git', '-C', @tree, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').last.success?
+    verify_head(field('update_base'), 'the merged branch lost the published revision')
+    verify_head(field('update_target'), 'the merged branch does not contain the target commit')
+    profile = File.join(@tree, '.bulletfarm/profile.toml')
+    reject('.bulletfarm/profile.toml differs from the merged profile; restore it') unless
+      File.file?(profile) && Digest::SHA256.file(profile).hexdigest == field('profile_sha256')
+    reject("the run's accepted design was changed; restore design.md") unless field('flow') == 'direct' ||
+      (File.file?(@design) && Digest::SHA256.file(@design).hexdigest == field('design_sha256'))
+  end
+
+  # The agent's step of an update: the committed merge is its evidence.
+  def finish_merge
+    current_step!
+    update('verified_head' => '') unless @meta['bf.verified_head'].to_s.empty?
+    head = command('git', '-C', @tree, 'rev-parse', 'HEAD').strip
+    verify_update(head)
+    reject('run branch must be clean') unless command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
+    update('verified_head' => head)
+    publish_update(head)
+  end
+
+  # A merged revision that fails its checks is not one to publish again:
+  # `bulletfarm resume` then gives the merge to the agent, unless a person
+  # commits a repair first.
+  def publish_update(head)
+    forge('bf_forge_config')
+    begin
+      full_checks(head, final: true)
+    rescue GateRejected
+      update('verified_head' => '', 'update_rejected_head' => head)
+      raise
+    end
+    publish(@item.fetch('title', ''), '', head)
+  end
+
+  # The publication step `bulletfarm resume` and `bulletfarm update` cook:
+  # publish the recorded revision through the same checks and push. Nothing an
+  # agent did is repeated, and a moved branch is not that revision.
+  def republish
+    current_step!
     verified = @meta['bf.verified_head'].to_s
     reject('no verified revision is recorded for this run') if verified.empty?
     head = command('git', '-C', @tree, 'rev-parse', 'HEAD').strip
     reject("the run branch moved from its verified revision #{verified} to #{head}") unless head == verified
+    if updating?
+      verify_update(head)
+      return publish_update(head)
+    end
     body = field('publish_body')
     reject('the verified draft description is missing') unless File.file?(body) && !File.symlink?(body)
     forge('bf_forge_config')
@@ -376,7 +441,13 @@ class RunGate < DesignFlow
     gate = new(city, name, rig, base, run)
     row = gate.record(run)
     return 0 if row['status'] == 'closed' && row.fetch('metadata')['bf.phase'] == 'draft'
-    gate.with_run(flows: %w[full direct]) { role == 'publisher' ? gate.republish : gate.finish(role, receipt) }
+    gate.with_run(flows: %w[full direct]) do
+      case role
+      when 'publisher' then gate.republish
+      when 'resolver' then gate.finish_merge
+      else gate.finish(role, receipt)
+      end
+    end
     0
   rescue GateRejected => e
     warn "final gate: #{e.message}"

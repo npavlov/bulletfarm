@@ -1,5 +1,7 @@
-# A blocked receipt stops its step at once: receipt.sh marks the attempt a hard
-# failure before closing it, so gc starts no further attempt.
+# A blocked receipt stops its step at once: before closing the attempt,
+# receipt.sh marks it a hard failure and lowers the step's attempt bound to it.
+# gc 1.5.1 starts the next attempt whatever the failure class, so the bound is
+# what stops it (tests/pipeline/update_test.sh checks that with the real gc).
 . "$(dirname "$0")/../helpers.sh"
 t_scratch
 export BF_FIXTURE_DIR="$T_SCRATCH" GC_BIN="$T_SCRATCH/gc" BULLETFARM_CC_BIN="$T_SCRATCH/checker"
@@ -26,13 +28,15 @@ receipt() {
   : > "$T_SCRATCH/writes"
 }
 finish() { /bin/bash "$T_ROOT/lib/receipt.sh" finish "$T_SCRATCH" demo tester "$T_SCRATCH/receipt.json" run-1 step-1 1; }
-echo '[{"id":"step-1","metadata":{"gc.root_bead_id":"root"}}]' > "$T_SCRATCH/step-1.json"
+echo '[{"id":"step-1","metadata":{"gc.root_bead_id":"root","gc.logical_bead_id":"control","gc.attempt":"1"}}]' > "$T_SCRATCH/step-1.json"
+echo '[{"id":"control","metadata":{"gc.max_attempts":"3","gc.control_epoch":"1"}}]' > "$T_SCRATCH/control.json"
 
 echo '[{"id":"root","metadata":{}}]' > "$T_SCRATCH/root.json"
 receipt blocked
 t_status 'a blocked Tester of a direct run finishes' 0 finish
 writes="$(cat "$T_SCRATCH/writes")"
-t_contains 'the attempt is a hard failure' 'update step-1 --set-metadata gc.failure_class=hard' "$writes"
+t_contains 'the attempt is a hard failure' 'update step-1 --set-metadata gc.outcome=fail --set-metadata gc.failure_class=hard' "$writes"
+t_contains 'the step gets no further attempt' 'update control --set-metadata gc.max_attempts=1 --set-metadata gc.control_epoch=2' "$writes"
 t_contains 'the reason is recorded' 'gc.failure_reason=The export drops a row.' "$writes"
 t_eq 'the step is closed after it is marked' 'close step-1' "$(tail -n 1 "$T_SCRATCH/writes")"
 

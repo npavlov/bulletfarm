@@ -20,7 +20,16 @@ const unavailableWords = {
 } as const;
 
 /** The feature's local build in an isolated environment: the Local build tab. */
-export function RunEnvironment({ run, title = run, finished = false }: { run: string; title?: string; finished?: boolean }) {
+export function RunEnvironment({ run, title = run, finished = false, offer, offerError }: {
+  run: string;
+  title?: string;
+  /** The run is closed: whether it still has a local build is the server's to say. */
+  finished?: boolean;
+  /** A finished run's local build: undefined while it is read. */
+  offer?: components["schemas"]["RunOffer"];
+  /** The offer could not be read; Start then says itself why it cannot run. */
+  offerError?: unknown;
+}) {
   const toast = useToast();
   const [preview, setPreview] = useState<Preview>();
   const [error, setError] = useState<Problem>();
@@ -31,6 +40,8 @@ export function RunEnvironment({ run, title = run, finished = false }: { run: st
   const profile = useResource<Profile>(profilePath, { failure: "Could not read the project profile." });
   const setup = profile.data ? confirmedEnvironment(profile.data) : undefined;
   const unavailable = setup && !setup.ready ? setup.reason : undefined;
+  const refused = finished && offer && !offer.available ? offer.reason || "no reason was given" : undefined;
+  const asking = finished && !offer && !offerError;
   useEffect(() => {
     if (pending) return;
     const controller = new AbortController();
@@ -71,13 +82,13 @@ export function RunEnvironment({ run, title = run, finished = false }: { run: st
   const state = preview ? environmentWords[preview.state] ?? { word: humanize(preview.state), tone: "idle" as const } : undefined;
   return <Panel title="Local build" actions={preview && (active
     ? <Button size="sm" disabled={Boolean(pending) || preview.state === "stopping"} loading={pending === "DELETE"} onClick={() => setConfirmStop(true)}>Stop local build…</Button>
-    : unavailable || finished ? undefined
+    : unavailable || refused || asking ? undefined
       : <Button size="sm" disabled={Boolean(pending)} loading={pending === "PUT"} onClick={() => void change("PUT")}>Start local build</Button>)}>
     <Stack>
       {error && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={() => { setError(undefined); setRevision(n => n + 1); }}>Retry</Button>}>{error.message}</Banner>}
-      {!preview && !error && <Loader label="Reading the local build" />}
-      {finished && !active && <Banner tone="idle" title="Run finished">A local build starts only while its run is open.</Banner>}
-      {unavailable && !finished && !active && <Banner tone="idle" title="Not set up"
+      {((!preview && !error) || (asking && !active)) && <Loader label="Reading the local build" />}
+      {refused && !active && <Banner tone="idle" title="No local build">This run&apos;s local build cannot start: {refused}.</Banner>}
+      {unavailable && !refused && !active && <Banner tone="idle" title="Not set up"
         action={<Button size="sm" href="#/settings/project">Open project profile</Button>}>{unavailableWords[unavailable]}</Banner>}
       {preview && state && <>
         <Row>
