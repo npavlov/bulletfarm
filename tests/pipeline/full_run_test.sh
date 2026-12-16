@@ -50,4 +50,11 @@ mkdir -p "$city/.gc/bulletfarm/profiles/fixture"
 shasum -a 256 "$rig/.bulletfarm/profile.toml" | cut -d' ' -f1 > "$city/.gc/bulletfarm/profiles/fixture/confirmed.sha256"
 t_status 'actual full pipeline reaches a checked draft' 0 ruby --disable-gems "$T_ROOT/tests/fixtures/pipeline/drive.rb" "$T_ROOT" "$city" "$rig"
 t_eq 'one draft publication' 1 "$(awk '/POST repos\/example-org\/widgets\/pulls($| )/{n++} END {print n+0}' "$s/forge/calls" 2>/dev/null)"
+# The real bead store finds the published run; the fake forge has no such
+# revision, which is unknown and never passed.
+checks() { BF_FAKE_SCENARIO=checks_none "$T_ROOT/bin/bulletfarm" --city "$city" --rig fixture checks --json "$@"; }
+t_status 'finished runs are read for their checks' 0 checks
+t_eq 'one published run, state unknown' '1 unknown' "$(jq -r '"\(.runs | length) \(.runs[0].checksState)"' <<< "$T_OUT")"
+t_status 'and the run itself' 0 checks "$(jq -r '.runs[0].runId' <<< "$T_OUT")"
+t_eq 'bound to its published revision' 'unknown 40' "$(jq -r '"\(.checksState) \(.headSha | length)"' <<< "$T_OUT")"
 t_done
