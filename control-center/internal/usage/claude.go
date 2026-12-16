@@ -371,6 +371,9 @@ func importSession(ctx context.Context, r gcexec.Runner, s session, claims []ass
 		// as one that failed to start, has nothing to import now or later.
 		return st.RecordTranscriptImport(ctx, store.TranscriptImport{SessionID: s.ID, Final: true})
 	}
+	if errors.Is(err, errNoTranscript) && !s.Closed {
+		return nil // It has not written one yet.
+	}
 	if err != nil && s.cityAgent() {
 		// A city agent may run a plain command instead of a harness, which
 		// its session does not say. It has no transcript to miss.

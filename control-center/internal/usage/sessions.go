@@ -166,6 +166,9 @@ func sessionBeads(ctx context.Context, r gcexec.Runner) ([]session, error) {
 	return sessions, nil
 }
 
+// errNoTranscript means a session's own transcript was not found.
+var errNoTranscript = errors.New("gc did not identify the transcript")
+
 // locateTranscript finds a session's transcript. A Claude session with a
 // known session key is looked up exactly as <key>.jsonl in Claude's project
 // directories; otherwise, or when that misses, gc resolves it.
@@ -187,7 +190,12 @@ func locateTranscript(ctx context.Context, r gcexec.Runner, s session) (string, 
 		return "", err
 	}
 	if !log.OK || !filepath.IsAbs(log.Path) {
-		return "", errors.New("gc did not identify the transcript")
+		return "", errNoTranscript
+	}
+	// Agents share the rig's directory, and for a session whose own file is not
+	// there gc answers with the newest one in it: another agent's.
+	if key := strings.TrimSpace(s.Key); s.Provider == "claude" && key != "" && filepath.Base(log.Path) != key+".jsonl" {
+		return "", errNoTranscript
 	}
 	return log.Path, nil
 }

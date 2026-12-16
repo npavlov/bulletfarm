@@ -327,3 +327,39 @@ func TestFindClaudeTranscript(t *testing.T) {
 		}
 	}
 }
+
+// Agents share the rig's directory. For a session whose own transcript is not
+// there gc names the newest one in it, whose tokens belong to another agent.
+func TestAnotherSessionsTranscriptIsNotCounted(t *testing.T) {
+	ctx := context.Background()
+	projects := claudeHome(t)
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "usage.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	other := filepath.Join(projects, "-srv-rigs-demo", "other-key.jsonl")
+	writeFile(t, other, `{"type":"assistant","timestamp":"2026-01-01T01:00:00Z","message":{"id":"build-1","model":"opus-fixture","usage":{"input_tokens":10}}}
+`)
+	f := gcexec.NewFake()
+	f.Set("session list --state all --json", `{"sessions":[]}`)
+	f.Set(sessionBeadsCmd, `[
+	  {"id":"gc-scout","status":"closed","closed_at":"2026-01-01T00:30:00Z","metadata":{"template":"demo/bulletfarm.scout","provider":"claude","session_key":"scout-key","work_dir":"/srv/rigs/demo"}},
+	  {"id":"gc-starting","status":"open","metadata":{"template":"demo/bulletfarm.tester","provider":"claude","session_key":"starting-key","work_dir":"/srv/rigs/demo"}}]`)
+	answer, _ := json.Marshal(map[string]any{"ok": true, "transcript_path": other})
+	f.Set("session logs gc-scout --tail 1 --json", string(answer))
+	f.Set("session logs gc-starting --tail 1 --json", string(answer))
+	f.Set("--rig demo bd list --all --include-ephemeral --limit 0 --has-metadata-key gc.session_id --json", `[
+	  {"id":"attempt-scout","closed_at":"2026-01-01T00:29:00Z","metadata":{"gc.claimed_at":"2026-01-01T00:01:00Z","gc.session_id":"gc-scout","bf.run_id":"profile-a"}}]`)
+
+	// The ended session's tokens are missing, which is said; the session that
+	// has not written yet is no failure.
+	err = Import(ctx, f, "demo", st)
+	if err == nil || !strings.Contains(err.Error(), "gc-scout") || strings.Contains(err.Error(), "gc-starting") {
+		t.Fatalf("import error = %v", err)
+	}
+	var n int
+	if err := st.DB.QueryRow("SELECT COUNT(*) FROM token_usage").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("counted %d of another session's responses (%v)", n, err)
+	}
+}
