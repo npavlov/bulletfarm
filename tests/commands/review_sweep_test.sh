@@ -37,6 +37,9 @@ max_reviews_per_sweep = 1
 TOML
 t_status 'first sweep starts only eligible review, including old renamed path' 0 sweep
 t_contains 'names the review run, not its workflow root' '#7 -> demo-1' "$T_OUT"
+gate_script="$(cat "$city/.gc/bulletfarm/review-gates/demo.sh")"
+t_contains 'the gate takes ruby from PATH, not from a versioned path' 'exec ruby --disable-gems ' "$gate_script"
+t_contains 'the gate names this city and rig' "$city demo" "$gate_script"
 t_status 'immutable source snapshot' 0 jq -e '.sources[0].metadata | .["bf.change_number"] == 7 and .["bf.mode"] == "report" and .["bf.head_sha"] == "3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d" and .["bf.reviewed_label"] == "ai-reviewed"' "$BF_SWEEP_STATE"
 cp -f "$BF_FAKE_STATE/calls" "$T_SCRATCH/before"
 t_status 'next sweep respects active limit' 0 sweep

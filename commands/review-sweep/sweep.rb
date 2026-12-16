@@ -249,6 +249,8 @@ class ReviewSweep
 
   # Gas City runs a check in a stripped environment. Bind the trusted pack,
   # city, and precise rig store in a local, atomically installed executable.
+  # Ruby comes from PATH, as in every other gate: the running one's own path
+  # names its version, and an upgrade removes it under a review in flight.
   def gate_script
     dir = File.join(@city, '.gc', 'bulletfarm', 'review-gates')
     FileUtils.mkdir_p(dir, mode: 0700)
@@ -256,7 +258,7 @@ class ReviewSweep
     check = command('/bin/bash', '-c', '. "$1"; bf_installed_path "$2"', 'installed-path',
                     File.join(LIB, 'common.sh'), File.join(__dir__, 'check.rb')).strip
     Tempfile.create('gate', dir) do |tmp|
-      args = [RbConfig.ruby, '--disable-gems', check, @city, @rig]
+      args = ['ruby', '--disable-gems', check, @city, @rig]
       tmp.write("#!/bin/sh\nexec #{args.shelljoin}\n")
       tmp.flush
       tmp.chmod(0700)
