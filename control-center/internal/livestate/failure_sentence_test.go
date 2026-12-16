@@ -74,8 +74,9 @@ func TestCleanStaleWorktreesSaysWhyAWorktreeWasKept(t *testing.T) {
 		t.Fatalf("detail %q", action.Detail)
 	}
 
-	f.SetResponse(cmd, gcexec.Response{Stdout: []byte("Removed /srv/wt/demo-a/units/api\n"), Err: &gcexec.ExitError{ExitCode: 1, Stderr: "bulletfarm: worktree: local files remain at /srv/wt/demo-a/run; archive or commit them and retry\n" +
-		"bulletfarm: worktree: run demo-b retained: the recorded PR/MR is not a matching merged change\n"}})
+	f.SetResponse(cmd, gcexec.Response{Stdout: []byte("Removed /srv/wt/demo-a/units/api\n"), Err: &gcexec.ExitError{ExitCode: 1, Stderr: "bulletfarm: forge: rate limited: retry after 60 s\n" +
+		"bulletfarm: worktree: local files remain at /srv/wt/demo-a/run; archive or commit them and retry\n" +
+		"bulletfarm: worktree: the tip of bulletfarm/run-demo-b has no recorded remote copy; publish or archive your work before cleanup\n"}})
 	if err = c.CleanStaleWorktrees(ctx); !errors.As(err, &action) ||
 		action.Message != "Cleanup kept 2 worktrees; the first was kept because local files remain at /srv/wt/demo-a/run; archive or commit them and retry." {
 		t.Fatalf("two kept: %v", err)

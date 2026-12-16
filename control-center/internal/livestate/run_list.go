@@ -54,6 +54,9 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewLi
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := c.settleShown(ctx, shown); err != nil {
+		return nil, nil, err
+	}
 	internal := internalConvoys(shown)
 	for _, row := range shown {
 		if row.Status == "closed" || internal[row.ID] {
@@ -69,14 +72,15 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewLi
 	if err := c.addListFailures(ctx, shown, byID); err != nil {
 		return nil, nil, err
 	}
-	pending, err := c.listPendingGates(ctx, shown, byID)
+	gates, err := c.listOpenGates(ctx, shown, byID)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, row := range shown {
-		if gate := pending[row.ID]; gate != nil {
+		if found := gates[row.ID]; len(found) > 0 {
 			run := byID[row.ID]
-			addPendingGate(&run.NextAction, run, row.Meta, gate)
+			addPendingGate(&run.NextAction, run, row.Meta, firstPendingGate(found))
+			addUnsettledGate(&run.NextAction, run, firstUnsettledGate(found))
 			byID[row.ID] = run
 		}
 	}
@@ -88,6 +92,15 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewLi
 		outRuns = append(outRuns, run)
 	}
 	return outRuns, shown, nil
+}
+
+// settleShown settles the review intakes among the shown beads.
+func (c *Client) settleShown(ctx context.Context, shown []featureConvoy) error {
+	rows := make([]*runBead, 0, len(shown))
+	for i := range shown {
+		rows = append(rows, &shown[i].runBead)
+	}
+	return c.settleReviews(ctx, rows)
 }
 
 // listStages derives a listed run's stages with the run detail's own

@@ -77,8 +77,16 @@ final reviewer. Every step names the review bead in `bf.review_id`, and its
 usage is attributed to that review run by lane or phase (see `guzzoline.md`).
 Reviewers write `findings/LANE.json` outside the read-only input directory.
 The checker binds each receipt to its lane and head and records its digest
-on the intake. An empty findings array is a completed review. A blocked
-receipt fails the attempt with its stated reason and uses no retry.
+on the intake. An empty findings array is a completed review.
+
+A review step has one attempt, so one that fails ends the review: a blocked
+receipt, an invalid one, or a gate that refused. The steps of each workflow
+form one gc scope (`gc.on_fail = "abort_scope"`), so gc skips the steps no
+session has started, and a failed lane's check also fails the final review
+that waited for the lanes. No further session starts; a lane already at work
+finishes its turn. The gate records the reason on the intake as
+`bf.review_failure`, and the panel, `bulletfarm show` and MCP `get_run` show it
+(`failureReason`) with the review's state, **Failed**.
 
 The final reviewer runs on the standard tier. It independently checks each
 candidate against the pinned source or the saved diff, examines the

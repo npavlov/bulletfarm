@@ -482,6 +482,24 @@ func notFoundOr(err error) error {
 	return err
 }
 
+// missingRun reports a pack verb that failed because no bead has the run's id:
+// gc bd show answers "Issue ID not found", and the verb repeats it. The text of
+// a verb that misses something else does not count.
+func missingRun(err error, id string) bool {
+	var exit *gcexec.ExitError
+	return errors.As(err, &exit) && strings.Contains(exit.Stderr, "Issue "+id+" not found")
+}
+
+// runExists returns ErrNotFound when the rig has no bead with this id. A read
+// whose answer for an unknown run would look like an ordinary empty one asks.
+func (c *Client) runExists(ctx context.Context, id string) error {
+	if c.Rig == "" {
+		return nil // runs of several rigs: no one store can say
+	}
+	_, err := c.showBeads(ctx, []string{id})
+	return notFoundOr(err)
+}
+
 // notConvoy reports gc refusing a convoy read because the bead exists but is
 // of another type.
 func notConvoy(err error) bool {

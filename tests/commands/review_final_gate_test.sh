@@ -14,7 +14,14 @@ records = JSON.parse(File.read(path))
 case op
 when 'show' then puts JSON.generate([records.fetch(id)])
 when 'update'
+  # bd refuses to close an issue with an open blocker unless forced.
+  forced = fields.delete('--force')
   fields.each_slice(2) do |flag, assignment|
+    if flag == '--status'
+      abort 'cannot close: blocked by an open issue' if records.fetch(id)['blocked'] && !forced
+      records.fetch(id)['status'] = assignment
+      next
+    end
     abort unless flag == '--set-metadata'
     key, value = assignment.split('=', 2)
     # bd 1.3.4 refuses keys outside this pattern; the fake must too.
@@ -34,6 +41,7 @@ sha="$(git -C "$work/inputs/checkout" rev-parse HEAD)"
 printf '%s\n' 'diff --git a/service b/service' '--- a/service' '+++ b/service' '@@ -1 +1 @@' '-return input' '+return []' > "$work/inputs/diff.patch"
 ruby - "$T_ROOT" "$work" "$sha" <<'RUBY' || exit 1
 root, work, head = ARGV
+require 'fileutils'
 require File.join(root, 'agents/review-final/check')
 write = ->(path, data) { File.write(File.join(work, path), JSON.generate(data)) }
 digest = ->(data) { Digest::SHA256.hexdigest(JSON.generate(data)) }
@@ -88,9 +96,40 @@ end
 write.call('findings/concurrency-data.json', identity.merge('receipt'=>'bulletfarm/review-findings/v1', 'lane'=>'concurrency-data', 'findings'=>[]))
 records['lane-hyphen'] = {'metadata'=>{'bf.review_id'=>id, 'bf.rig'=>'demo', 'bf.workspace'=>work,
   'bf.review_phase'=>'lane', 'bf.lane'=>'concurrency-data'}}
+# A review whose docs lane blocked while its final review waits for the lanes.
+blocked = {'receipt'=>'bulletfarm/review-findings/v1', 'review_id'=>'review-2', 'head_sha'=>head, 'lane'=>'docs',
+  'status'=>'blocked', 'blocked_reason'=>"The generated reference\nis not in the checkout."}
+other = File.join(File.dirname(work), 'review-2')
+FileUtils.mkdir_p(File.join(other, 'findings'))
+File.write(File.join(other, 'findings/docs.json'), JSON.generate(blocked))
+File.write(File.join(other, 'triage.json'), JSON.generate('receipt'=>'bulletfarm/review-triage/v2', 'review_id'=>'review-2',
+  'head_sha'=>head, 'status'=>'blocked', 'blocked_reason'=>'No confirmed profile.'))
+File.write(File.join(other, 'final.json'), JSON.generate('receipt'=>'bulletfarm/review-final/v1', 'review_id'=>'review-2',
+  'head_sha'=>head, 'status'=>'blocked', 'blocked_reason'=>'The checkout moved.'))
+records['review-2'] = {'id'=>'review-2', 'metadata'=>intake.merge('bf.final_step'=>'waiting-final')}
+records['waiting-final'] = {'status'=>'open', 'blocked'=>true, 'metadata'=>{}}
+{'blocked-triage'=>{'bf.review_phase'=>'triage'}, 'blocked-lane'=>{'bf.review_phase'=>'lane', 'bf.lane'=>'docs'},
+ 'missing-lane'=>{'bf.review_phase'=>'lane', 'bf.lane'=>'tests'}, 'blocked-final'=>{'bf.review_phase'=>'final'}}.each do |step, fields|
+  records[step] = {'metadata'=>fields.merge('bf.review_id'=>'review-2', 'bf.rig'=>'demo', 'bf.workspace'=>other)}
+end
 File.write(ENV.fetch('BF_GATE_STORE'), JSON.generate(records))
 RUBY
 gate() { GC_BEAD_ID="$1" ruby "$T_ROOT/commands/review-sweep/check.rb" "$city" demo; }
+review2() { jq -r ".\"review-2\".metadata[\"bf.review_failure\"] // \"none\"" "$BF_GATE_STORE"; }
+forget() { jq 'del(."review-2".metadata["bf.review_failure"])' "$BF_GATE_STORE" > "$T_SCRATCH/forget" && mv -f "$T_SCRATCH/forget" "$BF_GATE_STORE"; }
+t_status "a blocked triage refuses" 1 gate blocked-triage
+t_eq "the review records why triage stopped it" 'Triage is blocked: No confirmed profile.' "$(review2)"
+t_eq "gc skips the final review by the formula's scope" open "$(jq -r '."waiting-final".status' "$BF_GATE_STORE")"
+forget
+t_status "a blocked final review refuses" 1 gate blocked-final
+t_eq "the review records why the final review stopped it" 'The final review is blocked: The checkout moved.' "$(review2)"
+forget
+t_status "a blocked lane refuses" 1 gate blocked-lane
+t_eq "the review records why the lane stopped it, on one line" 'The docs lane is blocked: The generated reference is not in the checkout.' "$(review2)"
+t_eq "the final review the lanes held is failed before any session takes it" 'closed/fail/hard' \
+  "$(jq -r '."waiting-final"|[.status,.metadata["gc.outcome"],.metadata["gc.failure_class"]]|join("/")' "$BF_GATE_STORE")"
+t_status "another lane failing afterwards refuses" 1 gate missing-lane
+t_contains "the first reason is kept" 'The docs lane is blocked' "$(review2)"
 t_status "a hyphenated lane records its digest under a valid metadata key" 0 gate lane-hyphen
 t_status "the hyphenated lane digest uses underscores" 0 jq -e \
   '."review-1".metadata["bf.lane_digest.concurrency_data"] | length == 64' "$BF_GATE_STORE"

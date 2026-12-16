@@ -12,3 +12,11 @@ it("does not report a clean revision while the reviewers are still working", () 
   rerender(<ReviewFindings detail={{ run: { ...run, status: "closed" }, units: [], review: { ...review, verdict: "pass" } }} />);
   expect(screen.getByText("No verified findings on this revision.")).toBeVisible();
 });
+
+it("says why a failed review has no findings, before any sweep closes its bead", () => {
+  const nextAction = { state: "blocked", currentStep: "Code Review Fail", waitingFor: "Nothing; the review failed.", advanceBy: "Operator" } as const;
+  render(<ReviewFindings detail={{ run: { ...run, status: "in_progress", nextAction }, units: [], nextAction, review: { ...review, failureReason: "Triage is blocked: no confirmed profile" } }} />);
+  expect(screen.getByText("Triage is blocked: no confirmed profile")).toBeVisible();
+  expect(screen.getByText(/ended without a result/)).toBeVisible();
+  expect(screen.queryByText(/still working/)).toBeNull();
+});

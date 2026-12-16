@@ -216,7 +216,7 @@ changes what every gate runs, and the setup scout spends tokens.
 
 ### Run status and details
 
-`bulletfarm status --rig RIG` lists active Feature, AI Manual QA and Code Review runs in that rig, including their type, state, who it waits for, source and progress. Type, state and waiting for are the panel's Runs list words, derived the same way from the recorded facts (`lib/panel-words.jq` mirrors the panel's `runWords.ts`): a run whose workflow step failed shows `Step failed` and `You: fix the failed step`, a gate that stopped shows `Gate decision`; `bulletfarm show` names the failed step. Older runs with missing metadata are marked Legacy run; gc's internal unit and crew convoys are never listed. A run whose result is recorded while its bead is still open (a passed Code Review, a done AI Manual QA) is finished: as in the panel it is listed with the Harvest, not with the active runs. Add
+`bulletfarm status --rig RIG` lists active Feature, AI Manual QA and Code Review runs in that rig, including their type, state, who it waits for, source and progress. Type, state and waiting for are the panel's Runs list words, derived the same way from the recorded facts (`lib/panel-words.jq` mirrors the panel's `runWords.ts`): a run whose workflow step failed shows `Step failed` and `You: fix the failed step`, a gate that refused its step's last attempt shows `Gate decision`, while one that still checks a finished attempt shows as the gate the run waits for; `bulletfarm show` names the failed step. Older runs with missing metadata are marked Legacy run; gc's internal unit and crew convoys are never listed. A run whose result is recorded while its bead is still open (a Code Review whose workflow ended, passed or failed, a done AI Manual QA) is finished: as in the panel it is listed with the Harvest, not with the active runs. Add
 `--finished` for the Harvest: closed Feature, AI Manual QA and Code Review
 runs, newest first, then the finished runs still open (`list_runs` with `scope=finished`). Add
 `--features-only` to show only pipeline roots. Add `--include-completed` to
@@ -489,8 +489,9 @@ revision on scheduled sweeps. To request that revision again, use
 
 ### Retry or skip a gate
 
-`bulletfarm show RUN` prints a gate control ID when the assigned agent has
-finished and its current verification is pending. Retry the original receipt
+`bulletfarm show RUN` prints a gate control ID when a feature's gate refused
+the last attempt of its step and Gas City has not closed the step. A gate that
+has not run yet, or a step with attempts left, needs no decision. Retry the original receipt
 and checkout with `bulletfarm retry-gate RUN ITERATION`. The result reports
 the verification outcome and original attempt number. Gas City continues to
 own scheduling and its automatic retry policy.

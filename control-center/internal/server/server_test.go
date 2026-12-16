@@ -375,3 +375,34 @@ func TestListenNetworkKeepsIPv4OnIPv4(t *testing.T) {
 		}
 	}
 }
+
+// Every read of a run answers an unknown id alike: not found, never the
+// ordinary answer of a run that has no build, no QA or no questions.
+func TestReadsOfAnUnknownRunAreNotFound(t *testing.T) {
+	const missing = "Issue demo-nope not found\nHint: this ID may have never existed"
+	fail := func(prefix string) gcexec.Response {
+		return gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1, Stderr: prefix + "gc bd: answering from the rig \"demo\" store\n" + missing}}
+	}
+	f := newFake()
+	f.Set("--rig demo bulletfarm env --host-runtime status demo-nope --json", `{"runId":"demo-nope","state":"stopped","url":"","message":"","log":""}`)
+	f.SetResponse("--rig demo bd show --json --id=demo-nope", fail(""))
+	f.SetResponse("--rig demo bulletfarm qa reports demo-nope --json", fail("qa: "))
+	f.SetResponse("--rig demo bulletfarm design demo-nope --json", fail("design: "))
+	f.SetResponse("bulletfarm questions demo-nope --rig demo --json", fail("design: "))
+	f.SetResponse("--rig demo bulletfarm review-fixes demo-nope --json", fail("review-fixes: "))
+	// A run that exists and has no build keeps its ordinary answer.
+	f.Set("--rig demo bulletfarm env --host-runtime status demo-run --json", `{"runId":"demo-run","state":"stopped","url":"","message":"","log":""}`)
+	f.Set("--rig demo bd show --json --id=demo-run", `[{"id":"demo-run","status":"open"}]`)
+	srv := httptest.NewServer(apigen.Handler(apigen.NewStrictHandler(&api{source: &livestate.Client{Runner: f, Rig: "demo"}}, nil)))
+	defer srv.Close()
+	for _, read := range []string{"environment", "qa", "design", "questions", "review-feedback"} {
+		var problem apigen.Error
+		if code := getJSON(t, srv.URL+"/api/v1/runs/demo-nope/"+read, &problem); code != http.StatusNotFound || problem.Error != "not_found" || problem.Message != `No run with id "demo-nope".` {
+			t.Errorf("%s: %d %+v", read, code, problem)
+		}
+	}
+	var state apigen.RunEnvironment
+	if code := getJSON(t, srv.URL+"/api/v1/runs/demo-run/environment", &state); code != http.StatusOK || state.State != "stopped" {
+		t.Errorf("a run without a build: %d %+v", code, state)
+	}
+}

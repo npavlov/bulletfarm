@@ -10,6 +10,9 @@ require 'open3'
 require_relative 'publish'
 require_relative '../../agents/review-final/check'
 
+# A valid receipt that says its step cannot be done; its reason is for a person.
+class WitnessBlocked < StandardError; end
+
 class WitnessCheck
   PACK = File.expand_path('../..', __dir__)
 
@@ -51,7 +54,7 @@ class WitnessCheck
       end
     end
     record = JSON.parse(raw)
-    raise "blocked: #{record['blocked_reason']}" if record['status'] == 'blocked'
+    raise WitnessBlocked, "blocked: #{record['blocked_reason']}" if record['status'] == 'blocked'
     record
   end
 
@@ -86,7 +89,7 @@ class WitnessCheck
       raise 'gc did not return a lane graph root' unless result['ok'] && !result['root_id'].to_s.empty?
       lane_root = result.fetch('root_id')
     end
-    gc('bd', 'update', @id, '--set-metadata', "bf.lane_workflow_id=#{lane_root}",
+    gc('bd', 'update', @id, '--set-metadata', "bf.lane_workflow_id=#{lane_root}", '--set-metadata', "bf.final_step=#{target}",
        '--set-metadata', "bf.triage_digest=#{digest(decision)}",
        '--set-metadata', "bf.review_lanes=#{JSON.generate(decision.fetch('lanes').map { |item| item.fetch('lane') })}")
   end
@@ -122,6 +125,7 @@ class WitnessCheck
 
   def verify_final
     record = final_record
+    raise WitnessBlocked, "blocked: #{record['blocked_reason']}" if record.is_a?(Hash) && record['status'] == 'blocked'
     approved = verified(record, checked_lanes)
     handoff = WitnessDecisions.handoff(record, approved)
     path = File.join(@workspace, 'handoff.json')
@@ -172,8 +176,33 @@ class WitnessCheck
       intake = show(@id)
       raise 'review was aborted' if intake.dig('metadata','bf.abort_requested').to_s == 'true'
       @intake = intake.fetch('metadata')
-      run_phase
+      begin
+        run_phase
+      rescue StandardError => e
+        stop(e)
+        raise
+      end
     end
+  end
+
+  STEPS = {'triage' => 'Triage', 'final' => 'The final review', 'publish' => 'Publication'}.freeze
+
+  # A review step has one attempt, so a refusal ends the review whatever the
+  # exit code. gc skips the rest of this workflow (the formula's abort_scope).
+  # The lanes are a workflow of their own, whose end would release the final
+  # review: fail that step here, while the lane still blocks it. The reason is
+  # recorded first-come: later refusals follow from the first.
+  def stop(error)
+    step = STEPS.fetch(@meta['bf.review_phase']) { "The #{@meta['bf.lane']} lane" }
+    detail = error.message.delete_prefix('blocked: ').split.join(' ')[0, 500]
+    reason = "#{step} #{error.is_a?(WitnessBlocked) ? 'is blocked' : 'failed'}: #{detail}"
+    gc('bd', 'update', @id, '--set-metadata', "bf.review_failure=#{reason}") if @intake['bf.review_failure'].to_s.empty?
+    final = @intake['bf.final_step'].to_s
+    return if @meta['bf.review_phase'] != 'lane' || final.empty? || show(final)['status'] == 'closed'
+    gc('bd', 'update', final, '--status', 'closed', '--force', '--set-metadata', 'gc.outcome=fail',
+       '--set-metadata', 'gc.failure_class=hard', '--set-metadata', "gc.failure_reason=#{reason}")
+  rescue StandardError => e
+    warn "code review gate: could not record why the review stopped: #{e.message}"
   end
 
   # bd metadata keys allow only [a-zA-Z0-9_./] after the first character, so

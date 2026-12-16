@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
+	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
 )
 
 // bd accepts native numbers and booleans as metadata values as well as
@@ -237,6 +238,7 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 		return err
 	}
 	gates := map[string]apigen.RunGate{}
+	verdicts := gateVerdicts(related)
 	current := currentWorkflowRoots(string(detail.Run.Kind), *rootBead)
 	var failed *failedStep
 	for i, row := range related {
@@ -315,7 +317,7 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 			}
 		}
 		if rootBead.Status != "closed" && meta["bf.abort_requested"] != "true" {
-			addPendingGateControls(root, unit, steps, gates)
+			placeOpenGates(openGates(root, unit, steps), verdicts, detail.Run.Kind == "feature", gates)
 		}
 	}
 	// Ordinary attempt beads survive the engine reaping its ephemeral checks.
@@ -344,14 +346,7 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 			}
 			g.InfrastructureRetries = retries
 		}
-		switch exit {
-		case 0:
-			g.Outcome = "pass"
-		case 75:
-			g.Outcome = "error"
-		default:
-			g.Outcome = "fail"
-		}
+		g.Outcome = gateOutcome(exit)
 		g.Stdout, g.Stderr, g.Truncated = m["bf.gate_stdout"], m["bf.gate_stderr"], m["bf.gate_truncated"] == "true"
 		g.RecordedAt = firstNonempty(row.Created, g.RecordedAt)
 		gates[key] = g
@@ -385,45 +380,20 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 		}
 		gates[key] = g
 	}
+	for key, g := range gates {
+		g.Stdout, g.Stderr = gcexec.CleanOutput(g.Stdout), gcexec.CleanOutput(g.Stderr)
+		gates[key] = g
+	}
+	if detail.Review != nil && reviewFailed(meta) && meta["bf.review_failure"] == "" {
+		meta["bf.review_failure"] = lostReviewReason(stepsOf, gates)
+		detail.Review.FailureReason = meta["bf.review_failure"]
+	}
 	failure := runFailure(failed, gates)
 	detail.Gates = orderGates(gates)
 	setTrackUnits(detail, related)
 	setRunNextAction(detail, *rootBead, related, failure)
 	detail.Stages = runStages(detail, *rootBead, related)
 	return nil
-}
-
-// Gas City's compact exec gates keep the attempt number on the agent
-// iteration. Its logical step remains open until the verification is settled.
-func addPendingGateControls(root, unit string, steps []runBead, gates map[string]apigen.RunGate) {
-	open := make(map[string]bool)
-	latest := make(map[string]runBead)
-	attempts := make(map[string]int)
-	for _, row := range steps {
-		m := row.Meta
-		if m["gc.kind"] == "ralph" && m["gc.check_mode"] == "exec" && row.Status != "closed" {
-			open[row.ID] = true
-		}
-		logical := m["gc.logical_bead_id"]
-		n, _ := strconv.Atoi(m["gc.attempt"])
-		if logical != "" && m["gc.kind"] == "" && n > attempts[logical] {
-			latest[logical], attempts[logical] = row, n
-		}
-	}
-	for logical, row := range latest {
-		m := row.Meta
-		if !open[logical] || row.Status != "closed" || m["bf.gate_skip"] == "true" || m["gc.failure_class"] == "hard" || m["gc.outcome"] == "fail" {
-			continue
-		}
-		n, step := attempts[logical], m["gc.step_id"]
-		key := fmt.Sprintf("%s/%s/%d", root, step, n)
-		g := gates[key]
-		if g.Id == "" {
-			g = apigen.RunGate{Id: row.ID, Step: step, Attempt: n, Unit: unit, Status: "pending", RecordedAt: row.Created}
-		}
-		g.ControlId = row.ID
-		gates[key] = g
-	}
 }
 
 // A feature publishes its current generation of planned units when available.

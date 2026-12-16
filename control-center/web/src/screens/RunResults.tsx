@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { components } from "../api/schema";
 import { Button, DataTable, EmptyState, KeyValue, LogView, Panel, Pill, Stack, Text, type StateTone } from "../design-system";
 import { QAReportDetail } from "./ManualQA";
-import { humanize, verdictWord } from "./runWords";
+import { humanize, phaseWord, runPhase, verdictWord } from "./runWords";
 
 type Detail = components["schemas"]["RunDetail"];
 type Finding = NonNullable<Detail["review"]>["findings"][number];
@@ -26,17 +26,20 @@ export function ReviewFindings({ detail }: { detail: Detail }) {
   const findings = review?.findings ?? [];
   const [selected, setSelected] = useState(() => (findings.length ? findingId(findings[0] as Finding, 0) : ""));
   if (!review) return <EmptyState title="No review yet">Verified findings appear here once the reviewers and the final verification finish.</EmptyState>;
+  const phase = phaseWord(runPhase(detail.run, detail));
   const rows = findings.map((finding, index) => ({ ...finding, id: findingId(finding, index), location: `${finding.path || "Summary"}:${finding.line || "—"}` }));
   const shown = rows.find(row => row.id === selected);
   return <Panel title="Findings"><Stack>
     <KeyValue items={[
+      ...(review.failureReason ? [{ label: "Failure", value: review.failureReason }] : []),
       ...(review.verdict ? [{ label: "Verdict", value: verdictWord(review.verdict) }] : []),
       ...(review.posted != null ? [{ label: "Publication", value: review.posted ? "Posted to the forge" : "Report only" }] : []),
       ...(review.lanes.length ? [{ label: "Review lanes", value: review.lanes.map(humanize).join(", ") }] : []),
     ]} />
     {rows.length === 0
-      ? <Text variant="muted">{!review.verdict && detail.run.status !== "closed"
+      ? <Text variant="muted">{!review.verdict && !phase.finished
         ? "The reviewers are still working. Verified findings appear here once the final reviewer has checked them."
+        : phase.tone === "bad" ? "The review ended without a result. It says nothing about this revision."
         : "No verified findings on this revision."}</Text>
       : <DataTable label="Verified findings" rows={rows} columns={[
         { key: "location", label: "Location" },

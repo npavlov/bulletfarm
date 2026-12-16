@@ -84,7 +84,9 @@ class ManualQA < DesignFlow
   end
 
   def history
-    {'sourceRunId'=>@run, 'reports'=>runs.map { |row| view(row) }}
+    reports = runs.map { |row| view(row) }
+    record(@run) if reports.empty? # an unknown id is refused, not a run without QA
+    {'sourceRunId'=>@run, 'reports'=>reports}
   end
 
   def write(path, bytes)

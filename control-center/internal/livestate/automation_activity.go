@@ -32,6 +32,15 @@ func (c *Client) AutomationRuns(ctx context.Context, kind string) (map[string][]
 	if err != nil {
 		return nil, err
 	}
+	if kind == "review" {
+		intakes := make([]*runBead, 0, len(rows))
+		for i := range rows {
+			intakes = append(intakes, &rows[i])
+		}
+		if err := c.settleReviews(ctx, intakes); err != nil {
+			return nil, err
+		}
+	}
 	runs := map[string][]apigen.AutomationRun{}
 	for _, row := range rows {
 		name := row.Meta[key]
@@ -82,7 +91,7 @@ func automationRun(kind string, row runBead) (apigen.AutomationRun, bool) {
 		run.ChangeNumber, _ = strconv.Atoi(m["bf.change_number"])
 		run.ChangeUrl = reviewChangeURL(m)
 		run.Outcome = apigen.AutomationOutcomeRunning
-		if row.Status == "closed" {
+		if row.Status == "closed" || m["bf.review_outcome"] != "" {
 			switch m["bf.review_outcome"] {
 			case "pass":
 				run.Outcome = apigen.AutomationOutcomePassed

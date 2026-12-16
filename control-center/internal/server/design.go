@@ -23,6 +23,9 @@ func (a *api) GetRunDesign(ctx context.Context, req apigen.GetRunDesignRequestOb
 	if errors.Is(err, livestate.ErrDesignAction) {
 		return apigen.GetRunDesign400JSONResponse(actionProblem("design_rejected", err)), nil
 	}
+	if errors.Is(err, livestate.ErrNotFound) {
+		return apigen.GetRunDesign404JSONResponse(noSuchRun(req.RunId)), nil
+	}
 	if up, ok := upstream(err); ok {
 		return apigen.GetRunDesign502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(up)}, nil
 	}

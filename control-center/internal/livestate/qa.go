@@ -37,6 +37,9 @@ func (c *Client) ManualQAHistory(ctx context.Context, id string) (apigen.ManualQ
 	}
 	args := append(c.rigArgs(), "bulletfarm", "qa", "reports", id, "--json")
 	err := c.runJSON(ctx, "gc bulletfarm qa reports", &result, args...)
+	if missingRun(err, id) {
+		return result, ErrNotFound
+	}
 	if err == nil && (result.SourceRunId != id || result.Reports == nil) {
 		err = asUpstream("Manual QA", errors.New("unexpected QA history"))
 	}

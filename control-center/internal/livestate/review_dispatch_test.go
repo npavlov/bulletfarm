@@ -66,6 +66,7 @@ func TestReviewWorkflowRootOpensItsReview(t *testing.T) {
 		`[{"id":"wf-7","title":"bulletfarm-review","status":"open","issue_type":"task","metadata":{"gc.kind":"workflow","gc.formula_name":"bulletfarm-review","gc.var.review_bead":"rv-7"}}]`)
 	f.Set(list+"--id rv-7", "["+reviewIntakeRow+"]")
 	f.Set(list+"--metadata-field bf.run_id=rv-7", "[]")
+	f.Set("--rig demo "+endedReviewsQuery, "[]")
 	detail, err := (&Client{Runner: f, Rig: "demo", CityDir: t.TempDir()}).GetRun(ctx, "wf-7")
 	if err != nil || detail.Run.Id != "rv-7" || detail.Run.Kind != "review" {
 		t.Fatalf("workflow root: %+v %v", detail.Run, err)

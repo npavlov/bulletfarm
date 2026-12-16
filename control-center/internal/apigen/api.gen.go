@@ -2771,17 +2771,20 @@ type ReviewOrderSettingsMode string
 
 // ReviewRun defines model for ReviewRun.
 type ReviewRun struct {
-	ChangeNumber int             `json:"changeNumber"`
-	ChangeUrl    string          `json:"changeUrl,omitempty"`
-	Findings     []ReviewFinding `json:"findings"`
-	Forge        ReviewRunForge  `json:"forge"`
-	HeadSha      string          `json:"headSha"`
-	Host         string          `json:"host,omitempty"`
-	Lanes        []string        `json:"lanes"`
-	OrderName    string          `json:"orderName"`
-	Posted       *bool           `json:"posted,omitempty"`
-	Repository   string          `json:"repository"`
-	Verdict      string          `json:"verdict,omitempty"`
+	ChangeNumber int    `json:"changeNumber"`
+	ChangeUrl    string `json:"changeUrl,omitempty"`
+
+	// FailureReason Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed.
+	FailureReason string          `json:"failureReason,omitempty"`
+	Findings      []ReviewFinding `json:"findings"`
+	Forge         ReviewRunForge  `json:"forge"`
+	HeadSha       string          `json:"headSha"`
+	Host          string          `json:"host,omitempty"`
+	Lanes         []string        `json:"lanes"`
+	OrderName     string          `json:"orderName"`
+	Posted        *bool           `json:"posted,omitempty"`
+	Repository    string          `json:"repository"`
+	Verdict       string          `json:"verdict,omitempty"`
 }
 
 // ReviewRunForge defines model for ReviewRun.Forge.
@@ -7781,6 +7784,15 @@ func (response ListQaOrderRuns400JSONResponse) VisitListQaOrderRunsResponse(w ht
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListQaOrderRuns404JSONResponse Error
+
+func (response ListQaOrderRuns404JSONResponse) VisitListQaOrderRunsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListQaOrderRuns502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response ListQaOrderRuns502JSONResponse) VisitListQaOrderRunsResponse(w http.ResponseWriter) error {
@@ -8603,6 +8615,15 @@ func (response GetRunDesign400JSONResponse) VisitGetRunDesignResponse(w http.Res
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetRunDesign404JSONResponse Error
+
+func (response GetRunDesign404JSONResponse) VisitGetRunDesignResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetRunDesign502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response GetRunDesign502JSONResponse) VisitGetRunDesignResponse(w http.ResponseWriter) error {
@@ -8689,6 +8710,15 @@ type GetRunEnvironment200JSONResponse RunEnvironment
 func (response GetRunEnvironment200JSONResponse) VisitGetRunEnvironmentResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunEnvironment404JSONResponse Error
+
+func (response GetRunEnvironment404JSONResponse) VisitGetRunEnvironmentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -8828,6 +8858,15 @@ func (response ListManualQaReports200JSONResponse) VisitListManualQaReportsRespo
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListManualQaReports404JSONResponse Error
+
+func (response ListManualQaReports404JSONResponse) VisitListManualQaReportsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListManualQaReports502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response ListManualQaReports502JSONResponse) VisitListManualQaReportsResponse(w http.ResponseWriter) error {
@@ -8898,6 +8937,15 @@ func (response GetRunQuestions400JSONResponse) VisitGetRunQuestionsResponse(w ht
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetRunQuestions404JSONResponse Error
+
+func (response GetRunQuestions404JSONResponse) VisitGetRunQuestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetRunQuestions502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response GetRunQuestions502JSONResponse) VisitGetRunQuestionsResponse(w http.ResponseWriter) error {
@@ -8955,6 +9003,15 @@ type ListReviewFeedback200JSONResponse ReviewFeedback
 func (response ListReviewFeedback200JSONResponse) VisitListReviewFeedbackResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListReviewFeedback404JSONResponse Error
+
+func (response ListReviewFeedback404JSONResponse) VisitListReviewFeedbackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 
 	return json.NewEncoder(w).Encode(response)
 }

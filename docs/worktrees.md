@@ -80,8 +80,10 @@ closed-unmerged state, and an unavailable forge all retain the worktree.
 
 Use `worktree clean-stale` to recheck live convoy and forge state and apply the
 same cleanup safeguards. Active runs, unmerged changes and unrelated checkouts
-are left alone. A cleanup that retains a feature or local work reports why and
-exits 1. Other closed convoy types without feature metadata keep the legacy
+are left alone: cleanup prints `Retained run ID: reason` for each closed run
+whose change is not merged, and succeeds. Only a listed checkout that cannot be
+removed (local files, a tip with no remote copy) fails it with exit 1 and the
+reason. A run without a checkout is skipped. Other closed convoy types without feature metadata keep the legacy
 stale-cleanup behavior.
 
 ### Local terminal

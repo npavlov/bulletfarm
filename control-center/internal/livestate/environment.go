@@ -40,5 +40,9 @@ func (c *Client) RunEnvironment(ctx context.Context, action, id, scope string) (
 	if err == nil && (state.RunId != id || !state.State.Valid()) {
 		return state, asUpstream("preview", errors.New("unexpected preview state"))
 	}
+	// No build was ever started, or the id is no run: the pack answers both alike.
+	if err == nil && action == "status" && state.State == apigen.RunEnvironmentStateStopped && state.Log == "" && state.Message == "" {
+		err = c.runExists(ctx, id)
+	}
 	return state, err
 }

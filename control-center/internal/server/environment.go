@@ -20,6 +20,9 @@ func (a *api) environment(ctx context.Context, action, id, scope string) (apigen
 
 func (a *api) GetRunEnvironment(ctx context.Context, req apigen.GetRunEnvironmentRequestObject) (apigen.GetRunEnvironmentResponseObject, error) {
 	state, err := a.environment(ctx, "status", req.RunId, req.Params.Scope)
+	if errors.Is(err, livestate.ErrNotFound) {
+		return apigen.GetRunEnvironment404JSONResponse(noSuchRun(req.RunId)), nil
+	}
 	if up, ok := upstream(err); ok {
 		return apigen.GetRunEnvironment502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(up)}, nil
 	}

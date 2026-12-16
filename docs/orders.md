@@ -522,7 +522,9 @@ An interrupted dispatch with no root reuses the existing intake bead.
 The [Code Review workflow](witness.md#review-workflow) reads the intake bead,
 runs triage and the selected lanes, and gates publication. When a root
 closes, the sweep records `bf.review_outcome` and
-`bf.workflow_id` on the intake bead and closes it. A `pass` skips that
+`bf.workflow_id` on the intake bead and closes it. The run's state does not
+wait for that: the panel, CLI and MCP read the outcome from the closed root,
+also when the order is disabled or removed. A `pass` skips that
 change on subsequent sweeps even if its head changes. The gate owns forge
 writes and the resulting review summary (`bf.verdict`, `bf.findings_count`
 and `bf.posted`).

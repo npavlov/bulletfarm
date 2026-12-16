@@ -64,6 +64,9 @@ func (c *Client) reviewRun(ctx context.Context, root runBead, projection runProj
 		}
 		root = rows[0]
 	}
+	if err := c.settleReviews(ctx, []*runBead{&root}); err != nil {
+		return apigen.RunDetail{}, err
+	}
 	run := (featureConvoy{runBead: root}).summary(nil)
 	applyRunType(&run, featureConvoy{runBead: root})
 	detail := apigen.RunDetail{Run: run, Units: []apigen.Unit{}}
@@ -209,6 +212,9 @@ func (c *Client) setReviewDetail(detail *apigen.RunDetail, root runBead) error {
 		Verdict:    m["bf.verdict"],
 		Lanes:      []string{},
 		Findings:   []apigen.ReviewFinding{},
+	}
+	if reviewFailed(m) {
+		review.FailureReason = m["bf.review_failure"]
 	}
 	review.ChangeNumber, _ = strconv.Atoi(m["bf.change_number"])
 	if raw := m["bf.posted"]; raw == "true" || raw == "false" {

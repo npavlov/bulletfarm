@@ -563,3 +563,18 @@ it("offers resume for a blocked run the resume verb can continue", async () => {
   expect(within(banner).getByRole("button", { name: "Resume…" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Rework…" })).toBeNull();
 });
+
+it("shows a failed review as over, with its reason, while its bead is still open", async () => {
+  window.history.replaceState(null, "", "/#/runs/demo-rv7");
+  const nextAction = { state: "blocked", currentStep: "Code Review Fail", waitingFor: "Nothing; the review failed. Triage is blocked: no confirmed profile",
+    advanceBy: "Operator: fix the cause, then request the review again", lastTransition: "Recorded state: Fail", lastTransitionAt: "2026-12-16T13:25:00Z" };
+  stub({ run: { id: "demo-rv7", kind: "review", title: "Code Review example/widgets #7", status: "in_progress", owned: false, progress: { closed: 0, total: 0 }, nextAction },
+    units: [], nextAction, review: { orderName: "review-widgets", forge: "github", repository: "example/widgets", changeNumber: 7, headSha: "abc", lanes: [], findings: [],
+      changeUrl: "https://github.com/example/widgets/pull/7", failureReason: "Triage is blocked: no confirmed profile" } });
+  renderWithToasts(<Harness />);
+  expect(await screen.findByText("The review failed. Triage is blocked: no confirmed profile")).toBeVisible();
+  expect(screen.getAllByText("Failed")[0]).toHaveAttribute("data-tone", "bad");
+  expect(screen.getByRole("link", { name: /Open change/ })).toHaveAttribute("href", "https://github.com/example/widgets/pull/7");
+  await userEvent.setup().click(screen.getByRole("button", { name: /More|Actions/i }));
+  expect(screen.queryByRole("menuitem", { name: /Abort run/ })).toBeNull();
+});
