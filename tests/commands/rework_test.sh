@@ -16,6 +16,11 @@ t_status 'direct run reuses published branch and fresh Solo assignment' 0 act --
 t_status 'new direct assignment exists' 0 jq -e '."demo-run-direct-rw-1".metadata["bf.run_id"]=="demo-run"' "$BF_FIXTURE_DB"
 t_status 'same direct request is idempotent' 0 act --note 'Fix direct'
 t_eq 'run worktree still pins original commit' "$sha" "$(git -C "$base/demo-run/run" rev-parse HEAD)"
+# The city that held the run's worktrees is gone; a new one reworks the run.
+rm -rf "$base"; base="$T_SCRATCH/new-trees"; export BULLETFARM_WORKTREE_BASE="$base"
+reset_source direct
+t_status 'rework restores the checkout a lost city held' 0 act --note 'Fix direct'
+t_eq 'at the published commit' "$sha" "$(git -C "$base/demo-run/run" rev-parse HEAD)"
 reset_source full
 echo 'local operator edits' > "$base/demo-run/run/uncommitted"
 t_status 'operator edits preserved' 1 act --note 'Fix'

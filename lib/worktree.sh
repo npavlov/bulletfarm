@@ -36,10 +36,24 @@ _bf_worktree_owned() {
   [ "$(cd "$common" && pwd -P)" = "$(cd "$mine" && pwd -P)" ]
 }
 
+# _bf_worktree_add RIG TARGET BRANCH COMMIT — check BRANCH out at TARGET,
+# creating it at COMMIT. A branch that exists has lost its checkout (its city
+# was removed, or the directory was cleaned up): it is checked out again at its
+# own tip, so no commit is lost. One unrelated to COMMIT, or still checked out
+# elsewhere, is refused.
 _bf_worktree_add() {
   local rig="$1" target="$2" branch="$3" commit="$4"
   mkdir -p "$(dirname "$target")" || return 1
-  if ! git -C "$rig" worktree add --no-track -b "$branch" "$target" "$commit" >&2; then
+  if git -C "$rig" show-ref --verify --quiet "refs/heads/$branch"; then
+    git -C "$rig" merge-base --is-ancestor "$commit" "refs/heads/$branch" ||
+      git -C "$rig" merge-base --is-ancestor "refs/heads/$branch" "$commit" || {
+        bf_err "worktree: existing branch $branch is unrelated to $commit"
+        return 1
+      }
+    # git refuses a branch registered at a directory that no longer exists.
+    git -C "$rig" worktree prune || return 1
+    git -C "$rig" worktree add "$target" "$branch" >&2 || _bf_worktree_owned "$rig" "$target" "$branch" || return 1
+  elif ! git -C "$rig" worktree add --no-track -b "$branch" "$target" "$commit" >&2; then
     # Another worker may have created the same assignment in the meantime.
     _bf_worktree_owned "$rig" "$target" "$branch" || return 1
   fi

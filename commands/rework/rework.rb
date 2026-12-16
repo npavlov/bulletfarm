@@ -10,8 +10,9 @@ class Rework < DesignFlow
       [ "$(git -C "$2" rev-parse "refs/remotes/origin/$branch")" = "$5" ] || { bf_err "published branch moved since this run"; exit 1; }
       if ! _bf_worktree_owned "$2" "$tree" "$branch"; then
         if git -C "$2" show-ref --quiet --verify "refs/heads/$branch"; then
-          [ "$(git -C "$2" rev-parse "refs/heads/$branch")" = "$5" ] && git -C "$2" worktree add "$tree" "$branch" >&2 || exit 1
-        else _bf_worktree_add "$2" "$tree" "$branch" "$5" >/dev/null || exit 1; fi
+          [ "$(git -C "$2" rev-parse "refs/heads/$branch")" = "$5" ] || { bf_err "local branch $branch is not at its published commit"; exit 1; }
+        fi
+        _bf_worktree_add "$2" "$tree" "$branch" "$5" >/dev/null || exit 1
       fi
       [ "$(git -C "$tree" rev-parse HEAD)" = "$5" ] && [ -z "$(git -C "$tree" status --porcelain --untracked-files=all)" ] ||
         { bf_err "run checkout must be clean and at its published commit"; exit 1; }
