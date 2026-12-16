@@ -1,6 +1,7 @@
 // Package version reports the build's identity. The values are stamped at
-// link time by the Makefile (-ldflags -X); a plain `go build` leaves the
-// defaults and falls back to the module build info.
+// link time by the Makefile (-ldflags -X), which reads the version from the
+// pack's pack.toml; a plain `go build` leaves the defaults and falls back to
+// the module build info.
 package version
 
 import (
@@ -10,7 +11,8 @@ import (
 )
 
 var (
-	// Version is the release version, e.g. v0.1.0.
+	// Version is the product version, e.g. 0.1.0; "+dirty" marks a build of
+	// a checkout with uncommitted changes.
 	Version = "dev"
 	// Commit is the git commit the binary was built from.
 	Commit = ""

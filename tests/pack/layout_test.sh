@@ -2,7 +2,8 @@
 #   - every agent is rig-scoped, names a tier, and has a receipt schema that parses;
 #   - no agent hand-sets gc.routed_to or replaces the default demand probe;
 #   - no model id appears outside city/providers.toml;
-#   - every shell script (*.sh, and bin/) parses, and uses no bash 4+ construct.
+#   - every shell script (*.sh, and bin/) parses, and uses no bash 4+ construct;
+#   - an installed pack (tools/pack-files.sh) holds the files prompts name.
 . "$(dirname "$0")/../helpers.sh"
 
 cd "$T_ROOT" || exit 1
@@ -28,6 +29,21 @@ t_eq "nothing sets gc.routed_to" "" "$hits"
 hits="$(grep -rnE 'claude-(opus|sonnet|haiku|fable)|gpt-[0-9]|"(opus|sonnet|haiku)"' \
   agents formulas orders commands lib pack.toml city/*.in 2>/dev/null || true)"
 t_eq "no model id outside city/providers.toml" "" "$hits"
+
+# An installed pack holds every file a prompt points an agent at.
+. tools/pack-files.sh
+for path in $(grep -rhoE '\{\{ *\.ConfigDir *\}\}/[A-Za-z0-9_./-]+' agents template-fragments | sed 's/^.*}}\///' | sort -u); do
+  covered=no
+  for item in $BF_PACK_FILES; do
+    case "$path/" in "$item"/*) covered=yes ;; esac
+  done
+  t_eq "installed packs include $path, which a prompt names" "yes" "$covered"
+done
+
+# The HTTP contract carries the pack's version.
+. lib/common.sh
+t_eq "openapi.yaml has pack.toml's version" "$(bf_pack_version)" \
+  "$(sed -n 's/^  version: *\([^ ]*\)$/\1/p' control-center/api/openapi.yaml | head -n 1)"
 
 # Every script parses and avoids bash 4+.
 # bin/ holds scripts without the .sh suffix (the bulletfarm CLI).

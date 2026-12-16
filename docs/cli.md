@@ -11,6 +11,7 @@ bulletfarm --help                          # the verbs, one line each
 bulletfarm preflight --help                # one verb's help
 bulletfarm --city ~/cities/main preflight  # run a verb
 bulletfarm preflight --json                # machine-readable output
+bulletfarm --version                       # the version and the pack directory in use
 ```
 
 Put it on your `PATH` with a symlink. It finds the pack through the link:
@@ -76,6 +77,7 @@ around `--json`. A verb that needs gc calls `gc` itself, as preflight does.
 | `--rig PATH` | The rig, by its directory. A value that contains `/` (or is `.` or `..`) is a path, and the rig bound at that directory is used. |
 | `--json` | One JSON document on stdout. Only verbs marked `[json]` in `bulletfarm --help` accept it. Other verbs exit 2. |
 | `-h`, `--help` | The verb list, or a verb's help. |
+| `--version` | The version and the pack directory the CLI belongs to; with `--json`, `{"version", "pack"}`. Takes no verb. `bulletfarm-cc version` reports the control center's. |
 
 Without `--rig`, the rig is `BULLETFARM_RIG`, or else the only rig bound in
 the city (`lib/rig-dir.sh`). A flag takes precedence over the environment.

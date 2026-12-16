@@ -3,7 +3,7 @@
 Bullet Farm turns a committed feature specification into a reviewed draft pull
 or merge request. Gas City orchestrates the work; the control center, CLI and
 MCP expose the same operator actions. This guide explains the operating model
-and the day-2 actions. The [five-command quickstart](../README.md#quickstart)
+and the day-2 actions. The [quickstart](../README.md#quickstart)
 sets up a first city and run.
 
 ## Concepts
@@ -107,6 +107,7 @@ Except for the host-only terminal, operator actions have CLI, panel and MCP
 equivalents. The HTTP contract is `control-center/api/openapi.yaml`; MCP uses
 Streamable HTTP at `/mcp`.
 
+- [Install, upgrade, remove](install.md)
 - [CLI and command selection](cli.md)
 - [Pipeline design and plan format](design.md) · [Roles and receipts](roles.md)
 - [Project profiles](profile.md) · [Repository rules](rules-catalogue.md)

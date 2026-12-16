@@ -9,9 +9,6 @@
 
 **Multi-agent software production line: a spec goes in, a reviewed pull request comes out.**
 
-[![Pack checks](https://github.com/npavlov/bulletfarm/actions/workflows/pack.yml/badge.svg)](https://github.com/npavlov/bulletfarm/actions/workflows/pack.yml)
-[![Control center checks](https://github.com/npavlov/bulletfarm/actions/workflows/control-center.yml/badge.svg)](https://github.com/npavlov/bulletfarm/actions/workflows/control-center.yml)
-[![Identity scan](https://github.com/npavlov/bulletfarm/actions/workflows/identity.yml/badge.svg)](https://github.com/npavlov/bulletfarm/actions/workflows/identity.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/npavlov/bulletfarm?filename=control-center%2Fgo.mod)](control-center/go.mod)
 [![Gas City 1.5.1 or newer](https://img.shields.io/badge/gc-%E2%89%A51.5.1-blue)](pack.toml)
@@ -53,36 +50,73 @@ The operator can also choose the direct flow for a small spec. Solo implements t
 
 ## Install
 
-From a checkout on macOS or Linux, run `tools/install.sh` to build the
-pack and control center in `~/.local`. The build uses Go, Node, pnpm, make,
-Git and Ruby. Add `~/.local/bin` to your PATH and run `bulletfarm doctor`.
+Bullet Farm runs on macOS and Linux, on arm64 and amd64.
 
-```bash
-git clone --depth 1 https://github.com/npavlov/bulletfarm.git && ./bulletfarm/tools/install.sh
-```
+- **A release archive** needs no build tools. Download the archive for your system from the [releases page](https://github.com/npavlov/bulletfarm/releases), check it against the checksums file, unpack it and run its `tools/install.sh`. No release exists yet; until 0.1.0 is published, install from source.
+- **From source**, with Go, Node.js, pnpm, make, Git and Ruby:
 
-Homebrew users can install the development version from this repository:
+  ```bash
+  git clone --depth 1 https://github.com/npavlov/bulletfarm.git
+  ./bulletfarm/tools/install.sh
+  ```
 
-```bash
-brew tap npavlov/bulletfarm https://github.com/npavlov/bulletfarm.git
-brew install --HEAD npavlov/bulletfarm/bulletfarm
-```
+- **Homebrew**, built from the current `main`:
+
+  ```bash
+  brew tap npavlov/bulletfarm https://github.com/npavlov/bulletfarm.git
+  brew install --HEAD npavlov/bulletfarm/bulletfarm
+  ```
+
+The first two install into `~/.local`; add `~/.local/bin` to your `PATH`. The [install guide](docs/install.md) has the exact commands, checksum verification, upgrades and removal. [CHANGELOG.md](CHANGELOG.md) lists what each version does and its known limits.
 
 ## Quickstart
 
-Install the prerequisites below, including authenticated Claude Code and `gh` or `glab`. In the target repository, commit and push a spec folder such as `specs/my-feature/` with requirements and acceptance criteria. Then run these five commands from any directory; replace the rig path and forge repository with your own:
+You need the [requirements](#requirements) below and a repository on GitHub or GitLab with a spec folder such as `specs/my-feature/`, holding requirements and acceptance criteria, committed and pushed to its default branch.
+
+**1. Check the machine.** Every line should say `ok`.
 
 ```bash
-git clone --depth 1 https://github.com/npavlov/bulletfarm.git && cd bulletfarm && ./tools/install.sh
-export CITY="$HOME/.local/share/bulletfarm/cities/main" RIG="/absolute/path/to/rig"
-"$HOME/.local/libexec/bulletfarm/current/city/create.sh" --city "$CITY" --rig-name my-rig --rig-path "$RIG" --preflight
-gc start "$CITY" && bulletfarm --city "$CITY" dispatch specs/my-feature --mode automatic
-bulletfarm --city "$CITY" order create review-my-rig --forge github --repository OWNER/PROJECT && bulletfarm --city "$CITY" order enable review-my-rig
+bulletfarm doctor
 ```
 
-The installer prints its bin directory; ensure `$HOME/.local/bin` is on `PATH`. City creation validates the host and discovers the rig's project profile without leaving store servers running. `gc start` starts supervision, and dispatch pins the target branch's current origin commit. Automatic mode runs implementation after independent design review passes; omit `--mode automatic` to approve the reviewed plan manually. The review watch starts in report-only mode by default, so it records findings without posting them.
+**2. Create a city for your repository.** A city is a directory outside the repository that holds Bullet Farm's settings and live state. `init` asks for what it cannot read from the repository, shows a summary and waits for your yes. `gc start` then starts the agents' supervisor.
 
-Open the control center in a separate terminal with `bulletfarm-cc -city "$CITY"`, then visit `http://127.0.0.1:7788`. **Runs** shows the spec, current step and next action. Use **Automations** to manage Code Review and AI Manual QA rules and **Guzzoline** to inspect recorded development cost.
+```bash
+export CITY="$HOME/.local/share/bulletfarm/cities/main" RIG="/absolute/path/to/repository"
+bulletfarm init --city "$CITY" --rig-path "$RIG"
+gc start "$CITY"
+```
+
+**3. Confirm your project's commands.** A setup scout reads the repository and drafts its build, test and lint commands; this is the first step that spends tokens. Repeat `profile show` until it shows the scout's proposal, correct it with `profile edit` if needed, then verify and approve it. Runs read the profile from the repository, so commit and push it.
+
+```bash
+bulletfarm --city "$CITY" profile show
+bulletfarm --city "$CITY" profile verify
+bulletfarm --city "$CITY" profile approve
+git -C "$RIG" add .bulletfarm/profile.toml && git -C "$RIG" commit -m "Add the Bullet Farm project profile" && git -C "$RIG" push
+```
+
+**4. Dispatch the spec.** The run waits for you to approve the reviewed design; add `--mode automatic` to continue without that stop, or `--flow direct` to skip the design for a small spec.
+
+```bash
+bulletfarm --city "$CITY" preflight
+bulletfarm --city "$CITY" dispatch specs/my-feature
+```
+
+**5. Open the control center** and visit `http://127.0.0.1:7788`. **Runs** shows the spec, the current step and what it waits for. `bulletfarm-cc service install -city "$CITY"` runs it in the background instead, from every login on.
+
+```bash
+bulletfarm-cc -city "$CITY"
+```
+
+**6. Watch the repository's pull requests**, if you want Code Review. A new watch is report-only: it records findings and posts nothing.
+
+```bash
+bulletfarm --city "$CITY" order create review-my-rig --forge github --repository OWNER/PROJECT
+bulletfarm --city "$CITY" order enable review-my-rig
+```
+
+Dispatch pins the target branch's current commit on origin, and the run never changes your checkout. Use **Automations** in the control center to manage Code Review and AI Manual QA rules and **Guzzoline** to see what a run cost.
 
 ### Preview the control center with sample data
 
@@ -117,24 +151,26 @@ gc config show --validate --city "$demo_dir/city"
 bin/bulletfarm --help
 ```
 
-For a persistent city, supply a new city directory and the path to the Git repository you want to register, and omit `--render-only`. Setup makes no commit in that repository and refuses one that tracks `.beads/` in git, because gc keeps and rewrites the rig's bead store there ([decision](docs/decisions/rig-store.md)). Start it with `gc start <city-dir>` and check it with `bin/bulletfarm --city <city-dir> preflight`. The quickstart above uses the installed pack so the city does not depend on a disposable checkout.
+For a persistent city use `bulletfarm init`, as in the quickstart. Setup makes no commit in that repository and refuses one that tracks `.beads/` in git, because gc keeps and rewrites the rig's bead store there ([decision](docs/decisions/rig-store.md)). The quickstart uses the installed pack so the city does not depend on a disposable checkout.
 
 ### Requirements
 
-- **Pack host:** macOS or Linux, Git, Bash 3.2 or later, Gas City (`gc`) 1.5.1 or later, and Beads (`bd`) 1.3.4 or later. Running agent sessions uses tmux. Use an authenticated `gh` or `glab` CLI for your forge.
-- **Agent harness:** Claude Code is the first supported harness and must be authenticated before a live run. Codex uses the same tier and provider seams and can be selected during city creation; the live end-to-end verification matrix is still being completed.
-- **Control center:** Build the UI with `pnpm build` in `control-center/web/`, then run `make build` in `control-center/` with the [Go version specified in the module](control-center/go.mod). The resulting `bin/bulletfarm-cc` embeds the UI and uses SQLite on the host.
+- **Host:** macOS or Linux with Gas City (`gc`) 1.5.1 or later, Beads (`bd`) 1.3.4 or later, Dolt, tmux, Git, jq, Ruby 2.6 or later and Bash 3.2 or later. `brew install gastownhall/gascity/gascity` brings `gc`, `bd`, Dolt, tmux and jq.
+- **Forge:** an authenticated `gh` or `glab`. Gates run without your shell's environment, so they need a login stored in a file or a token in the city; see [push credentials](docs/forge.md#push-credentials).
+- **Agent harness:** Claude Code, authenticated. Runs spend your own subscription's or API account's tokens. Codex uses the same tier and provider seams and can be selected during city creation; it is not verified end to end yet.
+- **Trust:** agents run as your user with the harness's permission prompts switched off, so they can work unattended. Use Bullet Farm on repositories and specs you trust.
 
 ## Documentation
 
 | Topic | Guide |
 |---|---|
 | Concepts, daily workflow and day-2 operations | [Operator guide](docs/operator-guide.md) |
+| Installing, upgrading, what changed | [Install guide](docs/install.md) · [Changelog](CHANGELOG.md) |
 | Operator commands and local service installation | [CLI](docs/cli.md) · [Control center service](docs/service.md) |
 | Pipeline roles, model tiers and how the crew is dispatched | [Roles and receipts](docs/roles.md) · [Providers](docs/decisions/providers.md) · [Dynamic roster](docs/decisions/dynamic-roster.md) |
 | Repository instructions and review configuration | [Rules catalogue](docs/rules-catalogue.md) · [Code Review](docs/witness.md) · [Review orders](docs/orders.md) · [Forge interface](docs/forge.md) |
 | Control center interfaces | [HTTP API contract](control-center/api/openapi.yaml) · [Design system](control-center/web/src/design-system/README.md) |
-| Project scope and development checks | [Project decisions](AGENTS.md) · [Continuous integration](docs/ci.md) |
+| Project scope and development checks | [Project decisions](AGENTS.md) · [Checks](docs/ci.md) · [Release procedure](docs/release.md) |
 
 ## Contributing and license
 

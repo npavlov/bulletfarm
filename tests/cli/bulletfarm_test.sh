@@ -68,6 +68,15 @@ t_eq "verb list as JSON" \
 t_status "no verb is a usage error" 2 bf
 t_contains "no verb shows the list" "Verbs:" "$T_OUT"
 
+# --- the version: pack.toml's, and which pack answers --------------------------------
+v="$(sed -n 's/^version = "\(.*\)"/\1/p' "$T_ROOT/pack.toml")"
+t_status "--version" 0 bf --version
+t_eq "version and pack directory" "bulletfarm $v ($P)" "$T_OUT"
+t_status "--version --json" 0 bf --version --json
+t_eq "version as JSON" "{\"version\":\"$v\",\"pack\":\"$P\"}" "$T_OUT"
+t_status "--version takes no verb" 2 bf --version status
+t_contains "the version is documented" "--version" "$(bf --help)"
+
 # --- a verb's help --------------------------------------------------------------------
 t_status "verb --help" 0 bf status --help
 t_contains "shows help.md" "More words." "$T_OUT"

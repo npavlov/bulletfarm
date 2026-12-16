@@ -6,6 +6,7 @@
 #   bulletfarm <verb> --help      the verb's help (commands/<verb>/help.md)
 #   bulletfarm help [<verb>]      the same, or the list of verbs
 #   bulletfarm --help [--json]    the list of verbs
+#   bulletfarm --version [--json] the version and the pack directory in use
 #
 # A verb is a pack command: a directory commands/<verb>/ with command.toml
 # and run.sh. `bulletfarm <verb>` runs that run.sh directly, the same script
@@ -87,6 +88,7 @@ Usage:
   bulletfarm [--city DIR] [--rig NAME|PATH] <verb> [args...] [--json]
   bulletfarm <verb> --help
   bulletfarm --help [--json]
+  bulletfarm --version [--json]
 
 Verbs:
 EOF
@@ -106,6 +108,7 @@ Global flags:
                     or the only rig bound in the city)
   --json            one JSON document on stdout; verbs marked [json] only
   -h, --help        this list, or a verb's help
+  --version         the version and the pack directory in use
 
 Exit codes: 0 done; 1 the verb ran and the answer is no (a check or gate
 failed); 2 could not run (bad usage, unknown verb, no city).
@@ -171,6 +174,7 @@ GLOBAL=()
 g=0
 JSON=0
 HELP=0
+SHOW_VERSION=0
 VERB=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -180,6 +184,7 @@ while [ $# -gt 0 ]; do
     --city=*|--rig=*) GLOBAL[$g]="${1%%=*}"; GLOBAL[$((g + 1))]="${1#*=}"; g=$((g + 2)) ;;
     --json) JSON=1 ;;
     -h|--help) HELP=1 ;;
+    --version) SHOW_VERSION=1 ;;
     --) shift; break ;;
     -*) usage_err "unknown flag before the verb: $1" ;;
     *) break ;;
@@ -187,6 +192,17 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ $# -gt 0 ] && { VERB="$1"; shift; }
+
+if [ "$SHOW_VERSION" -eq 1 ]; then
+  [ -z "$VERB" ] || usage_err "--version takes no verb"
+  version="$(bf_pack_version)" || { bf_err "no version in $PACK_DIR/pack.toml"; exit 2; }
+  if [ "$JSON" -eq 1 ]; then
+    printf '{"version":%s,"pack":%s}\n' "$(bf_json_str "$version")" "$(bf_json_str "$PACK_DIR")"
+  else
+    printf 'bulletfarm %s (%s)\n' "$version" "$PACK_DIR"
+  fi
+  exit 0
+fi
 
 # "help [verb]" is the CLI's own.
 if [ "$VERB" = help ]; then
