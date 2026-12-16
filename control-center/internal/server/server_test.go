@@ -363,3 +363,15 @@ func TestVersionAtLeast(t *testing.T) {
 }
 
 func slogDiscard() *slog.Logger { return slog.New(slog.DiscardHandler) }
+
+// LAN access names IPv4 interfaces; "tcp" with 0.0.0.0 would open IPv6 too.
+func TestListenNetworkKeepsIPv4OnIPv4(t *testing.T) {
+	for addr, want := range map[string]string{
+		"0.0.0.0:7788": "tcp4", "127.0.0.1:7788": "tcp4", "192.0.2.20:7788": "tcp4",
+		"[::1]:7788": "tcp", "[::]:7788": "tcp", "localhost:7788": "tcp", ":7788": "tcp",
+	} {
+		if got := listenNetwork(addr); got != want {
+			t.Errorf("%s: %s, want %s", addr, got, want)
+		}
+	}
+}
