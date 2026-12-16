@@ -2,6 +2,7 @@ require 'digest'
 require 'json'
 require 'open3'
 require 'tempfile'
+require_relative '../../lib/gate-retry'
 require_relative '../../lib/review_anchors'
 
 class WitnessInfrastructureError < StandardError; end
@@ -100,9 +101,9 @@ class WitnessPublication
   end
 
   def update(fields)
-    command(ENV.fetch('GC_BIN', 'gc'), '--city', @city, '--rig', @rig, 'bd', 'update', @id,
-            *fields.flat_map { |key, value| ['--set-metadata', "#{key}=#{value}"] })
-  rescue RuntimeError => e
+    GateRetry.command('store', ENV.fetch('GC_BIN', 'gc'), '--city', @city, '--rig', @rig, 'bd', 'update', @id,
+                      *fields.flat_map { |key, value| ['--set-metadata', "#{key}=#{value}"] })
+  rescue GateRetry::CommandFailed => e
     raise WitnessInfrastructureError, e.message
   end
 end

@@ -119,7 +119,8 @@ prevents QA from producing results.
 The final gate checks the source run, QA run, attempt, published head, exact
 criterion coverage, unchanged plan and observed interaction IDs. It releases
 the preview, records the result on the QA convoy and makes it available on the
-source feature's run history. The panel shows both the plan and the resulting
+source feature's run history. A plan that is blocked, invalid or could not be
+checked ends the run in the same way, and the exercise step never starts. The panel shows both the plan and the resulting
 evidence; the CLI and MCP expose the same report.
 
 Read the results on the source run in the panel, through

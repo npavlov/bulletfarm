@@ -164,6 +164,59 @@ t_contains 'offers the publication-only resume again' "bulletfarm resume $run: i
 t_eq 'halted' hard/true "$(meta demo-solo gc.failure_class)/$(meta demo-solo bf.gate_halted)"
 git --git-dir "$remote" update-ref -d "refs/heads/bulletfarm/run-$run"
 
+# The gate as gc runs it waits out a short outage, without using the attempt:
+# origin is away when it pushes, the forge's answer to the new draft is lost
+# (502, and the repeat finds the draft that was opened), and the store refuses
+# a connection once. The checks run once, and the draft is opened once.
+cat >> "$S/responses/routes" <<'ROUTES'
+@outage POST repos/example-org/widgets/pulls bad-gateway.http pr-exists.http
+@outage GET repos/example-org/widgets/pulls?state=open&head=example-org%3Abulletfarm%2Frun-demo-run bad-gateway.http pr-list-existing.http
+ROUTES
+cat > "$S/flaky-gc" <<EOF
+#!/bin/bash
+case " \$* " in *' bd update demo-run '*verified_head=?*)
+  [ -e "$S/store-failed" ] || { : > "$S/store-failed"; echo 'dial tcp 127.0.0.1:3307: connect: connection refused' >&2; exit 1; } ;;
+esac
+exec "$T_ROOT/tests/fixtures/pipeline/gc" "\$@"
+EOF
+chmod +x "$S/flaky-gc"
+whole_gate() {
+  GC_BIN="$S/flaky-gc" BF_GATE_PAUSE=0.2 ruby --disable-gems "$T_ROOT/lib/gate-output.rb" "$city" demo solo "$run" \
+    ruby --disable-gems "$T_ROOT/lib/pipeline-final.rb" "$city" demo "$rig" "$base" "$run" solo "$receipt"
+}
+evidence() { jq -r --arg k "$1" '."demo-solo-gate".metadata[$k]' "$BF_FIXTURE_DB"; }
+reset_run
+# A step control with the formula's timeout, as gc cooks it.
+jq '."demo-solo".metadata += {"gc.root_bead_id":"demo-root","gc.step_id":"solo","gc.logical_bead_id":"demo-control"}
+  | ."demo-control" = {id:"demo-control",status:"open",metadata:{"gc.check_timeout":"30m"}}' "$BF_FIXTURE_DB" > "$S/db" && mv -f "$S/db" "$BF_FIXTURE_DB"
+mv "$remote" "$remote.away"
+( for _ in $(seq 200); do
+    grep -q '"forge"' "$city"/.gc/bulletfarm/gate-waits/*.json 2>/dev/null && { cp -f "$city"/.gc/bulletfarm/gate-waits/*.json "$S/waiting"; break; }
+    sleep 0.05
+  done
+  mv "$remote.away" "$remote" ) &
+export BF_FAKE_SCENARIO=outage
+t_status 'an outage of the store, origin and the forge is waited out' 0 whole_gate
+unset BF_FAKE_SCENARIO
+wait
+t_eq 'the checks ran once' ran "$(cat "$S/checks")"
+t_eq 'the run is published' closed/draft "$(jq -r '."demo-run".status' "$BF_FIXTURE_DB")/$(meta demo-run bf.phase)"
+t_eq 'as the draft the forge had opened' https://github.com/example-org/widgets/pull/7 "$(meta demo-run bf.pr_url)"
+t_status 'the operator could see it wait for the forge' 0 jq -e '.run=="demo-run" and .step=="solo" and (.waiting.reason|contains("git push to origin failed"))' "$S/waiting"
+t_eq 'nothing waits any more' '' "$(ls "$city/.gc/bulletfarm/gate-waits")"
+t_eq 'the attempt records a pass and that it waited' '0 yes' "$(evidence bf.gate_exit) $([ "$(evidence bf.gate_infra_retries)" -ge 4 ] && echo yes || evidence bf.gate_infra_retries)"
+t_contains 'in words' 's for the forge' "$(evidence bf.gate_stderr)"
+git --git-dir "$remote" update-ref -d "refs/heads/bulletfarm/run-$run"
+
+# A commit origin rejects is not an outage: no waiting.
+printf '#!/bin/sh\nexit 1\n' > "$remote/hooks/pre-receive" && chmod +x "$remote/hooks/pre-receive"
+reset_run
+jq '."demo-solo".metadata += {"gc.root_bead_id":"demo-root","gc.step_id":"solo"}' "$BF_FIXTURE_DB" > "$S/db" && mv -f "$S/db" "$BF_FIXTURE_DB"
+t_status 'a rejected push ends the gate' 75 whole_gate
+t_contains 'and says so' 'origin rejected the push: ! [remote rejected]' "$(evidence bf.gate_stderr)"
+t_eq 'without a repeat' 0 "$(evidence bf.gate_infra_retries)"
+rm -f "$remote/hooks/pre-receive"
+
 # The repository from the rig's settings publishes the draft.
 reset_run
 t_status 'repository from settings publishes' 0 gate

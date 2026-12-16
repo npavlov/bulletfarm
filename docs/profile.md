@@ -243,18 +243,36 @@ It checks the assigned branch, then runs the confirmed commands for the
 planned files and the paths actually changed since the unit's base commit.
 The gate closes the unit bead after a pass.
 
-| Result on the gc check bead | Meaning | Next action |
+| Result of the attempt | Meaning | Next action |
 |---|---|---|
 | `pass` | Checks ran and passed. | The unit can proceed. |
 | `fail` | A project check failed or the Hand left uncommitted changes. | The same Hand pool gets the failing output, up to three attempts. |
-| `error` | The gate could not read its inputs or execute a required command. | gc retries the check on the same attempt. |
-| `timeout` | The gate exceeded the formula's 30-minute deadline. | gc retries the check on the same attempt. |
+| `error` (exit 75) | The gate could not read its inputs or execute a required command, or an outage outlasted the gate's waiting. | Like `fail`: the attempt is used. |
+| no result | The gate exceeded the formula's 30-minute deadline and gc stopped it. | Like `fail`: the attempt is used. |
 
-The gate returns exit 75 for an infrastructure error. Gas City 1.5.1 bounds
-these retries at 20 across the step. Once that budget is spent gc applies
-the normal attempt limit. To inspect the distinction, read `gc.outcome`,
-`gc.exit_code`, `gc.check_infra_retry` and the captured `gc.stdout` and
-`gc.stderr` on the check bead with `gc bd show <check-id> --json`.
+Gas City 1.5.1 counts every run of the check that does not pass as a used
+attempt, whatever its exit code. A gate therefore waits out a short outage
+itself.
+
+### When the forge or the bead store does not answer
+
+A gate that cannot reach the forge, origin or gc's bead store repeats the call
+that failed, with pauses from 5 up to 60 seconds, for at most a third of the
+check's timeout (10 minutes of a 30-minute gate) and never in its last tenth.
+The project's checks do not run again and no agent works. Only calls whose
+repetition changes nothing more are repeated: reads, writes of the same values,
+the push of the same commit to the run's branch, and opening the draft, of
+which the forge allows one per branch. A refusal is not an outage: an HTTP 4xx
+answer, a login or setting a person must fix, and a commit origin rejected end
+the gate at once, as before.
+
+Meanwhile the run says what it waits for in the panel, `bulletfarm show`,
+`bulletfarm status` and MCP, for example "The forge: the integrate gate tries
+again until 14:05 UTC. HTTP 502 on ..." (`nextAction.outage`). The gate keeps
+this in `<city>/.gc/bulletfarm/gate-waits/` and removes it when it ends. The
+attempt's record counts the repeated calls (`bf.gate_infra_retries`) and its
+output says how long the gate waited. If the outage lasts longer, the attempt
+ends as `error`.
 
 ## Final checks
 
@@ -348,8 +366,8 @@ that section and nothing else. Two invisible comments delimit it:
 - A section written before the markers existed is recognized by the gate's own
   lines. A description without the section gets one at its end.
 - The gate reads the description after the push and sends it back whole in one
-  request. A forge that fails at either leaves it unchanged, and the gate
-  tries again (exit 75).
+  request. A forge that fails at either leaves it unchanged; the gate repeats
+  both while it waits for the forge, so an edit made meanwhile is kept.
 - A change that is ready for review is refreshed too and stays ready. One that
   merged or closed before the push refuses the rework; one that merged during
   it keeps the section it was merged with.

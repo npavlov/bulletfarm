@@ -3,6 +3,7 @@ require 'json'
 require 'open3'
 require 'fileutils'
 require 'tempfile'
+require_relative 'gate-retry'
 
 class GateStream
   HALF = 4096
@@ -54,14 +55,22 @@ class GateOutput
       'bf.gate_step'=>fields.fetch('gc.step_id', role), 'bf.gate_iteration'=>@iteration,
       'bf.gate_attempt'=>attempt}
     @identity['bf.gate_unit'] = unit if unit
+    if GateRetry.active?
+      GateRetry.name(run: run, step: @identity.fetch('bf.gate_step'), unit: unit)
+      control = fields['gc.logical_bead_id'].to_s
+      GateRetry.timeout = record(control)['gc.check_timeout'] unless control.empty?
+    end
     @dir = File.join(city, '.gc', 'bulletfarm', 'receipts', run, 'gate-logs')
     @command = command
   end
 
+  # Every command here reads, or writes the same values when repeated.
   def bd(*args)
-    out, diagnostic, status = Open3.capture3(*@bd, *args)
-    raise "cannot #{args.first} gate evidence (exit #{status.exitstatus}): #{diagnostic.strip[0, 400]}" unless status.success?
-    out
+    GateRetry.repeat('store') do
+      out, diagnostic, status = Open3.capture3(*@bd, *args)
+      raise "cannot #{args.first} gate evidence (exit #{status.exitstatus}): #{diagnostic.strip[0, 400]}" unless status.success?
+      out
+    end
   end
 
   def record(id)
@@ -93,28 +102,33 @@ class GateOutput
   def run
     with_attempt do
       return 75 if record(@iteration)['bf.gate_skip']
-      status = run_locked
-      # gc chooses between another attempt and a hard failure from the
-      # attempt it read before this gate ran. A verifier that halted the
-      # step (lib/gate-halt.rb) marked that attempt a hard failure; exit 75
-      # makes gc read it again, and gc then fails the step without running
-      # this gate again or starting another attempt. The recorded evidence
-      # keeps the verifier's own exit code.
-      return 75 if status != 0 && status != 75 && halted?
-      status
+      run_locked
     end
   end
 
-  def halted?
-    m = record(@iteration)
-    m['bf.gate_halted'].to_s == 'true' && m['gc.outcome'] == 'fail' && m['gc.failure_class'] == 'hard'
+  def recorded
+    JSON.parse(bd('list', '--all', '--id', @id, '--json')).find { |r| r.fetch('id') == @id }
+  end
+
+  # The record is created under a fixed id, so it exists when the answer to an
+  # earlier try was lost.
+  def save(evidence)
+    GateRetry.repeat('store') do
+      next bd('update', @id, '--metadata', JSON.generate(evidence)) if recorded
+      out, diagnostic, status = Open3.capture3(*@bd, 'create',
+        "Gate #{@identity.fetch('bf.gate_step')} attempt #{@identity.fetch('bf.gate_attempt')}",
+        '--type', 'task', '--id', @id, '--status', 'closed', '--silent', '--metadata', JSON.generate(evidence))
+      raise "cannot create gate evidence (exit #{status.exitstatus}): #{diagnostic.strip[0, 400]}" unless status.success?
+      out
+    end
   end
 
   def run_locked(forward: true)
-    # An exec check can be retried after its command finished but the store
-    # was unavailable. Deliver that pending result before invoking it again.
+    # The store can stay down after the command finished. The result then waits
+    # in a file, and the next check of this attempt (`bulletfarm retry-gate`)
+    # delivers it instead of running the command again.
     pending = File.join(@dir, @id + '.pending')
-    existing = JSON.parse(bd('list', '--all', '--id', @id, '--json')).find { |r| r.fetch('id') == @id }
+    existing = recorded
     if existing && @identity.any? { |k, v| existing.fetch('metadata')[k].to_s != v.to_s }
       raise 'existing gate record belongs to another attempt'
     end
@@ -125,7 +139,7 @@ class GateOutput
       evidence = capture
       old = existing ? existing.fetch('metadata') : {}
       retries = old.fetch('bf.gate_infra_retries', 0).to_i
-      evidence['bf.gate_infra_retries'] = retries + (old['bf.gate_exit'].to_s == '75' ? 1 : 0)
+      evidence['bf.gate_infra_retries'] = retries + (old['bf.gate_exit'].to_s == '75' ? 1 : 0) + GateRetry.tries
       Tempfile.create('evidence', @dir) do |tmp|
         tmp.write(JSON.generate(evidence))
         tmp.close
@@ -136,12 +150,7 @@ class GateOutput
       STDOUT.write(evidence.fetch('bf.gate_stdout'))
       STDERR.write(evidence.fetch('bf.gate_stderr'))
     end
-    if existing
-      bd('update', @id, '--metadata', JSON.generate(evidence))
-    else
-      bd('create', "Gate #{@identity.fetch('bf.gate_step')} attempt #{@identity.fetch('bf.gate_attempt')}",
-         '--type', 'task', '--id', @id, '--status', 'closed', '--silent', '--metadata', JSON.generate(evidence))
-    end
+    save(evidence)
     File.unlink(pending)
     evidence.fetch('bf.gate_exit')
   end
@@ -150,9 +159,12 @@ end
 if $PROGRAM_NAME == __FILE__
   begin
     city, rig, role, run, *command = ARGV
+    GateRetry.start(city, ENV.fetch('GC_BEAD_ID'), run: run, step: role)
     exit GateOutput.new(city, rig, role, run, command).run
   rescue StandardError => e
     warn "gate output unavailable: #{e.message}"
     exit 75
+  ensure
+    GateRetry.finish
   end
 end

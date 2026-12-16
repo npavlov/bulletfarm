@@ -4,6 +4,15 @@ BF_RECEIPT_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 . "$BF_RECEIPT_LIB/cc-binary.sh"
 
+# bf_gate_store CITY RIG ARGS... — a bd command whose repetition changes
+# nothing more. Inside a gate a short outage of the store is waited out
+# (lib/gate-retry.rb).
+bf_gate_store() {
+  local city="$1" rig="$2"
+  shift 2
+  ruby --disable-gems "$BF_RECEIPT_LIB/gate-retry.rb" store "${GC_BIN:-gc}" --city "$city" --rig "$rig" bd "$@"
+}
+
 # bf_receipt_check ROLE FILE RUN BEAD ATTEMPT — 0 valid, 3 valid and blocked,
 # 1 invalid, 2 no bulletfarm-cc to validate with (a configuration error, not
 # retried as transient), 75 a transient failure.

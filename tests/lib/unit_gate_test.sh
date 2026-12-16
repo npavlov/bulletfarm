@@ -32,6 +32,7 @@ cat > "$GC_BIN" <<'FAKE'
 case "$6" in
 show) cat "$BF_FIXTURE_DIR/$7.json" ;;
 list)
+  case " $* " in *' bf.run_id='*) jq -s . "$BF_FIXTURE_DIR/unit.json"; exit ;; esac
   if [ -f "$BF_FIXTURE_DIR/gate-record.json" ]; then jq -s . "$BF_FIXTURE_DIR/gate-record.json"; else echo '[]'; fi ;;
 create)
   shift 6
@@ -97,6 +98,19 @@ t_contains 'names the final check' 'names final_checks.absent, which the project
 cp -f "$T_SCRATCH/unmapped" "$receipt_dir/iteration.json"
 assign '["server/tool"]'
 t_status 'missing executable requests infrastructure retry' 75 "$gate"
+# gc counts that run of the check as an attempt too. After the last one the
+# unit has failed, and the run says so instead of waiting for it.
+cp -f "$T_SCRATCH/iteration.json" "$T_SCRATCH/iteration.saved"
+echo '{"id":"iteration","metadata":{"gc.root_bead_id":"root","gc.logical_bead_id":"control"}}' > "$T_SCRATCH/iteration.json"
+echo '{"id":"control","metadata":{"gc.max_attempts":"1","gc.check_timeout":"30m"}}' > "$T_SCRATCH/control.json"
+echo '{"id":"run-1","metadata":{}}' > "$T_SCRATCH/run-1.json"
+jq '.metadata["bf.unit_needs"]="[]"' "$T_SCRATCH/unit.json" > "$T_SCRATCH/needs" && mv -f "$T_SCRATCH/needs" "$T_SCRATCH/unit.json"
+t_status 'an operator repeating the gate uses no attempt' 75 /bin/bash "$T_ROOT/lib/unit-gate.sh" verify-implementer "$city" widget "$rig" "$base"
+t_eq 'so the unit is not given up' null "$(jq -r '.metadata["bf.phase"]' "$T_SCRATCH/unit.json")"
+t_status 'the last attempt that could not be checked' 75 "$gate"
+t_eq 'fails the unit and blocks the run' failed/blocked/widget \
+  "$(jq -r '.metadata["bf.phase"]' "$T_SCRATCH/unit.json")/$(jq -r '.metadata | "\(.["bf.phase"])/\(.["bf.blocked_unit"])"' "$T_SCRATCH/run-1.json")"
+mv -f "$T_SCRATCH/iteration.saved" "$T_SCRATCH/iteration.json"
 assign '["client/it works"]'
 mkdir -p "$tree/client"
 touch "$tree/client/it works"
@@ -122,5 +136,5 @@ t_contains 'per-unit tester decision enforced' 'no Tester assignment' "$T_OUT"
 git -C "$tree" checkout -qb other
 t_status 'wrong branch' 75 "$gate"
 rm -f "$T_SCRATCH/root.json"
-t_status 'store unavailable' 75 "$gate"
+t_status 'store unavailable' 75 env BF_GATE_PAUSE=1000 "$gate"
 t_done

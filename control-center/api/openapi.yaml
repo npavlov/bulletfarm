@@ -3141,6 +3141,22 @@ components:
           allOf:
             - $ref: "#/components/schemas/CityHalt"
           x-go-type-skip-optional-pointer: false
+        outage:
+          description: >-
+            Present while a verification gate of the run repeats a call the forge or the bead store did not
+            answer. No agent attempt is used meanwhile and nobody has to act.
+          allOf:
+            - $ref: "#/components/schemas/GateOutage"
+          x-go-type-skip-optional-pointer: false
+    GateOutage:
+      type: object
+      required: [outageOf, gate, reason, since, retriesUntil]
+      properties:
+        outageOf: { type: string, enum: [forge, store], description: "What did not answer: the forge, or gc's bead store." }
+        gate: { type: string, description: "The gate that waits, such as integrate gate, or test gate for unit api." }
+        reason: { type: string, description: The last failure on one line. }
+        since: { type: string, format: date-time, x-go-type: string }
+        retriesUntil: { type: string, format: date-time, x-go-type: string, description: When the gate gives up and the step's attempt ends. }
     RunResume:
       type: object
       description: What resumeRun does for this run now.

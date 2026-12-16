@@ -379,13 +379,17 @@ scratch city before building on it):
   `[[orders.overrides]]` for one is an error.
 - `gc init` refuses a directory it initialized before.
 - A step's control starts another attempt after any check that did not
-  pass, until `gc.max_attempts`, whatever the failure class. A gate stops a
+  pass, until `gc.max_attempts`, whatever the failure class or exit code: 75
+  and a timeout use an attempt like 1. A gate waits out a short outage itself
+  (`lib/gate-retry.rb`), repeating only calls that are safe to repeat. A gate stops a
   step for a person through `lib/gate-halt.rb`: it marks the attempt halted
   (`bf.gate_halted`, `lib/gate-output.rb`), lowers the control's
   `gc.max_attempts` to that attempt and advances its `gc.control_epoch`.
 - A step that fails releases the steps that need it, and their agents start.
-  Steps that share a scope with `gc.on_fail = "abort_scope"` are skipped
-  instead (`formulas/bulletfarm-review.toml`).
+  Put steps that follow one another in one scope with
+  `gc.on_fail = "abort_scope"`: gc then skips them. A member some other verb
+  closes without `gc.outcome` (the answers step) must not set `gc.on_fail`:
+  a missing outcome counts as a failure there.
 - A workflow that finished cannot be reopened. `bulletfarm resume` cooks a
   new workflow with the failed step's remaining work and makes it the run's
   current one; a step no agent claims is closed by the verb itself.
@@ -408,7 +412,8 @@ gc --city /tmp/c bulletfarm preflight   # exit 0 ready, 1 a check failed, 2 cann
   change.
 - After changing formulas, gates or dispatch, run
   `BF_TEST_PIPELINE_LIVE=1 tests/run.sh pipeline`.
-- Gates exit 75 only for transient infrastructure failures. A configuration
+- Gates exit 75 only for transient infrastructure failures, after waiting for
+  them (`GateRetry.repeat`); it costs the attempt. A configuration
   or contract error is a hard failure naming the setting to fix, checked
   before any push.
 - Every profile command leaves `git status --porcelain --untracked-files=all`

@@ -2487,6 +2487,26 @@ export interface components {
             pendingGate?: components["schemas"]["RunGate"];
             /** @description Present when the run waits for Gas City or an agent and Gas City cannot advance it: the city is stopped or suspended, or the rig is suspended. The state is then waiting, and advanceBy names the command that resumes it. */
             halted?: components["schemas"]["CityHalt"];
+            /** @description Present while a verification gate of the run repeats a call the forge or the bead store did not answer. No agent attempt is used meanwhile and nobody has to act. */
+            outage?: components["schemas"]["GateOutage"];
+        };
+        GateOutage: {
+            /**
+             * @description What did not answer: the forge, or gc's bead store.
+             * @enum {string}
+             */
+            outageOf: "forge" | "store";
+            /** @description The gate that waits, such as integrate gate, or test gate for unit api. */
+            gate: string;
+            /** @description The last failure on one line. */
+            reason: string;
+            /** Format: date-time */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When the gate gives up and the step's attempt ends.
+             */
+            retriesUntil: string;
         };
         /** @description What resumeRun does for this run now. */
         RunResume: {

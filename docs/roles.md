@@ -40,9 +40,16 @@ gc bd list --all --metadata-field bf.kind=gate_attempt --metadata-field bf.run_i
 Each record identifies the workflow, step, unit when relevant and attempt
 number. Both the run detail and the retrying agent read these beads, which
 survive workflow cleanup. A long stream retains its first and last 4 KiB
-and marks the omission. An infrastructure retry updates the same attempt
-and counts the previous infrastructure failures. Each new agent attempt
-has its own record.
+and marks the omission. The record counts the calls the gate repeated while
+the forge or the bead store was away ([profile.md](profile.md#when-the-forge-or-the-bead-store-does-not-answer)).
+An operator's `retry-gate` updates the same record. Each new agent attempt has
+its own.
+
+A step that fails ends its workflow. The steps that follow one another in a
+formula share a gc scope (`gc.on_fail = "abort_scope"`): the direct flow, the
+design workflow, a unit with a Tester, Manual QA and Code Review. gc skips the
+later ones, so no agent starts on work that is already lost, and
+`bulletfarm resume` continues from the step that failed.
 
 
 ## The roster
@@ -496,7 +503,7 @@ description, then records the PR/MR number and URL on the run as metadata
   push; an unusable setting fails the step once, as a hard failure that
   names the setting, instead of re-engaging the integrator
   (`docs/forge.md`, "A rig's forge");
-- `open_draft` returns an existing PR/MR for the same branch, so a retried gate
+- `open_draft` returns an existing PR/MR for the same branch, so a repeated call
   cannot open two.
 
 **Receipt.** `agents/integrator/receipt.schema.json`.

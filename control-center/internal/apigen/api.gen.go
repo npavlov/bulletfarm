@@ -408,6 +408,24 @@ func (e DatabaseStorageObjectsStatus) Valid() bool {
 	}
 }
 
+// Defines values for GateOutageOutageOf.
+const (
+	Forge GateOutageOutageOf = "forge"
+	Store GateOutageOutageOf = "store"
+)
+
+// Valid indicates whether the value is a known member of the GateOutageOutageOf enum.
+func (e GateOutageOutageOf) Valid() bool {
+	switch e {
+	case Forge:
+		return true
+	case Store:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Degraded HealthStatus = "degraded"
@@ -2059,6 +2077,25 @@ type GateActionResult struct {
 	RunId    string `json:"runId"`
 }
 
+// GateOutage defines model for GateOutage.
+type GateOutage struct {
+	// Gate The gate that waits, such as integrate gate, or test gate for unit api.
+	Gate string `json:"gate"`
+
+	// OutageOf What did not answer: the forge, or gc's bead store.
+	OutageOf GateOutageOutageOf `json:"outageOf"`
+
+	// Reason The last failure on one line.
+	Reason string `json:"reason"`
+
+	// RetriesUntil When the gate gives up and the step's attempt ends.
+	RetriesUntil string `json:"retriesUntil"`
+	Since        string `json:"since"`
+}
+
+// GateOutageOutageOf What did not answer: the forge, or gc's bead store.
+type GateOutageOutageOf string
+
 // Health defines model for Health.
 type Health struct {
 	// City A read of the city's live state through gc (one bead from the
@@ -3219,6 +3256,9 @@ type RunNextAction struct {
 	Holder           string `json:"holder,omitempty"`
 	LastTransition   string `json:"lastTransition,omitempty"`
 	LastTransitionAt string `json:"lastTransitionAt,omitempty"`
+
+	// Outage Present while a verification gate of the run repeats a call the forge or the bead store did not answer. No agent attempt is used meanwhile and nobody has to act.
+	Outage *GateOutage `json:"outage,omitempty"`
 
 	// PendingGate Present when a verification gate of an open run stopped and waits for the operator to retry or skip it (retryGate or skipGate with its controlId). The runs list and the run detail derive it from the same recorded workflow steps.
 	PendingGate *RunGate `json:"pendingGate,omitempty"`

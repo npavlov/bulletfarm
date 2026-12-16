@@ -1,14 +1,14 @@
 require 'json'
-require 'open3'
+require_relative 'gate-retry'
 
 # The native success bead keeps every dependent workflow off the Hand pool.
 # Record the exact cause on the run and skipped unit members for operators.
 city, rig, run, member = ARGV
 bd = [ENV.fetch('GC_BIN', 'gc'), '--city', city, '--rig', rig, 'bd']
 def checked(*args)
-  out, status = Open3.capture2(*args)
-  raise "bead operation failed: #{args[5]}" unless status.success?
-  out
+  GateRetry.command('store', *args)
+rescue GateRetry::CommandFailed => e
+  raise "bead operation failed: #{args[5]}: #{e.message}"
 end
 
 begin

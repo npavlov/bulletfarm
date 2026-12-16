@@ -62,7 +62,9 @@ hard failure: the gate exits 1, names the setting, and marks the attempt so
 gc fails the step once instead of retrying it. Fix the setting, then resume
 the run (`bulletfarm resume RUN`): the publication gate runs again on the
 verified run branch, with no agent work and at most one draft. A forge or network error while pushing
-or opening the draft is still temporary (exit 75) and retried.
+or opening the draft is temporary: the gate repeats the call for a while
+([profile.md](profile.md#when-the-forge-or-the-bead-store-does-not-answer)) and
+exits 75 when the outage lasts longer, which uses the attempt.
 
 Authentication is the CLI's own: `gh auth login` / `glab auth login`, or the
 tokens they read (`GH_TOKEN`, `GITLAB_TOKEN`, ...). Gates do not run in the
@@ -149,8 +151,9 @@ Where each part is checked or set:
   it, and names the cause. The role gate recorded the verified revision
   (`bf.verified_head`) before the push, so after fixing the credentials
   `bulletfarm resume RUN` runs only the publication gate on that revision:
-  no agent works and no tokens are spent. Any other push failure stays
-  temporary (exit 75).
+  no agent works and no tokens are spent. Any other push failure is
+  repeated for a while as an outage, except a commit origin rejected; then the
+  gate exits 75.
 
 ## Calling it
 

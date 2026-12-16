@@ -1,4 +1,5 @@
 require 'open3'
+require_relative 'gate-retry'
 require_relative 'profile-commands'
 
 def capture(*argv)
@@ -28,7 +29,7 @@ begin
   profile_checks(JSON.parse(profile), (paths + changed).uniq).each do |entry|
     puts "Checking #{entry[:name]}: #{entry[:command]}"
     STDOUT.flush
-    system('/bin/bash', '-c', entry[:command], chdir: tree)
+    system(GateRetry::PROJECT, '/bin/bash', '-c', entry[:command], chdir: tree)
     status = $?
     if [126, 127].include?(status.exitstatus)
       warn "#{entry[:name]} could not execute (exit #{status.exitstatus})"

@@ -84,7 +84,10 @@ receipt, an invalid one, or a gate that refused. The steps of each workflow
 form one gc scope (`gc.on_fail = "abort_scope"`), so gc skips the steps no
 session has started, and a failed lane's check also fails the final review
 that waited for the lanes. No further session starts; a lane already at work
-finishes its turn. The gate records the reason on the intake as
+finishes its turn. A check that is about to exceed its timeout stops the review
+the same way before gc ends it. A short outage of the bead store, or of the
+forge while the publication check reads the discussions, is waited out first;
+nothing already posted is sent again. The gate records the reason on the intake as
 `bf.review_failure`, and the panel, `bulletfarm show` and MCP `get_run` show it
 (`failureReason`) with the review's state, **Failed**.
 

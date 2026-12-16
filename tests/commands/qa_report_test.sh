@@ -127,4 +127,19 @@ ruby -rjson -e '
 ' "$spec/design.md"
 legacy_sha="$(shasum -a 256 "$spec/design.md" | cut -d' ' -f1)"
 t_status 'published legacy design still supplies Manual QA criteria' 0 full "$legacy_sha" legacy
+
+# A gate that cannot check the plan ends this QA run: nothing after it starts,
+# so the run is closed with the reason and its preview does not stay up.
+city="$T_SCRATCH/city"; mkdir -p "$city/.gc/bulletfarm/receipts/demo-qa"
+cp -f "$T_SCRATCH/plan-input" "$city/.gc/bulletfarm/receipts/demo-qa/demo-step.json"
+printf '#!/bin/bash\necho "check-receipt: no space left on device" >&2; exit 9\n' > "$T_SCRATCH/broken-checker" && chmod +x "$T_SCRATCH/broken-checker"
+export BF_FIXTURE_DB="$T_SCRATCH/db" GC_BIN="$T_ROOT/tests/fixtures/pipeline/gc"
+jq -n --arg head "$sha" '{
+  "demo-qa":{id:"demo-qa",status:"open",issue_type:"convoy",metadata:{"bf.qa_source":"demo-source","bf.qa_head":$head,"bf.qa_state":"running"}},
+  "demo-step":{id:"demo-step",status:"closed",metadata:{"bf.run_id":"demo-qa","bf.qa_source":"demo-source","bf.role":"qa-planner","gc.step_id":"plan","gc.attempt":1,"gc.logical_bead_id":"demo-control"}},
+  "demo-control":{id:"demo-control",status:"open",metadata:{"gc.check_timeout":"5m"}}}' > "$BF_FIXTURE_DB"
+t_status 'a QA gate without a working receipt checker' 75 env GC_BEAD_ID=demo-step BULLETFARM_CC_BIN="$T_SCRATCH/broken-checker" \
+  ruby --disable-gems "$T_ROOT/commands/qa/qa.rb" gate "$city" demo "$T_SCRATCH/rig" "$T_SCRATCH" demo-source 1 demo-qa
+t_eq 'closes the QA run as blocked' closed/blocked "$(jq -r '."demo-qa"|"\(.status)/\(.metadata["bf.qa_state"])"' "$BF_FIXTURE_DB")"
+t_contains 'with the reason' 'The QA gate could not check the receipt: QA receipt checker is unavailable' "$(jq -r '."demo-qa".metadata["bf.qa_message"]' "$BF_FIXTURE_DB")"
 t_done

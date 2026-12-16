@@ -322,6 +322,8 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
   if (isHalt(phase) && next?.halted) {
     return yours(next.halted.message, `You: run ${next.halted.resume}`, "bad");
   }
+  // A gate waits out an outage by itself: the forge or the bead store owes the next answer, not a role.
+  if (next?.outage && !next.holder && !phaseWords[phase].finished) return auto(cleanServerText(next.advanceBy), `${next.waitingFor}.`);
   // A step of a feature that no agent session holds is not being worked on:
   // say what it waits for instead of naming a role at work. The list's runs
   // carry the same next action and stages as the detail.
