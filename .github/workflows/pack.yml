@@ -62,14 +62,14 @@ jobs:
           /bin/bash city/create.sh --render-only --city "$city" --rig-name demo --rig-path "$rig"
           gc config show --validate --city "$city"
 
-      - name: Contract tests (tests/run.sh)
-        run: tests/run.sh
-
+      # Contract tests build the control center, so Go comes first.
       - uses: actions/setup-go@v7
-        if: runner.os == 'macOS'
         with:
           go-version-file: control-center/go.mod
           cache-dependency-path: control-center/go.sum
+
+      - name: Contract tests (tests/run.sh)
+        run: tests/run.sh
 
       - name: Run the native pipeline with fixture workers
         if: runner.os == 'macOS'

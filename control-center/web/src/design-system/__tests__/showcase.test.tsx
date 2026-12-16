@@ -16,8 +16,16 @@ vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 describe("Showcase", () => {
   it("renders every specimen once in Night and once in Day", async () => {
     const { container } = render(<Showcase />);
+    // A role query per specimen walks the whole page each time, which takes seconds.
+    const regions = new Map(
+      [...container.querySelectorAll("section[aria-labelledby]")].map((section) => [
+        document.getElementById(section.getAttribute("aria-labelledby") ?? "")?.textContent,
+        section,
+      ]),
+    );
     for (const specimen of specimens) {
-      const section = screen.getByRole("region", { name: specimen.name });
+      const section = regions.get(specimen.name);
+      if (!section) throw new Error(`no region for specimen ${specimen.name}`);
       expect(section.querySelectorAll('[data-theme="dark"]').length, specimen.name).toBeGreaterThanOrEqual(1);
       expect(section.querySelectorAll('[data-theme="light"]').length, specimen.name).toBeGreaterThanOrEqual(1);
     }

@@ -8,7 +8,7 @@ mkdir -p "$dir"
 printf '%s\n' '{"criteria":["Saving shows the saved value."]}' > "$dir/criteria.json"
 action='Click Save and inspect the saved-value notification'
 jq -n --arg action "$action" '{scenarios:[{id:"keyboard-save",criterion:"Saving shows the saved value.",driver:"browser",action:$action,expected:"The notification contains the saved value."}]}' > "$dir/plan.json"
-ruby --disable-gems -rbase64 -e 'File.binwrite(ARGV.fetch(0), Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))' "$T_SCRATCH/source.png"
+ruby --disable-gems -e 'File.binwrite(ARGV.fetch(0), ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=").unpack1("m"))' "$T_SCRATCH/source.png"
 
 record() {
   ruby --disable-gems -r "$T_ROOT/commands/qa/browser.rb" -e '

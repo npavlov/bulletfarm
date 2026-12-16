@@ -284,8 +284,9 @@ describe("LogView", () => {
 
   it("renders 5,000 lines", () => {
     const many = Array.from({ length: 5000 }, (_, i) => `line ${i + 1}: step ok`);
-    render(<LogView label="Long build" lines={many} />);
-    expect(screen.getAllByRole("listitem")).toHaveLength(5000);
+    const { container } = render(<LogView label="Long build" lines={many} />);
+    // Role queries compute accessibility for every node, which takes seconds here.
+    expect(container.querySelectorAll("li")).toHaveLength(5000);
     expect(screen.getByRole("list")).toHaveAttribute("data-digits", "4");
   });
 

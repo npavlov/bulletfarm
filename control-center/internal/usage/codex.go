@@ -124,7 +124,7 @@ func readCodex(ctx context.Context, src io.Reader, s session, claims []assignmen
 		}
 		record, err := codexRecord(s, model, sourceRef, event.Timestamp, *usage)
 		if err != nil {
-			return nil, fmt.Errorf("Codex rollout line %d: %w", line, err)
+			return nil, fmt.Errorf("read Codex rollout line %d: %w", line, err)
 		}
 		record.Effort = effort
 		record.Role = strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")

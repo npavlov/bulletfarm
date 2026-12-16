@@ -40,7 +40,7 @@ func (r designFixtureRunner) Run(ctx context.Context, args ...string) ([]byte, e
 		args = slices.Clone(args)
 		args[4] = "<edit>"
 	}
-	return profileFixtureRunner{r.Fake}.Run(ctx, args...)
+	return profileFixtureRunner(r).Run(ctx, args...)
 }
 
 func checkMCPInventory(t *testing.T, tools []*mcp.Tool) {
