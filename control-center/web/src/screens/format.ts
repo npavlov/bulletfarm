@@ -34,8 +34,8 @@ export function plural(count: number, one: string, many = one + "s"): string {
 }
 
 /** A usage group's row ID. A session's overhead is its own line next to the claimed work of the same key. */
-export function usageGroupId(group: { key: string; sessionOverhead: boolean }): string {
-  return `${group.key || "unattributed"}${group.sessionOverhead ? ":session-overhead" : ""}`;
+export function usageGroupId(group: { key: string; label: string; sessionOverhead: boolean }): string {
+  return `${group.key || group.label}${group.sessionOverhead ? ":session-overhead" : ""}`;
 }
 
 /** A usage line's name, marked when it is a session's responses outside its claimed step. */

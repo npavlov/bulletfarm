@@ -1,7 +1,7 @@
 # Guzzoline usage accounting
 
-The control center imports usage only from Bullet Farm sessions identified by
-Gas City. It does not scan a user's personal Claude Code or Codex history.
+The control center imports usage only from sessions identified by Gas City:
+those of Bullet Farm's agents and of the [city's own agents](#city-agents). It does not scan a user's personal Claude Code or Codex history.
 Transcript text, prompts and tool output are not stored. SQLite retains derived
 response counters and claimed-attempt timing so re-imports are idempotent and a
 missing transcript does not erase earlier observations.
@@ -106,6 +106,19 @@ names a run is gc's record that the run exists, so an active run's usage is
 reported before the run reaches the history. Ambiguous usage, and usage
 naming a run that no claim, active run or history knows, remains in the
 unattributed bucket. It is never discarded or assigned speculatively.
+
+## City agents
+
+A city can have agents of its own, next to the rigs' Bullet Farm agents: gc's
+packs bring a maintenance agent, `bd.dog`. They work for no rig and no run, so
+their usage is never attributed to one. It is imported all the same and shown
+as its own line: **City agents** by track and by run, the agent's whole name
+(`bd.dog`) by role, and `cityAgents` beside `unattributed` in the formula
+report. It counts in the day's budget. Sessions a person opens in the city on a
+plain provider (`claude`) are theirs and are not read.
+
+A new city starts no such session while it is idle
+([orders every city runs](orders.md#orders-every-city-runs)).
 
 ## Session overhead
 

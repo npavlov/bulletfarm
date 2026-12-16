@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -23,6 +24,23 @@ type session struct {
 	WorkDir  string `json:"work_dir"`
 	Key      string `json:"-"`
 	Closed   bool   `json:"-"`
+}
+
+// cityAgent reports whether the session runs an agent a pack defines for the
+// city, such as "bd.dog", which gc's bd pack starts for its own maintenance.
+// Its template names the pack and no rig. A session opened on a plain
+// provider ("claude") is a person's own and is not read. Neither is gc's
+// control dispatcher, a gc process and not a harness.
+func (s session) cityAgent() bool {
+	_, agent, packed := strings.Cut(s.Template, ".")
+	return packed && s.Rig == "" && !strings.Contains(s.Template, "/") && agent != "control-dispatcher"
+}
+
+// role is the name Guzzoline groups the session's usage under: a Bullet Farm
+// role, or a city agent's whole template ("bd.dog"). Only city agents' roles
+// have a dot (store.CityAgentsTrack).
+func (s session) role() string {
+	return strings.TrimPrefix(path.Base(s.Template), "bulletfarm.")
 }
 
 // listSessions combines gc's session list with the session beads. gc lists

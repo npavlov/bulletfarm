@@ -1,0 +1,11 @@
+# The cleanup of gc's order mol-dog-stale-db without its model session: gc's
+# version hands a fixed script to an agent, this one runs it. New cities skip
+# gc's order in city.toml ([orders] skip); bulletfarm upgrade-city adds that to
+# existing ones. See docs/orders.md, "Orders every city runs".
+[order]
+description = "Remove stale Dolt test databases and orphan dolt processes, without a model"
+exec = '/bin/bash "$PACK_DIR/lib/dolt-cleanup.sh"'
+trigger = "cooldown"
+interval = "4h"
+timeout = "10m"
+scope = "city"

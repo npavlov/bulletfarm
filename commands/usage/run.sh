@@ -19,6 +19,7 @@ if [ "${1:-}" = report ]; then
     printf '%s\n' "$result" | jq -r '(["FORMULA","RUNS","MEASURED","TOKENS","ELAPSED S","HANDOFF WAIT S","UNMEASURED HANDOFFS","USD"],
       (.formulas[] | [.formula,.runs,.measuredRuns,.usage.tokens,.elapsedSeconds,.handoffWaitSeconds,.unmeasuredHandoffs,
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv,
+      (if (.cityAgents.observations // 0)>0 then "City agents (no run): \(.cityAgents.observations) observations, \(.cityAgents.tokens) tokens" else empty end),
       (if .unattributed.observations>0 then "Unattributed: \(.unattributed.observations) observations, \(.unattributed.tokens) tokens" else empty end),
       .handoffMethod'
   else

@@ -13,7 +13,7 @@ const formulas = [{formula:"pipeline",runs:2,measuredRuns:1,missingTelemetryRuns
 it("drills into attempts and shows missing telemetry and the handoff proxy", async () => {
   const fetch = vi.fn(async (url: string) => {
     const selected = new URL(url,"http://localhost").searchParams.get("run");
-    return Response.json({formulas,unattributed:{...summary,observations:1,tokens:9},handoffMethod:"Claim to first response; input tokens do not measure rereading.",
+    return Response.json({formulas,unattributed:{...summary,observations:1,tokens:9},cityAgents:{...summary,observations:2,tokens:400},handoffMethod:"Claim to first response; input tokens do not measure rereading.",
       execution:selected ? {runId:selected,formula:"pipeline",title:"Build storage",startedAt:"2026-01-01T00:00:00Z",finishedAt:"2026-01-01T00:02:00Z",
         elapsedSeconds:120,handoffWaitSeconds:12,unmeasuredHandoffs:1,executionSeconds:60,unmeasuredExecutions:1,usage:summary,
         agents:[
@@ -28,6 +28,7 @@ it("drills into attempts and shows missing telemetry and the handoff proxy", asy
   render(<FormulaUsage />);
   expect(await screen.findByText("pipeline")).toBeVisible();
   expect(screen.getByText("Unattributed usage: 1 response, 9 tokens, Unpriced.")).toBeVisible();
+  expect(screen.getByText(/^City agents, which work for no run .*: 2 responses, 400 tokens, Unpriced\.$/)).toBeVisible();
   expect(screen.getByText("1 run")).toBeVisible();
   expect(screen.getByText("12 s · 1 handoff not measured")).toBeVisible();
   await user.selectOptions(screen.getByLabelText("Formula execution"),"run-1");
@@ -51,7 +52,7 @@ it("names the pack's formulas and crew convoys in words, and a run without a for
     {...formulas[0], formula:"bulletfarm-crew-tested", executions:[{runId:"crew-1",title:"Crew for expens-cnu: security, tested, 1",startedAt:"2026-01-01T00:00:00Z"}]},
     {...formulas[0], formula:"", unmeasuredHandoffs:3, handoffWaitSeconds:0, executions:[{runId:"expens-cnu",title:"claim-status-filter",startedAt:"2026-01-01T00:00:00Z"}]},
   ];
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({formulas:pack,unattributed:{...summary,observations:0,tokens:0},handoffMethod:"",execution:null})));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({formulas:pack,unattributed:{...summary,observations:0,tokens:0},cityAgents:{...summary,observations:0,tokens:0},handoffMethod:"",execution:null})));
   render(<FormulaUsage />);
   expect(await screen.findByText("Specialist crew with Tester")).toBeVisible();
   expect(screen.getByText("No formula recorded")).toBeVisible();
@@ -70,7 +71,7 @@ it("lists an active run once across the formulas it ran in, and names each attem
   ];
   const agent = {sessionId:"worker",unitId:"filter",harness:"claude",provider:"claude",model:"cheap",tier:"cheap",telemetryStatus:"measured",
     claimedAt:"",closedAt:"",firstUsageAt:"",lastUsageAt:"",handoffWaitSeconds:5,executionSeconds:30,usage:{...summary,observations:1,tokens:15}};
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({formulas:pack,unattributed:{...summary,observations:0,tokens:0},handoffMethod:"",
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({formulas:pack,unattributed:{...summary,observations:0,tokens:0},cityAgents:{...summary,observations:0,tokens:0},handoffMethod:"",
     execution:url.includes("run=") ? {...run,formula:"",finishedAt:"",elapsedSeconds:null,handoffWaitSeconds:10,unmeasuredHandoffs:0,executionSeconds:60,
       unmeasuredExecutions:0,usage:summary,agents:[
         {...agent,attemptId:"plan-1",role:"architect",formula:"bulletfarm-plan"},
@@ -93,7 +94,7 @@ it("tells apart two executions of the same spec by their run ids", async () => {
     {runId:"expens-cnu",title:"Feature: claim-status-filter",startedAt:"2026-01-01T00:00:00Z"},
     {runId:"expens-k2p",title:"Feature: claim-status-filter",startedAt:"2026-01-02T00:00:00Z"},
   ]}];
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({formulas:pack,unattributed:{...summary,observations:0,tokens:0},handoffMethod:"",execution:null})));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({formulas:pack,unattributed:{...summary,observations:0,tokens:0},cityAgents:{...summary,observations:0,tokens:0},handoffMethod:"",execution:null})));
   render(<FormulaUsage />);
   expect(await screen.findByText("Design (Architect)")).toBeVisible();
   const options = Array.from((screen.getByLabelText("Formula execution") as HTMLSelectElement).options).map(option => option.text);

@@ -23,6 +23,13 @@ provider = "bd"
 # name = "bulletfarm.implementer"
 # provider = "codex"
 
+# gc's own order mol-dog-stale-db starts a model session every four hours to
+# run one fixed shell script (gc 1.5.1). The pack's order dolt-cleanup runs the
+# same cleanup without a model. `skip`, unlike [[orders.overrides]], stays
+# valid when a later gc renames or drops the order.
+[orders]
+skip = ["mol-dog-stale-db"]
+
 # The rig is appended below by `gc rig add` (create.sh --rig-name). Its name
 # is the first part of every routing identity: <rig>/bulletfarm.<role>. The
 # Bullet Farm agents are rig-scoped, and the city-level import in pack.toml

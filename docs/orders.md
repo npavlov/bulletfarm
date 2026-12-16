@@ -179,6 +179,23 @@ tables. A `[review]` table next to it is accepted without a warning by
 `gc order list`, `gc order show`, `gc config show --validate` and `gc lint`.
 The test suite checks this against the installed gc.
 
+### Orders every city runs
+
+The pack's `orders/` holds one housekeeping order, `dolt-cleanup`. Every four
+hours it removes stale Dolt test databases that no rig uses and stops orphaned
+`dolt sql-server` processes, through `gc dolt-cleanup`, which decides what is
+stale. It replaces gc's own order `mol-dog-stale-db` (the `bd` pack of gc
+1.5.1), which starts a model session at every run to execute a fixed script: an
+idle city spent about 0.5 million tokens every four hours on it. The limits are
+the same. A dry run comes first; an error, an unsafe name, a blocker or more
+than 20 databases stop it before a change, and the order then shows as failed
+with the reason.
+
+A new city's `city.toml` turns gc's order off with `[orders] skip =
+["mol-dog-stale-db"]`, and `bulletfarm upgrade-city` adds that to an older
+city. Preflight names the cost (`idle-cost`) while the order is on.
+`bulletfarm order scheduled` lists every order of a city.
+
 ### What gc does with a bad file
 
 - **A file that is not valid TOML makes gc drop every order in the city.**
