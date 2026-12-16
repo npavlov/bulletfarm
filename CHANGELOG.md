@@ -3,7 +3,7 @@
 What changes for operators, newest version first. The version is the one
 `bulletfarm --version` prints. How a release is made: `docs/release.md`.
 
-## 0.1.0 - Unreleased
+## 0.1.0 - 2026-12-17
 
 The first release. Bullet Farm takes a written feature specification and
 produces a draft pull or merge request whose checks passed, using coding

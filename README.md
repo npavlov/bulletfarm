@@ -27,7 +27,7 @@ The project packages that work as a [Gas City](https://github.com/gastownhall/ga
 | Guzzoline | Historical token attribution by run, unit, role and model, formula attempts, model prices, estimated cost and budgets. Live state remains in Gas City and Beads. |
 | Health | SQLite and artifact growth, dependency status, confirmed backups, derived-history reset and stale-worktree cleanup. |
 
-The repository's synthetic and offline-fixture suites cover these workflows. Live-model dogfooding and the public-release checklist are still in progress; live GitLab verification remains deferred.
+The repository's synthetic and offline-fixture suites cover these workflows, and the pipeline and Code Review have run with live models on a Go and a TypeScript project on GitHub, AI Manual QA on the TypeScript one. Live GitLab verification remains deferred; [CHANGELOG.md](CHANGELOG.md) lists the known limits.
 
 ## How a feature moves through the pipeline
 
@@ -52,7 +52,7 @@ The operator can also choose the direct flow for a small spec. Solo implements t
 
 Bullet Farm runs on macOS and Linux, on arm64 and amd64.
 
-- **A release archive** needs no build tools. Download the archive for your system from the [releases page](https://github.com/npavlov/bulletfarm/releases), check it against the checksums file, unpack it and run its `tools/install.sh`. No release exists yet; until 0.1.0 is published, install from source.
+- **A release archive** needs no build tools. Download the archive for your system from the [releases page](https://github.com/npavlov/bulletfarm/releases), check it against the checksums file, unpack it and run its `tools/install.sh`.
 - **From source**, with Go, Node.js, pnpm, make, Git and Ruby:
 
   ```bash
