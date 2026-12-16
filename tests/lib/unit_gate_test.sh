@@ -87,6 +87,14 @@ t_eq 'durable stdout matches the failing command' client-check "$(jq -r '.metada
 t_status 'durable stderr matches the failure delivered to the agent' 0 jq -e '.metadata["bf.gate_stderr"]|contains("failed (exit 1)")' "$T_SCRATCH/gate-record.json"
 t_not_contains 'whole rig skipped' 'global-check' "$T_OUT"
 t_eq 'unit remains open' no "$(if [ -f "$T_SCRATCH/closed" ]; then echo yes; else echo no; fi)"
+# A criterion verified by a command the receipt does not show passing.
+jq '.acceptance[0].commands=["client-test"]' "$receipt_dir/iteration.json" > "$T_SCRATCH/mapped" && cp -f "$receipt_dir/iteration.json" "$T_SCRATCH/unmapped" && cp -f "$T_SCRATCH/mapped" "$receipt_dir/iteration.json"
+t_status 'a mapping to an unlisted command returns to Hand' 1 "$gate"
+t_contains 'names the criterion and the command' 'acceptance criterion "Client works" names client-test, which is not in this receipt' "$T_OUT"
+jq '.acceptance[0].commands=["final_checks.absent"]' "$T_SCRATCH/unmapped" > "$receipt_dir/iteration.json"
+t_status 'a mapping to an undeclared final check returns to Hand' 1 "$gate"
+t_contains 'names the final check' 'names final_checks.absent, which the project profile does not declare' "$T_OUT"
+cp -f "$T_SCRATCH/unmapped" "$receipt_dir/iteration.json"
 assign '["server/tool"]'
 t_status 'missing executable requests infrastructure retry' 75 "$gate"
 assign '["client/it works"]'

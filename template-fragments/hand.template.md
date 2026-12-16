@@ -64,8 +64,15 @@ checks pass. Include:
   in `outside_surface` with its `why`, or use an empty array.
 - `commands`, each with its profile `name`, exact `command` and actual
   `exit_code`.
-- `acceptance`, one entry per `criterion` as written in the design, with
-  `met` and specific `evidence` such as a test name or observed result.
+- `acceptance`, one entry per `criterion` copied exactly from
+  `bf.unit_acceptance`, with `met`, specific `evidence` such as a test name
+  or observed result, and what verified it: `commands`, the `name`s of the
+  entries in your `commands` list that ran for it and passed, and `test_ids`,
+  the tests among them that assert it. Name a final check of the profile
+  (`final_checks.NAME`) when only that check can verify the criterion; the
+  final gate runs it later. Use `commands: []` when no test or command covers
+  the criterion. The gate rejects a name that is neither a command that passed
+  in this receipt nor a final check of the profile.
 
 If completing the unit needs a person's decision or a correction outside
 your authority, use `blocked` with a specific `blocked_reason`. The gate

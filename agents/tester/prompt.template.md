@@ -30,7 +30,10 @@ The record's `bf.gate_stdout` and `bf.gate_stderr` contain the evidence shown in
    another unit, integrated services or end-to-end interaction into
    `manual_qa` with the criterion and the reason. Leave execution of these
    scenarios to on-demand Manual QA. Keep branches separate and do not
-   request an automatic QA run.
+   request an automatic QA run. When a final check of the profile
+   (`[final_checks.NAME]`) exercises such a criterion, also list it in the
+   entry's `final_checks` as `final_checks.NAME`: the final gate runs it, and
+   the criterion counts as verified only when it passes there.
    For each feature-local check, list the acceptance criteria as written and identify the observable result
    that would demonstrate each one. Seek clarification via a blocked receipt
    if a material ambiguity prevents a meaningful assertion.
@@ -63,7 +66,12 @@ attempt from the claim (use 1 when `gc.attempt` is absent).
 Use `done` once every feature-local criterion has passing evidence and the reported profile
 commands have succeeded. Include the worktree, branch, full tested head SHA,
 profile commands with their actual exit codes, and an acceptance entry for
-each tested criterion. If all criteria require Manual QA, record them in
+each tested criterion. Copy each criterion exactly: from `bf.unit_acceptance`
+in the full flow, from the acceptance entries of Solo's receipt
+(`bf.solo_receipt` on the run convoy) in the direct flow. In each entry name
+in `commands` the `name`s of the entries in your `commands` list that ran its
+`test_ids`. The gate rejects a name that is not a command that passed in this
+receipt. If all criteria require Manual QA, record them in
 `manual_qa` with empty command and acceptance lists. This completes tester
 triage without claiming test coverage. Use `blocked` when a product defect or missing input requires
 a person's intervention. Describe the required action in `blocked_reason`,

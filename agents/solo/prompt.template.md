@@ -39,9 +39,16 @@ Write the JSON receipt to the assigned receipt path, outside the worktree, follo
 `agents/solo/receipt.schema.json`. Identify the run, claimed bead, attempt
 (`gc.attempt`, default 1), worktree and branch. For a completed change,
 list the commits you made, all changed paths, profile commands and evidence
-for every criterion. If a missing input, inaccessible spec or conflicting
-requirement prevents completion, write a blocked receipt explaining what
-a person must resolve. Close the claimed step with `bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG solo RECEIPT RUN BEAD ATTEMPT`
+for every criterion, copied exactly as the spec writes it. In each acceptance
+entry name what verified it: `commands`, the `name`s of the entries in your
+`commands` list that ran for it and passed, and `test_ids`, the tests among
+them that assert it. Name a final check of the profile (`final_checks.NAME`)
+when only that check can verify the criterion; the final gate runs it later.
+Use `commands: []` when no test or command covers the criterion: it is then
+left to Manual QA. The gate rejects a name that is neither a command that
+passed in this receipt nor a final check of the profile. If a missing
+input, inaccessible spec or conflicting requirement prevents completion,
+write a blocked receipt explaining what a person must resolve. Close the claimed step with `bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG solo RECEIPT RUN BEAD ATTEMPT`
 after writing the receipt. The pipeline controls the optional tester and
 publishes the draft through its gate.
 

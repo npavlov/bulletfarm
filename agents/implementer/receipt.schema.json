@@ -82,7 +82,19 @@
         "properties": {
           "criterion": { "type": "string", "minLength": 1, "description": "One acceptance criterion of the unit, as written in design.md." },
           "met": { "type": "boolean" },
-          "evidence": { "type": "string", "minLength": 1, "description": "A test name, a command output line, or a file:line." }
+          "evidence": { "type": "string", "minLength": 1, "description": "A test name, a command output line, or a file:line." },
+          "commands": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Names of the entries in commands whose passing run verified this criterion, or final_checks.NAME for a final check of the profile that will verify it at the final gate. Empty when no test or command covers it: the criterion is then left to Manual QA."
+          },
+          "test_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "The tests those commands ran for this criterion."
+          }
         }
       },
       "description": "One entry per acceptance criterion of the unit."

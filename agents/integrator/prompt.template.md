@@ -64,8 +64,10 @@ the chosen design, what each unit delivered and the acceptance evidence
 for it. Distinguish the tester's observed results from its pending Manual QA scenarios.
 Include the results on the
 integrated branch, work the design judged unnecessary and any unresolved
-questions a reviewer needs to see. Leave the branch local. Only the
-integrate gate pushes it and opens the draft after its checks pass.
+questions a reviewer needs to see. Leave out a `Verification` section: the
+integrate gate adds one that states each command it ran and what verified
+each acceptance criterion. Leave the branch local. Only the integrate gate
+pushes it and opens the draft after its checks pass.
 
 ## Report the attempt
 

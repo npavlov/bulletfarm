@@ -193,6 +193,11 @@ A file that fits none of these needs a new row here in the same change.
   the step for a person; an advisory one is recorded as skipped. The run
   records every command the gate ran with its result, and the draft and the
   run's verification state what was verified and what was left to Manual QA.
+- **Receipts say what verified each acceptance criterion.** Hands, Solo and
+  the Tester name the commands and tests per criterion; a criterion counts as
+  verified only when every one of them passed, else it is left to Manual QA,
+  or not recorded when no receipt names any. Every publication refreshes the
+  draft's Verification section and leaves the rest of the description alone.
 
 ## Code Review
 

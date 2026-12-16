@@ -12,6 +12,31 @@ t_eq 'checkout base is the published revision' "$sha" "$(jq -r '."demo-run-rw-1-
 t_eq 'old prerequisites are already published' '[]' "$(jq -r '."demo-run-rw-1-unit-view".metadata["bf.unit_needs"]' "$BF_FIXTURE_DB")"
 t_status 'repeated request resumes the same handoff' 0 rework
 t_eq 'crew handoff closed after dispatch' closed "$(jq -r '."demo-run-rw-1-crew-ready".status' "$BF_FIXTURE_DB")"
+
+# The final gate records what verified every criterion of the design: each
+# unit's from the latest round that built it, so a unit this rework did not
+# touch keeps its earlier receipts.
+R="$T_SCRATCH/receipts"; mkdir -p "$R"
+claim() { jq -n --arg c "$1" --arg t "$2" '{commands: [{name: "test", command: "true", exit_code: 0}], acceptance: [{criterion: $c, commands: ["test"], test_ids: [$t], evidence: "e"}]}'; }
+claim 'Read a value' TestRead > "$R/io.json"
+claim 'Display a value' TestFirstRound > "$R/view-1.json"
+claim 'Display a value' TestRework > "$R/view-2.json"
+jq -n '{commands: [], acceptance: [], manual_qa: [{criterion: "Both fields agree", reason: "needs the whole feature"}]}' > "$R/view-tester.json"
+jq --arg r "$R" 'def unit($id; $role; $tester): {"bf.run_id": "demo-run", "bf.unit_id": $id, "bf.unit_paths": "[]", "bf.implementation_role": $role, "bf.tester": $tester};
+  ."demo-run-unit-io" = {id: "demo-run-unit-io", status: "closed", metadata: (unit("io"; "fullstack"; "false") + {"bf.implementer_receipt": "\($r)/io.json"})} |
+  ."demo-run-unit-view" = {id: "demo-run-unit-view", status: "closed", metadata: (unit("view"; "frontend"; "true") + {"bf.implementer_receipt": "\($r)/view-1.json"})} |
+  ."demo-run-rw-1-unit-view".metadata += {"bf.implementer_receipt": "\($r)/view-2.json", "bf.tester_receipt": "\($r)/view-tester.json"}' "$BF_FIXTURE_DB" > "$T_SCRATCH/db" && mv -f "$T_SCRATCH/db" "$BF_FIXTURE_DB"
+t_status 'the final gate records the criteria of the whole design' 0 ruby --disable-gems -e 'require ARGV.shift
+  gate = RunGate.new(*ARGV)
+  gate.with_run { gate.record_verification("a" * 40, [{"name" => "test", "command" => "true", "exit_code" => 0}], []) }' \
+  "$T_ROOT/lib/pipeline-final.rb" "$city" demo "$rig" "$(cd "$base" && pwd -P)" demo-run
+criterion() { jq -r --arg c "$1" '."demo-run".metadata["bf.verification"] | fromjson | .criteria[] | select(.criterion == $c) |
+  "\(.unit):\(.state):\((.verified_by // []) | map("\(.role) \(.command) \(.tests | join(","))") | join(";"))\(.reason // "")"' "$BF_FIXTURE_DB"; }
+t_eq 'a unit outside the rework keeps its receipt' 'io:verified:fullstack test TestRead' "$(criterion 'Read a value')"
+t_eq 'a reworked unit has this round'"'"'s' 'view:verified:frontend test TestRework' "$(criterion 'Display a value')"
+t_eq 'a Tester scenario is left to Manual QA' 'view:manual_qa:needs the whole feature' "$(criterion 'Both fields agree')"
+t_eq 'protection criteria are listed, here without a receipt' 'protect:not_recorded:' "$(criterion 'Reject malformed untrusted input')"
+t_eq 'the scenario list still names it' 'Both fields agree' "$(jq -r '."demo-run".metadata["bf.verification"] | fromjson | .manual_qa | map(.criterion) | join(",")' "$BF_FIXTURE_DB")"
 reset_source full
 t_status 'Security unit reworks through its existing specialist mechanism' 0 "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo rework demo-run --note 'Recheck malformed input' --unit protect --json
 t_eq 'Security rework retains role, tier and criteria' 'security:standard:Reject malformed untrusted input' "$(jq -r '."demo-run-rw-1-unit-protect".metadata | .["bf.implementation_role"]+":"+.["bf.tier"]+":"+(.["bf.security_acceptance"]|fromjson|.[0])' "$BF_FIXTURE_DB")"
