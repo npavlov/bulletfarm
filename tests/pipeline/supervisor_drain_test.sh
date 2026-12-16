@@ -21,6 +21,14 @@ if ! claude auth status >/dev/null 2>&1; then
   t_done
 fi
 
+# The agent's session gets nothing of this shell's environment, so it finds the
+# program that validates its receipt only where an installation has it.
+if [ ! -x "$T_ROOT/control-center/bin/bulletfarm-cc" ] && ! make -C "$T_ROOT/control-center" build > /dev/null; then
+  T_COUNT=$((T_COUNT + 1))
+  t_fail 'bulletfarm-cc could not be built; no live session was started'
+  t_done
+fi
+
 t_scratch
 s="$T_SCRATCH"; city="$s/city"; rig="$s/rig"; remote="$s/remote.git"
 export BULLETFARM_WORKTREE_BASE="$s/worktrees"
