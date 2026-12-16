@@ -67,3 +67,18 @@ it.each([
   expect(screen.queryByRole("button", { name: "Start local build" })).toBeNull();
   expect(screen.getByText("Stopped")).toBeVisible();
 });
+
+it("offers no Start on a finished run, which the pack refuses, and still stops a build left running", async () => {
+  let state = "running";
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/v1/profile") return Response.json(profile(localBuild));
+    if (init?.method === "DELETE") state = "stopped";
+    return Response.json({ runId: "bf-one", state, log: "", message: "", url: "" });
+  }));
+  const user = userEvent.setup();
+  renderWithToasts(<RunEnvironment run="bf-one" title="Export records" finished />);
+  await user.click(await screen.findByRole("button", { name: "Stop local build…" }));
+  await user.click(screen.getByRole("button", { name: "Stop local build" }));
+  expect(await screen.findByText(/starts only while its run is open/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Start local build" })).toBeNull();
+});

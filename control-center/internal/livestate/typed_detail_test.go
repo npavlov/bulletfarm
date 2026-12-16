@@ -123,3 +123,18 @@ func TestReviewFallbackRejectsUnrelatedBead(t *testing.T) {
 		t.Fatalf("want not found, got %v", err)
 	}
 }
+
+// Rework moves bf.implementation_base to the published head. The run's base
+// is still the target's commit it was dispatched from: the panel shows it as
+// "target main @ commit", which the published head is not.
+func TestReworkKeepsTheDispatchCommitAsBase(t *testing.T) {
+	root := runBead{ID: "demo-1", Meta: beadFields{"bf.flow": "direct", "bf.target": "main", "bf.phase": "implementing",
+		"bf.start_commit": "aaaa", "bf.implementation_base": "bbbb", "bf.rework_generation": "1"}}
+	detail := apigen.RunDetail{Run: apigen.Run{Id: "demo-1"}}
+	if _, err := (&Client{Rig: "demo"}).prepareDetail(&detail, &root); err != nil {
+		t.Fatal(err)
+	}
+	if detail.BaseCommit != "aaaa" {
+		t.Fatalf("base commit %q, want the dispatch commit", detail.BaseCommit)
+	}
+}

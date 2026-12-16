@@ -132,7 +132,12 @@ func (c *Client) prepareDetail(detail *apigen.RunDetail, root *runBead) (bool, e
 	detail.Flow = meta["bf.flow"]
 	detail.Mode = meta["bf.mode"]
 	detail.ProposalUrl = meta["bf.pr_url"]
+	// Rework moves the implementation base to the published head; the run's
+	// base stays the target's commit it was dispatched from.
 	detail.BaseCommit = meta["bf.implementation_base"]
+	if meta["bf.rework_generation"] != "" && meta["bf.start_commit"] != "" {
+		detail.BaseCommit = meta["bf.start_commit"]
+	}
 	detail.PublishedHead = meta["bf.published_head"]
 	detail.Verification = runVerification(meta["bf.verification"])
 	if detail.Run.Kind == "legacy" {

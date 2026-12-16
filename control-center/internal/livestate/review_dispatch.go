@@ -68,6 +68,8 @@ var reviewWording = strings.NewReplacer(
 	"a change number requires --order NAME", "a change number needs an automation: choose one, or paste the change's full URL",
 	"expected a review order name", "invalid automation name",
 	"unknown order ", "no automation named ",
+	"The order is disabled.", "The automation is disabled.",
+	"The order has reached its parallel review limit.", "The automation has reached its parallel review limit.",
 	"expected a GitHub pull request or GitLab merge request URL", "the URL is not a pull or merge request: paste a GitHub pull request URL (…/pull/N) or a GitLab merge request URL (…/-/merge_requests/N)",
 )
 
@@ -133,6 +135,7 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 		args = append(args, in.Change)
 	}
 	const op = "gc bulletfarm review"
+	ctx = gcexec.WithTimeout(ctx, workflowTimeout)
 	err := c.runJSON(ctx, op, &result, args...)
 	var exit *gcexec.ExitError
 	lead := "Could not start the review"
@@ -165,6 +168,7 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 	if err == nil && (!result.Status.Valid() || result.Changes == nil || result.Order == "") {
 		return result, asUpstream(op, errors.New("incomplete review dispatch result"))
 	}
+	result.Reason = reviewWording.Replace(result.Reason)
 	// The run is the review bead. A pack that predates runId names it beadId;
 	// its workflowId is gc's root, which no run view opens.
 	for i := range result.Changes {

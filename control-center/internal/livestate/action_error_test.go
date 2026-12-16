@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
@@ -131,5 +132,56 @@ func TestUpstreamDetailDropsGCNoise(t *testing.T) {
 	}
 	if up.Detail != "qa: no published revision" || strings.Contains(up.Error(), "does not declare JSON support") {
 		t.Fatalf("detail %q error %q", up.Detail, up.Error())
+	}
+}
+
+// gc names the bead store that answered before its own error. The operator
+// reads the error, not that notice.
+func TestActionErrorSkipsTheStoreNotice(t *testing.T) {
+	const notice = `gc bd: answering from the rig "demo" store` + "\n"
+	f := gcexec.NewFake()
+	f.SetResponse("bulletfarm approve demo-x1 --json", fail(1, "design: "+notice+"Issue demo-x1 not found\nHint: this ID may never have existed\n"))
+	_, err := (&Client{Runner: f}).RunDesign(context.Background(), "approve", "demo-x1", "", "", nil)
+	if err == nil || err.Error() != "Could not approve the design: Issue demo-x1 not found." {
+		t.Fatalf("err = %v", err)
+	}
+	f.SetResponse("bulletfarm env --host-runtime start demo-x1 --json", fail(1, notice+"bulletfarm: env: expected an active convoy\n"))
+	_, err = (&Client{Runner: f}).RunEnvironment(context.Background(), "start", "demo-x1", "")
+	if err == nil || err.Error() != "Could not start the local build: expected an active convoy." {
+		t.Fatalf("err = %v", err)
+	}
+	f.SetResponse("bulletfarm retry-gate demo-x1 it-1 --operator admin --json", fail(1, "gate action: "+notice+"Issue it-1 not found\n"))
+	_, err = (&Client{Runner: f}).GateAction(context.Background(), "demo-x1", "it-1", "retry", "admin", "")
+	if err == nil || err.Error() != "Could not retry the gate: Issue it-1 not found." {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// limitRunner records each command's own time limit and answers nothing.
+type limitRunner struct{ limits map[string]time.Duration }
+
+func (r limitRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
+	limit, _ := gcexec.TimeLimit(ctx)
+	r.limits[args[1]] = limit
+	return nil, errors.New("not run")
+}
+
+// Approving a design of two units took 40 s on a small city: the default 30 s
+// limit reported a failure while the approval went on.
+func TestActionsThatCookWorkflowsOutliveTheDefaultLimit(t *testing.T) {
+	r := limitRunner{limits: map[string]time.Duration{}}
+	c, ctx := &Client{Runner: r}, context.Background()
+	_, _ = c.RunDesign(ctx, "approve", "demo-1", "", "", nil)
+	_, _ = c.RunDesign(ctx, "send-back", "demo-1", "Split it", "", nil)
+	_, _ = c.RunDesign(ctx, "edit", "demo-1", "", "", &apigen.DesignEdit{Content: "# Design", Sha256: "aa"})
+	_, _ = c.ReworkRun(ctx, "demo-1", apigen.ReworkRequest{Note: "Fix it"})
+	_, _ = c.ApplyReviewFeedback(ctx, "demo-1", apigen.ReviewFeedbackSelection{Snapshot: strings.Repeat("a", 64), Comments: []string{"gitlab-note:1"}})
+	_, _ = c.DispatchReview(ctx, apigen.ReviewDispatchRequest{Order: "review-widgets", Change: "7"})
+	_, _ = c.ResumeRun(ctx, "demo-1")
+	_ = c.CleanStaleWorktrees(ctx)
+	for _, verb := range []string{"approve", "send-back", "design", "rework", "review-fixes", "review", "resume", "worktree"} {
+		if limit, ok := r.limits[verb]; !ok || limit < 5*time.Minute {
+			t.Errorf("%s: limit %s (called %v), want minutes", verb, limit, ok)
+		}
 	}
 }

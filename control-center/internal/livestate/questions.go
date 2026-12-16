@@ -46,6 +46,7 @@ func (c *Client) RunQuestions(ctx context.Context, id string, answers *apigen.Qu
 		}
 		args = append(args, "--by", by)
 		label, lead = "gc bulletfarm answer", "Could not record the answers"
+		ctx = gcexec.WithTimeout(ctx, workflowTimeout)
 	}
 	err := c.runJSON(ctx, label, &out, append(args, "--json")...)
 	var exit *gcexec.ExitError

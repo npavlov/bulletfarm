@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
 )
@@ -13,6 +14,12 @@ import (
 // a person; Detail is the verb's command and standard error, for the
 // collapsed "Technical details". Errors.Is matches Kind, the sentinel that
 // picks the HTTP status (ErrDesignAction, ErrRework, ...).
+// workflowTimeout bounds an action that cooks gc workflows or asks the forge.
+// Approval cooks one workflow per unit, tens of seconds each on a slow store.
+// Cut off at the default limit, the verb keeps working in the background
+// while the operator reads that the action failed.
+const workflowTimeout = 10 * time.Minute
+
 type ActionError struct {
 	Kind    error
 	Message string
@@ -57,7 +64,7 @@ func refused(kind error, lead, op string, exit *gcexec.ExitError) error {
 var (
 	// "dispatch: ", "bulletfarm: ", "bulletfarm: env: ": the prefixes the
 	// pack's verbs and lib/common.sh's bf_err put before a refusal.
-	verbPrefix = regexp.MustCompile(`^(bulletfarm|[a-z][a-z-]*):\s+`)
+	verbPrefix = regexp.MustCompile(`^(bulletfarm|gate action|[a-z][a-z-]*):\s+`)
 	// dispatch's last line when it recorded a run that did not start.
 	unstarted = regexp.MustCompile(`run ([a-z0-9][a-z0-9-]*) did not start`)
 )

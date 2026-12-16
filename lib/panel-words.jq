@@ -2,7 +2,8 @@
 # `budget` name states with the same words as the panel
 # (control-center/web/src/screens/runWords.ts: runPhase, phaseWords,
 # waitingOwner, kindWords; vocabulary.ts: budgetWord; Budgets.tsx: labels).
-# Change both together.
+# Change both together: tests/fixtures/panel-words/runs.json holds the runs and
+# words both must give (tests/lib/panel_words_test.sh, runWords.test.ts).
 #
 #   jq -L "$PACK/lib" 'include "panel-words"; rw_phase(.; null) | rw_word'
 
@@ -16,17 +17,19 @@ def rw_kinds: {feature: "Feature", qa: "AI Manual QA", review: "Code Review", le
 def rw_kind_word: rw_kinds[. // "legacy"] // rw_humanize;
 
 def rw_words: {
-  preparing: "Preparing", awaiting_answers: "Awaiting answers", planning: "Planning",
+  preparing: "Preparing", clarifying: "Clarifying", awaiting_answers: "Awaiting answers", planning: "Planning",
   design_review: "Design review", awaiting_approval: "Awaiting approval", approved: "Approved",
   implementing: "Implementing", testing: "Testing", integrating: "Integrating",
   gate_decision: "Gate decision", step_failed: "Step failed", blocked: "Blocked", queued: "Queued",
   qa_running: "Testing", reviewing_change: "Reviewing", harvested: "Harvested", finished: "Finished",
   aborted: "Aborted", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped", open: "Open",
-  unknown: "State not recorded"
+  unknown: "State not recorded",
+  city_stopped: "City stopped", city_suspended: "City suspended", rig_suspended: "Rig suspended"
 };
 def rw_word: rw_words[.] // rw_humanize;
 def rw_finished: IN("harvested", "finished", "aborted", "failed", "cancelled", "skipped");
-def rw_needs_you: IN("awaiting_answers", "awaiting_approval", "gate_decision", "step_failed", "blocked");
+def rw_needs_you: IN("awaiting_answers", "awaiting_approval", "gate_decision", "step_failed", "blocked",
+  "city_stopped", "city_suspended", "rig_suspended");
 
 def rw_feature_phase($closed):
   if . == "preparing" then "preparing"
@@ -57,6 +60,8 @@ def rw_phase($run; $detail):
   | ($run.status == "closed") as $closed
   | ($next.currentStep | rw_key) as $step
   | if $step == "run_aborted" then "aborted"
+    # The server reports a halt only on an open run that waits for Gas City or an agent.
+    elif $next.halted != null and ($closed | not) then $next.halted.haltedBy
     elif $next.failure != null and ($closed | not) and ($step | startswith("blocked_unit") | not) then "step_failed"
     elif ($step | startswith("blocked_unit")) or ($next.state == "blocked" and ($closed | not) and $kind == "feature") then "blocked"
     elif ($closed | not) and rw_pending_gate($run; $detail) then "gate_decision"
@@ -77,26 +82,45 @@ def rw_phase($run; $detail):
         elif $closed then "finished"
         else "reviewing_change" end
     elif $kind == "feature" then
-      ((($detail.phase | rw_key) | select(. != "")) // $step) as $raw
+      first(($detail.phase, $run.phase | rw_key | select(. != "")), $step) as $raw
       | ($raw | rw_feature_phase($closed)) as $phase
+      # The recorded phase moves on at dispatch, while the run's stages show the
+      # Architect or Solo still deciding on clarifying questions.
+      | (if ($closed | not) and ($phase | IN("open", "planning", "implementing"))
+            and (($detail.stages // $run.stages // []) | any(.id == "questions" and .state == "current"))
+         then "clarifying" else $phase end) as $phase
       | (if $closed and ($phase | rw_finished | not) then "finished" else $phase end) as $phase
       | if $phase == "finished" and ((($detail.proposalUrl // "") != "") or (($run.publishedHead // "") != "")) then "harvested" else $phase end
     elif $closed then "finished"
     elif $run.status == "blocked" then "blocked"
     else "open" end;
 
-# rw_waiting($run; $phase) — who acts next, as the panel's "Waiting for".
+# A server sentence with bead ids and bookkeeping left out (cleanServerText).
+def rw_clean: (. // "") | split(";") | map(gsub("^\\s+|\\s+$"; "")
+    | select(. != "" and (test("^[a-z0-9]+(-[a-z0-9]+)+$"; "i") | not) and (test("Gas City confirms the transition"; "i") | not)))
+  | join("; ");
+
+# rw_waiting($run; $phase) — who acts next, as the panel's "Waiting for"
+# (waitingOwner, and nextStep's advancedBy), from the recorded next action: a
+# role is named at work only while a session holds the step.
 def rw_waiting($run; $phase):
-  (if ($run.progress.total // 0) > 0 then " (\($run.progress.closed) of \($run.progress.total) done)" else "" end) as $units
+  ($run.nextAction // {}) as $next
+  | ($next.waitingFor | rw_clean) as $waiting
+  | (($next.advanceBy | rw_clean) | if . == "" then "Gas City" else . end) as $advance
+  | (if $run.flow == "direct" then "Solo" else "Architect" end) as $asker
   | {awaiting_answers: "You: answer questions", awaiting_approval: "You: approve design",
      gate_decision: "You: gate decision", step_failed: "You: fix the failed step", blocked: "You: resolve the block",
-     planning: "Architect", design_review: "Design reviewer", approved: "Gas City: starting the crew",
-     testing: "Tester", integrating: "Integrate gate", qa_running: "QA agent", reviewing_change: "Reviewers",
-     queued: "Gas City: queued"}[$phase]
-    // if $phase == "preparing" then (if $run.kind == "qa" then "Preview and QA setup" else "Worktree setup" end)
-       elif $phase == "implementing" then (if $run.flow == "direct" then "Solo" else "Hands" end) + $units
-       elif ($phase | rw_finished) then "Nobody: finished"
-       else "Gas City" end;
+     clarifying: "\($asker): clarifying questions", city_stopped: "You: start the city",
+     city_suspended: "You: resume the city", rig_suspended: "You: resume the rig"}[$phase]
+    // if ($phase | rw_finished) then "Nobody: finished"
+       elif $run.kind == "feature" and ($next.holder // "") == "" and $waiting != ""
+         and $waiting != "Gas City to advance the recorded workflow"
+         and ($phase | IN("planning", "design_review", "implementing", "testing", "integrating")) then $advance
+       elif ($phase | IN("preparing", "queued")) then
+         (if $next.resume != null then "Dispatch; if it stopped, you: resume the run or abort it" else "Gas City" end)
+       else {planning: "Architect", design_review: "Design reviewer", approved: "Gas City",
+             implementing: (if $run.flow == "direct" then "Solo" else "Hands" end), testing: "Tester",
+             integrating: "Integrate gate", qa_running: "QA agent", reviewing_change: "Reviewers"}[$phase] // $advance end;
 
 def rw_flow_word: if . == "full" then "Full" elif . == "direct" then "Direct" else rw_humanize end;
 def rw_mode_word: if . == "manual" then "Manual approval" elif . == "automatic" then "Automatic approval" else rw_humanize end;

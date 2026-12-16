@@ -246,7 +246,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   else if (current === "results") content = <QAResults detail={detail} />;
   else if (current === "findings") content = <ReviewFindings key={id} detail={detail} />;
   else if (current === "tokens") content = <RunTokens run={id} detail={detail} pageProblem={Boolean(error)} />;
-  else if (current === "environment") content = <RunEnvironment key={id} run={id} title={title} />;
+  else if (current === "environment") content = <RunEnvironment key={id} run={id} title={title} finished={!open} />;
   else if (current === "qa") content = <ManualQA key={id} run={id} title={title} onRework={refresh} />;
   else if (current === "feedback") content = <ReviewFeedback key={id} run={id} title={title} onStarted={refresh} />;
   else if (current === "terminal") content = <RunTerminal key={id} id={id} />;

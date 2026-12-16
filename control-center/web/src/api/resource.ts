@@ -157,12 +157,13 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
 
   // The stream dropping or coming back is news about the control center
   // itself: read at once, so Freshness turns Stale when it stops and Live
-  // when it is back, instead of at the next (slow, while live) poll.
-  const streamWas = useRef({ live: stream === "live", lost: false });
+  // when it is back, instead of at the next (slow, while live) poll. A view
+  // opened while the stream is down waits for it to come back too.
+  const streamWas = useRef({ live: stream === "live", lost: stream === "down" });
   useEffect(() => {
     const was = streamWas.current;
     let news = false;
-    if (stream === "down" && was.live) { news = true; was.lost = true; }
+    if (stream === "down") { news = was.live; was.lost = true; }
     if (stream === "live" && was.lost) { news = true; was.lost = false; }
     was.live = stream === "live";
     if (news && url) readVisible.current?.();

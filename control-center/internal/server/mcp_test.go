@@ -192,6 +192,11 @@ func TestMCPOperatorActions(t *testing.T) {
 		if result.IsError {
 			t.Fatalf("%s: %s", name, dbg)
 		}
+		// The MCP specification types structured content as an object; clients
+		// that check it refuse the whole result when it is an array.
+		if _, ok := result.StructuredContent.(map[string]any); !ok {
+			t.Errorf("%s: structured content is %T, not an object", name, result.StructuredContent)
+		}
 		return result
 	}
 	for _, name := range []string{"get_health", "list_runs", "list_orders", "list_review_orders", "list_qa_orders", "get_network", "create_pairing", "get_service_context", "list_rigs"} {

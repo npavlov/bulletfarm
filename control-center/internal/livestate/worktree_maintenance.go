@@ -33,6 +33,7 @@ var ErrWorktreesKept = errors.New("worktrees kept")
 func (c *Client) CleanStaleWorktrees(ctx context.Context) error {
 	const op = "gc bulletfarm worktree clean-stale"
 	args := append(c.rigArgs(), "bulletfarm", "worktree", "clean-stale")
+	ctx = gcexec.WithTimeout(ctx, workflowTimeout) // one forge read per closed run
 	_, err := c.run(ctx, op, args...)
 	var exit *gcexec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode != 1 || !packRefusal(exit.Stderr, "worktree") {

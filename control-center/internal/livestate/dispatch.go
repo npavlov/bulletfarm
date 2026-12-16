@@ -60,7 +60,7 @@ func (c *Client) ResumeRun(ctx context.Context, id string) (apigen.DesignActionR
 	if !runName.MatchString(id) {
 		return result, rejected(ErrDesignAction, "invalid run ID")
 	}
-	ctx = gcexec.WithTimeout(ctx, 2*time.Minute)
+	ctx = gcexec.WithTimeout(ctx, workflowTimeout)
 	err := c.runJSON(ctx, "gc bulletfarm resume", &result, c.rigArgs("bulletfarm", "resume", id, "--json")...)
 	var exit *gcexec.ExitError
 	if errors.As(err, &exit) && (exit.ExitCode == 1 || exit.ExitCode == 2) &&

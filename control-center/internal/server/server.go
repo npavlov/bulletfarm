@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"time"
 
@@ -168,12 +169,24 @@ func recoverPanics(log *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
+// listenNetwork keeps an IPv4 address on IPv4. Go's "tcp" turns 0.0.0.0 into
+// a wildcard for IPv6 too, which would open LAN access beyond the IPv4
+// interfaces the setting names: a global IPv6 address is not on the LAN.
+func listenNetwork(addr string) string {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		if ip, err := netip.ParseAddr(host); err == nil && ip.Is4() {
+			return "tcp4"
+		}
+	}
+	return "tcp"
+}
+
 // Serve listens on addr and serves h until ctx is cancelled, then shuts
 // down gracefully, giving in-flight requests up to grace to finish. Long
 // requests such as event streams see ctx cancelled and end first. ready, if
 // non-nil, receives the bound address once listening.
 func Serve(ctx context.Context, addr string, h http.Handler, grace time.Duration, log *slog.Logger, ready func(net.Addr)) error {
-	ln, err := net.Listen("tcp", addr)
+	ln, err := net.Listen(listenNetwork(addr), addr)
 	if err != nil {
 		return err
 	}

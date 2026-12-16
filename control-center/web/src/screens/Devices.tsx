@@ -1,11 +1,12 @@
 import { useState } from "react";
 import type { components } from "../api/schema";
 import { problem, request } from "../api/client";
+import { listensLocally } from "../api/localOrigin";
 import { useResource } from "../api/resource";
 import {
   Banner, Button, ConfirmDialog, DataTable, Dialog, EmptyState, Pill, Skeleton, Stack, Text, Timestamp, useToast,
 } from "../design-system";
-import { lanListen, networkUrl } from "./NetworkSettings";
+import { networkUrl } from "./NetworkSettings";
 import { useReportFreshness } from "./pageFreshness";
 import { Pairing } from "./Pairing";
 
@@ -17,11 +18,11 @@ type Device = components["schemas"]["PairedDevice"];
  */
 function PairDialog({ onClose }: { onClose: () => void }) {
   const network = useResource<components["schemas"]["NetworkSettings"]>(networkUrl, { interval: 0, failure: "Could not read the network settings." });
-  const localOnly = Boolean(network.data) && network.data?.currentListen !== lanListen;
+  const localOnly = network.data ? listensLocally(network.data.currentListen) : false;
   // Access has no LAN switch while a startup option sets the address; a saved LAN setting only needs a restart.
   const howToOpen = network.data?.startupOverride
     ? "A startup option (-listen) sets the address, so Access settings cannot change it. Restart the control center with -listen city to use the Access setting, then allow LAN access there."
-    : network.data?.nextListen === lanListen
+    : network.data && !listensLocally(network.data.nextListen)
       ? "LAN access is saved for the next start: restart the control center first."
       : "Allow LAN access and restart the control center first.";
   return <Dialog open title="Pair a device" onClose={onClose}>
