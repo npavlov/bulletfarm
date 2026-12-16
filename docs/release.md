@@ -110,7 +110,9 @@ a city and serve the web UI.
    git add Formula/bulletfarm.rb && git commit -m "Homebrew formula for X.Y.Z" && git push
    ```
 
-   Then try it: `brew install npavlov/bulletfarm/bulletfarm && brew test
+   In the same commit, let `README.md` and `docs/install.md` offer
+   `brew install npavlov/bulletfarm/bulletfarm` as the way to install with
+   Homebrew. Then try it: `brew install npavlov/bulletfarm/bulletfarm && brew test
    npavlov/bulletfarm/bulletfarm`.
 
 ## When something is wrong
