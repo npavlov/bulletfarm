@@ -34,6 +34,8 @@ function stub(checks: RunChecks | Response) {
     if (url.includes("/checks")) return checks instanceof Response ? checks.clone() : Response.json(checks);
     if (url.endsWith("/questions")) return Response.json({ questions: [] });
     if (url.endsWith("/rework")) return Response.json({ phase: "implementing" });
+    if (url.endsWith("/update")) return Response.json({ runId: "demo-1", target: "main", worktree: true, changeState: "open",
+      update: { available: false, reason: "It is up to date." }, localBuild: { available: false, reason: "The profile has no local build." } });
     return Response.json(detail);
   });
   vi.stubGlobal("fetch", fetch);
