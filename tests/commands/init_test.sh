@@ -23,6 +23,12 @@ case "$1 $2" in
     mv -f .gc/site.next .gc/site.toml ;;
   'rig add')
     printf '%s\n' "$@" > .gc/rig-add.args
+    # gc 1.5.1 derives a prefix from the name unless --prefix is given, and
+    # refuses to adopt a store that has another one.
+    case " $* " in
+      *' --adopt --prefix wd '*) ;;
+      *' --adopt '*) echo 'gc rig add: --adopt: rig already has bead prefix "wd"' >&2; exit 1 ;;
+    esac
     mkdir -p "$3/.beads"
     touch "$3/.beads/config.yaml" "$3/.beads/metadata.json"
     printf '\n[[rig]]\nname = "%s"\npath = "%s"\n' "$5" "$3" >> .gc/site.toml ;;
@@ -137,6 +143,13 @@ t_eq "other settings survive removal" release "$(git config --file "$cfg" rig.wi
 t_status "reattach using original store" 0 rig_cli add "$S/extra" --yes --repo example/extra
 t_contains "gc adopts instead of creating the store" "--adopt" "$(cat "$S/city/.gc/rig-add.args")"
 t_contains "adopt reads stored prefix" 'issue-prefix: "wd"' "$(cat "$S/extra/.beads/config.yaml")"
+t_contains "gc is told the stored prefix" "$(printf '%s\n' --prefix wd)" "$(cat "$S/city/.gc/rig-add.args")"
+# A city that was lost: create.sh binds the surviving store to a new one, whose
+# requested or derived prefix may differ from the store's.
+t_status "a new city adopts the rig's existing store" 0 env PATH="$S/bin:$PATH" \
+  "$BASH" "$T_ROOT/city/create.sh" --city "$S/recovered" --rig-name gadget --rig-path "$S/extra"
+t_contains "the new city keeps the store's prefix" "$(printf '%s\n' --prefix wd)" "$(cat "$S/recovered/.gc/rig-add.args")"
+t_contains "and says so" "keeping the prefix wd of the existing rig store" "$T_OUT"
 git -C "$S/rig" remote add origin ssh://git@gitlab.example.org:2222/group/subgroup/widget.git
 t_status "auto-detect origin in scripted setup" 0 env PATH="$S/bin:$PATH" BF_TEST_CALLS="$S/calls" \
   "$T_ROOT/bin/bulletfarm" init --yes --city "$S/detected" --rig-path "$S/rig"
