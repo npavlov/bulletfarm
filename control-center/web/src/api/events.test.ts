@@ -132,6 +132,24 @@ it("reads at once when the stream drops and again when it is back, so Freshness 
   await waitFor(() => expect(result.current.error).toBeUndefined());
 });
 
+it("reads a view opened while the control center is down as soon as it is back", async () => {
+  let up = false;
+  const fetch = vi.fn(async () => {
+    if (!up) throw new TypeError("Failed to fetch");
+    return Response.json({ ok: true });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const stop = subscribeEvents(() => undefined);
+  opened().fail();
+  const { result } = renderHook(() => useResource<{ ok: boolean }>("/api/v1/runs", { events: ["run."] }));
+  await waitFor(() => expect(result.current.error).toBeDefined());
+  up = true;
+  act(() => opened().open());
+  await waitFor(() => expect(result.current.data).toBeDefined());
+  expect(result.current.error).toBeUndefined();
+  stop();
+});
+
 it("shares one request between readers of the same address", async () => {
   const fetch = vi.fn(async () => Response.json({ ok: true }));
   vi.stubGlobal("fetch", fetch);
