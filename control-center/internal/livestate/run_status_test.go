@@ -50,6 +50,18 @@ func TestRunNextActionCoversConfirmedStates(t *testing.T) {
 			state:   "active", step: "Implement", waiting: "active assignment", advance: "session-1",
 		},
 		{
+			name:   "update checked by the gate",
+			detail: apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "open"}},
+			root:   runBead{ID: "feature", Meta: beadFields{"bf.phase": "updating", "bf.target": "main", "bf.verified_head": "abc"}},
+			state:  "active", step: "Updating from main", waiting: "publication gate's checks", advance: "Publication gate",
+		},
+		{
+			name:   "update with a conflict",
+			detail: apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "open"}},
+			root:   runBead{ID: "feature", Meta: beadFields{"bf.phase": "updating", "bf.target": "main", "bf.flow": "direct"}},
+			state:  "active", step: "Updating from main", waiting: "resolve the target branch merge", advance: "Solo",
+		},
+		{
 			name:   "declared dependency wait",
 			detail: apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "open"}},
 			root:   runBead{ID: "feature", Meta: beadFields{"bf.phase": "implementing"}},

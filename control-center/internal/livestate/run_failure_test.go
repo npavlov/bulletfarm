@@ -238,6 +238,12 @@ func TestFailedStepOffersResume(t *testing.T) {
 		{"the Tester runs again on a passing Solo", feature,
 			beadFields{"bf.flow": "direct", "bf.phase": "testing", "bf.build_workflow": "b", "bf.solo_head": "abc"},
 			fail("test"), apigen.RunResumeResumeStepTest, true, "resume the run"},
+		{"an update whose publication stopped publishes again", feature,
+			beadFields{"bf.flow": "direct", "bf.phase": "updating", "bf.build_workflow": "u", "bf.verified_head": "abc"},
+			fail("publish"), apigen.RunResumeResumeStepPublish, false, "no agent"},
+		{"an update whose merge was refused goes to the agent", feature,
+			beadFields{"bf.flow": "direct", "bf.phase": "updating", "bf.build_workflow": "u", "bf.solo_head": "abc"},
+			fail("publish"), apigen.RunResumeResumeStepMerge, true, "resume the run"},
 		{"planning gets a new revision", feature,
 			beadFields{"bf.flow": "full", "bf.phase": "planning", "bf.plan_workflow": "p"},
 			fail("plan"), apigen.RunResumeResumeStepReplan, true, "resume the run"},
@@ -351,5 +357,21 @@ func TestErrorLine(t *testing.T) {
 				t.Fatalf("errorLine = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+// A step that stopped for a person names what its last attempt recorded, not
+// gc's note that the attempt had already failed.
+func TestFailureNamesTheBlockedReceiptsReason(t *testing.T) {
+	control := runBead{ID: "control", Status: "closed", Meta: beadFields{"gc.kind": "ralph", "gc.outcome": "fail", "gc.step_id": "resolve",
+		"gc.attempt_log": `[{"reason":"not committed"},{"reason":"attempt subject try-2 already failed"}]`}}
+	rows := []runBead{
+		{ID: "try-2", Meta: beadFields{"gc.logical_bead_id": "control", "gc.attempt": "2", "gc.outcome": "fail", "gc.failure_reason": "which value is right?"}},
+		{ID: "try-1", Meta: beadFields{"gc.logical_bead_id": "control", "gc.attempt": "1", "gc.outcome": "fail", "gc.failure_reason": "an earlier one"}},
+		control,
+	}
+	step := failedStep{root: "w", row: control, reason: attemptReasons(rows)["control"]}
+	if got := runFailure(&step, nil).Error; got != "which value is right?" {
+		t.Fatalf("error = %q", got)
 	}
 }

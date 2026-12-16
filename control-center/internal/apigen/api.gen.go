@@ -1053,6 +1053,7 @@ func (e RunQuestionsState) Valid() bool {
 // Defines values for RunResumeResumeStep.
 const (
 	RunResumeResumeStepIntegrate RunResumeResumeStep = "integrate"
+	RunResumeResumeStepMerge     RunResumeResumeStep = "merge"
 	RunResumeResumeStepPublish   RunResumeResumeStep = "publish"
 	RunResumeResumeStepReplan    RunResumeResumeStep = "replan"
 	RunResumeResumeStepReview    RunResumeResumeStep = "review"
@@ -1065,6 +1066,8 @@ const (
 func (e RunResumeResumeStep) Valid() bool {
 	switch e {
 	case RunResumeResumeStepIntegrate:
+		return true
+	case RunResumeResumeStepMerge:
 		return true
 	case RunResumeResumeStepPublish:
 		return true
@@ -1158,6 +1161,69 @@ func (e RunTerminalLaunchedOpen) Valid() bool {
 	case RunTerminalLaunchedOpenIde:
 		return true
 	case RunTerminalLaunchedOpenShell:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunUpdateResultMerge.
+const (
+	Clean    RunUpdateResultMerge = "clean"
+	Conflict RunUpdateResultMerge = "conflict"
+)
+
+// Valid indicates whether the value is a known member of the RunUpdateResultMerge enum.
+func (e RunUpdateResultMerge) Valid() bool {
+	switch e {
+	case Clean:
+		return true
+	case Conflict:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunUpdateStatusChangeState.
+const (
+	ClosedUnmerged RunUpdateStatusChangeState = "closed_unmerged"
+	Merged         RunUpdateStatusChangeState = "merged"
+	Open           RunUpdateStatusChangeState = "open"
+	Unknown        RunUpdateStatusChangeState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the RunUpdateStatusChangeState enum.
+func (e RunUpdateStatusChangeState) Valid() bool {
+	switch e {
+	case ClosedUnmerged:
+		return true
+	case Merged:
+		return true
+	case Open:
+		return true
+	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunUpdateStatusProfileChange.
+const (
+	Incoming    RunUpdateStatusProfileChange = "incoming"
+	NotOnTarget RunUpdateStatusProfileChange = "not_on_target"
+	Same        RunUpdateStatusProfileChange = "same"
+)
+
+// Valid indicates whether the value is a known member of the RunUpdateStatusProfileChange enum.
+func (e RunUpdateStatusProfileChange) Valid() bool {
+	switch e {
+	case Incoming:
+		return true
+	case NotOnTarget:
+		return true
+	case Same:
 		return true
 	default:
 		return false
@@ -1708,7 +1774,7 @@ type DesignActionResult struct {
 	PlanGeneration       int    `json:"plan_generation"`
 	PlanWorkflow         string `json:"plan_workflow,omitempty"`
 
-	// Resumed After resumeRun: what was resumed (start, publish, integrate, solo, test, replan or review).
+	// Resumed After resumeRun: what was resumed (start, publish, integrate, solo, test, merge, replan or review).
 	Resumed string `json:"resumed,omitempty"`
 
 	// ResumedStep After resumeRun
@@ -2707,7 +2773,7 @@ type RunChangeTotals struct {
 
 // RunChanges defines model for RunChanges.
 type RunChanges struct {
-	// BaseCommit Immutable implementation baseline
+	// BaseCommit Implementation baseline (the merged target commit once the run was updated), or the published revision for QA.
 	BaseCommit string `json:"baseCommit"`
 
 	// Branch The branch checked out in the worktree; empty for a detached head.
@@ -2768,7 +2834,7 @@ type RunCriterionCheck struct {
 
 // RunDetail defines model for RunDetail.
 type RunDetail struct {
-	// BaseCommit Immutable dispatch commit used as the original change baseline.
+	// BaseCommit The target branch commit the run's change is based on; the dispatch commit until an update merges a newer one.
 	BaseCommit string `json:"baseCommit,omitempty"`
 
 	// Design Current design.md content when the run has one.
@@ -2937,6 +3003,12 @@ type RunNextAction struct {
 // RunNextActionState defines model for RunNextAction.State.
 type RunNextActionState string
 
+// RunOffer Whether an action can start now, and the reason when it cannot.
+type RunOffer struct {
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty"`
+}
+
 // RunQuestions defines model for RunQuestions.
 type RunQuestions struct {
 	AnsweredAt string `json:"answered_at,omitempty"`
@@ -2971,7 +3043,7 @@ type RunQuestionsState string
 
 // RunResume What resumeRun does for this run now.
 type RunResume struct {
-	// ResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; the others run that step's agent again.
+	// ResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; the others run that step's agent again.
 	ResumeStep RunResumeResumeStep `json:"resumeStep"`
 
 	// SpendsTokens Whether resuming starts agent work.
@@ -2981,7 +3053,7 @@ type RunResume struct {
 	Summary string `json:"summary"`
 }
 
-// RunResumeResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; the others run that step's agent again.
+// RunResumeResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; the others run that step's agent again.
 type RunResumeResumeStep string
 
 // RunStage One lifecycle stage of a run, derived from recorded gc and beads state; never inferred from inactivity.
@@ -3046,6 +3118,60 @@ type RunTerminalSession struct {
 	// Worktree The run worktree the session starts in.
 	Worktree string `json:"worktree"`
 }
+
+// RunUpdateResult defines model for RunUpdateResult.
+type RunUpdateResult struct {
+	// Behind Commits the update brings in.
+	Behind int                  `json:"behind"`
+	Merge  RunUpdateResultMerge `json:"merge"`
+	Phase  string               `json:"phase"`
+	RunId  string               `json:"runId"`
+
+	// SpendsTokens Whether an agent resolves the merge.
+	SpendsTokens bool `json:"spendsTokens"`
+
+	// Summary What happens next, as a sentence fragment.
+	Summary      string `json:"summary"`
+	Target       string `json:"target"`
+	TargetCommit string `json:"targetCommit"`
+}
+
+// RunUpdateResultMerge defines model for RunUpdateResult.Merge.
+type RunUpdateResultMerge string
+
+// RunUpdateStatus defines model for RunUpdateStatus.
+type RunUpdateStatus struct {
+	// Behind Commits on the target branch the published revision lacks; absent when not known.
+	Behind *int `json:"behind,omitempty"`
+
+	// ChangeState The published change on the forge; unknown when there is none or the forge could not be read.
+	ChangeState RunUpdateStatusChangeState `json:"changeState"`
+
+	// LocalBuild Whether an action can start now, and the reason when it cannot.
+	LocalBuild RunOffer `json:"localBuild"`
+
+	// ProfileChange incoming: an update brings in the newly approved project profile; not_on_target: the approved profile is not on the target branch yet.
+	ProfileChange RunUpdateStatusProfileChange `json:"profileChange,omitempty"`
+	RunId         string                       `json:"runId"`
+
+	// Target The run's target branch.
+	Target string `json:"target"`
+
+	// TargetCommit The target branch's commit on origin.
+	TargetCommit string `json:"targetCommit,omitempty"`
+
+	// Update Whether an action can start now, and the reason when it cannot.
+	Update RunOffer `json:"update"`
+
+	// Worktree Whether the run's worktree exists.
+	Worktree bool `json:"worktree"`
+}
+
+// RunUpdateStatusChangeState The published change on the forge; unknown when there is none or the forge could not be read.
+type RunUpdateStatusChangeState string
+
+// RunUpdateStatusProfileChange incoming: an update brings in the newly approved project profile; not_on_target: the approved profile is not on the target branch yet.
+type RunUpdateStatusProfileChange string
 
 // RunVerificationRecord The commands the final gate ran on the run branch before publishing (the profile's checks and its final checks), each with its result, what verified each acceptance criterion, and the scenarios Testers left to Manual QA. Recorded by the gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list.
 type RunVerificationRecord struct {
@@ -3672,6 +3798,12 @@ type ServerInterface interface {
 	// Prepare the run's tmux session for the panel's terminal tab (local panel only).
 	// (POST /api/v1/runs/{runId}/terminal/session)
 	CreateRunTerminalSession(w http.ResponseWriter, r *http.Request, runId string)
+	// How far a run is behind its target branch, and whether an update and a local build can start.
+	// (GET /api/v1/runs/{runId}/update)
+	GetRunUpdate(w http.ResponseWriter, r *http.Request, runId string)
+	// Merge the latest target branch into a finished run and publish it to the same change.
+	// (POST /api/v1/runs/{runId}/update)
+	UpdateRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Group measured tokens and read-time costs. Runs are ranked by cost.
 	// (GET /api/v1/usage)
 	GetUsage(w http.ResponseWriter, r *http.Request, params GetUsageParams)
@@ -5918,6 +6050,72 @@ func (siw *ServerInterfaceWrapper) CreateRunTerminalSession(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// GetRunUpdate operation middleware
+func (siw *ServerInterfaceWrapper) GetRunUpdate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunUpdate(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRun operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRun(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -6212,6 +6410,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal", wrapper.OpenRunTerminal)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal/launch", wrapper.LaunchRunTerminal)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/terminal/session", wrapper.CreateRunTerminalSession)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/update", wrapper.GetRunUpdate)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/update", wrapper.UpdateRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/usage", wrapper.GetUsage)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/usage/report", wrapper.GetUsageReport)
 
@@ -8525,6 +8725,76 @@ func (response CreateRunTerminalSession502JSONResponse) VisitCreateRunTerminalSe
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetRunUpdateRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type GetRunUpdateResponseObject interface {
+	VisitGetRunUpdateResponse(w http.ResponseWriter) error
+}
+
+type GetRunUpdate200JSONResponse RunUpdateStatus
+
+func (response GetRunUpdate200JSONResponse) VisitGetRunUpdateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunUpdate409JSONResponse Error
+
+func (response GetRunUpdate409JSONResponse) VisitGetRunUpdateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunUpdate502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response GetRunUpdate502JSONResponse) VisitGetRunUpdateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateRunRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type UpdateRunResponseObject interface {
+	VisitUpdateRunResponse(w http.ResponseWriter) error
+}
+
+type UpdateRun200JSONResponse RunUpdateResult
+
+func (response UpdateRun200JSONResponse) VisitUpdateRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateRun409JSONResponse Error
+
+func (response UpdateRun409JSONResponse) VisitUpdateRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateRun502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response UpdateRun502JSONResponse) VisitUpdateRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetUsageRequestObject struct {
 	Params GetUsageParams
 }
@@ -8795,6 +9065,12 @@ type StrictServerInterface interface {
 	// Prepare the run's tmux session for the panel's terminal tab (local panel only).
 	// (POST /api/v1/runs/{runId}/terminal/session)
 	CreateRunTerminalSession(ctx context.Context, request CreateRunTerminalSessionRequestObject) (CreateRunTerminalSessionResponseObject, error)
+	// How far a run is behind its target branch, and whether an update and a local build can start.
+	// (GET /api/v1/runs/{runId}/update)
+	GetRunUpdate(ctx context.Context, request GetRunUpdateRequestObject) (GetRunUpdateResponseObject, error)
+	// Merge the latest target branch into a finished run and publish it to the same change.
+	// (POST /api/v1/runs/{runId}/update)
+	UpdateRun(ctx context.Context, request UpdateRunRequestObject) (UpdateRunResponseObject, error)
 	// Group measured tokens and read-time costs. Runs are ranked by cost.
 	// (GET /api/v1/usage)
 	GetUsage(ctx context.Context, request GetUsageRequestObject) (GetUsageResponseObject, error)
@@ -10813,6 +11089,58 @@ func (sh *strictHandler) CreateRunTerminalSession(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateRunTerminalSessionResponseObject); ok {
 		if err := validResponse.VisitCreateRunTerminalSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRunUpdate operation middleware
+func (sh *strictHandler) GetRunUpdate(w http.ResponseWriter, r *http.Request, runId string) {
+	var request GetRunUpdateRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRunUpdate(ctx, request.(GetRunUpdateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRunUpdate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRunUpdateResponseObject); ok {
+		if err := validResponse.VisitGetRunUpdateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRun operation middleware
+func (sh *strictHandler) UpdateRun(w http.ResponseWriter, r *http.Request, runId string) {
+	var request UpdateRunRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateRun(ctx, request.(UpdateRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRunResponseObject); ok {
+		if err := validResponse.VisitUpdateRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -219,6 +219,8 @@ func TestDirectFlowStages(t *testing.T) {
 			want: "questions=done(none asked) implement=done test=done draft=done(#7)"},
 		{name: "aborted after solo passed", meta: base("bf.phase", "aborted", "bf.questions_state", "none", "bf.solo_head", "abc"),
 			want: "questions=done(none asked) implement=done test=failed(aborted) draft=pending"},
+		{name: "update from the target branch", meta: base("bf.phase", "updating", "bf.questions_state", "none", "bf.pr_number", "7", "bf.target", "main"),
+			want: "questions=done(none asked) implement=done test=done draft=current(update #7, updating from main)"},
 		{name: "rework", meta: base("bf.phase", "rework_queuing", "bf.questions_state", "none", "bf.pr_number", "7"),
 			want: "questions=done(none asked) implement=current(rework queued) test=pending draft=pending(update #7)"},
 	}

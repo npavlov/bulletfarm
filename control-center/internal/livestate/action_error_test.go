@@ -178,8 +178,9 @@ func TestActionsThatCookWorkflowsOutliveTheDefaultLimit(t *testing.T) {
 	_, _ = c.ApplyReviewFeedback(ctx, "demo-1", apigen.ReviewFeedbackSelection{Snapshot: strings.Repeat("a", 64), Comments: []string{"gitlab-note:1"}})
 	_, _ = c.DispatchReview(ctx, apigen.ReviewDispatchRequest{Order: "review-widgets", Change: "7"})
 	_, _ = c.ResumeRun(ctx, "demo-1")
+	_, _ = c.UpdateRun(ctx, "demo-1")
 	_ = c.CleanStaleWorktrees(ctx)
-	for _, verb := range []string{"approve", "send-back", "design", "rework", "review-fixes", "review", "resume", "worktree"} {
+	for _, verb := range []string{"approve", "send-back", "design", "rework", "review-fixes", "review", "resume", "update", "worktree"} {
 		if limit, ok := r.limits[verb]; !ok || limit < 5*time.Minute {
 			t.Errorf("%s: limit %s (called %v), want minutes", verb, limit, ok)
 		}

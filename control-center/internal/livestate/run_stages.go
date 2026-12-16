@@ -283,6 +283,8 @@ func fullStages(detail *apigen.RunDetail, root runBead, related []runBead) []api
 			plan.at = early
 		}
 		plan.note = "rework queued"
+	case "updating":
+		plan.at, plan.note = fullIntegrate, "updating from "+firstNonempty(meta["bf.target"], "the target branch")
 	case "draft":
 		plan.at = fullFinished
 	default:
@@ -360,6 +362,8 @@ func directStages(detail *apigen.RunDetail, root runBead) []apigen.RunStage {
 		plan.at = directTest
 	case "rework_queuing":
 		plan.at, plan.note = directImplement, "rework queued"
+	case "updating":
+		plan.at, plan.note = directDraft, "updating from "+firstNonempty(meta["bf.target"], "the target branch")
 	case "draft":
 		plan.at = directFinished
 	default:

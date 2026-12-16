@@ -1,6 +1,7 @@
 import type { components } from "../api/schema";
 import { DataTable, KeyValue, Link, Mono, Panel, Pill, Stack, Stepper, Timestamp, type KeyValueItem } from "../design-system";
 import { flowWord, formatTokens, humanize, kindWords, modeWord, runTitle, shortSha, unitStatusWord, verdictWord, type RunKind } from "./runWords";
+import { branchWords, type UpdateStatus } from "./updateStatus";
 
 type Detail = components["schemas"]["RunDetail"];
 type Unit = Detail["units"][number];
@@ -9,7 +10,7 @@ const specialistWords: Record<string, string> = {
   backend: "Backend", frontend: "Frontend", fullstack: "Fullstack", security: "Security", solo: "Solo",
 };
 
-function facts(detail: Detail, tokensHref?: string): KeyValueItem[] {
+function facts(detail: Detail, tokensHref?: string, branch?: UpdateStatus): KeyValueItem[] {
   const run = detail.run;
   const kind = (run.kind ?? "legacy") as RunKind;
   const items: KeyValueItem[] = [{ label: "Type", value: kindWords[kind] }];
@@ -21,6 +22,7 @@ function facts(detail: Detail, tokensHref?: string): KeyValueItem[] {
     if (run.target || detail.baseCommit) {
       items.push({ label: "Target", value: <>{run.target || "Branch not recorded"}{detail.baseCommit ? <> @ <Mono>{shortSha(detail.baseCommit)}</Mono></> : null}</> });
     }
+    if (branch) items.push({ label: "Branch", value: branchWords(branch) });
     items.push({ label: "Draft", value: detail.proposalUrl && /^https?:\/\//i.test(detail.proposalUrl)
       ? <Link href={detail.proposalUrl}>Open pull or merge request</Link> : "Not yet published" });
   }
@@ -67,7 +69,12 @@ const unitPanels: Record<RunKind, { title: string; label: string } | undefined> 
 };
 
 /** The run's units and facts: the Progress tab. Reads nothing itself; the run view polls the detail. */
-export function RunProgress({ detail, tokensHref }: { detail: Detail; tokensHref?: string }) {
+export function RunProgress({ detail, branch, tokensHref }: {
+  detail: Detail;
+  /** A finished feature's branch against its target, once read. */
+  branch?: UpdateStatus;
+  tokensHref?: string;
+}) {
   const kind = (detail.run.kind ?? "legacy") as RunKind;
   const hasSpecialists = detail.units.some(unit => unit.implementationRole);
   const tracked = kind === "qa" || kind === "review";
@@ -85,7 +92,7 @@ export function RunProgress({ detail, tokensHref }: { detail: Detail; tokensHref
       ]} empty="No units yet. They appear once the work is planned." />
     </Panel>}
     <Panel title="Details">
-      <KeyValue items={facts(detail, tokensHref)} />
+      <KeyValue items={facts(detail, tokensHref, branch)} />
     </Panel>
   </Stack>;
 }

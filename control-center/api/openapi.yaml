@@ -1425,6 +1425,47 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/update:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getRunUpdate
+      tags: [runs]
+      summary: How far a run is behind its target branch, and whether an update and a local build can start.
+      description: Fetches the target branch and reads the published change from the forge; changes nothing on the run.
+      responses:
+        "200":
+          description: The run's branch against its target.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunUpdateStatus" }
+        "409":
+          description: The run has no branch to read, such as a review.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+    post:
+      operationId: updateRun
+      tags: [runs]
+      summary: Merge the latest target branch into a finished run and publish it to the same change.
+      description: >
+        A clean merge is checked and published by the gate with no agent. A conflict is resolved by the
+        Integrator (full) or Solo (direct) first, which spends tokens. The branch is never rewritten.
+      responses:
+        "200":
+          description: The target was merged, or its conflict handed to an agent; the gate publishes the result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunUpdateResult" }
+        "409":
+          description: The run cannot be updated; the message says why.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/qa:
     parameters:
       - name: runId
@@ -1938,6 +1979,44 @@ components:
           type: array
           uniqueItems: true
           items: { type: string, pattern: "^[a-z0-9][a-z0-9-]*$" }
+    RunOffer:
+      type: object
+      description: Whether an action can start now, and the reason when it cannot.
+      required: [available]
+      properties:
+        available: { type: boolean }
+        reason: { type: string }
+    RunUpdateStatus:
+      type: object
+      required: [runId, target, worktree, changeState, update, localBuild]
+      properties:
+        runId: { type: string }
+        target: { type: string, description: The run's target branch. }
+        targetCommit: { type: string, description: The target branch's commit on origin. }
+        behind: { type: integer, minimum: 0, x-go-type-skip-optional-pointer: false, description: Commits on the target branch the published revision lacks; absent when not known. }
+        worktree: { type: boolean, description: Whether the run's worktree exists. }
+        changeState:
+          type: string
+          enum: [open, merged, closed_unmerged, unknown]
+          description: The published change on the forge; unknown when there is none or the forge could not be read.
+        profileChange:
+          type: string
+          enum: [same, incoming, not_on_target]
+          description: "incoming: an update brings in the newly approved project profile; not_on_target: the approved profile is not on the target branch yet."
+        update: { $ref: "#/components/schemas/RunOffer" }
+        localBuild: { $ref: "#/components/schemas/RunOffer" }
+    RunUpdateResult:
+      type: object
+      required: [runId, phase, target, targetCommit, behind, merge, spendsTokens, summary]
+      properties:
+        runId: { type: string }
+        phase: { type: string }
+        target: { type: string }
+        targetCommit: { type: string }
+        behind: { type: integer, description: Commits the update brings in. }
+        merge: { type: string, enum: [clean, conflict] }
+        spendsTokens: { type: boolean, description: Whether an agent resolves the merge. }
+        summary: { type: string, description: "What happens next, as a sentence fragment." }
     ManualQAHistory:
       type: object
       required: [sourceRunId, reports]
@@ -2512,7 +2591,7 @@ components:
         design_review_verdict: { type: string, nullable: true, description: Independent design review verdict for the current planning generation. }
         design_review_reason: { type: string, nullable: true, description: Material findings or operator feedback returned to the Architect. }
         design_review_summary: { type: string, nullable: true, description: Independent reviewer and plan-checker result summary. }
-        resumed: { type: string, description: "After resumeRun: what was resumed (start, publish, integrate, solo, test, replan or review)." }
+        resumed: { type: string, description: "After resumeRun: what was resumed (start, publish, integrate, solo, test, merge, replan or review)." }
         resumed_step: { type: string, description: After resumeRun, the workflow step that was resumed. }
         spends_tokens: { type: boolean, x-go-type-skip-optional-pointer: false, description: After resumeRun, whether the resumed work starts an agent. }
         summary: { type: string, description: After resumeRun, what happens next, in a sentence fragment. }
@@ -2625,7 +2704,7 @@ components:
           items: { $ref: "#/components/schemas/RunGate" }
         baseCommit:
           type: string
-          description: Immutable dispatch commit used as the original change baseline.
+          description: The target branch commit the run's change is based on; the dispatch commit until an update merges a newer one.
         publishedHead:
           type: string
           description: Published feature revision available to Manual QA.
@@ -2746,7 +2825,7 @@ components:
           type: string
           enum: [ready, empty, worktree_unavailable, baseline_unavailable]
           description: Unavailable provenance and worktrees are distinct from a real empty diff.
-        baseCommit: { type: string, description: Immutable implementation baseline, or the published revision for QA. }
+        baseCommit: { type: string, description: "Implementation baseline (the merged target commit once the run was updated), or the published revision for QA." }
         worktree: { type: string, description: Expected owned run worktree; never created by this read. }
         headCommit: { type: string, description: The run branch's head commit in the worktree; present when the worktree was read. }
         branch: { type: string, description: The branch checked out in the worktree; empty for a detached head. }
@@ -2833,8 +2912,8 @@ components:
       properties:
         resumeStep:
           type: string
-          enum: [start, publish, integrate, solo, test, replan, review]
-          description: "start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; the others run that step's agent again."
+          enum: [start, publish, integrate, solo, test, merge, replan, review]
+          description: "start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; the others run that step's agent again."
         spendsTokens: { type: boolean, description: Whether resuming starts agent work. }
         summary: { type: string, description: "What resuming does, as a sentence." }
     RunFailure:

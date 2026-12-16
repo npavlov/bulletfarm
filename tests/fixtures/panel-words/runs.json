@@ -461,5 +461,54 @@
   },
   "state": "Aborted",
   "waitingFor": "Nobody: finished"
+ },
+ {
+  "name": "an update the gate checks",
+  "run": {
+   "id": "upd-a",
+   "title": "upd-a",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "The publication gate's checks of the merged target branch",
+    "advanceBy": "Publication gate",
+    "state": "active",
+    "currentStep": "Updating from main"
+   },
+   "phase": "updating"
+  },
+  "state": "Updating",
+  "waitingFor": "Publication gate"
+ },
+ {
+  "name": "an update whose merge the Integrator resolves",
+  "run": {
+   "id": "upd-b",
+   "title": "upd-b",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "The active assignment's receipt and verification",
+    "advanceBy": "demo--integrator-1; Gas City confirms the transition",
+    "state": "active",
+    "currentStep": "Resolve",
+    "holder": "demo--integrator-1"
+   },
+   "phase": "updating"
+  },
+  "state": "Updating",
+  "waitingFor": "Integrator"
  }
 ]

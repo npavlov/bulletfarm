@@ -326,13 +326,16 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "rework_run", "Reopen a finished run to address operator feedback.", "POST", func(in reworkRequest) (string, any) {
 		return "/api/v1/runs/" + url.PathEscape(in.ID) + "/rework", apigen.ReworkRequest{Note: in.Note, Units: in.Units}
 	})
+	update := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/update", nil }
+	bind(server, api, "get_run_update", "Read how many commits a run is behind its target branch, whether an update would bring in a newly approved project profile, and whether an update and a local build can start now, with the reason when not.", "GET", update)
+	bind(server, api, "update_run", "Merge the latest target branch into a finished run whose change is still open. The gate checks the result and pushes it to the same change, never rewriting the branch. A conflict is resolved by the Integrator or Solo and spends tokens; a clean merge does not.", "POST", update)
 	qa := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/qa", nil }
 	bind(server, api, "start_manual_qa", "Request hands-on QA of the finished feature at its published commit. A refused start records nothing; if it fails after recording its QA run, the error names the run: call start_manual_qa again to retry it, or abort_run to discard it.", "POST", qa)
 	bind(server, api, "list_manual_qa_reports", "Read reported criteria, observations and outcomes for a finished feature.", "GET", qa)
 
 	env := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/environment", nil }
-	bind(server, api, "get_run_environment", "Inspect a run preview and its recent log.", "GET", env)
-	bind(server, api, "start_run_environment", "Start the confirmed local build and wait for readiness.", "PUT", env)
+	bind(server, api, "get_run_environment", "Inspect a run's local build and its recent log.", "GET", env)
+	bind(server, api, "start_run_environment", "Start the run's confirmed local build and wait for readiness. A finished feature can start one until its change is merged or its worktree removed; get_run_update says whether it can.", "PUT", env)
 	bind(server, api, "stop_run_environment", "Stop the build and remove its isolated data.", "DELETE", env)
 
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
