@@ -10,10 +10,6 @@ require_relative '../order/manage'
 
 NAME = /\Aqa-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?\z/
 
-def watch_key(order)
-  %w[forge host repository].map { |key| order.fetch(key).to_s.downcase }.join('/')
-end
-
 # Unsaved settings: the file a save would write, checked by the same checker
 # and assessed from a private staging directory gc never scans. The saved
 # order's observations count only while it watches the same repository.
@@ -27,7 +23,7 @@ def preview_settings(city, rigs, dir, name, raw)
     File.write(path, manager.set_enabled(manager.settings_order(name, settings), saved ? saved.fetch('enabled') : false))
     output, status = Open3.capture2e('/bin/bash', ReviewOrders::QA_CHECKER, 'json', path)
     raise UsageError, output.strip.gsub(stage + '/', '') unless status.success?
-    observed = saved && watch_key(saved) == watch_key(JSON.parse(output))
+    observed = saved && SweepLog.watch(saved) == SweepLog.watch(JSON.parse(output))
     QASweep.new(city, stage, name, rigs).preview(path, observed: observed ? true : false)
   end
 rescue JSON::ParserError => e

@@ -7,6 +7,7 @@ previously observed draft change becomes ready for review.
 ```
 bulletfarm qa-order list [--json]
 bulletfarm qa-order list --activity [--json]
+bulletfarm qa-order show qa-NAME [--json]
 bulletfarm qa-order runs qa-NAME [--limit 1-100] [--json]
 bulletfarm qa-order verify qa-NAME [--settings JSON] [--json]
 bulletfarm qa-order create qa-NAME --forge github|gitlab --repository OWNER/NAME
@@ -18,6 +19,12 @@ bulletfarm qa-order enable qa-NAME
 bulletfarm qa-order disable qa-NAME
 bulletfarm qa-order remove qa-NAME
 ```
+
+`list` and `show` end with the automation's last check, scheduled or run by
+hand with qa-sweep: when it ran and what came of it (runs started, nothing to
+start, failed with the reason, running now, or stopped before it finished).
+`--json` has it as `lastCheck`, absent when none is recorded. See
+docs/orders.md, "The last check".
 
 `list --activity` adds each automation's last run (time, outcome, run id) and
 `runs` lists the QA runs one automation started, newest first. Both are read

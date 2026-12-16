@@ -2416,6 +2416,8 @@ export interface components {
             lastOutcome?: components["schemas"]["AutomationOutcome"];
             /** @description The run (bead id) of that most recent run. */
             lastRunId?: string;
+            /** @description The automation's last check, scheduled or Run now. Absent when none is recorded for the repository it watches. */
+            lastCheck?: components["schemas"]["AutomationCheck"];
         };
         QaOrderVerifyRequest: {
             /** @description Unsaved settings to assess under this name, before they are saved. Left out, the saved automation is assessed. The saved automation's observations count only while it watches the same repository. */
@@ -2462,6 +2464,32 @@ export interface components {
          * @enum {string}
          */
         AutomationOutcome: "running" | "passed" | "failed" | "finished" | "blocked" | "canceled";
+        /** @description One check (sweep) of an automation: what it found to start, recorded by the sweep itself. A preview, a review of one change and a check refused because another is running or the automation is off are not checks. */
+        AutomationCheck: {
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description Absent while the check runs and when it was interrupted.
+             */
+            finishedAt?: string;
+            trigger: components["schemas"]["AutomationCheckTrigger"];
+            result: components["schemas"]["AutomationCheckResult"];
+            /** @description One short sentence for a person; for a failed check, the reason, without credentials. */
+            message: string;
+            /** @description How many runs it started. A failed check may have started some first. */
+            startedRuns: number;
+        };
+        /**
+         * @description interval: Gas City started it on the automation's interval; run_now: an operator started it.
+         * @enum {string}
+         */
+        AutomationCheckTrigger: "interval" | "run_now";
+        /**
+         * @description running: in progress; started: it started runs; nothing: there was nothing to start; limited: the parallel review limit was reached; paused: the automation paused itself after failures; failed: the check failed; interrupted: it was stopped before it finished, such as at its timeout.
+         * @enum {string}
+         */
+        AutomationCheckResult: "running" | "started" | "nothing" | "limited" | "paused" | "failed" | "interrupted";
         AutomationRun: {
             /** @description Run id (bead id); the run opens at /runs/ID. */
             id: string;
@@ -2518,6 +2546,8 @@ export interface components {
             lastOutcome?: components["schemas"]["AutomationOutcome"];
             /** @description The run (bead id) of that most recent run. */
             lastRunId?: string;
+            /** @description The automation's last check, scheduled or Run now. Absent when none is recorded for the repository it watches. */
+            lastCheck?: components["schemas"]["AutomationCheck"];
         };
         Order: {
             name: string;
@@ -3881,7 +3911,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Automation status from the city's order files, with each automation's last run read from the rig's beads. */
+            /** @description Automation status from the city's order files, with each automation's last check and its last run read from the rig's beads. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4074,7 +4104,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Automation status from the city's validated QA order files, with each automation's last run read from the rig's beads. */
+            /** @description Automation status from the city's validated QA order files, with each automation's last check and its last run read from the rig's beads. */
             200: {
                 headers: {
                     [name: string]: unknown;

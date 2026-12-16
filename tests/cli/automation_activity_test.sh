@@ -20,7 +20,7 @@ if [[ "${1:-}" == */api/v1/context ]]; then printf '{"cityPath":"%s"}' "$BULLETF
 printf '%s' "${1:-}" > "$BF_TEST_DIR/url"
 case "${1:-}" in
   */api/v1/review-orders)
-    printf '%s' '{"orders":[{"name":"review-widgets","enabled":true,"forge":"github","host":"github.com","repository":"example/widgets","lastActivityAt":"2026-12-01T10:30:00Z","lastOutcome":"failed","lastRunId":"rv-1"},{"name":"review-quiet","enabled":false,"forge":"github","repository":"example/quiet","pauseReason":"3 consecutive review failures"}]}' > "$output" ;;
+    printf '%s' '{"orders":[{"name":"review-widgets","enabled":true,"forge":"github","host":"github.com","repository":"example/widgets","lastActivityAt":"2026-12-01T10:30:00Z","lastOutcome":"failed","lastRunId":"rv-1","lastCheck":{"startedAt":"2026-12-01T11:00:00.000Z","finishedAt":"2026-12-01T11:00:02.000Z","trigger":"run_now","result":"nothing","message":"No eligible changes to review.","startedRuns":0}},{"name":"review-quiet","enabled":false,"forge":"github","repository":"example/quiet","pauseReason":"3 consecutive review failures"}]}' > "$output" ;;
   */api/v1/qa-orders)
     printf '%s' '{"orders":[],"activityUnavailable":"Last activity could not be read from the rig'"'"'s beads."}' > "$output" ;;
   */api/v1/qa-orders/qa-widgets/runs*)
@@ -43,6 +43,8 @@ t_eq 'review automations endpoint' "$api/review-orders" "$(cat "$T_SCRATCH/url")
 t_contains 'last activity column' 'LAST ACTIVITY' "$T_OUT"
 t_contains 'last run shown' "$(printf 'review-widgets\tenabled\tgithub.com/example/widgets\t2026-12-01T10:30:00Z\tfailed\trv-1')" "$T_OUT"
 t_contains 'paused and never active' "$(printf 'review-quiet\tpaused\texample/quiet\tnever')" "$T_OUT"
+t_contains 'last check shown' "$(printf 'rv-1\t2026-12-01T11:00:02.000Z\tRun now\tnothing\tNo eligible changes to review.')" "$T_OUT"
+t_contains 'no recorded check' "$(printf 'never\t\t\tnone recorded')" "$T_OUT"
 t_status 'order list --activity --json' 0 "$bf" order list --activity --json
 t_eq 'JSON passes through' rv-1 "$(jq -r '.orders[0].lastRunId' <<< "$T_OUT")"
 t_status 'activity takes no other list flags' 2 "$bf" order list --activity --paused-only

@@ -3,7 +3,7 @@
 # an automation is; its runs are in the rig's beads, which the service reads.
 # Sourced by the order and qa-order verbs after lib/cli.sh and lib/control-api.sh.
 
-# bf_order_list_activity review|qa — every automation of the kind with its last run.
+# bf_order_list_activity review|qa — every automation of the kind with its last run and its last check.
 bf_order_list_activity() {
   local path=/api/v1/review-orders result
   [ "$1" = qa ] && path=/api/v1/qa-orders
@@ -11,10 +11,11 @@ bf_order_list_activity() {
   if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; return 0; fi
   printf '%s\n' "$result" | jq -r '
     if (.orders | length) == 0 then "No automations." else
-    (["NAME","ENABLED","REPOSITORY","LAST ACTIVITY","OUTCOME","RUN"],
+    (["NAME","ENABLED","REPOSITORY","LAST ACTIVITY","OUTCOME","RUN","LAST CHECK","BY","RESULT","MESSAGE"],
      (.orders[] | [.name, (if .enabled then "enabled" elif .pauseReason then "paused" else "disabled" end),
        ([.host, .repository] | map(select(. != null and . != "")) | join("/")),
-       (.lastActivityAt // "never"), (.lastOutcome // ""), (.lastRunId // "")])) | @tsv end,
+       (.lastActivityAt // "never"), (.lastOutcome // ""), (.lastRunId // ""),
+       (.lastCheck | (.finishedAt // .startedAt // "none recorded"), (if .trigger == "run_now" then "Run now" else .trigger // "" end), (.result // ""), (.message // ""))])) | @tsv end,
     (if (.activityUnavailable // "") != "" then "Last activity unavailable: \(.activityUnavailable)" else empty end),
     (.halted // empty | "Not running: \(.message) Enabled automations run again after: \(.resume)")'
 }

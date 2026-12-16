@@ -509,6 +509,44 @@ writes and the resulting review summary (`bf.verdict`, `bf.findings_count`
 and `bf.posted`).
 
 
+## The last check
+
+A sweep that finds nothing starts no run, so beads hold no trace of it. Each
+sweep of either kind therefore records its own last result: when it started
+and finished, whether gc ran it on the interval or a person ran it (Run now),
+how many runs it started, and one short message. Automations shows it under
+**Last activity** ("Checked 4m ago: nothing to start") and in full on the
+rule's page; `bulletfarm order list|show`, `bulletfarm qa-order list|show`,
+`GET /api/v1/review-orders`, `GET /api/v1/qa-orders` and the MCP list tools
+carry the same record (`lastCheck` in JSON).
+
+| `result` | Meaning |
+|---|---|
+| `started` | It started `startedRuns` runs. |
+| `nothing` | It looked and there was nothing to start. |
+| `limited` | `max_parallel_reviews` reviews are already running. |
+| `paused` | The order paused itself after failed reviews. |
+| `failed` | `message` is the reason, with credentials hidden. Runs may have started first. |
+| `running` | It is in progress. |
+| `interrupted` | It was stopped before it finished, for example at the order's `timeout`. `startedRuns` is then 0: runs it had started are in the run list. |
+
+The record is one file per order, `<city>/.gc/bulletfarm/sweeps/NAME.json`,
+replaced by every sweep through a rename, so it does not grow. It is derived
+data: an unreadable or missing file shows as no recorded check, and the next
+sweep writes it again. A sweep holds `NAME.lock` beside it until it exits;
+an unfinished record whose lock is free belongs to a sweep that was killed. A
+sweep that steps aside for a running one, a disabled order, a dry run
+(`qa-order verify`, `review --dry-run`) and a review of one change record
+nothing. An edit that changes the forge, host or repository leaves the old
+record unused. Removing an order removes its record, and the next
+`order create` or `remove` drops those of files deleted or renamed by hand.
+
+gc's own order history cannot say this. In gc 1.5.1 `gc order history` returns
+only when an exec order was started; its tracking bead adds `exec` or
+`exec-failed`, and the reason of a failure is only in gc's event log. None
+of them says whether a sweep that succeeded started anything, and a Run now
+from the panel, CLI or MCP runs the sweep directly, so gc never sees it.
+
 ## Review failures and resuming an order
 
 A failed review is eligible again on the next sweep. The sweep counts a

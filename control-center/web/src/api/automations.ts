@@ -12,6 +12,7 @@ export type ReviewSettings = components["schemas"]["ReviewOrderSettings"];
 export type QaSettings = components["schemas"]["QaOrderSettings"];
 export type AutomationKind = "review" | "qa";
 export type AutomationOutcome = components["schemas"]["AutomationOutcome"];
+export type AutomationCheck = components["schemas"]["AutomationCheck"];
 export type AutomationRun = components["schemas"]["AutomationRun"];
 export type SweepResult = components["schemas"]["OrderSweepResult"];
 export type ReviewPreview = components["schemas"]["ReviewDispatchResult"];

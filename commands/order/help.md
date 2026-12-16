@@ -2,6 +2,7 @@ Manage Code Review review orders in a city.
 
     bulletfarm order list [--paused-only] [--json]
     bulletfarm order list --activity [--json]
+    bulletfarm order show NAME [--json]
     bulletfarm order scheduled [--json]
     bulletfarm order create NAME --forge github|gitlab --repository OWNER/PROJECT
     bulletfarm order create NAME --file PATH
@@ -25,3 +26,9 @@ Create, edit and enable name the order's rig: none given means the city's only
 rig; a city with several rigs needs one, and a rig that is not bound is
 refused with exit 2. `list --json` adds `problem` to an order that cannot run
 as saved (see docs/orders.md, "The order's rig").
+
+List and show end with the order's last check, scheduled or run by hand with
+review-sweep: when it ran and what came of it (runs started, nothing to start,
+at its limit, paused itself, failed with the reason, running now, or stopped
+before it finished). `--json` has it as `lastCheck`, absent when none is
+recorded. See docs/orders.md, "The last check".
