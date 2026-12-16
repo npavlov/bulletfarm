@@ -51,10 +51,23 @@ if [ "$1" = bulletfarm ]; then
 fi
 if [ "$1" = version ]; then printf 'gc version 1.5.1\n'; exit 0; fi
 [ "$1" = bd ] && [ "$2" = show ] || exit 1
-printf '[{"id":"example","issue_type":"convoy","status":"%s"}]\n' "$(cat "$BULLETFARM_CITY_DIR/convoy-state")"
+printf '[{"id":"example","issue_type":"convoy","status":"%s","metadata":%s}]\n' "$(cat "$BULLETFARM_CITY_DIR/convoy-state")" \
+  "$(cat "$BULLETFARM_CITY_DIR/convoy-meta" 2>/dev/null || echo '{}')"
 FAKE
 chmod +x "$GC_BIN"
 printf open > "$BULLETFARM_CITY_DIR/convoy-state"
+# The forge's answer for the run's change: forge-state, or no answer at all.
+mkdir -p "$T_SCRATCH/bin"
+cat > "$T_SCRATCH/bin/gh" <<'FAKE'
+#!/bin/bash
+[ -f "$BULLETFARM_CITY_DIR/forge-state" ] || exit 1
+state="$(cat "$BULLETFARM_CITY_DIR/forge-state")"; merged=null
+[ "$state" != merged ] || { state=closed; merged='"2026-11-30T11:00:00Z"'; }
+printf 'HTTP/2.0 200 OK\nContent-Type: application/json\n\n'
+printf '{"number":7,"title":"Example","state":"%s","merged_at":%s,"draft":true,"head":{"ref":"bulletfarm/run-example","sha":"1"},"base":{"ref":"main"},"html_url":"https://github.com/example-org/widgets/pull/7"}\n' "$state" "$merged"
+FAKE
+chmod +x "$T_SCRATCH/bin/gh"
+export PATH="$T_SCRATCH/bin:$PATH" BF_FORGE_RETRIES=0 BF_FORGE_SLEEP=true
 trap 't_stop_control_center; t_cleanup' EXIT
 t_start_control_center "$BULLETFARM_CITY_DIR" demo || exit 1
 
@@ -94,6 +107,31 @@ url="$(jq -r .url <<< "$T_OUT")"
 printf closed > "$BULLETFARM_CITY_DIR/convoy-state"
 t_status "a closed convoy stops its build" 0 wait_stopped
 t_status "a closed convoy releases port" 7 curl -fsS --max-time 2 "$url"
+t_status "a closed run with no published change starts no build" 1 action start
+# A finished feature: its change waits for review, its worktree is there.
+published='{"bf.flow":"direct","bf.phase":"draft","bf.rig":"demo","bf.target":"main","bf.forge":"github","bf.forge_host":"github.com","bf.forge_repo":"example-org/widgets","bf.pr_number":"7","bf.pr_url":"https://github.com/example-org/widgets/pull/7","bf.published_head":"1111111111111111111111111111111111111111"'
+printf '%s}' "$published" > "$BULLETFARM_CITY_DIR/convoy-meta"
+printf open > "$BULLETFARM_CITY_DIR/forge-state"
+t_status "a finished feature starts its local build" 0 action start
+url="$(jq -r .url <<< "$T_OUT")"
+sleep 7
+t_eq "and keeps it running" running "$(action status | jq -r .state)"
+t_status "its build answers" 0 curl -fsS "$url"
+printf '%s,"bf.abort_requested":"true"}' "$published" > "$BULLETFARM_CITY_DIR/convoy-meta"
+t_status "an aborted run stops its build" 0 wait_stopped
+t_status "and starts none" 1 action start
+t_contains "saying why" "the run was aborted" "$T_OUT"
+printf '%s}' "$published" > "$BULLETFARM_CITY_DIR/convoy-meta"
+printf merged > "$BULLETFARM_CITY_DIR/forge-state"
+t_status "a merged feature has no local build" 1 action start
+t_contains "says where to run it" "its change is merged; run the project from main instead" "$T_OUT"
+rm -f "$BULLETFARM_CITY_DIR/forge-state"
+t_status "an unreadable forge does not stop a local build" 0 action start
+t_status "stop it" 0 action stop
+git -C "$BULLETFARM_RIG_DIR" worktree move "$BULLETFARM_WORKTREE_BASE/example/run" "$T_SCRATCH/moved"
+t_status "no build without a worktree" 1 action start
+t_contains "says it was removed" "the run's worktree was removed" "$T_OUT"
+git -C "$BULLETFARM_RIG_DIR" worktree move "$T_SCRATCH/moved" "$BULLETFARM_WORKTREE_BASE/example/run"
 printf '\n# changed\n' >> "$BULLETFARM_WORKTREE_BASE/example/run/.bulletfarm/profile.toml"
 t_status "changed profile requires confirmation" 1 action start
 t_stop_control_center
