@@ -15,11 +15,7 @@ If the step has `bf.action=clarify`, follow the clarify step below and write
 no code. On the implementation step, read `questions.md` in the spec folder
 first when it exists; its answers are binding.
 
-If the step has `bf.action=resolve_merge`, follow its merge-resolution
-assignment instead of the regular role handoff below. Resolve the active
-merge in the named worktree, preserve both sides' intended behavior and
-leave verification to the attached merge gate. If a product decision is
-required, report the conflicting paths on the step for a person.
+{{ template "bulletfarm-resolve-merge" . }}
 
 Use the worktree, run branch, spec folder, project profile and receipt path
 supplied by the assignment. Read every spec input, including images or the

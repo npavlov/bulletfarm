@@ -161,6 +161,10 @@ begin
   bytes = File.read(path)
   plan = read_plan(bytes)
   validate(plan, policy)
+  if mode == 'accepted'
+    puts JSON.generate(plan)
+    exit 0
+  end
   ownership = owned_files(plan['units'], root, JSON.parse(STDIN.read))
   result = case mode
            when 'json' then plan

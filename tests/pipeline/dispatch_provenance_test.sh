@@ -110,7 +110,8 @@ for flow in full direct; do
 done
 
 run="$(cat "$s/runs-full-folder")"; tree="$BULLETFARM_WORKTREE_BASE/$run/run"
-t_status 'intentional update integrates B' 0 /bin/bash -c '. "$1/worktree.sh"; bf_worktree_update "$2" fixture "$3" "$4" "$5" main "$6" full' update "$T_ROOT/lib" "$city" "$rig" "$BULLETFARM_WORKTREE_BASE" "$run" "$run"
+git -C "$rig" fetch -q origin main || exit 1
+t_status 'intentional update integrates B' 0 /bin/bash -c '. "$1/worktree.sh"; bf_worktree_update "$2" "$3" "$4" "$5" "$6"' update "$T_ROOT/lib" "$rig" "$BULLETFARM_WORKTREE_BASE" "$run" "$(git -C "$tree" rev-parse HEAD)" "$b"
 t_status 'updated branch contains B' 0 git -C "$tree" merge-base --is-ancestor "$b" HEAD
 t_status 'updated branch retains A' 0 git -C "$tree" merge-base --is-ancestor "$a" HEAD
 t_eq 'intentional update preserves original start' "$a" "$(field "$run" '.metadata["bf.start_commit"]')"

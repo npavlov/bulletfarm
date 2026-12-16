@@ -1,0 +1,4 @@
+description = "Merge the target branch into a finished run and publish it to the same draft"
+
+[bulletfarm]
+json = true

@@ -18,11 +18,7 @@ Read the source run’s `bf.rework_note` when present and address that operator 
 
 {{ template "bulletfarm-gate-retry" . }}
 
-If the step has `bf.action=resolve_merge`, follow its merge-resolution
-assignment instead of the regular role handoff below. Resolve the active
-merge in the named worktree, preserve both sides' intended behavior and
-leave verification to the attached merge gate. If a product decision is
-required, report the conflicting paths on the step for a person.
+{{ template "bulletfarm-resolve-merge" . }}
 
 Read the spec and its linked source if present, the final `design.md`, the
 scoped rules bundle and the project profile. Match each planned unit to its
