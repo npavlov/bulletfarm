@@ -4,6 +4,11 @@
 #   tests/run.sh              all tests
 #   tests/run.sh lib          one area
 #   tests/run.sh tests/lib/tiers_test.sh   one file
+#   tests/run.sh -j 4 ...     four files at a time (or BF_TEST_JOBS=4)
+#
+# With -j a file's output appears when it ends, and the pipeline tests start
+# first: they take minutes each, and every live one runs a city with its own
+# stores, so leave the machine memory for as many as you ask for.
 #
 # Each test runs under macOS system bash (/bin/bash, 3.2) when it exists, so a
 # bash 4+ construct fails here rather than on an operator's machine. Override
@@ -19,6 +24,10 @@ elif [ -x /bin/bash ]; then
 else
   TEST_BASH=bash
 fi
+
+jobs="${BF_TEST_JOBS:-1}"
+if [ "${1:-}" = -j ]; then jobs="${2:-}"; shift; [ $# -eq 0 ] || shift; fi
+case "$jobs" in ''|*[!0-9]*|0*) printf 'run.sh: -j needs a number of files to run at a time\n' >&2; exit 2 ;; esac
 
 files=""
 if [ $# -eq 0 ]; then
@@ -52,6 +61,39 @@ repo_state() {
 }
 
 pass=0 fail=0 failed=""
+
+# Several at a time: each file's output and result go to a directory of their
+# own. What changed the repository cannot be told apart here, so the whole run
+# is compared and -j 1 finds the file.
+if [ "$jobs" -gt 1 ]; then
+  out="$(mktemp -d "${TMPDIR:-/tmp}/bf-tests.XXXXXX")" || exit 1
+  trap 'rm -rf "$out"' EXIT
+  before="$(repo_state)"
+  # shellcheck disable=SC2016 # expanded by the shell xargs starts
+  { printf '%s\n' "$files" | grep '/pipeline/'; printf '%s\n' "$files" | grep -v '/pipeline/'; } | sed '/^$/d' | tr '\n' '\0' |
+    xargs -0 -P "$jobs" -n 1 /bin/sh -c '
+      out="$1" root="$2" bash="$3" rel="${4#"$2"/}"
+      log="$out/$(printf %s "$rel" | tr / _)"
+      if "$bash" "$4" > "$log" 2>&1 < /dev/null; then result=pass; else result=fail; fi
+      printf "%s\n" "$rel" > "$log.$result"
+      { printf "%s\n" "$rel"; cat "$log"; } > "$log.shown"; cat "$log.shown"
+    ' run-one "$out" "$ROOT" "$TEST_BASH"
+  pass="$(find "$out" -name '*.pass' | wc -l | tr -d ' ')"
+  failed="$(find "$out" -name '*.fail' -exec cat {} + | sort | sed 's/^/ /' | tr -d '\n')"
+  fail="$(find "$out" -name '*.fail' | wc -l | tr -d ' ')"
+  # A file without a result never ran to its end.
+  asked="$(printf '%s\n' "$files" | sed '/^$/d' | wc -l | tr -d ' ')"
+  if [ $((pass + fail)) -ne "$asked" ]; then
+    printf '  not ok: %s of %s test files left no result\n' "$((asked - pass - fail))" "$asked"
+    fail=$((asked - pass))
+  fi
+  if [ "$(repo_state)" != "$before" ]; then
+    printf '  not ok: a test changed the repository (git -C %s status); run again with -j 1 to see which one\n' "$ROOT"
+    fail=$((fail + 1)) failed="$failed (repository changed)"
+  fi
+  files=""
+fi
+
 for f in $files; do
   [ -n "$f" ] || continue
   rel="${f#"$ROOT"/}"

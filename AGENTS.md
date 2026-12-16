@@ -409,6 +409,7 @@ Shell targets bash 3.2 (macOS `/bin/bash`): no `declare -A`, `mapfile`,
 ```bash
 tests/run.sh                         # every contract test, under /bin/bash
 tests/run.sh lib                     # one area
+tests/run.sh -j 4                    # four files at a time
 city/create.sh --allow-temporary --city /tmp/c --rig-name demo --rig-path ~/src/demo [--harness codex]
 city/create.sh --render-only ...     # config files only, no stores
 gc config show --validate --city /tmp/c

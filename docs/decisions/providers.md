@@ -229,7 +229,7 @@ args_append = ["--setting-sources", "project", "--strict-mcp-config"]
 A role's tool is an option, like its effort. `browser = "playwright"` in
 `agents/manual-qa/agent.toml` renders `--mcp-config` with a pinned server.
 
-Measured with Claude Code 2.1.340, Sonnet, an empty directory, one operator's
+Measured with Claude Code 2.1.348, Sonnet, an empty directory, one operator's
 setup: 38.9k tokens of context before the first answer without the flags, 19.5k
 with them; 215 MCP tools without, none with. `tests/pipeline/agent_launch_test.sh`
 checks what gc really launches.
