@@ -96,12 +96,12 @@ it("says to restart with -listen city when a startup option sets the address", a
   expect(within(dialog).queryByText(/Allow LAN access and restart/)).toBeNull();
 });
 
-it("makes a pairing code when the panel listens on the LAN", async () => {
+it.each(["0.0.0.0:7788", "0.0.0.0:9000", "192.0.2.20:7788"])("makes a pairing code when the panel listens on the LAN at %s", async (listen) => {
   const invite = { code: "ABCD-EFGH", link: "http://192.0.2.20:7788/pair#ABCD-EFGH", expiresAt: new Date(Date.now() + 300_000).toISOString(),
     modules: [[true, false], [false, true]] };
   const request = vi.fn(async (url: string) => {
     if (url === "/api/v1/devices") return Response.json({ devices: [] });
-    if (url === "/api/v1/network") return Response.json({ ...local, currentListen: "0.0.0.0:7788", nextListen: "0.0.0.0:7788" });
+    if (url === "/api/v1/network") return Response.json({ ...local, currentListen: listen, nextListen: listen });
     if (url === "/api/v1/pairings") return Response.json(invite);
     return Response.json({});
   });

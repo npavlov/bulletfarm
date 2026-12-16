@@ -1,13 +1,13 @@
 import { useState } from "react";
 import type { components } from "../api/schema";
 import { json, problem, requestJSON } from "../api/client";
+import { listensLocally } from "../api/localOrigin";
 import { useResource } from "../api/resource";
 import { Banner, Button, ConfirmDialog, KeyValue, Panel, Skeleton, Stack, Switch, Text, useToast } from "../design-system";
 import { useReportFreshness } from "./pageFreshness";
 
 type Settings = components["schemas"]["NetworkSettings"];
 export const networkUrl = "/api/v1/network";
-export const lanListen = "0.0.0.0:7788";
 
 /**
  * Settings › Access: where the control center listens now and at its next
@@ -50,7 +50,7 @@ export function NetworkSettings() {
           {settings.startupOverride
             ? <Text variant="muted">A startup option sets the address. Start with -listen city to use the setting saved here.</Text>
             : <Stack gap={2}>
-              <Switch label="Allow LAN access" checked={settings.nextListen === lanListen} disabled={saving}
+              <Switch label="Allow LAN access" checked={!listensLocally(settings.nextListen)} disabled={saving}
                 stateWords={{ on: "on at next start", off: "off" }} onChange={setConfirm} />
               <Text variant="small">LAN access listens on every IPv4 interface after a restart. Other devices still need pairing.</Text>
             </Stack>}
