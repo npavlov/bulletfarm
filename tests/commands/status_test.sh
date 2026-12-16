@@ -35,7 +35,7 @@ t_contains 'legacy run without next action' $'demo-old\tLegacy run\tOpen\tGas Ci
 t_contains 'blocked unit' $'demo-blk\tFeature\tBlocked\tYou: resolve the block' "$T_OUT"
 t_contains 'clarifying questions' $'demo-ask\tFeature\tAwaiting answers\tYou: answer questions' "$T_OUT"
 t_contains 'design approval' $'demo-apr\tFeature\tAwaiting approval\tYou: approve design' "$T_OUT"
-t_contains 'queued' $'demo-que\tFeature\tQueued\tGas City: queued' "$T_OUT"
+t_contains 'queued' $'demo-que\tFeature\tQueued\tGas City' "$T_OUT"
 t_contains 'blocked AI Manual QA' $'demo-qab\tAI Manual QA\tBlocked' "$T_OUT"
 t_contains 'review in progress' $'demo-rvw\tCode Review\tReviewing\tReviewers' "$T_OUT"
 t_not_contains 'a passed review is not active' 'demo-rvp' "$T_OUT"

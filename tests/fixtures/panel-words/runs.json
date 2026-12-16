@@ -1,0 +1,465 @@
+[
+ {
+  "name": "a design no session holds",
+  "run": {
+   "id": "a",
+   "title": "a",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "Gas City to start the next step; no agent session holds one",
+    "advanceBy": "Gas City",
+    "state": "active",
+    "currentStep": "Planning"
+   },
+   "phase": "planning"
+  },
+  "state": "Planning",
+  "waitingFor": "Gas City"
+ },
+ {
+  "name": "a design the Architect holds",
+  "run": {
+   "id": "b",
+   "title": "b",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "The active assignment's receipt and verification",
+    "advanceBy": "demo--solo-1; Gas City confirms the transition",
+    "holder": "demo--solo-1",
+    "state": "active",
+    "currentStep": "Plan"
+   },
+   "phase": "planning"
+  },
+  "state": "Planning",
+  "waitingFor": "Architect"
+ },
+ {
+  "name": "an implementation no session holds",
+  "run": {
+   "id": "c",
+   "title": "c",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 1,
+    "total": 3
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "Gas City to start the next step; no agent session holds one",
+    "advanceBy": "Gas City",
+    "state": "active",
+    "currentStep": "Implementing"
+   },
+   "phase": "implementing"
+  },
+  "state": "Implementing",
+  "waitingFor": "Gas City"
+ },
+ {
+  "name": "hands at work",
+  "run": {
+   "id": "d",
+   "title": "d",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 1,
+    "total": 3
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "The active assignment's receipt and verification",
+    "advanceBy": "demo--solo-1; Gas City confirms the transition",
+    "holder": "demo--solo-1",
+    "state": "active",
+    "currentStep": "Implement"
+   },
+   "phase": "implementing"
+  },
+  "state": "Implementing",
+  "waitingFor": "Hands"
+ },
+ {
+  "name": "Solo at work",
+  "run": {
+   "id": "e",
+   "title": "e",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "direct",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "The active assignment's receipt and verification",
+    "advanceBy": "demo--solo-1; Gas City confirms the transition",
+    "holder": "demo--solo-1",
+    "state": "active",
+    "currentStep": "Solo"
+   },
+   "phase": "implementing"
+  },
+  "state": "Implementing",
+  "waitingFor": "Solo"
+ },
+ {
+  "name": "a direct run still clarifying",
+  "run": {
+   "id": "f",
+   "title": "f",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "direct",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "Gas City to start the next step; no agent session holds one",
+    "advanceBy": "Gas City",
+    "state": "active",
+    "currentStep": "Implementing"
+   },
+   "phase": "implementing",
+   "stages": [
+    {
+     "id": "questions",
+     "label": "Questions",
+     "state": "current"
+    }
+   ]
+  },
+  "state": "Clarifying",
+  "waitingFor": "Solo: clarifying questions"
+ },
+ {
+  "name": "a full run still clarifying",
+  "run": {
+   "id": "g",
+   "title": "g",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "Gas City to start the next step; no agent session holds one",
+    "advanceBy": "Gas City",
+    "state": "active",
+    "currentStep": "Planning"
+   },
+   "phase": "planning",
+   "stages": [
+    {
+     "id": "questions",
+     "label": "Questions",
+     "state": "current"
+    }
+   ]
+  },
+  "state": "Clarifying",
+  "waitingFor": "Architect: clarifying questions"
+ },
+ {
+  "name": "unit dependencies",
+  "run": {
+   "id": "h",
+   "title": "h",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "waiting",
+    "currentStep": "Unit dependencies",
+    "waitingFor": "view waits for io",
+    "advanceBy": "Gas City advances each unit after its recorded dependencies settle"
+   },
+   "phase": "implementing"
+  },
+  "state": "Implementing",
+  "waitingFor": "Gas City advances each unit after its recorded dependencies settle"
+ },
+ {
+  "name": "a suspended rig",
+  "run": {
+   "id": "i",
+   "title": "i",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "waiting",
+    "currentStep": "Planning",
+    "waitingFor": "The city or rig is halted",
+    "advanceBy": "Operator: resume it",
+    "halted": {
+     "haltedBy": "rig_suspended",
+     "message": "Halted.",
+     "resume": "gc start"
+    }
+   },
+   "phase": "planning"
+  },
+  "state": "Rig suspended",
+  "waitingFor": "You: resume the rig"
+ },
+ {
+  "name": "a stopped city",
+  "run": {
+   "id": "j",
+   "title": "j",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "waiting",
+    "currentStep": "Planning",
+    "waitingFor": "The city or rig is halted",
+    "advanceBy": "Operator: resume it",
+    "halted": {
+     "haltedBy": "city_stopped",
+     "message": "Halted.",
+     "resume": "gc start"
+    }
+   },
+   "phase": "planning"
+  },
+  "state": "City stopped",
+  "waitingFor": "You: start the city"
+ },
+ {
+  "name": "a suspended city",
+  "run": {
+   "id": "k",
+   "title": "k",
+   "status": "open",
+   "kind": "review",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "waiting",
+    "currentStep": "Planning",
+    "waitingFor": "The city or rig is halted",
+    "advanceBy": "Operator: resume it",
+    "halted": {
+     "haltedBy": "city_suspended",
+     "message": "Halted.",
+     "resume": "gc start"
+    }
+   }
+  },
+  "state": "City suspended",
+  "waitingFor": "You: resume the city"
+ },
+ {
+  "name": "waiting for answers",
+  "run": {
+   "id": "l",
+   "title": "l",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "waiting",
+    "currentStep": "Clarifying questions",
+    "waitingFor": "Operator answers",
+    "advanceBy": "Operator"
+   },
+   "phase": "awaiting_answers"
+  },
+  "state": "Awaiting answers",
+  "waitingFor": "You: answer questions"
+ },
+ {
+  "name": "waiting for approval",
+  "run": {
+   "id": "m",
+   "title": "m",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "waiting",
+    "currentStep": "Design approval",
+    "waitingFor": "Operator approval",
+    "advanceBy": "Operator"
+   },
+   "phase": "awaiting_approval"
+  },
+  "state": "Awaiting approval",
+  "waitingFor": "You: approve design"
+ },
+ {
+  "name": "recorded but not started",
+  "run": {
+   "id": "n",
+   "title": "n",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "waiting",
+    "currentStep": "Preparing",
+    "waitingFor": "Dispatch",
+    "advanceBy": "Dispatch",
+    "resume": {
+     "resumeStep": "start",
+     "spendsTokens": true,
+     "summary": "Resume."
+    }
+   },
+   "phase": "preparing"
+  },
+  "state": "Preparing",
+  "waitingFor": "Dispatch; if it stopped, you: resume the run or abort it"
+ },
+ {
+  "name": "queued",
+  "run": {
+   "id": "o",
+   "title": "o",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "Gas City to start the next step; no agent session holds one",
+    "advanceBy": "Gas City",
+    "state": "active",
+    "currentStep": "Queuing"
+   },
+   "phase": "queuing"
+  },
+  "state": "Queued",
+  "waitingFor": "Gas City"
+ },
+ {
+  "name": "a review in progress",
+  "run": {
+   "id": "p",
+   "title": "p",
+   "status": "open",
+   "kind": "review",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "active",
+    "currentStep": "Code Review workflow",
+    "waitingFor": "Triage",
+    "advanceBy": "Gas City, assigned reviewers, and the publication gate"
+   }
+  },
+  "state": "Reviewing",
+  "waitingFor": "Reviewers"
+ },
+ {
+  "name": "a QA run at work",
+  "run": {
+   "id": "q",
+   "title": "q",
+   "status": "open",
+   "kind": "qa",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "active",
+    "currentStep": "Manual QA Running",
+    "waitingFor": "The agent's report",
+    "advanceBy": "Agent"
+   }
+  },
+  "state": "Testing",
+  "waitingFor": "QA agent"
+ },
+ {
+  "name": "an aborted run",
+  "run": {
+   "id": "r",
+   "title": "r",
+   "status": "closed",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "blocked",
+    "currentStep": "Run aborted",
+    "waitingFor": "Nothing",
+    "advanceBy": "Operator"
+   },
+   "phase": "aborted"
+  },
+  "state": "Aborted",
+  "waitingFor": "Nobody: finished"
+ }
+]
