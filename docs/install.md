@@ -36,7 +36,8 @@ The archive holds the whole pack, the CLI, the control center with its web UI
 and the licenses of what it bundles. The installer copies it to
 `~/.local/libexec/bulletfarm` and links the two commands in `~/.local/bin`;
 the unpacked directory can be deleted afterwards. If `bulletfarm` is not
-found, add `~/.local/bin` to your `PATH`.
+found, add `~/.local/bin` to your `PATH`. Tab completion:
+[Shell completion](cli.md#shell-completion).
 
 **macOS, downloaded with a browser.** The programs are not signed with an
 Apple certificate or notarized, and macOS refuses to run a quarantined one.

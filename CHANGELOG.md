@@ -44,7 +44,8 @@ agents that run on your own machine under [Gas City](https://github.com/gastownh
 ### Requirements
 
 - macOS or Linux, on arm64 or amd64.
-- Gas City (`gc`) 1.5.1 or newer and Beads (`bd`) 1.3.4 or newer, with Dolt.
+- Gas City (`gc`) 1.5.1 or newer and Beads (`bd`) 1.3.4 or newer, with Dolt
+  and an author identity set in it (`dolt config --global`).
 - Git, tmux, jq, Ruby 2.6 or newer and Bash 3.2 or newer.
 - Claude Code, logged in. Runs use your own subscription or API account and
   spend its tokens.

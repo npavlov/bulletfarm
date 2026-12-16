@@ -16,9 +16,9 @@
 # check refuses a checkout with uncommitted or untracked files, a version that
 # differs between pack.toml, the HTTP contract and CHANGELOG.md, a version that
 # was already tagged on another commit, and a failed identity scan of the files
-# and the whole history. publish also refuses an undated changelog entry, a
-# commit that is not origin's main, and a scan without a list of forbidden
-# names (--no-denylist accepts the generic checks alone).
+# and of every commit message and author. publish also refuses an undated
+# changelog entry, a commit that is not origin's main, and a scan without a
+# list of forbidden names (--no-denylist accepts the generic checks alone).
 #
 # build, check, verify and formula never write outside this machine.
 #
@@ -95,7 +95,7 @@ $dirty"
     [ "$tagged" = "v$VERSION" ] || refuse "version mismatch: this commit is tagged $tagged, pack.toml says $VERSION"
   done
 
-  say "identity scan: tracked files and the whole history"
+  say "identity scan: tracked files and every commit message and author"
   out="$(cd "$ROOT" && tools/identity-scan.sh --all-history --redact 2>&1)" || refuse "the identity scan failed:
 $out"
   printf '%s\n' "$out"

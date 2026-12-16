@@ -36,6 +36,7 @@ case "$1" in
 esac
 STUB
 printf '#!/bin/sh\nexit "${BF_TEST_AUTH:-0}"\n' > "$S/bin/claude"
+printf '#!/bin/sh\n[ -z "${BF_TEST_NO_IDENTITY:-}" ] || exit 1\necho Demo\n' > "$S/bin/dolt"
 for cli_name in gh glab; do
   cat > "$S/bin/$cli_name" <<'STUB'
 #!/bin/sh
@@ -58,6 +59,12 @@ wizard() {
 }
 t_status "decline" 1 wizard city "$S/custom base" no
 t_contains "summary before approval" "Run mode:       automatic" "$T_OUT"
+BF_TEST_NO_IDENTITY=1 t_status "Dolt without an author identity" 1 wizard no-identity "$S/custom base" yes
+t_contains "says how to set one" 'dolt config --global --add user.name' "$T_OUT"
+t_eq "and creates nothing, so setup can run again" "no" "$([ -e "$S/no-identity" ] && echo yes || echo no)"
+t_status "create.sh checks it too" 1 env BF_TEST_NO_IDENTITY=1 PATH="$S/bin:$PATH" \
+  "$T_ROOT/city/create.sh" --city "$S/no-identity" --rig-name widget --rig-path "$S/rig"
+t_eq "before it writes anything" "no" "$([ -e "$S/no-identity" ] && echo yes || echo no)"
 t_eq "decline makes no directory" no "$([ -e "$S/city" ] && echo yes || echo no)"
 t_status "worktree base within rig" 2 wizard city "$S/rig/base" yes
 t_eq "invalid input makes no directory" no "$([ -e "$S/city" ] && echo yes || echo no)"

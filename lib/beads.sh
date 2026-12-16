@@ -10,6 +10,7 @@
 #   bf_store_pin    DIR    write the pin into DIR/.beads/config.yaml
 #   bf_store_pinned DIR    true when the pin is present and "on"
 #   bf_rig_tracked_beads DIR   list files under DIR/.beads/ that git tracks
+#   bf_dolt_identity       true when Dolt has the author identity gc requires
 #
 # A rig's store lives in <rig>/.beads, where gc 1.5.1 rewrites config.yaml and
 # metadata.json. That is only acceptable while git does not track them (see
@@ -55,4 +56,13 @@ bf_store_pin() {
 # DIR is not a git work tree.
 bf_rig_tracked_beads() {
   git -C "$1" ls-files -- .beads 2>/dev/null || true
+}
+
+# bf_dolt_identity — gc creates a store only when Dolt's global configuration
+# names an author; it does not take Git's. BF_DOLT_IDENTITY_FIX says how to
+# set one. True also when dolt is missing: that is another check's finding.
+BF_DOLT_IDENTITY_FIX='dolt config --global --add user.name "Your Name" && dolt config --global --add user.email "you@example.com"'
+bf_dolt_identity() {
+  command -v dolt >/dev/null 2>&1 || return 0
+  [ -n "$(dolt config --global --get user.name 2>/dev/null)" ] && [ -n "$(dolt config --global --get user.email 2>/dev/null)" ]
 }

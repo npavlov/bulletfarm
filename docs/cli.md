@@ -45,7 +45,8 @@ in its Terminal tab, served only to the panel on the host over loopback; see
 
 ## Shell completion
 
-Add `source <(bulletfarm completion bash)` to Bash startup. In Zsh run
+Add `eval "$(bulletfarm completion bash)"` to Bash startup (`source <(...)`
+loads nothing in the Bash 3.2 that macOS ships). In Zsh run
 `autoload -Uz compinit && compinit` before `source <(bulletfarm completion zsh)`.
 Both complete installed verbs, subcommands, flags, enum values and paths.
 

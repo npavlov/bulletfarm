@@ -73,13 +73,13 @@ The first two install into `~/.local`; add `~/.local/bin` to your `PATH`. The [i
 
 You need the [requirements](#requirements) below and a repository on GitHub or GitLab with a spec folder such as `specs/my-feature/`, holding requirements and acceptance criteria, committed and pushed to its default branch.
 
-**1. Check the machine.** Every line should say `ok`.
+**1. Check the machine.** Every line should say `ok`; a `FAIL` line says what to run. On a new machine that usually includes Dolt's author identity, which Gas City needs to create its stores.
 
 ```bash
 bulletfarm doctor
 ```
 
-**2. Create a city for your repository.** A city is a directory outside the repository that holds Bullet Farm's settings and live state. `init` asks for what it cannot read from the repository, shows a summary and waits for your yes. `gc start` then starts the agents' supervisor.
+**2. Create a city for your repository.** A city is a directory outside the repository that holds Bullet Farm's settings and live state. `init` asks about each setting and offers what it read from the repository, then shows a summary and waits for your yes. `gc start` then starts the agents' supervisor.
 
 ```bash
 export CITY="$HOME/.local/share/bulletfarm/cities/main" RIG="/absolute/path/to/repository"
@@ -155,7 +155,7 @@ For a persistent city use `bulletfarm init`, as in the quickstart. Setup makes n
 
 ### Requirements
 
-- **Host:** macOS or Linux with Gas City (`gc`) 1.5.1 or later, Beads (`bd`) 1.3.4 or later, Dolt, tmux, Git, jq, Ruby 2.6 or later and Bash 3.2 or later. `brew install gastownhall/gascity/gascity` brings `gc`, `bd`, Dolt, tmux and jq.
+- **Host:** macOS or Linux with Gas City (`gc`) 1.5.1 or later, Beads (`bd`) 1.3.4 or later, Dolt, tmux, Git, jq, Ruby 2.6 or later and Bash 3.2 or later. `brew install gastownhall/gascity/gascity` brings `gc`, `bd`, Dolt, tmux and jq. Dolt needs an author identity of its own: `dolt config --global --add user.name "Your Name"`, and the same for `user.email`.
 - **Forge:** an authenticated `gh` or `glab`. Gates run without your shell's environment, so they need a login stored in a file or a token in the city; see [push credentials](docs/forge.md#push-credentials).
 - **Agent harness:** Claude Code, authenticated. Runs spend your own subscription's or API account's tokens. Codex uses the same tier and provider seams and can be selected during city creation; it is not verified end to end yet.
 - **Trust:** agents run as your user with the harness's permission prompts switched off, so they can work unattended. Use Bullet Farm on repositories and specs you trust.
