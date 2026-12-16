@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("names the run, aborts only on confirmation and reports retained worktrees in a toast", async () => {
   const user = userEvent.setup();
-  const fetch = vi.fn(async () => Response.json({ runId: "demo-1", track: "pipeline", stoppedSessions: [], retainedWorktrees: ["/trees/unit-a"] }));
+  const fetch = vi.fn(async () => Response.json({ runId: "demo-1", track: "pipeline", stoppedSessions: [], retainedWorktrees: ["/trees/unit-a"], keptBranches: ["bulletfarm/unit-demo-1/api"] }));
   vi.stubGlobal("fetch", fetch);
   const onAborted = vi.fn();
   const onClose = vi.fn();
@@ -22,7 +22,7 @@ it("names the run, aborts only on confirmation and reports retained worktrees in
   expect(fetch).toHaveBeenCalledWith("/api/v1/runs/demo-1/abort", { method: "POST" });
   expect(onAborted).toHaveBeenCalledOnce();
   expect(onClose).toHaveBeenCalledOnce();
-  expect(await screen.findByText(/Aborted Export records\. Retained worktrees: \/trees\/unit-a/)).toBeVisible();
+  expect(await screen.findByText(/Aborted Export records\. Retained worktrees: \/trees\/unit-a\. Kept branches .* not on origin: bulletfarm\/unit-demo-1\/api\./)).toBeVisible();
 });
 
 it("keeps the dialog open with the server's reason when the abort fails", async () => {

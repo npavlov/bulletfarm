@@ -135,8 +135,10 @@ class RunAbort < DesignFlow
     raise 'run graph changed during cancellation; retry abort to finish'
   end
 
+  # What cleanup had to leave: checkouts with unsaved work, and the branches
+  # of checkouts that were already gone, as after a lost city.
   def clean_worktrees
-    return [] if @track == 'witness' # Its immutable review inputs and receipts are city history.
+    return [[], []] if @track == 'witness' # Its immutable review inputs and receipts are city history.
     lib = File.expand_path('../../lib/worktree.sh', __dir__)
     path = command('/bin/bash', '-c', '. "$1"; _bf_worktree_path "$2" "$3" "$4/run"', 'abort-path', lib, @rig, @base, @run).strip
     unit_dir = File.join(File.dirname(path), 'units')
@@ -149,16 +151,20 @@ class RunAbort < DesignFlow
     end
     units.uniq!
     retained = []
+    kept = []
     (units + [path]).each do |tree|
       args = [lib, @rig, @base, @run]
       args << File.basename(tree) if tree != path
       out, result = Open3.capture2e('/bin/bash', '-c', '. "$1"; shift; bf_worktree_remove "$@"', 'abort-clean', *args)
-      unless result.success?
-        warn out.strip
+      next if result.success?
+      warn out.strip
+      if result.exitstatus == 3
+        kept << (tree == path ? "bulletfarm/run-#{@run}" : prefix + File.basename(tree))
+      else
         retained << tree
       end
     end
-    retained
+    [retained, kept]
   end
 
   # Match the sweep's directory/file lock order. An order can be renamed
@@ -210,7 +216,8 @@ class RunAbort < DesignFlow
       close_bead(record(@run), extra + ['--set-metadata', 'bf.abort_finished=true'])
       raise 'run changed while closing; retry abort to finish' unless fields(record(@run))['bf.abort_finished'].to_s == 'true'
     end
-    {'runId'=>@run,'track'=>@track,'stoppedSessions'=>@stopped.uniq,'retainedWorktrees'=>clean_worktrees}
+    retained, branches = clean_worktrees
+    {'runId'=>@run,'track'=>@track,'stoppedSessions'=>@stopped.uniq,'retainedWorktrees'=>retained,'keptBranches'=>branches}
   end
 end
 
@@ -223,6 +230,7 @@ if $PROGRAM_NAME == __FILE__
     else
       puts "Aborted #{result.fetch('track')} #{result.fetch('runId')}."
       result.fetch('retainedWorktrees').each { |tree| puts "Retained worktree: #{tree}" }
+      result.fetch('keptBranches').each { |branch| puts "Kept branch: #{branch} (its checkout is gone, and its commits are not on origin)" }
     end
   rescue StandardError => e
     warn "abort: #{e.message}"

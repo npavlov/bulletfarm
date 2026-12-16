@@ -53,6 +53,23 @@ run="$(bf_worktree_run "$rig" "$T_SCRATCH/recovered" run-b main "$start")" || ex
 t_eq "a lost run checkout returns at its own tip" design "$(git -C "$run" log -1 --format=%s)"
 unit="$(bf_worktree_unit "$rig" "$T_SCRATCH/recovered" run-b api)" || exit 1
 t_eq "a lost unit checkout keeps its commits" "unit work" "$(git -C "$unit" log -1 --format=%s)"
+# A run of a lost city that is aborted instead (bf-1rk.3.19): cleanup has no
+# checkout to remove, forgets git's record of it, and keeps a branch whose
+# commits exist nowhere else.
+rm -rf "$T_SCRATCH/recovered"
+t_status "a lost unit with unpublished commits keeps its branch" 3 bf_worktree_remove "$rig" "$base" run-b api
+t_contains "and says which" "kept branch bulletfarm/unit-run-b/api, whose commits are not on origin" "$T_OUT"
+t_eq "with its commits" "unit work" "$(git -C "$rig" log -1 --format=%s bulletfarm/unit-run-b/api)"
+t_eq "no record of the lost checkouts is left" 0 "$(git -C "$rig" worktree list --porcelain | grep -c 'bulletfarm/')"
+t_status "repeating it says the same" 3 bf_worktree_remove "$rig" "$base" run-b api
+git -C "$rig" push -q origin bulletfarm/unit-run-b/api
+t_status "published, the branch goes" 0 bf_worktree_remove "$rig" "$base" run-b api
+t_status "and the run's, whose commits origin now has" 0 bf_worktree_remove "$rig" "$base" run-b
+t_eq "no branch of the run is left" "" "$(git -C "$rig" for-each-ref refs/heads/bulletfarm/)"
+elsewhere="$(bf_worktree_run "$rig" "$T_SCRATCH/elsewhere" run-d main "$start")" || exit 1
+t_status "a branch checked out under another base is no lost checkout" 1 bf_worktree_remove "$rig" "$base" run-d
+t_contains "and is left to that checkout" "is checked out somewhere else than" "$T_OUT"
+t_eq "which is untouched" bulletfarm/run-run-d "$(git -C "$elsewhere" branch --show-current)"
 stray="$(git -C "$rig" -c user.name=Demo -c user.email=demo@example.test commit-tree -m stray "$(git -C "$rig" rev-parse 'HEAD^{tree}')")"
 git -C "$rig" branch bulletfarm/run-run-c "$stray"
 t_status "an unrelated branch of that name is refused" 1 bf_worktree_run "$rig" "$T_SCRATCH/recovered" run-c main "$start"

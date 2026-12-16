@@ -23,7 +23,9 @@ export function AbortRunDialog({ id, title, onClose, onAborted }: {
     try {
       const result = await runRequest<AbortResult>(runPath(id, "abort"), { method: "POST" });
       const kept = result.retainedWorktrees?.length ? ` Retained worktrees: ${result.retainedWorktrees.join(", ")}.` : "";
-      toast.show("ok", `Aborted ${title}.${kept}`);
+      const branches = result.keptBranches?.length
+        ? ` Kept branches whose checkout is gone and whose commits are not on origin: ${result.keptBranches.join(", ")}.` : "";
+      toast.show("ok", `Aborted ${title}.${kept}${branches}`);
       onAborted?.(result);
       onClose();
     } catch (err) {
