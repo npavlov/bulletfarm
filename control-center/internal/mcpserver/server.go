@@ -98,7 +98,7 @@ type questionAnswers struct {
 }
 type designFeedback struct {
 	ID   string `json:"id" jsonschema:"Run convoy id"`
-	Note string `json:"note" jsonschema:"Operator feedback for the next plan"`
+	Note string `json:"note,omitempty" jsonschema:"Operator feedback for the next plan; left out, the Architect revises the current design"`
 }
 type rigName struct {
 	Name string `json:"name" jsonschema:"Name of a project rig bound to the city, from list_rigs"`
@@ -376,6 +376,10 @@ func bind[In any](s *mcp.Server, api http.Handler, name, description, method str
 		decoder.UseNumber()
 		if err := decoder.Decode(&out); err != nil {
 			return nil, nil, err
+		}
+		// Structured content must be an object: clients reject a bare array.
+		if list, ok := out.([]any); ok {
+			out = map[string]any{"items": list}
 		}
 		return nil, out, nil
 	})
