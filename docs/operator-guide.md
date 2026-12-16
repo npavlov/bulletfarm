@@ -94,6 +94,7 @@ served only to the panel on the host, never to paired devices or MCP.
 | Dispatch was interrupted after creating a run | **Resume** in the run, or `bulletfarm --city CITY resume RUN`. The original starting commit is retained. Legacy runs without one cannot be resumed. |
 | A step failed after its last attempt | Read the gate error and fix its cause, then **Resume** (`bulletfarm resume RUN`, MCP `resume_run`). The run keeps its branch, worktree and finished work; only the failed step's remaining work runs again, and the confirmation says whether that spends tokens. |
 | Review feedback requires changes | Use the run's rework flow with the selected review snapshot; new work is checked and published through the same gates. |
+| A finished run fell behind its target branch, or should use a newly approved profile | Commit and push the approved profile to the target branch first, then **Update from BRANCH…** on the run (`bulletfarm update RUN`, MCP `update_run`). Tokens are spent only when the branches conflict. See [updating a run](worktrees.md#update-a-run-from-its-target-branch). |
 | A run must stop | Use **Abort** or `bulletfarm abort RUN`. Preserve its history and inspect worktrees before cleanup. |
 | A draft exists | Keep the feature worktree through PR/MR approval and merge. Use **Health → Stale worktrees** only for eligible closed work. |
 | Spend is growing | Inspect **Guzzoline** by formula, run, unit, role and model. Configure model prices and budgets; missing prices or telemetry remain explicit rather than becoming zero cost. |

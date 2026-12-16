@@ -215,6 +215,9 @@ those units back through the Hands, configured Tester and Integrator.
 Their published prerequisites remain in the base commit. Direct runs send
 the note to Solo and retain the original Tester setting.
 
+To bring a published run up to date with its target branch without new
+feedback, [update it](worktrees.md#update-a-run-from-its-target-branch).
+
 Rework reopens the source convoy and uses the existing feature branch.
 It verifies the published head, preserves previous assignments and records
 the note and selection per round. An active request with matching arguments
