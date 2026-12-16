@@ -26,8 +26,9 @@ func (c *Client) ListStaleWorktrees(ctx context.Context) ([]apigen.StaleWorktree
 	return result.Worktrees, nil
 }
 
-// ErrWorktreesKept is stale cleanup keeping at least one worktree, because
-// removing it would lose work. The others were still removed.
+// ErrWorktreesKept is stale cleanup keeping at least one listed worktree,
+// because removing it would lose work. The others were still removed. Runs the
+// list leaves out (an open PR/MR) are retained without failing the cleanup.
 var ErrWorktreesKept = errors.New("worktrees kept")
 
 func (c *Client) CleanStaleWorktrees(ctx context.Context) error {
@@ -39,18 +40,21 @@ func (c *Client) CleanStaleWorktrees(ctx context.Context) error {
 	if !errors.As(err, &exit) || exit.ExitCode != 1 || !packRefusal(exit.Stderr, "worktree") {
 		return err
 	}
-	// Each kept worktree is one "bulletfarm: worktree: ..." line.
-	stderr := gcexec.CleanStderr(exit.Stderr)
-	kept := 0
-	for _, line := range strings.Split(stderr, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "bulletfarm: ") {
-			kept++
+	// Each kept worktree is one "bulletfarm: worktree: ..." line. A retained
+	// run's forge error can stand between them.
+	var kept []string
+	for _, line := range strings.Split(gcexec.CleanStderr(exit.Stderr), "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "bulletfarm: worktree: ") {
+			kept = append(kept, line)
 		}
 	}
 	problem := refused(ErrWorktreesKept, "Cleanup kept a worktree", op, exit)
-	if action, ok := problem.(*ActionError); ok && kept > 1 {
-		reason, _ := refusalReason(stderr)
-		action.Message = sentence(fmt.Sprintf("Cleanup kept %d worktrees; the first was kept because %s", kept, reason))
+	if action, ok := problem.(*ActionError); ok && len(kept) > 0 {
+		reason, _ := refusalReason(kept[0])
+		action.Message = sentence("Cleanup kept a worktree: " + reason)
+		if len(kept) > 1 {
+			action.Message = sentence(fmt.Sprintf("Cleanup kept %d worktrees; the first was kept because %s", len(kept), reason))
+		}
 	}
 	return problem
 }

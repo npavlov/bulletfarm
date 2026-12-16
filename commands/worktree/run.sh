@@ -20,7 +20,12 @@ bf_rig_forge
 
 # A closed feature convoy is not a merged change. Only the recorded PR/MR,
 # still pointing at the recorded source, target and published head, authorizes
-# stale cleanup once the forge reports it merged. Every failure retains.
+# stale cleanup once the forge reports it merged. Anything else is not stale:
+# cleanup says it is retained, which is the normal state of an open PR/MR and
+# no failure.
+bf_worktree_retained() {
+  [ "$action" != clean-stale ] || printf 'Retained run %s: %s\n' "$1" "$2"
+}
 bf_worktree_change_merged() {
   local state="$1" run="$2" flow number url target head forge repo host change
   flow="$(jq -r '.metadata["bf.flow"] // empty' <<< "$state")" || return 1
@@ -31,7 +36,7 @@ bf_worktree_change_merged() {
   head="$(jq -r '.metadata["bf.published_head"] // empty' <<< "$state")"
   if [[ ! "$number" =~ ^[1-9][0-9]*$ ]] || [ -z "$url" ] || [ -z "$target" ] ||
       [[ ! "$head" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
-    [ "$action" != clean-stale ] || bf_err "worktree: run $run retained: its published PR/MR identity is incomplete"
+    bf_worktree_retained "$run" 'its published PR/MR identity is incomplete'
     return 1
   fi
   forge="$(jq -r '.metadata["bf.forge"] // empty' <<< "$state")"
@@ -42,13 +47,13 @@ bf_worktree_change_merged() {
   host="${host:-$BF_FORGE_HOSTNAME}"
   bf_forge_use "$forge" "$repo" "$host"
   if ! change="$(bf_forge_get_pr "$number")"; then
-    [ "$action" != clean-stale ] || bf_err "worktree: run $run retained: forge merge state is unavailable"
+    bf_worktree_retained "$run" 'forge merge state is unavailable'
     return 1
   fi
   if ! jq -e --arg url "$url" --arg source "bulletfarm/run-$run" --arg target "$target" --arg head "$head" \
       '.state=="merged" and .url==$url and .source_branch==$source and .target_branch==$target and .head_sha==$head' \
       <<< "$change" >/dev/null; then
-    [ "$action" != clean-stale ] || bf_err "worktree: run $run retained: the recorded PR/MR is not a matching merged change"
+    bf_worktree_retained "$run" 'the recorded PR/MR is not a matching merged change'
     return 1
   fi
 }
@@ -63,25 +68,31 @@ rc=0
 while IFS= read -r run; do
   [ -n "$run" ] || continue
   parent="$(_bf_worktree_path "$rig" "$base" "$run/run")" || exit 1
-  [ -d "$(dirname "$parent")" ] || continue
-  state="$("${GC_BIN:-gc}" "${gc_args[@]}" show "$run" --json)" || exit 2
-  state="$(jq -c --arg id "$run" 'if type=="array" then .[0] else . end |
-    select(.id==$id and .issue_type=="convoy" and .status=="closed")' <<< "$state")" || exit 2
-  [ -n "$state" ] || continue
-  if ! bf_worktree_change_merged "$state" "$run"; then
-    [ "$action" != clean-stale ] || rc=1
-    continue
-  fi
-  # Units are cleaned before their run, and a kept unit keeps its run.
-  units_kept=""
+  # Units are cleaned before their run, and a kept unit keeps its run. A run
+  # with no checkout of its own (abort leaves the empty folder) has nothing to
+  # clean or retain.
+  owned=()
   for path in "$(dirname "$parent")"/units/* "$parent"; do
     [ -d "$path" ] || continue
-    unit=""; branch="bulletfarm/run-$run"
+    branch="bulletfarm/run-$run"
     if [ "$path" != "$parent" ]; then
       unit="${path##*/}"; _bf_worktree_id "$unit" >/dev/null 2>&1 || continue
       branch="bulletfarm/unit-$run/$unit"
     fi
-    _bf_worktree_owned "$rig" "$path" "$branch" || continue
+    ! _bf_worktree_owned "$rig" "$path" "$branch" || owned+=("$path")
+  done
+  [ "${#owned[@]}" -gt 0 ] || continue
+  state="$("${GC_BIN:-gc}" "${gc_args[@]}" show "$run" --json)" || exit 2
+  state="$(jq -c --arg id "$run" 'if type=="array" then .[0] else . end |
+    select(.id==$id and .issue_type=="convoy" and .status=="closed")' <<< "$state")" || exit 2
+  [ -n "$state" ] || continue
+  bf_worktree_change_merged "$state" "$run" || continue
+  units_kept=""
+  for path in "${owned[@]}"; do
+    unit=""; branch="bulletfarm/run-$run"
+    if [ "$path" != "$parent" ]; then
+      unit="${path##*/}"; branch="bulletfarm/unit-$run/$unit"
+    fi
     if [ "$action" = clean-stale ]; then
       args=("$rig" "$base" "$run")
       [ -z "$unit" ] || args+=("$unit")

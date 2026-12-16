@@ -55,27 +55,34 @@ export PATH="$T_SCRATCH:$PATH" BF_TEST_START="$start"
 action() { "$T_ROOT/bin/bulletfarm" worktree "$@"; }
 t_status "approved open change is not stale" 0 action list-stale --json
 t_eq "open change omitted" 0 "$(jq '.worktrees|length' <<< "$T_OUT")"
-t_status "open change cleanup retains assignments" 1 action clean-stale
+t_status "an open change is not stale, so keeping it is no failure" 0 action clean-stale
+t_eq "cleanup reports the run it retained" 'Retained run example-a: the recorded PR/MR is not a matching merged change' "$T_OUT"
 t_status "open run worktree retained" 0 test -d "$BULLETFARM_WORKTREE_BASE/example-a/run"
 t_status "open unit worktree retained" 0 test -d "$BULLETFARM_WORKTREE_BASE/example-a/units/notes"
-t_status "unknown forge state retains assignments" 1 env BF_TEST_PR_STATE=unknown "$T_ROOT/bin/bulletfarm" worktree clean-stale
+t_status "unknown forge state retains assignments" 0 env BF_TEST_PR_STATE=unknown "$T_ROOT/bin/bulletfarm" worktree clean-stale
+t_contains "unknown forge state is reported" 'Retained run example-a: forge merge state is unavailable' "$T_OUT"
 t_status "unknown state worktree retained" 0 test -d "$BULLETFARM_WORKTREE_BASE/example-a/run"
-t_status "closed unmerged change retains assignments" 1 env BF_TEST_PR_STATE=closed "$T_ROOT/bin/bulletfarm" worktree clean-stale
+t_status "closed unmerged change retains assignments" 0 env BF_TEST_PR_STATE=closed "$T_ROOT/bin/bulletfarm" worktree clean-stale
 t_status "closed unmerged worktree retained" 0 test -d "$BULLETFARM_WORKTREE_BASE/example-a/run"
-t_status "mismatched source retains merged change" 1 env BF_TEST_PR_STATE=merged BF_TEST_SOURCE=bulletfarm/run-other "$T_ROOT/bin/bulletfarm" worktree clean-stale
+t_status "mismatched source retains merged change" 0 env BF_TEST_PR_STATE=merged BF_TEST_SOURCE=bulletfarm/run-other "$T_ROOT/bin/bulletfarm" worktree clean-stale
 t_status "mismatched source worktree retained" 0 test -d "$BULLETFARM_WORKTREE_BASE/example-a/run"
-t_status "incomplete identity retains merged change" 1 env BF_TEST_PR_STATE=merged BF_TEST_IDENTITY=missing "$T_ROOT/bin/bulletfarm" worktree clean-stale
+t_status "incomplete identity retains merged change" 0 env BF_TEST_PR_STATE=merged BF_TEST_IDENTITY=missing "$T_ROOT/bin/bulletfarm" worktree clean-stale
+t_contains "incomplete identity is reported" 'Retained run example-a: its published PR/MR identity is incomplete' "$T_OUT"
 t_status "incomplete identity worktree retained" 0 test -d "$BULLETFARM_WORKTREE_BASE/example-a/run"
 t_status "reopened run skipped" 0 env BF_TEST_LIVE_STATUS=open "$T_ROOT/bin/bulletfarm" worktree clean-stale
 t_status "reopened run retained" 0 test -d "$BULLETFARM_WORKTREE_BASE/example-a/run"
 t_status "merged GitHub change cleans assignments" 0 env BF_TEST_PR_STATE=merged "$T_ROOT/bin/bulletfarm" worktree clean-stale
 t_status "merged GitHub run removed" 1 test -d "$BULLETFARM_WORKTREE_BASE/example-a/run"
+mkdir -p "$BULLETFARM_WORKTREE_BASE/example-a/units"
+t_status "a run whose checkout is gone is skipped" 0 env BF_TEST_IDENTITY=missing "$T_ROOT/bin/bulletfarm" worktree clean-stale
+t_eq "and not reported as retained" '' "$T_OUT"
 t_status "unclosed run kept" 0 test -d "$BULLETFARM_WORKTREE_BASE/example-b/run"
 
 make_run example-a
 bf_worktree_unit "$BULLETFARM_RIG_DIR" "$BULLETFARM_WORKTREE_BASE" example-a notes >/dev/null || exit 1
 printf 'local note\n' > "$BULLETFARM_WORKTREE_BASE/example-a/units/notes/note"
 t_status "merged GitLab direct change preserves local edits" 1 env BF_TEST_FORGE=gitlab BF_TEST_FLOW=direct BF_TEST_PR_STATE=merged "$T_ROOT/bin/bulletfarm" worktree clean-stale
+t_contains "a listed checkout that stays is the failure" "local files remain at $BULLETFARM_WORKTREE_BASE/example-a/units/notes" "$T_OUT"
 t_eq "local edit survived merged sweep" 'local note' "$(cat "$BULLETFARM_WORKTREE_BASE/example-a/units/notes/note")"
 t_status "list marks what cleanup keeps" 0 env BF_TEST_FORGE=gitlab BF_TEST_FLOW=direct BF_TEST_PR_STATE=merged "$T_ROOT/bin/bulletfarm" worktree list-stale --json
 t_contains "kept unit names its local files" "local files remain at $BULLETFARM_WORKTREE_BASE/example-a/units/notes" \
