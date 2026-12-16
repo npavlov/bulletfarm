@@ -64,6 +64,9 @@ func (c *Client) RunDesign(ctx context.Context, action, id, note, expected strin
 		ctx = gcexec.WithTimeout(ctx, workflowTimeout)
 	}
 	err := c.runJSON(ctx, "gc bulletfarm "+action, &state, append(args, "--json")...)
+	if action == "read" && missingRun(err, id) {
+		return state, ErrNotFound
+	}
 	var exit *gcexec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode == 1 && strings.Contains(exit.Stderr, "design:") {
 		return state, refused(ErrDesignAction, designLeads[action], "gc bulletfarm "+action, exit)

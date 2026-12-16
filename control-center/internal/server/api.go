@@ -170,7 +170,7 @@ func (a *api) GetRun(ctx context.Context, req apigen.GetRunRequestObject) (apige
 	}
 	d, err := read(ctx, req.RunId)
 	if errors.Is(err, livestate.ErrNotFound) {
-		return apigen.GetRun404JSONResponse{Error: "not_found", Message: "No run with id " + strconv.Quote(req.RunId) + "."}, nil
+		return apigen.GetRun404JSONResponse(noSuchRun(req.RunId)), nil
 	}
 	if err != nil {
 		if e, ok := upstream(err); ok {
@@ -195,7 +195,7 @@ func (a *api) GetRunChanges(ctx context.Context, req apigen.GetRunChangesRequest
 		return apigen.GetRunChanges400JSONResponse{Error: "bad_request", Message: "Context must be 3 to 500 lines, or all."}, nil
 	}
 	if errors.Is(err, livestate.ErrNotFound) {
-		return apigen.GetRunChanges404JSONResponse{Error: "not_found", Message: "No run with id " + strconv.Quote(req.RunId) + "."}, nil
+		return apigen.GetRunChanges404JSONResponse(noSuchRun(req.RunId)), nil
 	}
 	if errors.Is(err, livestate.ErrInvalidChangePath) {
 		return apigen.GetRunChanges400JSONResponse{Error: "bad_request", Message: "The requested path is not changed in this run."}, nil
@@ -233,6 +233,11 @@ func upstream(err error) (apigen.Error, bool) {
 		message = "Gas City could not be read."
 	}
 	return apigen.Error{Error: "gc_unavailable", Message: message, Detail: upstreamDetail(up)}, true
+}
+
+// noSuchRun is the API body of a read that names no run of this rig.
+func noSuchRun(id string) apigen.Error {
+	return apigen.Error{Error: "not_found", Message: "No run with id " + strconv.Quote(id) + "."}
 }
 
 // actionProblem is the API body for an action that was refused: the

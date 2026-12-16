@@ -49,6 +49,9 @@ func (c *Client) RunQuestions(ctx context.Context, id string, answers *apigen.Qu
 		ctx = gcexec.WithTimeout(ctx, workflowTimeout)
 	}
 	err := c.runJSON(ctx, label, &out, append(args, "--json")...)
+	if answers == nil && missingRun(err, id) {
+		return out, ErrNotFound
+	}
 	var exit *gcexec.ExitError
 	if errors.As(err, &exit) && (exit.ExitCode == 1 || exit.ExitCode == 2) &&
 		(strings.Contains(exit.Stderr, "design:") || strings.Contains(exit.Stderr, "answer:")) {

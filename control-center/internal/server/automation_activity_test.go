@@ -105,6 +105,7 @@ func TestQaOrderRuns(t *testing.T) {
 		{"id":"qa-a","status":"closed","created_at":"2026-12-01T10:00:00Z","closed_at":"2026-12-01T11:00:00Z","metadata":{"bf.qa_order":"qa-widgets","bf.qa_state":"done"}},
 		{"id":"qa-b","status":"open","created_at":"2026-12-02T10:00:00Z","metadata":{"bf.qa_order":"qa-widgets","bf.qa_state":"running"}},
 		{"id":"qa-c","status":"open","created_at":"2026-12-02T10:00:00Z","metadata":{"bf.qa_order":"qa-other","bf.qa_state":"running"}}]`)
+	f.Set("bulletfarm qa-order list --json", `{"orders":[{"name":"qa-none"},{"name":"qa-widgets"}]}`)
 	srv, _ := newServer(t, f, pinger{})
 	var got apigen.ListQaOrderRuns200JSONResponse
 	if code := getJSON(t, srv.URL+"/api/v1/qa-orders/qa-widgets/runs", &got); code != 200 || len(got.Runs) != 2 || got.Runs[0].Id != "qa-b" {
@@ -117,6 +118,12 @@ func TestQaOrderRuns(t *testing.T) {
 		t.Fatalf("no runs is an empty list: %d %+v", code, got)
 	}
 	var problem apigen.Error
+	if code := getJSON(t, srv.URL+"/api/v1/qa-orders/qa-nope/runs", &problem); code != 404 || problem.Error != "not_found" || problem.Message != "No automation named qa-nope." {
+		t.Fatalf("an unknown automation is not found: %d %+v", code, problem)
+	}
+	if code := getJSON(t, srv.URL+"/api/v1/qa-orders/qa-other/runs", &got); code != 200 || len(got.Runs) != 1 {
+		t.Fatalf("a removed automation keeps its runs: %d %+v", code, got)
+	}
 	if code := getJSON(t, srv.URL+"/api/v1/qa-orders/qa-widgets/runs?limit=0", &problem); code != 400 {
 		t.Fatalf("bad limit: %d", code)
 	}

@@ -4383,6 +4383,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description No such automation. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             502: components["responses"]["UpstreamError"];
         };
     };
@@ -4408,6 +4417,15 @@ export interface operations {
             };
             /** @description Invalid input or the run cannot accept this action. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such run. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4518,6 +4536,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             502: components["responses"]["UpstreamError"];
         };
     };
@@ -4611,6 +4638,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewFeedback"];
+                };
+            };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The published change is unavailable. */
@@ -4717,6 +4753,15 @@ export interface operations {
                     "application/json": components["schemas"]["ManualQAHistory"];
                 };
             };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             502: components["responses"]["UpstreamError"];
         };
     };
@@ -4773,6 +4818,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunEnvironment"];
+                };
+            };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             502: components["responses"]["UpstreamError"];

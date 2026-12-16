@@ -22,6 +22,9 @@ func (a *api) ListReviewFeedback(ctx context.Context, req apigen.ListReviewFeedb
 	if errors.Is(err, livestate.ErrReviewFeedback) {
 		return apigen.ListReviewFeedback409JSONResponse(actionProblem("feedback_unavailable", err)), nil
 	}
+	if errors.Is(err, livestate.ErrNotFound) {
+		return apigen.ListReviewFeedback404JSONResponse(noSuchRun(req.RunId)), nil
+	}
 	if e, ok := upstream(err); ok {
 		return apigen.ListReviewFeedback502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
 	}

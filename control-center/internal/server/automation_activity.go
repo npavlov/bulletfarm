@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"github.com/npavlov/bulletfarm/control-center/internal/livestate"
@@ -85,6 +86,19 @@ func (a *api) ListQaOrderRuns(ctx context.Context, req apigen.ListQaOrderRunsReq
 		return nil, err
 	}
 	list := runs[req.Name]
+	if len(list) == 0 {
+		// A removed automation keeps its runs; one with no runs must exist.
+		orders, err := a.source.ListQaOrders(ctx)
+		if e, ok := upstream(err); ok {
+			return apigen.ListQaOrderRuns502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(orders, func(order apigen.QaOrder) bool { return order.Name == req.Name }) {
+			return apigen.ListQaOrderRuns404JSONResponse{Error: "not_found", Message: "No automation named " + req.Name + "."}, nil
+		}
+	}
 	if len(list) > limit {
 		list = list[:limit]
 	}

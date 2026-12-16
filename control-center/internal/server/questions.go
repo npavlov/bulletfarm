@@ -25,6 +25,9 @@ func (a *api) GetRunQuestions(ctx context.Context, req apigen.GetRunQuestionsReq
 	if errors.Is(err, livestate.ErrDesignAction) {
 		return apigen.GetRunQuestions400JSONResponse(actionProblem("questions_rejected", err)), nil
 	}
+	if errors.Is(err, livestate.ErrNotFound) {
+		return apigen.GetRunQuestions404JSONResponse(noSuchRun(req.RunId)), nil
+	}
 	if up, ok := upstream(err); ok {
 		return apigen.GetRunQuestions502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(up)}, nil
 	}

@@ -23,6 +23,9 @@ func (c *Client) reviewFeedbackCommand(ctx context.Context, id, lead string, tar
 	args := append(c.rigArgs(), "bulletfarm", "review-fixes", id)
 	args = append(args, flags...)
 	err := c.runJSON(ctx, "gc bulletfarm review-fixes", target, append(args, "--json")...)
+	if len(flags) == 0 && missingRun(err, id) {
+		return ErrNotFound
+	}
 	var failure *gcexec.ExitError
 	if errors.As(err, &failure) && failure.ExitCode == 1 && strings.Contains(failure.Stderr, "review-fixes:") {
 		return refused(ErrReviewFeedback, lead, "gc bulletfarm review-fixes", failure)

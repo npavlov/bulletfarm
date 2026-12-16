@@ -33,6 +33,9 @@ func (a *api) ListManualQaReports(ctx context.Context, req apigen.ListManualQaRe
 		return nil, errors.New("QA service unavailable")
 	}
 	out, err := source.ManualQAHistory(ctx, req.RunId)
+	if errors.Is(err, livestate.ErrNotFound) {
+		return apigen.ListManualQaReports404JSONResponse(noSuchRun(req.RunId)), nil
+	}
 	if e, ok := upstream(err); ok {
 		return apigen.ListManualQaReports502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
 	}
