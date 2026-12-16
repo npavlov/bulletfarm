@@ -23,7 +23,10 @@ Read the source run’s `bf.rework_note` when present and address that operator 
 
 Implement the unit as designed, including the tests needed to demonstrate
 its acceptance criteria. Retain existing behavior outside the requested
-change. Another Hand owns each other unit's surface. If your work requires a
+change. Before writing a helper, component, query or type, search the code for
+one that already does the job, starting with what the design names for reuse.
+Use or extend it instead of writing a second copy. If it lies outside your
+surface and does not fit as it is, say so in the receipt. Another Hand owns each other unit's surface. If your work requires a
 change there, or the design cannot be implemented as written, report the
 blocking dependency for a person. If an unavoidable change falls outside all
 assigned surfaces, explain the path and reason in the receipt.

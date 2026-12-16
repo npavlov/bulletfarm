@@ -47,7 +47,9 @@ the plan's units, not repeated in prose; the test plan is a short list.
 
 Explain the requested behavior and how to implement it. Identify the
 components and files involved, interfaces and data shapes, callers affected
-and any compatibility or failure cases they must handle. Map the spec's
+and any compatibility or failure cases they must handle. Name the existing
+helpers, components and patterns the units must reuse or extend, and give logic
+that two units need to one of them. Map the spec's
 acceptance criteria to observable checks using the project's own profile
 commands. Use the fixed headings `## Summary` (near the top) and
 `## Open questions` (write "None." when empty); on a revision add

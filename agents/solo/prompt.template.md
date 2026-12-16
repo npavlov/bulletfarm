@@ -29,7 +29,9 @@ do not create a design, split the work into units, or dispatch Hands.
 
 Implement the requested behavior in the assigned worktree. Include the tests
 that demonstrate each criterion, and retain existing behavior outside the
-requested change. Preserve the spec, rules, profile and gate scripts. Run the
+requested change. Before writing a helper, component, query or type, search
+the code for one that already does the job, and use or extend it instead of
+writing a second copy. Preserve the spec, rules, profile and gate scripts. Run the
 applicable commands from the confirmed profile with
 `bash "{{ .ConfigDir }}/lib/profile.sh" run-checks CITY RIG_NAME WORKTREE [PATH ...]`,
 giving all changed repository-relative paths (including both paths of a rename).

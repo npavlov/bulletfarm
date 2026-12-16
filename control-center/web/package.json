@@ -17,6 +17,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
+    "duplicates": "jscpd --config .jscpd.json",
     "guard": "vitest run src/design-system/rules.test.ts src/design-system/inventory.test.ts src/design-system/screens-lint.test.ts",
     "test:watch": "vitest"
   },
@@ -44,6 +45,7 @@
     "eslint-plugin-react-hooks": "5.2.0",
     "eslint-plugin-react-refresh": "0.4.20",
     "globals": "16.2.0",
+    "jscpd": "4.3.0",
     "jsdom": "26.1.0",
     "openapi-typescript": "^7.13.0",
     "typescript": "5.8.3",
