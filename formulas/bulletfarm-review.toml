@@ -13,11 +13,14 @@ required = true
 [vars.gate]
 required = true
 
+# The steps are one gc scope: when a step fails (a blocked receipt, a refused
+# or timed out gate), gc skips the steps after it, so no session starts for a
+# review that is already lost, and the workflow ends failed.
 [[steps]]
 id = "triage"
 title = "Select lanes for {{review_bead}}"
 description = "Prepare the pinned inputs and write {{workspace}}/triage.json for review {{review_bead}} on rig {{rig}}."
-metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-triage", "bf.review_phase" = "triage", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "triage", "bf.tier" = "cheap" }
+metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-triage", "bf.review_phase" = "triage", "gc.scope_ref" = "review", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "triage", "bf.tier" = "cheap" }
 
 [steps.check]
 max_attempts = 1
@@ -31,7 +34,7 @@ id = "final"
 title = "Verify specialist evidence for {{review_bead}}"
 description = "Recheck the selected findings against the pinned inputs and human discussions. Write {{workspace}}/final.json."
 needs = ["triage"]
-metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-final", "bf.review_phase" = "final", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "final", "bf.tier" = "strong" }
+metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-final", "bf.review_phase" = "final", "gc.scope_ref" = "review", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "final", "bf.tier" = "strong" }
 
 [steps.check]
 max_attempts = 1
@@ -45,7 +48,7 @@ id = "publish"
 title = "Finish Code Review {{review_bead}}"
 description = "Close this handoff after independent final review passes. The exec gate validates the review and publishes according to the order."
 needs = ["final"]
-metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-triage", "bf.review_phase" = "publish", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "publish", "bf.tier" = "cheap" }
+metadata = { "gc.run_target" = "{{rig}}/bulletfarm.review-triage", "bf.review_phase" = "publish", "gc.scope_ref" = "review", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{review_bead}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.run_id" = "{{convoy_id}}", "bf.unit_id" = "publish", "bf.tier" = "cheap" }
 
 [steps.check]
 max_attempts = 1
@@ -53,3 +56,10 @@ max_attempts = 1
 mode = "exec"
 path = "{{gate}}"
 timeout = "5m"
+
+# The scope's body: gc closes it with the scope's outcome; no agent claims it.
+[[steps]]
+id = "review"
+title = "Settle Code Review {{review_bead}}"
+needs = ["publish"]
+metadata = { "gc.kind" = "scope", "gc.scope_name" = "review", "gc.scope_role" = "body" }

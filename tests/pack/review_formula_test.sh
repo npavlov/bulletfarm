@@ -21,4 +21,10 @@ t_eq "security retains triage's selected risk tier variable" '{{tier}}' \
 show bulletfarm-review > "$T_SCRATCH/parent" || exit 1
 t_status "root has triage, independent verification and publication controls" 0 jq -e \
   '[.steps[]|select(.metadata["gc.kind"]=="ralph")|.metadata["bf.review_phase"]]|sort==["final","publish","triage"]' "$T_SCRATCH/parent"
+# A step that fails ends its workflow: gc's abort_scope skips the other steps.
+for file in parent compiled; do
+  t_status "$file: every reviewed step aborts the scope when it fails" 0 jq -e \
+    '([.steps[]|select(.metadata["gc.kind"]=="scope")|.id|split(".")[-1]]) as $body | ($body|length)==1 and
+     all(.steps[]|select(.metadata["gc.kind"]=="ralph"); .metadata["gc.on_fail"]=="abort_scope" and .metadata["gc.scope_ref"]==$body[0])' "$T_SCRATCH/$file"
+done
 t_done

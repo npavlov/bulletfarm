@@ -363,6 +363,9 @@ scratch city before building on it):
   step for a person through `lib/gate-halt.rb`: it marks the attempt halted
   (`bf.gate_halted`, `lib/gate-output.rb`), lowers the control's
   `gc.max_attempts` to that attempt and advances its `gc.control_epoch`.
+- A step that fails releases the steps that need it, and their agents start.
+  Steps that share a scope with `gc.on_fail = "abort_scope"` are skipped
+  instead (`formulas/bulletfarm-review.toml`).
 - A workflow that finished cannot be reopened. `bulletfarm resume` cooks a
   new workflow with the failed step's remaining work and makes it the run's
   current one; a step no agent claims is closed by the verb itself.

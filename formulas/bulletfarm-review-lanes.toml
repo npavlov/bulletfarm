@@ -35,12 +35,14 @@ default = "false"
 [vars.select_dependencies]
 default = "false"
 
+# The lanes are one gc scope: when one fails, gc skips the lanes no session has
+# started. The lane gate stops the final review (commands/review-sweep/check.rb).
 [[steps]]
 id = "correctness"
 title = "Review correctness for {{intake_id}}"
 description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/correctness.json."
 condition = "{{select_correctness}}"
-metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "correctness", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "correctness", "bf.tier" = "{{tier}}" }
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "gc.scope_ref" = "lanes", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "correctness", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "correctness", "bf.tier" = "{{tier}}" }
 
 [steps.check]
 max_attempts = 1
@@ -54,7 +56,7 @@ id = "tests"
 title = "Review tests for {{intake_id}}"
 description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/tests.json."
 condition = "{{select_tests}}"
-metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "tests", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "tests", "bf.tier" = "{{tier}}" }
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "gc.scope_ref" = "lanes", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "tests", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "tests", "bf.tier" = "{{tier}}" }
 
 [steps.check]
 max_attempts = 1
@@ -68,7 +70,7 @@ id = "security"
 title = "Security Reviewer examines {{intake_id}}"
 description = "Independently review trust boundaries and access decisions at the pinned head; write {{workspace}}/findings/security.json."
 condition = "{{select_security}}"
-metadata = { "gc.run_target" = "{{security_reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "security", "bf.review_role" = "security", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "security", "bf.tier" = "{{tier}}" }
+metadata = { "gc.run_target" = "{{security_reviewer}}", "bf.review_phase" = "lane", "gc.scope_ref" = "lanes", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "security", "bf.review_role" = "security", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "security", "bf.tier" = "{{tier}}" }
 
 [steps.check]
 max_attempts = 1
@@ -82,7 +84,7 @@ id = "concurrency-data"
 title = "Review concurrency-data for {{intake_id}}"
 description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/concurrency-data.json."
 condition = "{{select_concurrency_data}}"
-metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "concurrency-data", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "concurrency-data", "bf.tier" = "{{tier}}" }
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "gc.scope_ref" = "lanes", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "concurrency-data", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "concurrency-data", "bf.tier" = "{{tier}}" }
 
 [steps.check]
 max_attempts = 1
@@ -96,7 +98,7 @@ id = "migrations-schema"
 title = "Review migrations-schema for {{intake_id}}"
 description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/migrations-schema.json."
 condition = "{{select_migrations_schema}}"
-metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "migrations-schema", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "migrations-schema", "bf.tier" = "{{tier}}" }
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "gc.scope_ref" = "lanes", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "migrations-schema", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "migrations-schema", "bf.tier" = "{{tier}}" }
 
 [steps.check]
 max_attempts = 1
@@ -110,7 +112,7 @@ id = "docs"
 title = "Review docs for {{intake_id}}"
 description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/docs.json."
 condition = "{{select_docs}}"
-metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "docs", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "docs", "bf.tier" = "{{tier}}" }
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "gc.scope_ref" = "lanes", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "docs", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "docs", "bf.tier" = "{{tier}}" }
 
 [steps.check]
 max_attempts = 1
@@ -124,7 +126,7 @@ id = "dependencies"
 title = "Review dependencies for {{intake_id}}"
 description = "Read {{workspace}}/inputs/checkout at the pinned head and write {{workspace}}/findings/dependencies.json."
 condition = "{{select_dependencies}}"
-metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "dependencies", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "dependencies", "bf.tier" = "{{tier}}" }
+metadata = { "gc.run_target" = "{{reviewer}}", "bf.review_phase" = "lane", "gc.scope_ref" = "lanes", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.review_id" = "{{intake_id}}", "bf.rig" = "{{rig}}", "bf.workspace" = "{{workspace}}", "bf.lane" = "dependencies", "bf.run_id" = "{{review_run}}", "bf.unit_id" = "dependencies", "bf.tier" = "{{tier}}" }
 
 [steps.check]
 max_attempts = 1
@@ -132,3 +134,10 @@ max_attempts = 1
 mode = "exec"
 path = "{{gate}}"
 timeout = "1m"
+
+# The scope's body: gc closes it with the scope's outcome; no agent claims it.
+[[steps]]
+id = "lanes"
+title = "Settle the review lanes of {{intake_id}}"
+needs = ["correctness", "tests", "security", "concurrency-data", "migrations-schema", "docs", "dependencies"]
+metadata = { "gc.kind" = "scope", "gc.scope_name" = "lanes", "gc.scope_role" = "body" }
