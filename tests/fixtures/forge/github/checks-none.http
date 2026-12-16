@@ -1,0 +1,4 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+
+{"data": {"repository": {"pullRequest": {"headRefOid": "8b2e4d6f0a1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a"}, "c": {"oid": "3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d", "statusCheckRollup": null}}}}

@@ -1,0 +1,5 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+X-Next-Page: 2
+
+[{"id": 9001, "name": "test", "stage": "test", "status": "success", "allow_failure": false, "failure_reason": null, "web_url": "https://gitlab.com/example-group/tools/widgets/-/jobs/9001"}, {"id": 9002, "name": "lint", "stage": "test", "status": "failed", "allow_failure": false, "failure_reason": "script_failure", "web_url": "https://gitlab.com/example-group/tools/widgets/-/jobs/9002"}]

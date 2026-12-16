@@ -1,0 +1,4 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+
+{"id": 31, "path_with_namespace": "example-group/tools/widgets", "default_branch": "main", "only_allow_merge_if_pipeline_succeeds": true}

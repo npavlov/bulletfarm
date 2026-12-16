@@ -1,0 +1,4 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+
+[{"id": 9001, "name": "test", "stage": "test", "status": "success", "allow_failure": false, "failure_reason": null, "web_url": "https://gitlab.com/example-group/tools/widgets/-/jobs/9001"}, {"id": 9004, "name": "build", "stage": "test", "status": "pending", "allow_failure": false, "failure_reason": null, "web_url": "https://gitlab.com/example-group/tools/widgets/-/jobs/9004"}]

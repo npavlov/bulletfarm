@@ -45,3 +45,28 @@ GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/discussions?per_pa
 @merged GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7 mr-7-merged.http
 @body_missing GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7 mr-7-body-missing.http
 PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7 mr-7.http
+
+# checks of one revision: the merge request's pipeline and its jobs
+GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/pipelines?per_page=100&page=1 pipelines-7.http
+@checks_none GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/pipelines?per_page=100&page=1 pipelines-none.http
+@checks_merged GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/pipelines?per_page=100&page=1 pipelines-merged.http
+@checks_forbidden GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/pipelines?per_page=100&page=1 pipelines-forbidden.http
+@checks_limited GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/pipelines?per_page=100&page=1 rate-limited-long.http
+GET projects/example-group%2Ftools%2Fwidgets/repository/commits/aaaa4d6f0a1c3e5a7c9e1b3d5f7a9c1e3b5daaaa commit-merge.http
+GET projects/example-group%2Ftools%2Fwidgets/repository/commits/bbbb4d6f0a1c3e5a7c9e1b3d5f7a9c1e3b5dbbbb mr-7.http
+GET projects/example-group%2Ftools%2Fwidgets/pipelines/501/jobs?per_page=100&page=1 jobs-failed-p1.http
+GET projects/example-group%2Ftools%2Fwidgets/pipelines/501/jobs?per_page=100&page=2 jobs-failed-p2.http
+@checks_invalid GET projects/example-group%2Ftools%2Fwidgets/pipelines/501/jobs?per_page=100&page=1 jobs-empty.http
+GET projects/example-group%2Ftools%2Fwidgets/pipelines/601/jobs?per_page=100&page=1 jobs-passed.http
+@checks_failed GET projects/example-group%2Ftools%2Fwidgets project-strict.http
+@checks_passed GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/pipelines?per_page=100&page=1 pipelines-passed.http
+@checks_passed GET projects/example-group%2Ftools%2Fwidgets/pipelines/502/jobs?per_page=100&page=1 jobs-passed.http
+@checks_running GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/pipelines?per_page=100&page=1 pipelines-running.http
+@checks_running GET projects/example-group%2Ftools%2Fwidgets/pipelines/502/jobs?per_page=100&page=1 jobs-running.http
+@checks_unknown GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/pipelines?per_page=100&page=1 pipelines-unknown.http
+@checks_unknown GET projects/example-group%2Ftools%2Fwidgets/pipelines/502/jobs?per_page=100&page=1 jobs-unknown.http
+@checks_skipped GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/pipelines?per_page=100&page=1 pipelines-skipped.http
+@checks_skipped GET projects/example-group%2Ftools%2Fwidgets/pipelines/502/jobs?per_page=100&page=1 jobs-skipped.http
+@checks_many POST graphql checks-many.http
+GET projects/example-group%2Ftools%2Fwidgets/jobs/9002/trace job-trace.http
+GET projects/example-group%2Ftools%2Fwidgets/jobs/9009/trace not-found.http

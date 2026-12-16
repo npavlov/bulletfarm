@@ -1,0 +1,4 @@
+HTTP/2.0 200 OK
+Content-Type: application/json
+
+[{"id": 502, "sha": "3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d", "ref": "refs/merge-requests/7/head", "status": "running", "source": "merge_request_event", "web_url": "https://gitlab.com/example-group/tools/widgets/-/pipelines/502"}]
