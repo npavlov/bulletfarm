@@ -25,6 +25,9 @@ func (c *Client) ReworkRun(ctx context.Context, id string, in apigen.ReworkReque
 		seen[unit] = true
 		args = append(args, "--unit", unit)
 	}
+	if in.FailingChecks {
+		args = append(args, "--failing-checks")
+	}
 	ctx = gcexec.WithTimeout(ctx, workflowTimeout)
 	err := c.runJSON(ctx, "gc bulletfarm rework", &result, append(args, "--json")...)
 	var failure *gcexec.ExitError

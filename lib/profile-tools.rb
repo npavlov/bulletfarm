@@ -13,17 +13,27 @@ begin
   evidence = receipt.fetch('evidence')
   abort 'scout evidence must cover exactly the draft commands' unless
     evidence.is_a?(Hash) && evidence.keys.sort == commands.keys.sort
+  left_out = receipt['left_out']
+  abort "scout receipt must list the CI's verification commands the draft leaves out in left_out, or an empty list" unless
+    left_out.is_a?(Array)
   Dir.chdir(worktree) do
     root = File.realpath('.')
+    tracked = lambda do |source|
+      source.is_a?(String) && !source.start_with?('/') && File.file?(source) &&
+        File.realpath(source).start_with?(root + '/') &&
+        system('git', '--literal-pathspecs', 'ls-files', '--error-unmatch', '--', source, out: File::NULL, err: File::NULL)
+    end
+    left_out.each do |entry|
+      command, source, reason = entry.values_at('command', 'source', 'reason') if entry.is_a?(Hash)
+      abort 'left_out: expected command, source and reason' unless [command, reason].all? { |v| v.is_a?(String) && !v.strip.empty? }
+      abort "left_out: #{command} is a command of the draft" if commands.value?(command)
+      abort "left_out: the source of #{command} must be a tracked file inside the worktree" unless tracked.call(source)
+    end
     evidence.each do |name, entry|
       abort "#{name}: expected source, reason and programs" unless entry.is_a?(Hash)
       source, reason, programs = entry.values_at('source', 'reason', 'programs')
       abort "#{name}: explain the command source" unless reason.is_a?(String) && !reason.strip.empty?
-      abort "#{name}: source must be a tracked file inside the worktree" unless
-        source.is_a?(String) && !source.start_with?('/') && File.file?(source) &&
-        File.realpath(source).start_with?(root + '/') &&
-        system('git', '--literal-pathspecs', 'ls-files', '--error-unmatch', '--', source,
-               out: File::NULL, err: File::NULL)
+      abort "#{name}: source must be a tracked file inside the worktree" unless tracked.call(source)
       abort "#{name}: invalid shell command" unless system('/bin/bash', '-n', '-c', commands[name])
       abort "#{name}: list the required programs" unless programs.is_a?(Array) && !programs.empty?
       # Also check the leading executable when it is a literal word, even if

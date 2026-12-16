@@ -30,17 +30,22 @@ function usePlannedUnits(run: string, full: boolean): PlannedUnit[] | undefined 
  * Sends a run back to implementation with the operator's feedback. The dialog's primary button
  * states the consequence, so it is the confirmation. Opened from the run's header.
  */
-export function ReworkDialog({ run, title = run, full, onClose, onStarted }: {
+export function ReworkDialog({ run, title = run, full, failing = [], withChecks = false, onClose, onStarted }: {
   run: string;
   title?: string;
   /** Full flow: the feedback can name the design units to rerun. */
   full: boolean;
+  /** Names of the checks that fail on the published change; offered to go with the feedback. */
+  failing?: string[];
+  /** Opened to fix those checks: they are chosen and the feedback says so. */
+  withChecks?: boolean;
   onClose(): void;
   onStarted(): void;
 }) {
   const toast = useToast();
   const planned = usePlannedUnits(run, full);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(withChecks ? "Make the failing checks on the published change pass." : "");
+  const [includeChecks, setIncludeChecks] = useState(withChecks);
   const [units, setUnits] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem>();
@@ -52,7 +57,7 @@ export function ReworkDialog({ run, title = run, full, onClose, onStarted }: {
     setBusy(true);
     setError(undefined);
     try {
-      await runRequest(runPath(run, "rework"), postJson({ note, ...(units.length ? { units } : {}) }));
+      await runRequest(runPath(run, "rework"), postJson({ note, ...(units.length ? { units } : {}), ...(includeChecks && failing.length ? { failingChecks: true } : {}) }));
       toast.show("ok", `${title} returns to implementation with your feedback.`);
       onStarted();
       onClose();
@@ -71,6 +76,9 @@ export function ReworkDialog({ run, title = run, full, onClose, onStarted }: {
     <Stack>
       <Text>{title} returns to implementation with this feedback. Its recorded draft and worktree history are kept. Rework spends tokens.</Text>
       <TextField type="multiline" label="Feedback" value={note} onChange={setNote} required disabled={busy} />
+      {failing.length > 0 && <Checkbox label={failing.length === 1 ? "Include the failing check" : `Include the ${failing.length} failing checks`}
+        hint={`${failing.slice(0, 5).join(", ")}${failing.length > 5 ? ` and ${failing.length - 5} more` : ""}. The agent gets each one's name, link and the end of its log.`}
+        checked={includeChecks} disabled={busy} onChange={setIncludeChecks} />}
       {full && planned === undefined && <Loader label="Reading the design's units" />}
       {full && planned && planned.length > 0 && <Field kind="group" label="Units to rerun" hint="Leave all unchecked for a revised design.">
         <Stack gap={2}>

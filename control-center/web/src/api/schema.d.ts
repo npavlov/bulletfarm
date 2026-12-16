@@ -633,6 +633,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{runId}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The project's CI results for the revision a feature run published.
+         * @description Read from the forge when asked and kept in memory for a short time; never stored and never waited for. A forge that cannot be read answers 200 with checksState unknown and the reason in unavailable.
+         */
+        get: operations["getRunChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/run-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One CI state for each of the most recently finished feature runs.
+         * @description The Harvest's signal. One forge request covers up to twenty changes, the answer is kept in memory for a short time, and the runs list never waits for it: it is a read of its own.
+         */
+        get: operations["listRunChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reviews/dispatch": {
         parameters: {
             query?: never;
@@ -1441,6 +1481,8 @@ export interface components {
         ReworkRequest: {
             note: string;
             units?: string[];
+            /** @description Also give the agent the CI checks that fail on the published revision: name, link and, when the forge offers a log, its end with credentials removed. Refused when none failed or they cannot be read. */
+            failingChecks?: boolean;
         };
         ManualQAHistory: {
             sourceRunId: string;
@@ -1625,6 +1667,14 @@ export interface components {
             routed: boolean;
             /** @description The scout's proposal and its report are available. */
             candidate: boolean;
+            /** @description The CI's verification commands the scout did not propose. Absent when its receipt does not say; empty when it left none out. */
+            left_out?: components["schemas"]["ProfileLeftOut"][];
+        };
+        ProfileLeftOut: {
+            command: string;
+            /** @description The tracked file that runs it. */
+            source: string;
+            reason: string;
         };
         ProfileEdit: {
             /** @description The complete profile.toml. */
@@ -2157,6 +2207,72 @@ export interface components {
             review?: components["schemas"]["ReviewRun"];
             /** @description Lifecycle stages in order, derived from the recorded run metadata. The panel, `bulletfarm show` and MCP `get_run` print the same list. Omitted when the run type is unknown. */
             stages?: components["schemas"]["RunStage"][];
+        };
+        /**
+         * @description passed: at least one check passed and every other passed or was skipped. failed: a check the project does not allow to fail failed. none: the forge reports no check for the revision. unknown: the forge could not be read, or reported a state that is not known.
+         * @enum {string}
+         */
+        ChecksState: "passed" | "failed" | "running" | "skipped" | "none" | "unknown";
+        RunChecks: {
+            runId: string;
+            changeUrl?: string;
+            /** @description The published revision these checks belong to. */
+            headSha?: string;
+            /** @description The change's current head; differs when someone pushed after publication. */
+            changeHeadSha?: string;
+            /**
+             * Format: date-time
+             * @description When the forge answered.
+             */
+            readAt: string;
+            checksState: components["schemas"]["ChecksState"];
+            counts?: {
+                passed: number;
+                failed: number;
+                running: number;
+                skipped: number;
+                unknown: number;
+            };
+            /** @description Failed checks first. */
+            checks: components["schemas"]["ChangeCheck"][];
+            unavailable?: components["schemas"]["ChecksUnavailable"];
+        };
+        /** @description Why the checks are unknown. */
+        ChecksUnavailable: {
+            /** @description not_published, auth (no login or a missing permission), rate_limited, not_found, usage (a setting to fix) or error. */
+            kind: string;
+            message: string;
+        };
+        ChangeCheck: {
+            id: string;
+            name: string;
+            /** @description The GitHub workflow or GitLab stage. */
+            group?: string;
+            /** @enum {string} */
+            changeCheckState: "passed" | "failed" | "running" | "skipped" | "unknown";
+            /** @description The forge's own word, such as timed_out or cancelled. */
+            result?: string;
+            /** @description Whether the forge requires it to merge; absent when the forge does not say. */
+            required?: boolean;
+            /** @description The project allows it to fail (GitLab allow_failure). */
+            mayFail?: boolean;
+            url?: string;
+            /** @description The check's own one-line summary. */
+            detail?: string;
+        };
+        RunChecksList: {
+            /** Format: date-time */
+            readAt: string;
+            /** @description Older published runs that were not read. */
+            omitted: number;
+            runs: components["schemas"]["RunChecksSummary"][];
+        };
+        RunChecksSummary: {
+            runId: string;
+            headSha: string;
+            checksState: components["schemas"]["ChecksState"];
+            /** @description Why the state is unknown. */
+            reason?: string;
         };
         /** @description The commands the final gate ran on the run branch before publishing (the profile's checks and its final checks), each with its result, what verified each acceptance criterion, and the scenarios Testers left to Manual QA. Recorded by the gate as bf.verification; the panel, `bulletfarm show` and MCP `get_run` show the same list. */
         RunVerificationRecord: {
@@ -3963,6 +4079,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    getRunChecks: {
+        parameters: {
+            query?: {
+                /** @description Ask the forge again now instead of using the last answer. */
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checks of exactly headSha, or why they are unknown. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunChecks"];
+                };
+            };
+            /** @description No such run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    listRunChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One state per published run; runs older than the newest forty are not read. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunChecksList"];
                 };
             };
             502: components["responses"]["UpstreamError"];

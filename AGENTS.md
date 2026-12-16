@@ -186,6 +186,14 @@ A file that fits none of these needs a new row here in the same change.
 - **Gates run the project profile's commands.** A run keeps the confirmed
   profile it started with: dispatch records its digest (`bf.profile_sha256`),
   and approving a changed profile applies to runs dispatched afterwards.
+- **The draft's CI results are read, never awaited.** Checks come through the
+  forge interface, bound to the published revision, when a view or a command
+  needs them, with a short in-memory cache; SQLite does not keep them.
+  Unreadable results are `unknown` with the reason, never passed. A harvested
+  run whose checks fail does not read as finished. An operator's rework can
+  carry the failing checks; nothing starts by itself, and Bullet Farm neither
+  re-runs the project's CI nor marks a draft ready. The setup scout accounts
+  for every verification command the CI runs and names the ones it left out.
 - **Final checks verify what a unit cannot.** The profile may declare
   `[final_checks.NAME]` integration or contract commands, each with
   prerequisite commands (never a hardcoded runtime). Preflight reports
@@ -207,6 +215,8 @@ A file that fits none of these needs a new row here in the same change.
   created, edited, enabled, disabled and removed.
 - GitHub and GitLab sit behind one forge interface. GitLab support uses
   `glab` and fixture-based contract tests. Live GitLab verification is deferred.
+- Reviewers get the CI results of the reviewed head as evidence. A failing
+  check is context, not automatically a finding.
 - Reviewers only record findings. **The gate is the only thing that writes to
   the forge.**
 - Select a dedicated Security Reviewer for changes affecting trust boundaries,

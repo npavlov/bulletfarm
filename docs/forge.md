@@ -194,6 +194,9 @@ files, so text with quotes, backticks or newlines needs no escaping.
 | `bf_forge_read_body N` | `read-body N` | `{number, state, draft, body}`: the description exactly as stored, `""` when empty |
 | `bf_forge_update_body N BODY_FILE` | `update-body N FILE` | `{number, url}` after replacing the whole description; title, labels and draft state are not sent |
 | `bf_forge_read_issue N` | `read-issue N` | **Issue** |
+| `bf_forge_checks N SHA` | `checks N SHA` | **Checks** of exactly that revision |
+| `bf_forge_checks_many N:SHA...` | `checks-many N:SHA...` | array of `{number, head_sha, state, counts?, reason?}` for up to 100 changes |
+| `bf_forge_check_excerpt ID` | `check-excerpt ID` | `{id, excerpt, truncated, unavailable?}`: the end of a failed check's log |
 
 ### Shapes
 
@@ -232,6 +235,18 @@ files, so text with quotes, backticks or newlines needs no escaping.
 ```
 
 `state` is `open` or `closed`; `body` is `""` when empty.
+
+**Checks**
+
+```json
+{"number": 7, "head_sha": "3f1c2b7e…", "change_head_sha": "3f1c2b7e…", "state": "failed",
+ "counts": {"passed": 2, "failed": 1, "running": 0, "skipped": 1, "unknown": 0},
+ "checks": [
+   {"id": "github-check:9002", "name": "lint", "group": "CI", "state": "failed", "result": "failure",
+    "required": true, "may_fail": false, "url": "https://…/job/9002", "detail": "2 issues found"}]}
+```
+
+See [Check results](#check-results).
 
 **Review file** (input of `post_review`)
 
@@ -285,6 +300,67 @@ accounts and Bullet Farm's marked posts are excluded.
 `bf_forge_feedback NUMBER` (CLI `feedback NUMBER`) also includes authored
 automation comments and existing Code Review posts for explicit operator selection.
 System events and pending reviews are excluded.
+
+### Check results
+
+`bf_forge_checks` reads what the project's CI says about one revision of a
+change: GitHub check runs and commit statuses together, or the jobs of the
+GitLab pipeline GitLab judges that revision by. Nothing here waits for a CI,
+starts it, or writes to the forge.
+
+The answer is bound to the SHA the caller names. `change_head_sha` is the
+change's current head, which differs when someone pushed since.
+
+| `state` of a check | GitHub | GitLab |
+|---|---|---|
+| `passed` | success | success |
+| `failed` | failure, error, timed out, cancelled, action required, startup failure | failed, canceled |
+| `running` | queued, in progress, pending, waiting, expected | created, pending, preparing, running, scheduled, a blocking manual job |
+| `skipped` | skipped, neutral | skipped, an optional manual job |
+| `unknown` | stale, or a word this library does not know | a word this library does not know |
+
+`result` keeps the forge's own word. `required` is `true` or `false` when the
+forge says so and `null` when it does not: GitHub's branch rules for this PR;
+on GitLab, a job that may not fail in a project that merges only when the
+pipeline succeeds. `may_fail` marks a GitLab job with `allow_failure`.
+
+The overall `state` is `failed` when a check that may not fail failed, else
+`running`, else `unknown`, else `passed` when at least one check passed, else
+`skipped`. It is `none` when the forge reports no check at all. On GitHub a
+required check that never reported keeps the state `running`. Only the latest
+run of the same workflow and job counts, so a superseded, cancelled run does
+not fail the change. A GitLab pipeline that fails without a failed job (an
+invalid configuration, an external status, a child pipeline) is listed as a
+check of its own.
+
+A forge that cannot be read is never a state: the operation fails with its
+kind as any other does, so a missing permission (`auth`, exit 4), a rate limit
+(`rate_limited`, exit 5) and "no checks" stay apart. Callers that show checks
+turn a failure into `unknown` with the reason. A GitHub token needs read
+access to checks, commit statuses and Actions.
+
+`bf_forge_checks_many` answers for many changes with one GraphQL request for
+up to twenty (GitHub) or a hundred (GitLab) of them; the runs list uses it.
+A revision the forge does not know, or a merge request that has moved on, is
+`unknown` with a `reason`.
+
+`bf_forge_check_excerpt` returns the end of a failed job's log, at the line
+where the job failed: at most 80 lines and 8 KiB, without terminal codes and
+the runner's timestamps. A check from another GitHub app has no job log; its
+own summary is used. `unavailable` says why there is no excerpt.
+`lib/log-excerpt.rb` replaces known token formats, private keys, URL logins,
+authorization headers and values assigned to names such as `password`, `token`
+or `api_key` with `[redacted]`. That is a second net behind the forge's own
+masking, not a guarantee: a secret the CI prints in another form stays.
+
+Who reads them:
+
+| Reader | When |
+|---|---|
+| `bulletfarm checks [RUN]`, `show`, `status --finished` | when the command runs |
+| `getRunChecks`, `listRunChecks` (panel, MCP `get_run_checks`, `list_run_checks`) | when a view is open; answers are kept in memory for 30 and 60 seconds and never stored |
+| Code Review | once, when the inputs are prepared (`inputs/checks.json`) |
+| `bulletfarm rework --failing-checks` | when the operator asks for that rework |
 
 ### Idempotency
 
@@ -379,6 +455,9 @@ On failure stdout carries one error object and stderr one readable line:
 | read description | `GET repos/:r/pulls/:n` | `GET …/merge_requests/:iid` |
 | replace description | `PATCH repos/:r/pulls/:n` with `body` | `PUT …/merge_requests/:iid` with `description` |
 | issue | `GET repos/:r/issues/:n` | `GET projects/:id/issues/:iid` |
+| checks | GraphQL `object(oid).statusCheckRollup.contexts` with `isRequired`, 100 a page | `GET …/merge_requests/:iid`, `…/:iid/pipelines`, `GET projects/:id/pipelines/:id/jobs`, `GET projects/:id` (merge setting), `GET …/repository/commits/:sha` for a merged-results pipeline |
+| checks of many | one GraphQL query with up to 20 `object(oid)` | GraphQL `project.mergeRequests(iids).headPipeline` |
+| check excerpt | `GET repos/:r/actions/jobs/:id/logs`, else `GET repos/:r/check-runs/:id` | `GET projects/:id/jobs/:id/trace` |
 
 A response without a description field is an error (exit 1), never an empty
 description: the publication gate writes back what it read, with only its
@@ -460,3 +539,9 @@ sent.
 - GitHub returns `422` when a draft PR already exists for the branch (and
   also when drafts are not available for the repository; then no existing PR
   is found and the call fails with exit 1).
+- The check fixtures were written from the forges' documentation, not
+  recorded. `gh api -i` follows the job log's redirect and prints the final
+  response; an Actions check run's `databaseId` is its job ID.
+- `glab api graphql --input FILE` sends the file as the request body, and
+  GitLab's `headPipeline` belongs to `diffHeadSha`, merged-results pipelines
+  included.

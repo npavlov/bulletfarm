@@ -53,6 +53,34 @@
       "type": "string",
       "pattern": "^/"
     },
+    "left_out": {
+      "type": "array",
+      "description": "Verification commands the project's CI runs that the draft does not propose.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "command",
+          "source",
+          "reason"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tracked file that runs it."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "evidence": {
       "type": "object",
       "propertyNames": {
@@ -100,7 +128,8 @@
       "then": {
         "required": [
           "profile_path",
-          "evidence"
+          "evidence",
+          "left_out"
         ]
       },
       "else": {

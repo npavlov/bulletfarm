@@ -1,0 +1,10 @@
+HTTP/2.0 200 OK
+Content-Type: text/plain
+
+section_start:1796400000:step_script[0K[0KExecuting step
+$ make lint
+storage.go:147: unchecked conversion
+export REGISTRY_TOKEN=example-not-a-real-value
+make: *** [lint] Error 1
+section_end:1796400001:step_script[0K[31;1mERROR: Job failed: exit code 2
+[0;m

@@ -258,3 +258,19 @@ it("keeps the editor open with the pack's reason when a draft is refused", async
   await user.click(within(dialog).getByRole("button", { name: "Save draft" }));
   expect(await within(dialog).findByText("Invalid profile: line 2: unknown key foo.")).toBeVisible();
 });
+
+it("names the CI commands the scout left out, and claims nothing when its receipt does not say", async () => {
+  const discovery = { bead_id: "wd-scout", routed: true, candidate: true };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(profile({ source: "scout",
+    discovery: { ...discovery, left_out: [{ command: "make image-scan", source: ".github/workflows/ci.yml", reason: "Scans the published image" }] } }))));
+  const view = render(<ProjectProfile />);
+  const table = await screen.findByRole("table", { name: "Commands the scout left out" });
+  expect(within(table).getByText("make image-scan")).toBeVisible();
+  expect(within(table).getByText(".github/workflows/ci.yml")).toBeVisible();
+  expect(within(table).getByText("Scans the published image")).toBeVisible();
+  view.unmount();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(profile({ source: "scout", discovery }))));
+  render(<ProjectProfile />);
+  await screen.findByText("Proposal ready (wd-scout)");
+  expect(screen.queryByText("CI commands left out")).toBeNull();
+});

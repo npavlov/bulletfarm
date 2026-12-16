@@ -327,6 +327,16 @@ export function ProjectProfile() {
       </Stack>
     </Panel>
     {data.parsed && <ProfileContents parsed={data.parsed} />}
+    {data.discovery?.left_out && <Panel title="CI commands left out">
+      <Stack>
+        <Text variant="muted">Checks the project's CI runs that the setup scout did not propose. They are not run before the draft is published: add one to the profile to know its result earlier.</Text>
+        <DataTable label="Commands the scout left out" density="compact" rows={data.discovery.left_out.map((row, index) => ({ ...row, id: String(index) }))}
+          empty="The scout left out no verification command it found in the CI." columns={[
+            { key: "command", label: "Command", render: row => <Stack gap={1}><Mono>{row.command}</Mono><Text as="span" variant="small">{row.source}</Text></Stack> },
+            { key: "reason", label: "Why" },
+          ]} />
+      </Stack>
+    </Panel>}
     <VerificationPanel profile={data} running={running} />
     {confirmedOther && <Panel title="Confirmed profile">
       <Stack>

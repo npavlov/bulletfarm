@@ -289,6 +289,80 @@ contract() {
   t_status "$F update_body: byte for byte" 0 cmp "$S/new-body.md" "$S/sent-body"
   op "$F update_body without a file" 2 bf_forge_update_body 7 "$S/absent.md"
 
+  # ---- check results of one exact revision: one shape, every state apart.
+  local state want
+  scenario checks_failed
+  op "$F checks" 0 bf_forge_checks 7 "$SHA7"
+  t_eq "$F checks: bound to the revision asked for" "\"$SHA7\"" "$(j .head_sha)"
+  t_eq "$F checks: one failed" '"failed"' "$(j .state)"
+  t_eq "$F checks: the failed check, from any page, comes first" \
+    '{"may_fail":false,"name":"lint","required":true,"state":"failed"}' "$(j '.checks[0] | {name, state, required, may_fail}')"
+  t_eq "$F checks: skipped is not passed" '"skipped"' "$(j '.checks[] | select(.name == "docs") | .state')"
+  t_contains "$F checks: a link to the forge" "9002" "$(j -r '.checks[0].url')"
+  t_eq "$F checks: text is one line" "0" "$(j '[.checks[] | .name, .detail | select(test("\\n"))] | length')"
+  if [ "$forge" = github ]; then
+    t_eq "$F checks: runs and statuses; a superseded run does not count" \
+      '{"failed":1,"passed":2,"running":0,"skipped":1,"unknown":0}' "$(j .counts)"
+    t_eq "$F checks: second page asks for the cursor" yes \
+      "$(jq -r 'if (.query | contains("after: \"Y2hlY2tzOjI=\"")) then "yes" else "no" end' "$(body_n POST graphql 2)")"
+    t_eq "$F checks: not required is said" 'false' "$(j '.checks[] | select(.name == "coverage") | .required')"
+    scenario checks_expected
+    op "$F checks, a required one never reported" 0 bf_forge_checks 7 "$SHA7"
+    t_eq "$F checks, a required one never reported: not passed" '"running"' "$(j .state)"
+    scenario checks_no_commit
+    op "$F checks of an unknown revision" 3 bf_forge_checks 7 "$SHA7"
+  else
+    t_eq "$F checks: the merge request pipeline, not a newer branch or other revision's" \
+      '{"failed":2,"passed":1,"running":0,"skipped":1,"unknown":0}' "$(j .counts)"
+    t_eq "$F checks: allowed to fail is not required" '{"may_fail":true,"required":false}' \
+      "$(j '.checks[] | select(.name == "audit") | {may_fail, required}')"
+    scenario checks_merged
+    op "$F checks of a merged-results pipeline" 0 bf_forge_checks 7 "$SHA7"
+    t_eq "$F checks of a merged-results pipeline: bound by its parent" '"passed"' "$(j .state)"
+    scenario checks_invalid
+    op "$F checks of a pipeline without jobs" 0 bf_forge_checks 7 "$SHA7"
+    t_eq "$F checks of a pipeline without jobs: the pipeline failed" '["failed","gitlab-pipeline:501"]' "$(j '[.state, .checks[0].id]')"
+  fi
+  for state in passed running unknown skipped; do
+    scenario "checks_$state"
+    op "$F checks $state" 0 bf_forge_checks 7 "$SHA7"
+    t_eq "$F checks $state: state" "\"$state\"" "$(j .state)"
+  done
+  scenario checks_none
+  op "$F checks, none reported" 0 bf_forge_checks 7 "$SHA7"
+  t_eq "$F checks, none reported: its own state" '["none",0]' "$(j '[.state, (.checks | length)]')"
+  scenario checks_forbidden
+  op "$F checks without permission" 4 bf_forge_checks 7 "$SHA7"
+  t_eq "$F checks without permission: no state at all" '["auth",null]' "$(j '[.error.kind, .state]')"
+  scenario checks_limited
+  op "$F checks rate limited" 5 bf_forge_checks 7 "$SHA7"
+  op "$F checks of a short SHA" 2 bf_forge_checks 7 3f1c2b7
+
+  # ---- many changes, one request.
+  scenario checks_many
+  op "$F checks_many" 0 bf_forge_checks_many "7:$SHA7" 8:8b2e4d6f0a1c3e5a7c9e1b3d5f7a9c1e3b5d7f9a 9:c0ffee1234567890abcdef1234567890abcdef12
+  t_eq "$F checks_many: one state each; a revision the forge does not answer for is unknown" \
+    '[[7,"failed"],[8,"passed"],[9,"unknown"]]' "$(j '[.[] | [.number, .state]]')"
+  t_eq "$F checks_many: one request" "1" "$(wc -l < "$BF_FAKE_STATE/calls" | tr -d ' ')"
+  op "$F checks_many without a revision" 2 bf_forge_checks_many 7
+
+  # ---- the end of a failed check's log.
+  if [ "$forge" = github ]; then prefix=github-check; else prefix=gitlab-job; fi
+  scenario
+  op "$F check_excerpt" 0 bf_forge_check_excerpt "$prefix:9002"
+  t_contains "$F check_excerpt: the failure" 'storage.go:147: unchecked conversion
+export REGISTRY_TOKEN=[redacted]
+make: *** [lint] Error 1' "$(j -r .excerpt)"
+  t_not_contains "$F check_excerpt: no credential" 'example-not-a-real-value' "$OUT"
+  t_not_contains "$F check_excerpt: no cleanup" 'cleanup' "$OUT"
+  op "$F check_excerpt without a log" 0 bf_forge_check_excerpt "$prefix:9009"
+  t_contains "$F check_excerpt without a log: says why" 'could not be read' "$(j -r .unavailable)"
+  op "$F check_excerpt of no check" 2 bf_forge_check_excerpt 9002
+  if [ "$forge" = github ]; then
+    op "$F check_excerpt of another app" 0 bf_forge_check_excerpt github-check:9003
+    t_contains "$F check_excerpt of another app: its own text" 'guide.md links to a missing page' "$(j -r .excerpt)"
+  fi
+
   # ---- authentication.
   scenario auth
   op "$F 401" 4 bf_forge_list_prs

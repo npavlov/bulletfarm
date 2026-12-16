@@ -1021,6 +1021,300 @@ _bf_forge_read_issue_impl() {
 }
 bf_forge_read_issue() { _bf_forge_run _bf_forge_read_issue_impl "$@"; }
 
+# ---------------------------------------------------------------- checks
+
+# Check results as one shape on both forges (docs/forge.md, "Check results").
+# A word this table does not know is `unknown`, never passed. The overall
+# state is passed only when at least one check passed and every other one
+# passed or was skipped; a failed check the project allows to fail (GitLab
+# allow_failure) does not make the change failing.
+_BF_CHECKS_JQ='
+  def gh_state: (. // "") | ascii_upcase
+    | if . == "SUCCESS" then "passed"
+      elif IN("NEUTRAL", "SKIPPED") then "skipped"
+      elif IN("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE") then "failed"
+      elif IN("EXPECTED", "PENDING", "QUEUED", "IN_PROGRESS", "REQUESTED", "WAITING") then "running"
+      else "unknown" end;
+  def gl_state($may_fail): (. // "") | ascii_downcase
+    | if . == "success" then "passed"
+      elif . == "skipped" or (. == "manual" and $may_fail) then "skipped"
+      elif IN("failed", "canceled", "canceling") then "failed"
+      elif IN("created", "waiting_for_resource", "waiting_for_callback", "preparing", "pending", "running", "manual", "scheduled") then "running"
+      else "unknown" end;
+  def line($max): (. // "") | gsub("\\p{Cc}+"; " ") | gsub("^ +| +$"; "") | .[0:$max];
+  def link: if type == "string" and test("^https?://[^\\s]+$") then . else null end;
+  def overall: map(select((.state == "failed" and .may_fail) | not) | .state) as $s
+    | if length == 0 then "none"
+      elif any($s[]; . == "failed") then "failed"
+      elif any($s[]; . == "running") then "running"
+      elif any($s[]; . == "unknown") then "unknown"
+      elif any($s[]; . == "passed") then "passed"
+      else "skipped" end;
+  def counts: . as $all | reduce ("passed", "failed", "running", "skipped", "unknown") as $k
+    ({}; .[$k] = ([$all[] | select(.state == $k)] | length));
+  def ordered: sort_by([{failed: 0, unknown: 1, running: 2, passed: 3, skipped: 4}[.state], .may_fail, .name, .group, .id]);
+  # One workflow can run again for the same commit (a label, an edit, a
+  # superseded run that was cancelled): only its latest result counts.
+  def gh_checks: [.[] | if .__typename == "CheckRun" then
+        {id: "github-check:\(.databaseId)", name: (.name | line(200)),
+         group: (.checkSuite.workflowRun.workflow.name | line(200)),
+         key: ["run", .name, .checkSuite.workflowRun.workflow.name, .checkSuite.workflowRun.event, .checkSuite.app.slug],
+         at: (.startedAt // "9999"), n: (.databaseId // 0),
+         state: (if .status == "COMPLETED" then (.conclusion | gh_state) else (.status | gh_state) end),
+         result: ((if .status == "COMPLETED" then .conclusion else .status end) | line(40) | ascii_downcase),
+         required: (if has("isRequired") then .isRequired else null end),
+         url: (.detailsUrl | link), detail: (.title | line(300))}
+      else
+        {id: "github-status:\(.context | line(200))", name: (.context | line(200)), group: "",
+         key: ["status", .context], at: (.createdAt // ""), n: 0,
+         state: (.state | gh_state), result: (.state | line(40) | ascii_downcase),
+         required: (if has("isRequired") then .isRequired else null end),
+         url: (.targetUrl | link), detail: (.description | line(300))}
+      end | .may_fail = false]
+    | group_by(.key) | map(max_by([.at, .n]) | del(.key, .at, .n)) | ordered;
+  # GitHub reports a required check that never ran only in its own rollup.
+  def gh_overall($rollup): overall as $o
+    | if ($o | IN("passed", "skipped", "none")) and (($rollup // "") | gh_state) == "running" then "running" else $o end;
+'
+
+# _bf_gh_checks_fields REQUIRED CURSOR — what one commit's checks are read from.
+_bf_gh_checks_fields() {
+  local required="" after=""
+  [ -n "$1" ] && required="isRequired(pullRequestNumber: $1)"
+  [ -n "$2" ] && after=", after: $(jq -n --arg c "$2" '$c')"
+  printf '%s' "... on Commit { oid statusCheckRollup { state contexts(first: 100$after) {
+    pageInfo { hasNextPage endCursor }
+    nodes { __typename
+      ... on CheckRun { databaseId name status conclusion startedAt title detailsUrl $required
+        checkSuite { app { slug } workflowRun { event workflow { name } } } }
+      ... on StatusContext { context state createdAt description targetUrl $required }
+    } } } }"
+}
+
+# _bf_gh_checks_query FIELDS — run one query over the repository.
+_bf_gh_checks_query() {
+  jq -n --arg q "query(\$owner: String!, \$name: String!) { repository(owner: \$owner, name: \$name) { $1 } }" \
+    --arg o "$_BF_GH_OWNER" --arg n "$_BF_GH_NAME" '{query: $q, variables: {owner: $o, name: $n}}' > "$_BF_T/req.json"
+  _bf_forge_req POST graphql "$_BF_T/req.json" || return
+  _bf_gh_graphql_errors
+}
+
+# _bf_gh_commit_contexts ALIAS NUMBER SHA REQUIRED OUT — follow the pages that
+# remain after the first, which the last body holds under ALIAS.
+_bf_gh_commit_contexts() {
+  local alias="$1" sha="$3" required="$4" out="$5" page=1 max="${BF_FORGE_MAX_PAGES:-50}" cursor
+  jq -c --arg a "$alias" '.data.repository[$a]' "$_BF_T/body" > "$_BF_T/commit.json"
+  if ! jq -e --arg s "$sha" 'type == "object" and .oid == $s' "$_BF_T/commit.json" >/dev/null; then
+    _bf_forge_fail 3 "not found: commit $sha in $_BF_REPO"
+    return
+  fi
+  jq -c '.statusCheckRollup.contexts.nodes // []' "$_BF_T/commit.json" > "$_BF_T/contexts"
+  jq -r '.statusCheckRollup.state // ""' "$_BF_T/commit.json" > "$_BF_T/rollup"
+  while [ "$(jq -r '.statusCheckRollup.contexts.pageInfo.hasNextPage // false' "$_BF_T/commit.json")" = true ]; do
+    page=$((page + 1))
+    if [ "$page" -gt "$max" ]; then
+      _bf_forge_fail 1 "commit $sha has more than $max pages of checks (raise BF_FORGE_MAX_PAGES)"
+      return
+    fi
+    cursor="$(jq -r '.statusCheckRollup.contexts.pageInfo.endCursor' "$_BF_T/commit.json")"
+    _bf_gh_checks_query "c: object(oid: \"$sha\") { $(_bf_gh_checks_fields "$required" "$cursor") }" || return
+    jq -c '.data.repository.c' "$_BF_T/body" > "$_BF_T/commit.json"
+    if ! jq -ce '.statusCheckRollup.contexts.nodes | arrays' "$_BF_T/commit.json" >> "$_BF_T/contexts"; then
+      _bf_forge_fail 1 "unexpected response while reading the checks of $sha"
+      return
+    fi
+  done
+  jq -s --argjson n "$2" --arg s "$sha" --rawfile rollup "$_BF_T/rollup" "$_BF_CHECKS_JQ"'
+    (add // []) | gh_checks | {number: $n, head_sha: $s, state: gh_overall($rollup | rtrimstr("\n")), counts: counts, checks: .}' \
+    "$_BF_T/contexts" > "$out"
+}
+
+_bf_gh_checks() {
+  _bf_gh_checks_query "pullRequest(number: $1) { headRefOid } c: object(oid: \"$2\") { $(_bf_gh_checks_fields "$1" "") }" || return
+  local head
+  head="$(jq -r '.data.repository.pullRequest.headRefOid // ""' "$_BF_T/body")"
+  _bf_gh_commit_contexts c "$1" "$2" "$1" "$_BF_T/checks.json" || return
+  jq --arg h "$head" '.change_head_sha = (if $h == "" then null else $h end)' "$_BF_T/checks.json"
+}
+
+# Twenty commits a request: the runs list reads many changes at once.
+_bf_gh_checks_many() {
+  local pair fields="" i=0 all="$*"
+  : > "$_BF_T/many"
+  while [ $# -gt 0 ]; do
+    fields="$fields c$i: object(oid: \"${1#*:}\") { $(_bf_gh_checks_fields "" "") }"
+    i=$((i + 1)); shift
+    if [ "$i" -eq 20 ] || [ $# -eq 0 ]; then
+      _bf_gh_checks_query "$fields" || return
+      cp -f "$_BF_T/body" "$_BF_T/batch.$(wc -l < "$_BF_T/many" | tr -d ' ')"
+      printf '%s\n' "$i" >> "$_BF_T/many"
+      fields="" i=0
+    fi
+  done
+  set -- $all
+  : > "$_BF_T/results"
+  local batch=0 size
+  while read -r size; do
+    i=0
+    while [ "$i" -lt "$size" ]; do
+      pair="$1"; shift
+      cp -f "$_BF_T/batch.$batch" "$_BF_T/body"
+      if jq -e --arg a "c$i" '.data.repository[$a].oid' "$_BF_T/body" >/dev/null 2>&1; then
+        _bf_gh_commit_contexts "c$i" "${pair%%:*}" "${pair#*:}" "" "$_BF_T/one.json" || return
+        jq -c 'del(.checks)' "$_BF_T/one.json" >> "$_BF_T/results"
+      else
+        _bf_forge_checks_unknown "$pair" "The forge does not have this revision."
+      fi
+      i=$((i + 1))
+    done
+    batch=$((batch + 1))
+  done < "$_BF_T/many"
+  jq -s . "$_BF_T/results"
+}
+
+# _bf_forge_checks_unknown NUMBER:SHA REASON — a change whose checks are not known.
+_bf_forge_checks_unknown() {
+  jq -nc --argjson n "${1%%:*}" --arg s "${1#*:}" --arg r "$2" \
+    '{number: $n, head_sha: $s, state: "unknown", reason: $r}' >> "$_BF_T/results"
+}
+
+# _bf_gl_pipeline NUMBER SHA — the pipeline GitLab judges that revision by,
+# in $_BF_T/pipeline.json, or null: merge request pipelines before branch
+# pipelines, the newest first. A merged-results pipeline runs on a merge
+# commit, so it counts only when SHA is one of that commit's parents.
+_bf_gl_pipeline() {
+  local row id tried=0
+  _bf_forge_all "$_BF_REPO_EP/merge_requests/$1/pipelines" "$_BF_T/pipelines.json" || return
+  echo null > "$_BF_T/pipeline.json"
+  jq -c --arg s "$2" --arg m "refs/merge-requests/$1/" '
+    sort_by([(if .source == "merge_request_event" then 0 else 1 end), -.id])[]
+    | select(.sha == $s or ((.ref // "") | startswith($m) and (endswith("/head") | not)))' \
+    "$_BF_T/pipelines.json" > "$_BF_T/candidates"
+  while read -r row; do
+    id="$(jq -r .sha <<< "$row")"
+    if [ "$id" != "$2" ]; then
+      [ "$tried" -lt 5 ] || continue
+      tried=$((tried + 1))
+      _bf_forge_req GET "$_BF_REPO_EP/repository/commits/$id" || return
+      jq -e --arg s "$2" '(.parent_ids // []) | index($s) != null' "$_BF_T/body" >/dev/null || continue
+    fi
+    printf '%s\n' "$row" > "$_BF_T/pipeline.json"
+    return 0
+  done < "$_BF_T/candidates"
+}
+
+_bf_gl_checks() {
+  local head must=null
+  _bf_forge_req GET "$_BF_REPO_EP/merge_requests/$1" || return
+  head="$(jq -r '.sha // ""' "$_BF_T/body")"
+  _bf_gl_pipeline "$1" "$2" || return
+  echo '[]' > "$_BF_T/jobs.json"
+  if [ "$(cat "$_BF_T/pipeline.json")" != null ]; then
+    _bf_forge_all "$_BF_REPO_EP/pipelines/$(jq -r .id "$_BF_T/pipeline.json")/jobs" "$_BF_T/jobs.json" || return
+    # Whether a failing job blocks the merge is a project setting; without it
+    # the checks say nothing about being required.
+    if _bf_forge_api GET "$_BF_REPO_EP"; then
+      must="$(jq '.only_allow_merge_if_pipeline_succeeds | if type == "boolean" then . else null end' "$_BF_T/body")"
+    fi
+  fi
+  jq --argjson n "$1" --arg s "$2" --arg h "$head" --argjson must "$must" --slurpfile p "$_BF_T/pipeline.json" "$_BF_CHECKS_JQ"'
+    [.[] | (.allow_failure // false) as $may | {
+        id: "gitlab-job:\(.id)", name: (.name | line(200)), group: (.stage | line(200)),
+        state: (.status | gl_state($may)), result: (.status | line(40)),
+        required: (if $must == null then null else ($must and ($may | not)) end),
+        url: (.web_url | link), detail: (.failure_reason | line(300)), may_fail: $may}]
+    | . as $jobs | $p[0] as $pipeline
+    # A pipeline can fail, or still run, for a reason that is no job of its
+    # own: an invalid configuration, an external status, a child pipeline.
+    | (if $pipeline == null then [] else
+        ($pipeline.status | gl_state(false)) as $state | ($jobs | overall) as $seen
+        | if ($state == "failed" and $seen != "failed") or ($state == "running" and ($seen | IN("failed", "running") | not))
+            or ($state == "unknown" and $seen != "failed") or ($jobs | length) == 0 then
+            [{id: "gitlab-pipeline:\($pipeline.id)", name: "pipeline", group: "", state: $state,
+              result: ($pipeline.status | line(40)), required: $must, url: ($pipeline.web_url | link), detail: "", may_fail: false}]
+          else [] end end) + $jobs
+    | ordered | {number: $n, head_sha: $s, state: overall, counts: counts, checks: ., change_head_sha: (if $h == "" then null else $h end)}' \
+    "$_BF_T/jobs.json"
+}
+
+# One GraphQL request reads the head pipeline of up to a hundred merge
+# requests. GitLab binds it to diffHeadSha, so another revision is unknown.
+_bf_gl_checks_many() {
+  local pair
+  : > "$_BF_T/results"
+  printf '%s\n' "$@" | jq -R 'split(":")[0]' | jq -s --arg p "$_BF_REPO" '{
+    query: "query($path: ID!, $iids: [String!]) { project(fullPath: $path) { mergeRequests(iids: $iids, first: 100) { nodes { iid diffHeadSha headPipeline { status } } } } }",
+    variables: {path: $p, iids: unique}}' > "$_BF_T/req.json"
+  _bf_forge_req POST graphql "$_BF_T/req.json" || return
+  _bf_gh_graphql_errors || return
+  if ! jq -e '.data.project | type == "object"' "$_BF_T/body" >/dev/null; then
+    _bf_forge_fail 3 "not found: project $_BF_REPO"
+    return
+  fi
+  for pair in "$@"; do
+    jq -c --arg i "${pair%%:*}" --arg s "${pair#*:}" "$_BF_CHECKS_JQ"'
+      first(.data.project.mergeRequests.nodes[] | select(.iid == $i)) // null
+      | {number: ($i | tonumber), head_sha: $s} + (
+          if . == null then {state: "unknown", reason: "The forge does not have this merge request."}
+          elif .diffHeadSha != $s then {state: "unknown", reason: "The merge request has moved to another revision."}
+          elif .headPipeline == null then {state: "none"}
+          else {state: (.headPipeline.status | gl_state(false))} end)' "$_BF_T/body" >> "$_BF_T/results"
+  done
+  jq -s . "$_BF_T/results"
+}
+
+_bf_forge_is_sha() { [[ "${1:-}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; }
+
+_bf_forge_checks_impl() {
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "checks: NUMBER must be a positive integer, got '${1:-}'"; return; }
+  _bf_forge_is_sha "${2:-}" || { _bf_forge_usage "checks: SHA must be a full commit ID, got '${2:-}'"; return; }
+  "_bf_$(_bf_forge_short)_checks" "$1" "$2"
+}
+bf_forge_checks() { _bf_forge_run _bf_forge_checks_impl "$@"; }
+
+_bf_forge_checks_many_impl() {
+  local pair
+  [ $# -gt 0 ] && [ $# -le 100 ] || { _bf_forge_usage "checks_many: expected 1 to 100 NUMBER:SHA arguments"; return; }
+  for pair in "$@"; do
+    _bf_forge_is_num "${pair%%:*}" && _bf_forge_is_sha "${pair#*:}" ||
+      { _bf_forge_usage "checks_many: expected NUMBER:SHA, got '$pair'"; return; }
+  done
+  "_bf_$(_bf_forge_short)_checks_many" "$@"
+}
+bf_forge_checks_many() { _bf_forge_run _bf_forge_checks_many_impl "$@"; }
+
+# The end of a failed check's log, bounded and with credentials removed
+# (lib/log-excerpt.rb). A forge that offers none is an answer, not an error.
+_bf_forge_check_excerpt_impl() {
+  local id="${1:-}" n="${1#*:}" ep="" why="The forge offers no log for this check."
+  case "$id" in
+    github-check:*|gitlab-job:*) _bf_forge_is_num "$n" || { _bf_forge_usage "check_excerpt: malformed check ID '$id'"; return; } ;;
+    github-status:?*|gitlab-pipeline:?*) ;;
+    *) _bf_forge_usage "check_excerpt: expected a check ID from checks, got '$id'"; return ;;
+  esac
+  case "$_BF_FORGE $id" in
+    "github github-check:"*) ep="$_BF_REPO_EP/actions/jobs/$n/logs" ;;
+    "gitlab gitlab-job:"*) ep="$_BF_REPO_EP/jobs/$n/trace" ;;
+  esac
+  : > "$_BF_T/log"
+  if [ -n "$ep" ]; then
+    if _bf_forge_api GET "$ep"; then
+      cp -f "$_BF_T/body" "$_BF_T/log"
+    else
+      why="The log could not be read: $_BF_MSG"
+      # A check another app reports has no job log but may carry its own text.
+      if [ "$_BF_FORGE" = github ] && _bf_forge_api GET "$_BF_REPO_EP/check-runs/$n"; then
+        jq -r '[.output.title, .output.summary, .output.text] | map(strings | select(test("\\S"))) | join("\n\n")' \
+          "$_BF_T/body" > "$_BF_T/log" 2>/dev/null
+      fi
+    fi
+  fi
+  ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/log-excerpt.rb" < "$_BF_T/log" > "$_BF_T/excerpt.json" ||
+    { _bf_forge_fail 1 "could not read the log of $id"; return; }
+  jq --arg id "$id" --arg why "$why" '{id: $id} + . + (if .excerpt == "" then {unavailable: $why} else {} end)' "$_BF_T/excerpt.json"
+}
+bf_forge_check_excerpt() { _bf_forge_run _bf_forge_check_excerpt_impl "$@"; }
+
 # ---------------------------------------------------------------- command
 
 _bf_forge_main() {
@@ -1054,12 +1348,16 @@ _bf_forge_main() {
     read-body) bf_forge_read_body "$@" ;;
     update-body) bf_forge_update_body "$@" ;;
     read-issue) bf_forge_read_issue "$@" ;;
+    checks) bf_forge_checks "$@" ;;
+    checks-many) bf_forge_checks_many "$@" ;;
+    check-excerpt) bf_forge_check_excerpt "$@" ;;
     *)
       bf_err "usage: forge.sh [--forge github|gitlab] [--repo R] [--host H] OP ARGS"
       bf_err "  OP: config | get-repo | list-prs | get-pr N | changed-paths N | diff N [--raw] | discussions N | feedback N | post-review N FILE"
       bf_err "      post-inline N PATH LINE SIDE BODY_FILE [KEY] | post-summary N BODY_FILE [KEY]"
       bf_err "      add-label N LABEL | remove-label N LABEL | open-draft SRC TITLE BODY_FILE [TARGET]"
       bf_err "      read-body N | update-body N BODY_FILE | read-issue N"
+      bf_err "      checks N SHA | checks-many N:SHA... | check-excerpt CHECK_ID"
       return 2 ;;
   esac
 }

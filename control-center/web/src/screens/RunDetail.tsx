@@ -8,6 +8,8 @@ import {
   type MenuItem, type TabItem,
 } from "../design-system";
 import { AbortRunDialog } from "./AbortRun";
+import { PublishedChecks } from "./PublishedChecks";
+import { failingChecks, harvestStep, harvestWord, useRunChecks } from "./changeChecks";
 import { GateActions } from "./GateActions";
 import { ManualQA, QAReworkDialog, StartManualQADialog } from "./ManualQA";
 import { ReviewFeedback } from "./ReviewFeedback";
@@ -28,7 +30,7 @@ import { runEvents } from "./runFeed";
 import { runsListHref } from "./runPreferences";
 import { askerWord, hasQuestions, stagesAskedQuestions, useRunQuestions } from "./runQuestionsData";
 import {
-  failedGate, flowWord, kindWords, modeWord, nextStep, phaseWord, runPhase, runTitle, shortSha, type RunKind, type RunPhase,
+  failedGate, flowWord, kindWords, modeWord, nextStep, runPhase, runTitle, shortSha, type RunKind, type RunPhase,
 } from "./runWords";
 
 type Detail = components["schemas"]["RunDetail"];
@@ -118,7 +120,7 @@ function gateErrorLines(gate: NonNullable<Detail["gates"]>[number]): string[] {
   return [...text.split("\n"), ...(gate.truncated ? ["[output truncated]"] : [])];
 }
 
-type Dialogs = "answer" | "rework" | "abort" | "resume" | "start-qa" | "qa-rework" | undefined;
+type Dialogs = "answer" | "rework" | "rework-checks" | "abort" | "resume" | "start-qa" | "qa-rework" | undefined;
 
 /** One run: header with state and actions, the Next strip, and its tabs. */
 export function RunDetail({ id, view }: { id: string; view: string }) {
@@ -150,8 +152,13 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
 
   const title = detail ? runTitle(detail.run) : id;
   const phase: RunPhase | undefined = detail ? runPhase(detail.run, detail) : undefined;
-  const state = phase ? phaseWord(phase) : undefined;
-  const next = detail ? nextStep(detail.run, detail, askerWord(questions.data)) : undefined;
+  // The draft's CI results are the forge's, read beside the run: a harvested run whose checks fail is not done.
+  const published = phase === "harvested" && Boolean(detail?.proposalUrl) ? detail?.publishedHead || undefined : undefined;
+  const checks = useRunChecks(id, published);
+  const failing = failingChecks(checks.data);
+  const state = phase ? harvestWord(phase, checks.data?.checksState) : undefined;
+  const step = detail ? nextStep(detail.run, detail, askerWord(questions.data)) : undefined;
+  const next = step && published ? harvestStep(step, checks.data) : step;
   const open = detail ? detail.run.status !== "closed" && phase !== "aborted" : false;
   const qaFailed = kind === "qa" && Boolean(detail?.qa?.criteria?.some(c => c.result === "fail"));
 
@@ -209,6 +216,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     if (phase === "awaiting_answers") return <Button size="sm" onClick={() => setDialog("answer")}>Answer questions</Button>;
     if (phase === "awaiting_approval" && current !== "design") return <Button size="sm" href={tabHref("design")}>Review design</Button>;
     if (phase === "gate_decision" && current !== "verification") return <Button size="sm" href={tabHref("verification")}>Resolve gate</Button>;
+    if (failing.length > 0 && current !== "verification") return <Button size="sm" href={tabHref("verification")}>Show checks</Button>;
     // Resume continues a failed step, or finishes starting a run dispatch recorded; otherwise a failed run is aborted.
     const offer = next?.resume;
     if (offer && open) return <Button size="sm" onClick={() => { setResumeOffer(offer); setDialog("resume"); }}>Resume…</Button>;
@@ -241,7 +249,11 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   else if (current === "progress") content = <RunProgress detail={detail} tokensHref={kind !== "legacy" ? tabHref("tokens") : undefined} />;
   else if (current === "questions") content = <RunQuestions run={id} questions={questions.data} onAnswered={result => { questions.setData(result); refresh(); }} />;
   else if (current === "design") content = <RunDesign key={id} run={id} title={title} onChanged={refresh} />;
-  else if (current === "verification") content = <RunVerification key={id} run={id} detail={detail} onChange={refresh} />;
+  else if (current === "verification") content = <Stack>
+    {published && <PublishedChecks checks={checks.data} error={checks.error} refreshing={checks.refreshing}
+      onRefresh={checks.refresh} onRework={() => setDialog("rework-checks")} />}
+    <RunVerification key={id} run={id} detail={detail} onChange={refresh} />
+  </Stack>;
   else if (current === "changes") content = <RunChanges key={id} run={id} />;
   else if (current === "results") content = <QAResults detail={detail} />;
   else if (current === "findings") content = <ReviewFindings key={id} detail={detail} />;
@@ -281,7 +293,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     {!detail && error && <Text variant="muted">Retry, or go back to the runs list.</Text>}
     {dialog === "answer" && <AnswerQuestionsDialog run={id} questions={questions.data} onClose={() => setDialog(undefined)}
       onAnswered={result => { questions.setData(result); refresh(); }} />}
-    {dialog === "rework" && detail && <ReworkDialog run={id} title={title} full={detail.flow !== "direct"} onClose={() => setDialog(undefined)} onStarted={done} />}
+    {(dialog === "rework" || dialog === "rework-checks") && detail && <ReworkDialog run={id} title={title} full={detail.flow !== "direct"}
+      failing={failing.map(check => check.name)} withChecks={dialog === "rework-checks"} onClose={() => setDialog(undefined)} onStarted={done} />}
     {dialog === "abort" && <AbortRunDialog id={id} title={title} onClose={() => setDialog(undefined)} onAborted={done} />}
     {dialog === "resume" && resumeOffer && <ResumeRunDialog id={id} title={title} resume={resumeOffer}
       onClose={() => setDialog(undefined)} onResumed={done} />}

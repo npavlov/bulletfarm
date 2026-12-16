@@ -95,4 +95,12 @@ t_status "repeat reuses pending scout" 0 cli discover
 t_eq "one bead routed once" "$(printf 'create\nroute')" "$(cat "$SCOUT_LOG")"
 area="$c/.gc/bulletfarm/profiles/widget"
 t_eq "scout has an isolated checkout" yes "$([ -f "$area/inspection/seed" ] && echo yes)"
+# What the scout left out of the CI is shown with its proposal.
+t_status "no receipt, nothing claimed" 0 cli_json show --json
+t_eq "left out unknown before the receipt" null "$(jq -c '.discovery.left_out' <<< "$T_OUT")"
+job="$area/$(jq -r .run_id "$area/scout.json")"
+jq -n '{status: "done", left_out: [{command: "make image-scan", source: ".github/workflows/ci.yml", reason: "Scans the published image"}]}' > "$job/receipt.json"
+t_status "show the proposal" 0 cli show
+t_contains "names the command, source and reason" 'Left out: make image-scan (.github/workflows/ci.yml): Scans the published image' "$T_OUT"
+t_eq "the panel reads the same" 'make image-scan' "$(cli_json show --json | jq -r '.discovery.left_out[0].command')"
 t_done

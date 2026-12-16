@@ -18,6 +18,10 @@ func (a *api) ReworkRun(ctx context.Context, req apigen.ReworkRunRequestObject) 
 		return nil, errors.New("rework unavailable")
 	}
 	result, err := source.ReworkRun(ctx, req.RunId, apigen.ReworkRequest(*req.Body))
+	if err == nil {
+		a.runChecks.forget(req.RunId)
+		a.listChecks.forget("")
+	}
 	if errors.Is(err, livestate.ErrRework) {
 		return apigen.ReworkRun409JSONResponse(actionProblem("invalid_rework", err)), nil
 	}

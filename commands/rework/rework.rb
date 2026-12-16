@@ -1,7 +1,10 @@
 require 'optparse'
 require_relative '../../lib/design-flow'
+require_relative '../../lib/change-checks'
 
 class Rework < DesignFlow
+  include ChangeChecks
+
   def prepare_tree(sha)
     command('/bin/bash', '-c', '
       . "$1/worktree.sh"; tree="$(_bf_worktree_path "$2" "$3" "$4/run")" || exit 1
@@ -30,7 +33,7 @@ class Rework < DesignFlow
       @item = record(@run)
       @meta = @item.fetch('metadata')
       raise 'expected a pipeline convoy on this rig' unless @item['issue_type']=='convoy' && @meta['bf.rig']==@name && %w[full direct].include?(field('flow'))
-      raise 'published revision changed; reload review feedback' if expected_head && expected_head != field('published_head')
+      raise 'published revision changed; read it again' if expected_head && expected_head != field('published_head')
       same = @meta['bf.rework_note'] == note && @meta['bf.rework_units'].to_s == JSON.generate(units)
       if @item['status'] != 'closed'
         raise 'this run already has work in progress' unless same
@@ -78,6 +81,14 @@ class Rework < DesignFlow
     end
   end
 
+  # Rework with the checks that fail on the published revision added to the
+  # operator's note. The head they were read for is the one reopened.
+  def reopen_with_failing_checks(note, units)
+    raise 'supply a nonblank rework note of at most 16 KiB' unless note.is_a?(String) && /\S/.match?(note)
+    full = note_with_failing_checks(note)
+    reopen(full, units, expected_head: field('published_head'))
+  end
+
   def resume_work
     if @tree.nil?
       @tree = File.join(File.realpath(@base), @run, 'run')
@@ -101,13 +112,15 @@ end
 if $PROGRAM_NAME == __FILE__
   begin
     city, name, rig, base, json = ARGV.shift(5)
-    units, note = [], nil
+    units, note, checks = [], nil, false
     OptionParser.new do |p|
       p.on('--note NOTE') { |v| note = v }
       p.on('--unit UNIT') { |v| units << v }
+      p.on('--failing-checks') { checks = true }
     end.parse!(ARGV)
     raise OptionParser::InvalidArgument, 'expected a source run' unless ARGV.size == 1
-    out = Rework.new(city,name,rig,base,ARGV.first).reopen(note,units.sort)
+    rework = Rework.new(city,name,rig,base,ARGV.first)
+    out = checks ? rework.reopen_with_failing_checks(note, units.sort) : rework.reopen(note, units.sort)
     puts(json == '1' ? JSON.generate(out) : "Run #{out.fetch('run_id')}: #{out.fetch('phase')}")
   rescue OptionParser::ParseError => e
     warn "rework: #{e.message}"; exit 2

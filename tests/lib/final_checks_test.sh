@@ -81,7 +81,7 @@ requires = ['test -e "$S/runtime-ready"']
 command = "echo contract >> '$S/contract.ran'"
 EOF
 receipt="$S/scout.json"
-jq -n --arg path "$f" '{receipt: "bulletfarm/scout/v1", status: "done", profile_path: $path, evidence: {
+jq -n --arg path "$f" '{receipt: "bulletfarm/scout/v1", status: "done", profile_path: $path, left_out: [], evidence: {
   test: {source: "CHECKS.md", reason: "Documented", programs: ["true"]},
   "final_checks.integration": {source: "CHECKS.md", reason: "Documented", programs: ["absent-runtime-client"]},
   "final_checks.contract": {source: "CHECKS.md", reason: "Documented", programs: ["echo"]}}}' > "$receipt"

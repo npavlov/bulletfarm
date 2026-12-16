@@ -16,11 +16,18 @@ for arg in "$@"; do
 done
 [ -n "$run" ] || { cat "$dir/help.md" >&2; exit 2; }
 result="$(bf_run_inspect ${options[@]+"${options[@]}"} "$run")"
+# A published feature also shows the project's CI results for that revision,
+# read from the forge now. A failure to read them never hides the run.
+if [ "${#options[@]}" = 0 ] && jq -e '.run.kind == "feature" and .run.status == "closed" and (.proposalUrl // "") != "" and (.publishedHead // "") != ""' <<< "$result" >/dev/null; then
+  checks="$("$BASH" "$dir/../checks/run.sh" --json "$run" 2>/dev/null)" && jq -e '.checksState' <<< "$checks" >/dev/null 2>&1 ||
+    checks='{"checksState":"unknown","checks":[],"unavailable":{"kind":"error","message":"The checks could not be read; bulletfarm checks RUN says why."}}'
+  result="$(jq -c --argjson checks "$checks" '.checks = $checks' <<< "$result")"
+fi
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
   # The state in the header, the flow and the approval mode are the panel's
   # words (lib/panel-words.jq); a direct run has no design approval.
   jq -r -L "$dir/../../lib" 'include "panel-words";
-    "\(.run.id)  \(.run.title)  [\(rw_phase(.run; .) | rw_word)]",
+    "\(.run.id)  \(.run.title)  [\(rw_phase(.run; .) | rw_word)\(if .checks.checksState | IN("failed", "running", "unknown") then ", \(.checks.checksState | rw_checks_word | ascii_downcase)" else "" end)]",
     (if .flow then "Flow: \(.flow | rw_flow_word)" else empty end),
     (if .mode and .flow != "direct" then "Design approval: \(.mode | rw_mode_word)" else empty end),
     (if (.stages // []) | length > 0 then "Stages: " + ([.stages[] | .label + " " +
@@ -35,6 +42,8 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       (if .nextAction.lastTransition then "Last transition: \(.nextAction.lastTransition)" else empty end),
       (if .nextAction.lastTransitionAt then "Last transition at: \(.nextAction.lastTransitionAt)" else empty end) else empty end),
     "Tokens: \(.tokens // "unrecorded")", (.proposalUrl // empty),
+    (.checks // empty | rw_checks_lines),
+    (if .checks.checksState == "failed" then "Rework: bulletfarm rework \(.run.id) --note TEXT --failing-checks  (spends tokens)" else empty end),
     (if .qa.qaRunId then "AI Manual QA: \(.qa.qaRunId)  \(.qa.state | rw_qa_word)", "Source feature: \(.qa.sourceRunId)",
       "Source revision: \(.qa.headSha)", (.qa.summary // empty), (.qa.blockedReason // empty),
       (.qa.plan[]? | "Plan  \(.id)  \(.driver)  \(.criterion)\n  \(.action) — \(.expected)"),

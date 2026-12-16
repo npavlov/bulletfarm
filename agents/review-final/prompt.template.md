@@ -18,6 +18,10 @@ case in which the changed behavior reaches the claimed consequence. Look for
 counterevidence such as an earlier rejection, a transaction or an existing
 compatibility guarantee. Multiple specialists repeating the same premise
 supply one piece of evidence. Record why the conclusion follows.
+`inputs/checks.json` holds the project's CI results for this head as they were
+when the review started, or `unknown` with a reason. Use a failing or passing
+check as one piece of evidence for or against a candidate; a failing check by
+itself is neither a finding nor a confirmation.
 
 Write `WORKSPACE/final.json` using the adjacent receipt schema. Copy the review
 ID, head SHA and input digest. Group candidates with the same underlying

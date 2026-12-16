@@ -54,3 +54,21 @@ GET repos/example-org/widgets/pulls/7/reviews?per_page=100&page=1 human-reviews.
 @body_missing GET repos/example-org/widgets/pulls/7 pr-7-body-missing.http
 PATCH repos/example-org/widgets/pulls/7 pr-7.http
 PATCH repos/example-org/widgets/pulls/10 pr-created.http
+
+# checks of one revision: GraphQL, so the scenario picks the answer
+@checks_failed POST graphql checks-failed-p1.http checks-failed-p2.http
+@checks_passed POST graphql checks-passed.http
+@checks_running POST graphql checks-running.http
+@checks_unknown POST graphql checks-unknown.http
+@checks_expected POST graphql checks-expected.http
+@checks_skipped POST graphql checks-skipped.http
+@checks_none POST graphql checks-none.http
+@checks_no_commit POST graphql checks-no-commit.http
+@checks_forbidden POST graphql checks-forbidden.http
+@checks_limited POST graphql rate-limited-long.http
+@checks_many POST graphql checks-many.http
+GET repos/example-org/widgets/actions/jobs/9002/logs job-log.http
+GET repos/example-org/widgets/actions/jobs/9003/logs not-found.http
+GET repos/example-org/widgets/check-runs/9003 check-run-9003.http
+GET repos/example-org/widgets/actions/jobs/9009/logs not-found.http
+GET repos/example-org/widgets/check-runs/9009 not-found.http

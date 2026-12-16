@@ -14,6 +14,8 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `listRuns` | `status` |
 | `getRun` | `show RUN` |
 | `getRunChanges` | `changes RUN --path PATH --context N` |
+| `getRunChecks` | `checks RUN` |
+| `listRunChecks` | `checks` |
 | `getRunDesign` | `design RUN` |
 | `editRunDesign` | `design RUN --file DESIGN --if-sha256 DIGEST` |
 | `approveRunDesign` | `approve RUN` |
@@ -23,7 +25,7 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `abortRun` | `abort RUN` |
 | `retryGate` | `retry-gate RUN ITERATION` |
 | `skipGate` | `skip-gate RUN ITERATION --reason TEXT` |
-| `reworkRun` | `rework RUN --note TEXT` |
+| `reworkRun` | `rework RUN --note TEXT --failing-checks` |
 | `listReviewFeedback` | `review-fixes RUN` |
 | `applyReviewFeedback` | `review-fixes RUN --snapshot DIGEST --comment ID` |
 | `listManualQaReports` | `qa reports RUN` |
@@ -102,6 +104,13 @@ closing the dialog discards them.
 Each open run in the Runs list shows its lifecycle stages in a compact strip.
 `listRuns` carries them in `stages`, derived from the same recorded facts as
 the run detail, so the list and the detail show the same stage states.
+
+The Harvest also shows how the project's CI judged each published draft. The
+list itself never asks the forge: the panel reads `listRunChecks` beside it,
+which covers the 40 newest published runs with one forge request for up to
+twenty changes and is shared by every client for a minute. A harvested run
+whose checks fail reads **Checks failing** instead of **Harvested**; a state
+that could not be read is **Unknown**, and an older run is **Not read**.
 
 In the run panel, abort, rework, gate retries and gate skips require explicit
 confirmation; a skip also requires a reason. Retrying the currently eligible

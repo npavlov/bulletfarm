@@ -8,6 +8,8 @@ Older runs without metadata are marked Legacy run; gc's internal unit and crew
 convoys are never listed. A run whose result is recorded (a passed Code Review,
 a done AI Manual QA) is finished even while it is still open.
 Use --finished for the Harvest: closed Feature, AI Manual QA and Code Review runs,
-newest first, then the finished runs still open.
+newest first, then the finished runs still open. Its CHECKS column says how the
+project's CI judged each published change, read from the forge now; "Checks
+unknown" when it was not read. With --json, read them with `bulletfarm checks --json`.
 Use --features-only to list only feature pipeline roots. Add --include-completed
 when selecting a finished feature's published revision for AI Manual QA.

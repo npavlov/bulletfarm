@@ -249,6 +249,63 @@ func (e BudgetMeterStatus) Valid() bool {
 	}
 }
 
+// Defines values for ChangeCheckChangeCheckState.
+const (
+	CICheckFailed  ChangeCheckChangeCheckState = "failed"
+	CICheckPassed  ChangeCheckChangeCheckState = "passed"
+	CICheckRunning ChangeCheckChangeCheckState = "running"
+	CICheckSkipped ChangeCheckChangeCheckState = "skipped"
+	CICheckUnknown ChangeCheckChangeCheckState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the ChangeCheckChangeCheckState enum.
+func (e ChangeCheckChangeCheckState) Valid() bool {
+	switch e {
+	case CICheckFailed:
+		return true
+	case CICheckPassed:
+		return true
+	case CICheckRunning:
+		return true
+	case CICheckSkipped:
+		return true
+	case CICheckUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChecksState.
+const (
+	ChecksFailed  ChecksState = "failed"
+	ChecksNone    ChecksState = "none"
+	ChecksPassed  ChecksState = "passed"
+	ChecksRunning ChecksState = "running"
+	ChecksSkipped ChecksState = "skipped"
+	ChecksUnknown ChecksState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the ChecksState enum.
+func (e ChecksState) Valid() bool {
+	switch e {
+	case ChecksFailed:
+		return true
+	case ChecksNone:
+		return true
+	case ChecksPassed:
+		return true
+	case ChecksRunning:
+		return true
+	case ChecksSkipped:
+		return true
+	case ChecksUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CityHaltHaltedBy.
 const (
 	CityStopped   CityHaltHaltedBy = "city_stopped"
@@ -1632,6 +1689,42 @@ type BudgetMeterScope string
 // BudgetMeterStatus defines model for BudgetMeter.Status.
 type BudgetMeterStatus string
 
+// ChangeCheck defines model for ChangeCheck.
+type ChangeCheck struct {
+	ChangeCheckState ChangeCheckChangeCheckState `json:"changeCheckState"`
+
+	// Detail The check's own one-line summary.
+	Detail string `json:"detail,omitempty"`
+
+	// Group The GitHub workflow or GitLab stage.
+	Group string `json:"group,omitempty"`
+	Id    string `json:"id"`
+
+	// MayFail The project allows it to fail (GitLab allow_failure).
+	MayFail bool   `json:"mayFail,omitempty"`
+	Name    string `json:"name"`
+
+	// Required Whether the forge requires it to merge; absent when the forge does not say.
+	Required *bool `json:"required,omitempty"`
+
+	// Result The forge's own word, such as timed_out or cancelled.
+	Result string `json:"result,omitempty"`
+	Url    string `json:"url,omitempty"`
+}
+
+// ChangeCheckChangeCheckState defines model for ChangeCheck.ChangeCheckState.
+type ChangeCheckChangeCheckState string
+
+// ChecksState passed: at least one check passed and every other passed or was skipped. failed: a check the project does not allow to fail failed. none: the forge reports no check for the revision. unknown: the forge could not be read, or reported a state that is not known.
+type ChecksState string
+
+// ChecksUnavailable Why the checks are unknown.
+type ChecksUnavailable struct {
+	// Kind not_published, auth (no login or a missing permission), rate_limited, not_found, usage (a setting to fix) or error.
+	Kind    string `json:"kind"`
+	Message string `json:"message"`
+}
+
 // CityHalt Why Gas City advances no work of the served rig now, read from `gc status`: the city's controller is stopped, the city is suspended, or the rig is suspended. Absent while work can advance, and when the status could not be read.
 type CityHalt struct {
 	HaltedBy CityHaltHaltedBy `json:"haltedBy"`
@@ -2124,6 +2217,9 @@ type ProfileDiscovery struct {
 	// Candidate The scout's proposal and its report are available.
 	Candidate bool `json:"candidate"`
 
+	// LeftOut The CI's verification commands the scout did not propose. Absent when its receipt does not say; empty when it left none out.
+	LeftOut *[]ProfileLeftOut `json:"left_out,omitempty"`
+
 	// Routed The scout's assignment is queued.
 	Routed bool `json:"routed"`
 }
@@ -2148,6 +2244,15 @@ type ProfileFinalCheck struct {
 
 	// Verifies What the check verifies
 	Verifies string `json:"verifies,omitempty"`
+}
+
+// ProfileLeftOut defines model for ProfileLeftOut.
+type ProfileLeftOut struct {
+	Command string `json:"command"`
+	Reason  string `json:"reason"`
+
+	// Source The tracked file that runs it.
+	Source string `json:"source"`
 }
 
 // ProfileVerification defines model for ProfileVerification.
@@ -2618,8 +2723,10 @@ type ReviewRunForge string
 
 // ReworkRequest defines model for ReworkRequest.
 type ReworkRequest struct {
-	Note  string   `json:"note"`
-	Units []string `json:"units,omitempty"`
+	// FailingChecks Also give the agent the CI checks that fail on the published revision: name, link and, when the forge offers a log, its end with credentials removed. Refused when none failed or they cannot be read.
+	FailingChecks bool     `json:"failingChecks,omitempty"`
+	Note          string   `json:"note"`
+	Units         []string `json:"units,omitempty"`
 }
 
 // Rig defines model for Rig.
@@ -2805,6 +2912,53 @@ type RunChanges struct {
 
 // RunChangesState Unavailable provenance and worktrees are distinct from a real empty diff.
 type RunChangesState string
+
+// RunChecks defines model for RunChecks.
+type RunChecks struct {
+	// ChangeHeadSha The change's current head; differs when someone pushed after publication.
+	ChangeHeadSha string `json:"changeHeadSha,omitempty"`
+	ChangeUrl     string `json:"changeUrl,omitempty"`
+
+	// Checks Failed checks first.
+	Checks []ChangeCheck `json:"checks"`
+
+	// ChecksState passed: at least one check passed and every other passed or was skipped. failed: a check the project does not allow to fail failed. none: the forge reports no check for the revision. unknown: the forge could not be read, or reported a state that is not known.
+	ChecksState ChecksState `json:"checksState"`
+	Counts      *struct {
+		Failed  int `json:"failed"`
+		Passed  int `json:"passed"`
+		Running int `json:"running"`
+		Skipped int `json:"skipped"`
+		Unknown int `json:"unknown"`
+	} `json:"counts,omitempty"`
+
+	// HeadSha The published revision these checks belong to.
+	HeadSha string `json:"headSha,omitempty"`
+
+	// ReadAt When the forge answered.
+	ReadAt      string             `json:"readAt"`
+	RunId       string             `json:"runId"`
+	Unavailable *ChecksUnavailable `json:"unavailable,omitempty"`
+}
+
+// RunChecksList defines model for RunChecksList.
+type RunChecksList struct {
+	// Omitted Older published runs that were not read.
+	Omitted int                `json:"omitted"`
+	ReadAt  string             `json:"readAt"`
+	Runs    []RunChecksSummary `json:"runs"`
+}
+
+// RunChecksSummary defines model for RunChecksSummary.
+type RunChecksSummary struct {
+	// ChecksState passed: at least one check passed and every other passed or was skipped. failed: a check the project does not allow to fail failed. none: the forge reports no check for the revision. unknown: the forge could not be read, or reported a state that is not known.
+	ChecksState ChecksState `json:"checksState"`
+	HeadSha     string      `json:"headSha"`
+
+	// Reason Why the state is unknown.
+	Reason string `json:"reason,omitempty"`
+	RunId  string `json:"runId"`
+}
 
 // RunCriterion defines model for RunCriterion.
 type RunCriterion struct {
@@ -3409,6 +3563,12 @@ type GetRunChangesParams struct {
 	Context string `form:"context,omitempty" json:"context,omitempty"`
 }
 
+// GetRunChecksParams defines parameters for GetRunChecks.
+type GetRunChecksParams struct {
+	// Refresh Ask the forge again now instead of using the last answer.
+	Refresh bool `form:"refresh,omitempty" json:"refresh,omitempty"`
+}
+
 // StopRunEnvironmentParams defines parameters for StopRunEnvironment.
 type StopRunEnvironmentParams struct {
 	// Scope Optional SHA-256 of the CLI's canonical city path, newline, and rig name. The host checks it before operating.
@@ -3679,6 +3839,9 @@ type ServerInterface interface {
 	// Detach a rig from the city (`bulletfarm rig remove NAME`).
 	// (DELETE /api/v1/rigs/{name})
 	RemoveRig(w http.ResponseWriter, r *http.Request, name string)
+	// One CI state for each of the most recently finished feature runs.
+	// (GET /api/v1/run-checks)
+	ListRunChecks(w http.ResponseWriter, r *http.Request)
 	// Open or finished runs with progress.
 	// (GET /api/v1/runs)
 	ListRuns(w http.ResponseWriter, r *http.Request, params ListRunsParams)
@@ -3700,6 +3863,9 @@ type ServerInterface interface {
 	// Read committed and uncommitted changes in a run's verified owned worktree.
 	// (GET /api/v1/runs/{runId}/changes)
 	GetRunChanges(w http.ResponseWriter, r *http.Request, runId string, params GetRunChangesParams)
+	// The project's CI results for the revision a feature run published.
+	// (GET /api/v1/runs/{runId}/checks)
+	GetRunChecks(w http.ResponseWriter, r *http.Request, runId string, params GetRunChecksParams)
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(w http.ResponseWriter, r *http.Request, runId string)
@@ -5107,6 +5273,28 @@ func (siw *ServerInterfaceWrapper) RemoveRig(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListRunChecks operation middleware
+func (siw *ServerInterfaceWrapper) ListRunChecks(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRunChecks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRuns operation middleware
 func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Request) {
 
@@ -5390,6 +5578,50 @@ func (siw *ServerInterfaceWrapper) GetRunChanges(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRunChanges(w, r, runId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRunChecks operation middleware
+func (siw *ServerInterfaceWrapper) GetRunChecks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRunChecksParams
+
+	// ------------- Optional query parameter "refresh" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "refresh", r.URL.Query(), &params.Refresh, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "refresh", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunChecks(w, r, runId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6315,6 +6547,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/rigs", wrapper.ListRigs)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/rigs", wrapper.AddRig)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/rigs/{name}", wrapper.RemoveRig)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/run-checks", wrapper.ListRunChecks)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs", wrapper.ListRuns)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs", wrapper.DispatchRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
@@ -6322,6 +6555,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/answers", wrapper.AnswerRunQuestions)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/changes", wrapper.GetRunChanges)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/checks", wrapper.GetRunChecks)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.GetRunDesign)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.EditRunDesign)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StopRunEnvironment)
@@ -7833,6 +8067,31 @@ func (response RemoveRig502JSONResponse) VisitRemoveRigResponse(w http.ResponseW
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListRunChecksRequestObject struct {
+}
+
+type ListRunChecksResponseObject interface {
+	VisitListRunChecksResponse(w http.ResponseWriter) error
+}
+
+type ListRunChecks200JSONResponse RunChecksList
+
+func (response ListRunChecks200JSONResponse) VisitListRunChecksResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListRunChecks502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListRunChecks502JSONResponse) VisitListRunChecksResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListRunsRequestObject struct {
 	Params ListRunsParams
 }
@@ -8076,6 +8335,42 @@ func (response GetRunChanges404JSONResponse) VisitGetRunChangesResponse(w http.R
 type GetRunChanges502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response GetRunChanges502JSONResponse) VisitGetRunChangesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunChecksRequestObject struct {
+	RunId  string `json:"runId"`
+	Params GetRunChecksParams
+}
+
+type GetRunChecksResponseObject interface {
+	VisitGetRunChecksResponse(w http.ResponseWriter) error
+}
+
+type GetRunChecks200JSONResponse RunChecks
+
+func (response GetRunChecks200JSONResponse) VisitGetRunChecksResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunChecks404JSONResponse Error
+
+func (response GetRunChecks404JSONResponse) VisitGetRunChecksResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetRunChecks502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response GetRunChecks502JSONResponse) VisitGetRunChecksResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
 
@@ -8914,6 +9209,9 @@ type StrictServerInterface interface {
 	// Detach a rig from the city (`bulletfarm rig remove NAME`).
 	// (DELETE /api/v1/rigs/{name})
 	RemoveRig(ctx context.Context, request RemoveRigRequestObject) (RemoveRigResponseObject, error)
+	// One CI state for each of the most recently finished feature runs.
+	// (GET /api/v1/run-checks)
+	ListRunChecks(ctx context.Context, request ListRunChecksRequestObject) (ListRunChecksResponseObject, error)
 	// Open or finished runs with progress.
 	// (GET /api/v1/runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
@@ -8935,6 +9233,9 @@ type StrictServerInterface interface {
 	// Read committed and uncommitted changes in a run's verified owned worktree.
 	// (GET /api/v1/runs/{runId}/changes)
 	GetRunChanges(ctx context.Context, request GetRunChangesRequestObject) (GetRunChangesResponseObject, error)
+	// The project's CI results for the revision a feature run published.
+	// (GET /api/v1/runs/{runId}/checks)
+	GetRunChecks(ctx context.Context, request GetRunChecksRequestObject) (GetRunChecksResponseObject, error)
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(ctx context.Context, request GetRunDesignRequestObject) (GetRunDesignResponseObject, error)
@@ -10357,6 +10658,30 @@ func (sh *strictHandler) RemoveRig(w http.ResponseWriter, r *http.Request, name 
 	}
 }
 
+// ListRunChecks operation middleware
+func (sh *strictHandler) ListRunChecks(w http.ResponseWriter, r *http.Request) {
+	var request ListRunChecksRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRunChecks(ctx, request.(ListRunChecksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRunChecks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRunChecksResponseObject); ok {
+		if err := validResponse.VisitListRunChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRuns operation middleware
 func (sh *strictHandler) ListRuns(w http.ResponseWriter, r *http.Request, params ListRunsParams) {
 	var request ListRunsRequestObject
@@ -10547,6 +10872,33 @@ func (sh *strictHandler) GetRunChanges(w http.ResponseWriter, r *http.Request, r
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRunChangesResponseObject); ok {
 		if err := validResponse.VisitGetRunChangesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRunChecks operation middleware
+func (sh *strictHandler) GetRunChecks(w http.ResponseWriter, r *http.Request, runId string, params GetRunChecksParams) {
+	var request GetRunChecksRequestObject
+
+	request.RunId = runId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRunChecks(ctx, request.(GetRunChecksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRunChecks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRunChecksResponseObject); ok {
+		if err := validResponse.VisitGetRunChecksResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

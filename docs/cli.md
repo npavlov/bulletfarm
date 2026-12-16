@@ -246,6 +246,24 @@ collector has no observations for that run. After cleanup, an older gate may
 retain only its verdict. Open the run in the panel or use the `get_run` MCP
 tool for the same details.
 
+A published draft can still fail the project's CI, which Bullet Farm neither
+waits for nor runs. `bulletfarm checks RUN` reads the forge's check results for
+exactly the revision the run published: one overall state, then each check with
+its result, whether it is required and its link. `show` prints the same block
+for a finished run and adds the state to its header, such as
+`[Harvested, checks failing]`; `status --finished` has a CHECKS column, and
+`bulletfarm checks` alone lists the 40 newest published runs. A missing
+permission or a rate limit reads `Checks unknown` with the reason, never as
+passed. The panel shows the checks on the run's Verification tab and in the
+Harvest; the MCP tools are `get_run_checks` and `list_run_checks`. See
+[check results](forge.md#check-results).
+
+`bulletfarm rework RUN --note TEXT --failing-checks` reopens the run and gives
+the Architect or Solo the checks that fail: name, link and, when the forge
+offers a log, its end with credentials removed. The panel's **Rework with
+these…** and the `failingChecks` field of `rework_run` do the same. Nothing
+starts by itself.
+
 `bulletfarm changes RUN` lists committed changes after the recorded immutable
 implementation baseline plus staged, unstaged and untracked files. Each file
 shows its added and removed line counts and its scope: `committed`,
