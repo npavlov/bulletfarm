@@ -1,0 +1,4 @@
+description = "Move a city to the installed Bullet Farm pack and run preflight"
+
+[bulletfarm]
+json = true

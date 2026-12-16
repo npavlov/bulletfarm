@@ -6,7 +6,8 @@ Manage the city's registered repositories.
 
 Add uses the same rig settings, prompts and environment variables as init:
 --name (or --rig-name), --default-branch, --worktree-base, --forge, --host,
---repo and --mode, each defaulting as init describes. With --yes it applies
+--repo and --mode, each defaulting as init describes. A worktree base under a
+temporary directory needs --allow-temporary, as in init. With --yes it applies
 them without prompting. Existing cities already have a default harness. Add
 adopts a detached rig's existing bead store. Like init, add refuses a
 repository that tracks .beads/ in git. Remove accepts the rig name or an

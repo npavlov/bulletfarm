@@ -24,6 +24,16 @@ class Bulletfarm < Formula
     system "bash", "tools/install.sh", "--prefix", prefix
   end
 
+  def caveats
+    <<~EOS
+      After an upgrade, run for each city:
+        bulletfarm --city CITY upgrade-city
+
+      Let runs finish before you upgrade: Homebrew removes the old version,
+      so a gate that is checking work at that moment fails its attempt.
+    EOS
+  end
+
   test do
     assert_match "preflight", shell_output("#{bin}/bulletfarm --help")
     assert_match "bulletfarm-cc", shell_output("#{bin}/bulletfarm-cc version")

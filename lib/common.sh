@@ -56,14 +56,71 @@ bf_pack_min_gc() {
   bf_first_version "$(grep -E '^[[:space:]]*requires_gc[[:space:]]*=' "$pack_toml" | head -n 1)"
 }
 
-# bf_pack_version — the product version: `version` in pack.toml's [pack]
-# table. It is the one place the version is written; the control center build
-# (control-center/Makefile) and tools/release.sh read it from there too.
+# bf_pack_version [DIR] — the product version: `version` in pack.toml's [pack]
+# table, of this pack or of the one in DIR. It is the one place the version is
+# written; the control center build (control-center/Makefile) and
+# tools/release.sh read it from there too.
 bf_pack_version() {
   local pack_toml version
-  pack_toml="$(bf_pack_dir)/pack.toml"
+  pack_toml="${1:-$(bf_pack_dir)}/pack.toml"
   [ -f "$pack_toml" ] || return 1
   version="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' "$pack_toml" | head -n 1)"
   [ -n "$version" ] || return 1
   printf '%s\n' "$version"
+}
+
+BF_PACK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+
+# bf_pack_installed PACK — the path a city, a gate or an operator should name
+# for the installation PACK belongs to: the one every upgrade keeps.
+#   Homebrew          PREFIX/opt/bulletfarm/libexec/bulletfarm/current, not
+#                     PREFIX/Cellar/bulletfarm/VERSION/..., which it deletes
+#   tools/install.sh  PREFIX/libexec/bulletfarm/current, not .../build.XXXXXX
+# A checkout, or an installation without that link, has only PACK itself.
+bf_pack_installed() {
+  local stable=""
+  case "$1" in
+    */Cellar/bulletfarm/*/libexec/bulletfarm/*) stable="${1%%/Cellar/bulletfarm/*}/opt/bulletfarm/libexec/bulletfarm/current" ;;
+    */libexec/bulletfarm/*) stable="${1%/*}/current" ;;
+  esac
+  if [ -n "$stable" ] && [ -f "$stable/pack.toml" ]; then printf '%s\n' "$stable"; else printf '%s\n' "$1"; fi
+}
+
+# bf_installed_path FILE — FILE, a path in this pack, under bf_pack_installed.
+# What is written into a city and run later (a gate script) names this path:
+# the versioned one stops existing when the version is removed.
+bf_installed_path() {
+  case "$1" in
+    "$BF_PACK_ROOT"/*) printf '%s%s\n' "$(bf_pack_installed "$BF_PACK_ROOT")" "${1#"$BF_PACK_ROOT"}" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+# bf_refuse_temporary WHAT DIR — fail, saying why, when DIR is a temporary
+# directory (bf_temporary_dir) and BULLETFARM_ALLOW_TEMPORARY is not 1, which
+# --allow-temporary sets.
+bf_refuse_temporary() {
+  [ "${BULLETFARM_ALLOW_TEMPORARY:-0}" != 1 ] && bf_temporary_dir "$2" || return 0
+  bf_err "the $1 is under a temporary directory: $2"
+  bf_err "the system empties it (macOS after about three days without access), and the $1 is lost while its services keep running; choose a permanent directory, or pass --allow-temporary for a trial"
+  return 1
+}
+
+# bf_temporary_dir DIR — true when DIR (existing or not, symlinks resolved as
+# far as it exists) is under a directory the system empties: macOS removes
+# files in /tmp after about three days without access. The same list as
+# TempRoots in control-center/internal/service.
+bf_temporary_dir() {
+  local path="$1" rest="" root
+  while [ ! -d "$path" ] && [ "$path" != / ] && [ "$path" != . ]; do
+    rest="/$(basename "$path")$rest"; path="$(dirname "$path")"
+  done
+  path="$(cd -P "$path" 2>/dev/null && pwd -P)$rest"
+  for root in /tmp /private/tmp /var/tmp /private/var/tmp /var/folders /private/var/folders /dev/shm /run/user "${TMPDIR:-}"; do
+    root="${root%/}"
+    [ -n "$root" ] || continue
+    case "$path/" in "$root"/*) return 0 ;; esac
+    [ ! -d "$root" ] || case "$path/" in "$(cd -P "$root" && pwd -P)"/*) return 0 ;; esac
+  done
+  return 1
 }

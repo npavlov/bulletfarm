@@ -12,6 +12,15 @@
 #   bf_register_rig ...       gc rig add, then pin the store and ignore gc's files
 . "$(dirname "${BASH_SOURCE[0]}")/beads.sh"
 
+# In a city from the start of its creation until its first rig is bound:
+# setup starts such a city over instead of refusing it.
+#
+#   bf_setup_unfinished CITY  true when setup may start CITY over. Never a city
+#                             that was started (gc's controller.lock): someone
+#                             finished and used it without Bullet Farm's setup.
+BF_SETUP_MARKER=.gc/bulletfarm/setup-unfinished
+bf_setup_unfinished() { [ -f "$1/$BF_SETUP_MARKER" ] && [ ! -e "$1/.gc/controller.lock" ]; }
+
 BF_RIG_SETUP_PACK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # bf_git_common_dir DIR — the physical path of the git directory shared by every
@@ -123,6 +132,7 @@ bf_register_rig() {
     if [ -s "$ignore" ] && [ -n "$(tail -c 1 "$ignore")" ]; then printf '\n' >> "$ignore"; fi
     printf '/%s\n' "$entry" >> "$ignore"
   done
+  rm -f "$city/$BF_SETUP_MARKER"
 }
 
 # Show the proposed profile at setup. A city with a fresh repository can

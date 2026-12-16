@@ -253,8 +253,10 @@ class ReviewSweep
     dir = File.join(@city, '.gc', 'bulletfarm', 'review-gates')
     FileUtils.mkdir_p(dir, mode: 0700)
     target = File.join(dir, @rig + '.sh')
+    check = command('/bin/bash', '-c', '. "$1"; bf_installed_path "$2"', 'installed-path',
+                    File.join(LIB, 'common.sh'), File.join(__dir__, 'check.rb')).strip
     Tempfile.create('gate', dir) do |tmp|
-      args = [RbConfig.ruby, '--disable-gems', File.join(__dir__, 'check.rb'), @city, @rig]
+      args = [RbConfig.ruby, '--disable-gems', check, @city, @rig]
       tmp.write("#!/bin/sh\nexec #{args.shelljoin}\n")
       tmp.flush
       tmp.chmod(0700)

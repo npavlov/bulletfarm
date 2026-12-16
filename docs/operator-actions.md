@@ -70,6 +70,8 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `getHealth` | `health` |
 | `getReadiness` | `doctor --json` and `preflight --json` (last result) |
 | `runReadinessChecks` | `doctor` and `preflight` |
+| `getCityPack` | `upgrade-city --check` |
+| `upgradeCity` | `upgrade-city --force` |
 | `getServiceContext` | `health` |
 | `listRigs` | `rig list` |
 | `addRig` | `rig add PATH --name NAME --default-branch BRANCH --worktree-base DIR --forge FORGE --host HOST --repo NAMESPACE/PROJECT --mode MODE --yes` |
@@ -107,6 +109,16 @@ gate attempt destroys nothing, but the check runs again and may re-engage the
 step's agent, which spends tokens, so the panel confirms it too. Draft PR/MR links open the recorded HTTP(S)
 change, not a repository URL inferred by the panel. The CLI and MCP expose the
 same run, iteration and reason fields without browser confirmations.
+
+Moving a city to the installed Bullet Farm (`upgradeCity`, **Health ›
+Readiness › Move to installed version…**) runs the installed `bulletfarm`
+rather than the city's own verbs, which do not exist when the version the city
+names was removed. With a run in flight the CLI and MCP refuse without
+`force`; the panel names the runs and what they lose, and confirming sends it.
+
+Accepting a city or worktree base in a temporary directory
+(`--allow-temporary`) exists in the CLI only: it is meant for trials, and the
+panel and MCP report the refusal with its reason.
 
 Two other HTTP operations support clients. A new device calls
 `exchangePairing` when it opens its invitation. The panel subscribes to

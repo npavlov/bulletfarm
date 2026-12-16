@@ -31,6 +31,9 @@ while [ $# -gt 0 ]; do
     --yes|--non-interactive)
       [ "$opt" = "$1" ] || bad "$opt takes no value"
       noninteractive=1; shift; continue ;;
+    --allow-temporary)
+      [ "$opt" = "$1" ] || bad "$opt takes no value"
+      export BULLETFARM_ALLOW_TEMPORARY=1; shift; continue ;;
     --rig-path|--rig-name|--name|--default-branch|--worktree-base|--forge|--host|--repo|--harness|--mode) ;;
     *) if [ "$setup_mode" = add ] && [[ "$1" != -* ]] && [ "$have_path" -eq 0 ]; then
          rig_input="$1"; have_path=1; shift; continue
@@ -95,10 +98,13 @@ if [ "$setup_mode" = init ]; then
   city="$(ask 'New city directory' "$city_input")"
   city="$(directory "$city")"
   [[ "$(basename "$city")" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || bad "city directory name must use letters, digits, - or _"
-  [ ! -e "$city/city.toml" ] || bad "$city already contains a city"
-  if [ -d "$city" ] && [ -n "$(ls -A "$city")" ]; then
-    bad "choose an empty directory for the new city"
+  if ! bf_setup_unfinished "$city"; then
+    [ ! -e "$city/city.toml" ] || bad "$city already contains a city"
+    if [ -d "$city" ] && [ -n "$(ls -A "$city")" ]; then
+      bad "choose an empty directory for the new city"
+    fi
   fi
+  bf_refuse_temporary city "$city" || exit 2
 else
   city="$(bf_city_dir)" || exit 2
   city="$(directory "$city")"
@@ -122,7 +128,11 @@ branch="$(ask 'Default branch' "${branch_input:-${default_branch:-main}}")"
 git check-ref-format --branch "$branch" >/dev/null && [[ "$branch" != @\{* ]] || bad "invalid branch: $branch"
 base="$(ask 'Worktree base' "${base_input:-$city/worktrees/$name}")"
 base="$(directory "$base")"
-case "$base/" in "$rig/"*) bad "worktree base must be outside the rig" ;; esac
+case "$base/" in
+  "$rig/"*) bad "worktree base must be outside the rig" ;;
+  "$city/"*) ;;  # as permanent as the city itself
+  *) bf_refuse_temporary "worktree base" "$base" || exit 2 ;;
+esac
 bf_rig_origin "$rig"
 forge="$(ask 'Forge (github or gitlab)' "${forge_input:-${BF_ORIGIN_FORGE:-github}}")"
 case "$forge" in github|gitlab) ;; *) bad "expected github or gitlab" ;; esac
@@ -193,7 +203,7 @@ fi
 # Only one setup may write a given city's settings and stores at a time.
 mkdir -p "$city"
 lock="$city/.bulletfarm-init.lock"
-mkdir "$lock" || { bf_err "another setup holds $lock"; exit 1; }
+mkdir "$lock" || { bf_err "another setup holds $lock; if none is running, remove that directory"; exit 1; }
 tmp=""
 cleanup() {
   [ -z "$tmp" ] || rm -f "$tmp"
@@ -201,7 +211,7 @@ cleanup() {
 }
 trap cleanup EXIT
 if [ "$setup_mode" = init ]; then
-  [ ! -e "$city/city.toml" ] || bad "$city already contains a city"
+  [ ! -e "$city/city.toml" ] || bf_setup_unfinished "$city" || bad "$city already contains a city"
 else
   if bf_site_rigs "$city" | cut -f1 | grep -Fxq "$name" || bf_rig_at_dir "$city" "$rig" >/dev/null; then
     bad "rig name or directory is already bound: $name ($rig)"

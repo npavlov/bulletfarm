@@ -222,6 +222,10 @@ ln -s "$(command -v ruby)" "$S/ruby/ruby"
 install_archive() { env -i HOME="$S/home" PATH="$S/ruby:/usr/bin:/bin" "$BASH" "$A/tools/install.sh" "$@"; }
 t_status "installs without go, node or pnpm" 0 install_archive --prefix "$S/prefix"
 t_contains "says which version" "Installed bulletfarm $V in $S/prefix/bin" "$T_OUT"
+t_not_contains "a first installation has no cities to move" "upgrade-city" "$T_OUT"
+t_status "installs over an earlier version" 0 install_archive --prefix "$S/prefix"
+t_contains "says what it does to cities" "It replaces bulletfarm $V. The commands and gates of every city" "$T_OUT"
+t_contains "and what to run for each" "bulletfarm --city CITY upgrade-city" "$T_OUT"
 rm -rf "$S/unpacked"
 t_status "installed CLI" 0 env -i PATH=/usr/bin:/bin "$S/prefix/bin/bulletfarm" --version
 t_contains "its version" "bulletfarm $V ($S/prefix/libexec/bulletfarm/build." "$T_OUT"

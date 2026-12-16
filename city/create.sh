@@ -23,6 +23,13 @@
 #   gc start <city>                   # registers it with the supervisor
 #   gc --city <city> bulletfarm preflight
 #
+# The city names the pack by the path upgrades keep (bf_pack_installed in
+# lib/common.sh). A city with stores under a temporary directory is refused,
+# unless --allow-temporary or BULLETFARM_ALLOW_TEMPORARY=1 accepts it.
+#
+# When a step fails, the city keeps the marker $BF_SETUP_MARKER
+# (lib/rig-setup.sh) and the same command starts it over.
+#
 # Exit codes: 0 created; 1 a step failed; 2 bad usage.
 
 set -euo pipefail
@@ -41,7 +48,12 @@ Usage: city/create.sh --city DIR --rig-name NAME --rig-path DIR [options]
   --hq-prefix P       bead prefix of the city store (default: hq)
   --rig-prefix P      bead prefix of the rig store (default: from the rig name)
   --render-only       write the config files only: no gc init, no stores
+  --allow-temporary   accept a city under a temporary directory, which the
+                      system empties (for a trial)
   -h, --help          this help
+
+When setup stops half-way, fix what it reports and run the same command
+again: it starts the unfinished city over.
 EOF
 }
 
@@ -69,6 +81,7 @@ while [ $# -gt 0 ]; do
     --hq-prefix)   need_arg "$@"; HQ_PREFIX="$2"; shift 2 ;;
     --rig-prefix)  need_arg "$@"; RIG_PREFIX="$2"; shift 2 ;;
     --render-only) RENDER_ONLY=1; shift ;;
+    --allow-temporary) export BULLETFARM_ALLOW_TEMPORARY=1; shift ;;
     -h|--help)     usage; exit 0 ;;
     *)             bf_err "unknown argument: $1"; usage >&2; exit 2 ;;
   esac
@@ -106,12 +119,13 @@ git -C "$RIG_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
 # Also with --render-only: any later gc command on the city creates the rig
 # store in <rig>/.beads.
 bf_rig_guard "$RIG_PATH" || exit 2
+[ "$RENDER_ONLY" -eq 1 ] || bf_refuse_temporary city "$CITY_DIR" || exit 2
 
 if [ "$RENDER_ONLY" -eq 0 ] && [ -L "$RIG_PATH/.gitignore" ]; then
   bf_err "rig .gitignore is a symbolic link: $RIG_PATH/.gitignore"
   exit 1
 fi
-if [ -f "$CITY_DIR/city.toml" ]; then
+if [ -f "$CITY_DIR/city.toml" ] && ! bf_setup_unfinished "$CITY_DIR"; then
   bf_err "$CITY_DIR already holds a city.toml; refusing to overwrite it"
   exit 2
 fi
@@ -147,13 +161,27 @@ render() {
   sed -e "s|@BF_HARNESS@|$(sed_escape "$HARNESS")|g" \
       -e "s|@BF_RIG_NAME@|$(sed_escape "$RIG_NAME")|g" \
       -e "s|@BF_CITY_NAME@|$(sed_escape "$CITY_NAME")|g" \
-      -e "s|@BF_PACK_SOURCE@|$(sed_escape "$PACK_DIR")|g" \
+      -e "s|@BF_PACK_SOURCE@|$(sed_escape "$PACK_SOURCE")|g" \
       "$1" > "$2"
   if grep -q '@BF_[A-Z_]*@' "$2"; then
     bf_err "unrendered placeholder left in $2"
     exit 1
   fi
 }
+
+PACK_SOURCE="$(bf_pack_installed "$PACK_DIR")"
+# Until its first rig is bound the city is unfinished: its files are still
+# the templates and its store is empty. gc init refuses a directory it has
+# initialized before, so starting over removes what it made there; the
+# settings init wrote (.gc/bulletfarm.conf) stay.
+if bf_setup_unfinished "$CITY_DIR"; then
+  say "starting over the unfinished setup of $CITY_DIR"
+  [ "$RENDER_ONLY" -eq 1 ] || gc stop "$CITY_DIR" >/dev/null 2>&1 || true
+  find "$CITY_DIR/.gc" -mindepth 1 -maxdepth 1 ! -name bulletfarm ! -name 'bulletfarm.conf*' -exec rm -rf {} +
+  rm -rf "$CITY_DIR/.beads"
+fi
+mkdir -p "$(dirname "$CITY_DIR/$BF_SETUP_MARKER")"
+printf 'The setup of this city has not finished: run it again, or bulletfarm rig add.\n' > "$CITY_DIR/$BF_SETUP_MARKER"
 
 say "rendering city config into $CITY_DIR"
 render "$PACK_DIR/city/city.toml.in" "$CITY_DIR/city.toml"
@@ -190,13 +218,18 @@ path = "$RIG_PATH"
 EOF
   # gc creates the rig store on first use; its bd init must not commit it.
   bf_rig_exclude_store "$RIG_PATH" || { bf_err "could not ignore $RIG_PATH/.beads/ in the rig's info/exclude"; exit 1; }
+  rm -f "$CITY_DIR/$BF_SETUP_MARKER"
   say "rendered only (--render-only): no stores were created"
   exit 0
 fi
 
 # The store servers start on demand (gc 1.5.1 runs one bd proxy and Dolt
 # server per store). Whatever happens next, do not leave them running.
-stop_city() { gc stop "$CITY_DIR" >/dev/null 2>&1 || true; }
+stop_city() {
+  gc stop "$CITY_DIR" >/dev/null 2>&1 || true
+  [ ! -f "$CITY_DIR/$BF_SETUP_MARKER" ] ||
+    bf_err "the setup of $CITY_DIR stopped half-way; fix what is reported above, then run the same command again"
+}
 trap stop_city EXIT
 
 # --- 2. stores ---------------------------------------------------------------
@@ -211,17 +244,18 @@ say "gc doctor --fix (built-in core and bd imports)"
 # bundled with this gc.
 gc doctor --fix --check builtin-pack-imports --city "$CITY_DIR"
 
+# The durability pin (lib/beads.sh), before the rig is added: whatever
+# finishes the city after a failure there finds the store pinned.
+say "pinning dolt.auto-commit: on in the city store"
+bf_store_pin "$CITY_DIR" || { bf_err "could not pin $CITY_DIR/.beads/config.yaml"; exit 1; }
+
 say "gc rig add $RIG_NAME (rig store, prefix $RIG_PREFIX)"
 # The rig is declared by gc rig add, not by the template: on gc 1.5.1 a rig
 # that is already declared makes gc rig add try to re-initialize a store whose
 # server is not up yet, and it refuses.
 bf_register_rig "$CITY_DIR" "$RIG_NAME" "$RIG_PATH" "$DEFAULT_BRANCH" "$RIG_PREFIX"
 
-# --- 3. durability pin -------------------------------------------------------
-say "pinning dolt.auto-commit: on in the city store"
-bf_store_pin "$CITY_DIR" || { bf_err "could not pin $CITY_DIR/.beads/config.yaml"; exit 1; }
-
-# --- 4. done -----------------------------------------------------------------
+# --- 3. done -----------------------------------------------------------------
 say "city created: $CITY_DIR"
 if [ "$PREFLIGHT" -eq 1 ]; then
   # The stores are available until the exit trap stops the city.

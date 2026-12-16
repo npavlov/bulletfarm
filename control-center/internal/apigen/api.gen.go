@@ -270,6 +270,30 @@ func (e CityHaltHaltedBy) Valid() bool {
 	}
 }
 
+// Defines values for CityPackPackState.
+const (
+	CityPackCurrent CityPackPackState = "current"
+	CityPackMissing CityPackPackState = "missing"
+	CityPackNone    CityPackPackState = "none"
+	CityPackPinned  CityPackPackState = "pinned"
+)
+
+// Valid indicates whether the value is a known member of the CityPackPackState enum.
+func (e CityPackPackState) Valid() bool {
+	switch e {
+	case CityPackCurrent:
+		return true
+	case CityPackMissing:
+		return true
+	case CityPackNone:
+		return true
+	case CityPackPinned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClarifyingQuestionAnswerSource.
 const (
 	Default  ClarifyingQuestionAnswerSource = "default"
@@ -1409,6 +1433,8 @@ func (e GetUsageParamsGroup) Valid() bool {
 
 // AbortResult defines model for AbortResult.
 type AbortResult struct {
+	// KeptBranches Run and unit branches kept because their checkout was already gone and their commits are not on origin. Absent from an older pack.
+	KeptBranches      []string         `json:"keptBranches,omitempty"`
 	RetainedWorktrees []string         `json:"retainedWorktrees"`
 	RunId             string           `json:"runId"`
 	StoppedSessions   []string         `json:"stoppedSessions"`
@@ -1619,6 +1645,52 @@ type CityHalt struct {
 
 // CityHaltHaltedBy defines model for CityHalt.HaltedBy.
 type CityHaltHaltedBy string
+
+// CityPack The Bullet Farm pack a city names in its pack.toml, next to the installed one.
+type CityPack struct {
+	// ActiveRuns Runs with an open workflow. Empty when the pack is missing, because gc then cannot read the city.
+	ActiveRuns []string `json:"activeRuns"`
+
+	// Installed The path an upgrade points the city at.
+	Installed        string `json:"installed"`
+	InstalledVersion string `json:"installedVersion"`
+
+	// PackState current: the path upgrades keep, or a checkout. pinned: one installed version's own directory, which the city leaves only by an upgrade and which an upgrade may remove. missing: no pack there, so gc cannot load the city. none: pack.toml names no pack.
+	PackState CityPackPackState `json:"packState"`
+
+	// Source The path in pack.toml.
+	Source string `json:"source"`
+
+	// Version The version at that path; empty when unknown.
+	Version string `json:"version"`
+}
+
+// CityPackPackState current: the path upgrades keep, or a checkout. pinned: one installed version's own directory, which the city leaves only by an upgrade and which an upgrade may remove. missing: no pack there, so gc cannot load the city. none: pack.toml names no pack.
+type CityPackPackState string
+
+// CityUpgrade defines model for CityUpgrade.
+type CityUpgrade struct {
+	// Changes What was changed.
+	Changes []string `json:"changes"`
+
+	// Checks The preflight checks that failed.
+	Checks []ReadinessCheck `json:"checks"`
+
+	// Next What is left to a person, such as starting a stopped city.
+	Next []string `json:"next"`
+
+	// Pack The Bullet Farm pack a city names in its pack.toml, next to the installed one.
+	Pack CityPack `json:"pack"`
+
+	// Ready Whether preflight passed for every rig.
+	Ready bool `json:"ready"`
+}
+
+// CityUpgradeRequest defines model for CityUpgradeRequest.
+type CityUpgradeRequest struct {
+	// Force Move the city although a run is in flight: its agents restart and lose the attempt they are on.
+	Force bool `json:"force,omitempty"`
+}
 
 // ClarifyingQuestion defines model for ClarifyingQuestion.
 type ClarifyingQuestion struct {
@@ -3195,7 +3267,7 @@ type UsageGroup struct {
 	CostMicrousd *int64 `json:"costMicrousd"`
 	Input        int64  `json:"input"`
 
-	// Key The group's value. Empty for usage the grouping cannot place: unattributed runs, roles or units, and, in effort groups, responses whose transcript recorded no effort (labelled Not recorded).
+	// Key The group's value. Empty for usage the grouping cannot place: unattributed runs, roles or units, the city's own agents in run groups (track City agents, a line of its own), and, in effort groups, responses whose transcript recorded no effort (labelled Not recorded).
 	Key    string `json:"key"`
 	Label  string `json:"label"`
 	Output int64  `json:"output"`
@@ -3213,8 +3285,9 @@ type UsageGroup struct {
 
 // UsageReport defines model for UsageReport.
 type UsageReport struct {
-	Execution *ExecutionUsage `json:"execution,omitempty"`
-	Formulas  []FormulaUsage  `json:"formulas"`
+	CityAgents UsageSummary    `json:"cityAgents"`
+	Execution  *ExecutionUsage `json:"execution,omitempty"`
+	Formulas   []FormulaUsage  `json:"formulas"`
 
 	// HandoffMethod Explains the first-response wait proxy and why input tokens are not a context-reread measurement.
 	HandoffMethod string       `json:"handoffMethod"`
@@ -3388,6 +3461,9 @@ type GetUsageReportParams struct {
 // SetBudgetJSONRequestBody defines body for SetBudget for application/json ContentType.
 type SetBudgetJSONRequestBody = BudgetChange
 
+// UpgradeCityJSONRequestBody defines body for UpgradeCity for application/json ContentType.
+type UpgradeCityJSONRequestBody = CityUpgradeRequest
+
 // SetNetworkJSONRequestBody defines body for SetNetwork for application/json ContentType.
 type SetNetworkJSONRequestBody SetNetworkJSONBody
 
@@ -3474,6 +3550,12 @@ type ServerInterface interface {
 	// Set one token limit. Zero disables it. Inherit removes a run override.
 	// (PUT /api/v1/budgets)
 	SetBudget(w http.ResponseWriter, r *http.Request)
+	// Read which Bullet Farm pack the city names, the installed one and the runs in flight (`bulletfarm upgrade-city --check`).
+	// (GET /api/v1/city/pack)
+	GetCityPack(w http.ResponseWriter, r *http.Request)
+	// Move the city to the installed Bullet Farm pack and run preflight (`bulletfarm upgrade-city`).
+	// (POST /api/v1/city/pack)
+	UpgradeCity(w http.ResponseWriter, r *http.Request)
 	// The city this control center is attached to and the rig it serves.
 	// (GET /api/v1/context)
 	GetServiceContext(w http.ResponseWriter, r *http.Request)
@@ -3871,6 +3953,50 @@ func (siw *ServerInterfaceWrapper) SetBudget(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetBudget(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCityPack operation middleware
+func (siw *ServerInterfaceWrapper) GetCityPack(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCityPack(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpgradeCity operation middleware
+func (siw *ServerInterfaceWrapper) UpgradeCity(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpgradeCity(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6146,6 +6272,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/agents/{agentId}/terminal", wrapper.OpenAgentTerminal)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/budgets", wrapper.GetBudgets)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/budgets", wrapper.SetBudget)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/city/pack", wrapper.GetCityPack)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/city/pack", wrapper.UpgradeCity)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/context", wrapper.GetServiceContext)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/devices", wrapper.ListDevices)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/devices/{deviceId}", wrapper.RevokeDevice)
@@ -6438,6 +6566,66 @@ type SetBudget400JSONResponse struct{ InvalidBudgetJSONResponse }
 func (response SetBudget400JSONResponse) VisitSetBudgetResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetCityPackRequestObject struct {
+}
+
+type GetCityPackResponseObject interface {
+	VisitGetCityPackResponse(w http.ResponseWriter) error
+}
+
+type GetCityPack200JSONResponse CityPack
+
+func (response GetCityPack200JSONResponse) VisitGetCityPackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetCityPack502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response GetCityPack502JSONResponse) VisitGetCityPackResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpgradeCityRequestObject struct {
+	Body *UpgradeCityJSONRequestBody
+}
+
+type UpgradeCityResponseObject interface {
+	VisitUpgradeCityResponse(w http.ResponseWriter) error
+}
+
+type UpgradeCity200JSONResponse CityUpgrade
+
+func (response UpgradeCity200JSONResponse) VisitUpgradeCityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpgradeCity409JSONResponse Error
+
+func (response UpgradeCity409JSONResponse) VisitUpgradeCityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpgradeCity502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response UpgradeCity502JSONResponse) VisitUpgradeCityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -8597,6 +8785,12 @@ type StrictServerInterface interface {
 	// Set one token limit. Zero disables it. Inherit removes a run override.
 	// (PUT /api/v1/budgets)
 	SetBudget(ctx context.Context, request SetBudgetRequestObject) (SetBudgetResponseObject, error)
+	// Read which Bullet Farm pack the city names, the installed one and the runs in flight (`bulletfarm upgrade-city --check`).
+	// (GET /api/v1/city/pack)
+	GetCityPack(ctx context.Context, request GetCityPackRequestObject) (GetCityPackResponseObject, error)
+	// Move the city to the installed Bullet Farm pack and run preflight (`bulletfarm upgrade-city`).
+	// (POST /api/v1/city/pack)
+	UpgradeCity(ctx context.Context, request UpgradeCityRequestObject) (UpgradeCityResponseObject, error)
 	// The city this control center is attached to and the rig it serves.
 	// (GET /api/v1/context)
 	GetServiceContext(ctx context.Context, request GetServiceContextRequestObject) (GetServiceContextResponseObject, error)
@@ -8986,6 +9180,61 @@ func (sh *strictHandler) SetBudget(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetBudgetResponseObject); ok {
 		if err := validResponse.VisitSetBudgetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCityPack operation middleware
+func (sh *strictHandler) GetCityPack(w http.ResponseWriter, r *http.Request) {
+	var request GetCityPackRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCityPack(ctx, request.(GetCityPackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCityPack")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCityPackResponseObject); ok {
+		if err := validResponse.VisitGetCityPackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpgradeCity operation middleware
+func (sh *strictHandler) UpgradeCity(w http.ResponseWriter, r *http.Request) {
+	var request UpgradeCityRequestObject
+
+	var body UpgradeCityJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpgradeCity(ctx, request.(UpgradeCityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpgradeCity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpgradeCityResponseObject); ok {
+		if err := validResponse.VisitUpgradeCityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

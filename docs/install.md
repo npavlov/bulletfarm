@@ -73,25 +73,41 @@ The first form works once a release is published and recorded in
 
 ## Upgrade
 
-Install the new version the same way. The commands switch to it at once.
-Then, for each city:
+**Let runs finish first**, or abort them. An upgrade changes the gates of
+runs in flight, and Homebrew also removes the old version while they may be
+using it: a gate that is checking work at that moment fails its attempt.
 
-1. **Move the city to the new pack.** A city names the pack by path in its
-   `pack.toml`, so its agents and gates keep the version it was created with.
-   Let its runs finish, then set `source` under `[imports.bulletfarm]` to the
-   directory `bulletfarm --version` prints in parentheses.
-2. **Check and restart.** Run `bulletfarm --city CITY preflight`, then
-   `gc restart CITY`.
-3. **Restart the control center.** If it runs as a service, run
-   `bulletfarm-cc service restart`. A newer control center upgrades the
-   city's database when it starts; an older one refuses an upgraded database.
-   To be able to go back, first run `bulletfarm --city CITY db backup FILE`.
+Install the new version the same way. Then, for each city:
 
-With Homebrew, do this right after `brew upgrade`: Homebrew deletes older
-versions, and a city that still names one cannot start its agents.
+```bash
+bulletfarm --city CITY upgrade-city      # --check only says what it would do
+bulletfarm-cc service restart            # if its control center is a service
+```
 
-Earlier versions stay in `PREFIX/libexec/bulletfarm/build.*`. Delete one when
-no city names it.
+`upgrade-city` points the city at the installed pack, along with the gate
+scripts of its earlier runs, has a running city reload it, and runs
+preflight. It refuses while a run is in flight and names the run: agents
+whose pack changes are restarted and lose the attempt they are on. `--force`
+accepts that. The panel does the same under **Health → Readiness → Move to
+installed version…**, and MCP with `upgrade_city`.
+
+A newer control center upgrades the city's database when it starts; an older
+one refuses an upgraded database. To be able to go back, first run
+`bulletfarm --city CITY db backup FILE`.
+
+**What a city names.** A city names its pack by path, `source` under
+`[imports.bulletfarm]` in its `pack.toml`. Setup writes the path an upgrade
+keeps: `PREFIX/libexec/bulletfarm/current`, or
+`$(brew --prefix)/opt/bulletfarm/libexec/bulletfarm/current`. Such a city
+follows an upgrade without `upgrade-city`: its commands and gates at once, its
+agents when it reloads (`gc reload CITY`). A city created by an older setup
+names one version's own directory instead. It stays on that version,
+and once the directory is gone gc cannot load the city at all; `doctor` and
+`preflight` report either as `city-pack`, and `upgrade-city` repairs both.
+
+`tools/install.sh` keeps earlier versions in
+`PREFIX/libexec/bulletfarm/build.*`. Delete one when no city names it
+(`upgrade-city --check`).
 
 ## Remove
 

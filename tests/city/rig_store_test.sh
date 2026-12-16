@@ -37,8 +37,12 @@ case "$1 ${2:-}" in
   'version '*) echo 1.5.1 ;;
   'init --file')
     for dir do :; done
+    # gc 1.5.1 refuses a directory it initialized before.
+    [ ! -f "$dir/.gc/events.jsonl" ] || { echo 'gc init: already initialized' >&2; exit 2; }
+    touch "$dir/.gc/events.jsonl"
     mkdir -p "$dir/.beads"; printf 'issue_prefix: hq\n' > "$dir/.beads/config.yaml" ;;
   'rig add')
+    [ "${BF_STUB_RIG_FAILS:-0}" = 0 ] || { echo 'gc rig add: no' >&2; exit 1; }
     rig="$3"
     mkdir -p "$rig/.beads"
     printf 'issue_prefix: demo\ngc.endpoint_origin: inherited_city\n' > "$rig/.beads/config.yaml"
@@ -134,6 +138,29 @@ t_contains "rig store pinned" "dolt.auto-commit: on" "$(cat "$S/full/.beads/conf
 # Other checks (harness, forge) fail without their CLIs; only rig-beads matters.
 preflight() { env PATH="$S/bin:/usr/bin:/bin" "$BASH" "$T_ROOT/commands/preflight/run.sh" --city "$S/fc" --rig demo "$@" 2>&1; }
 t_contains "preflight's rig-beads check passes" '{"name":"rig-beads","ok":true' "$(preflight --json)"
+
+# A setup that stops half-way (bf-1rk.3.19): the city's store is pinned
+# already, and the same command, or init, starts the city over.
+new_rig "$S/half"
+t_status "gc rig add fails" 1 env BF_STUB_RIG_FAILS=1 "$BASH" "$CREATE" --city "$S/hc" --rig-name demo --rig-path "$S/half"
+t_contains "setup says how to go on" "the setup of $S/hc stopped half-way; fix what is reported above, then run the same command again" "$T_OUT"
+t_contains "the city store is pinned" "dolt.auto-commit: on" "$(cat "$S/hc/.beads/config.yaml")"
+printf 'keep = 1\n' > "$S/hc/.gc/bulletfarm.conf"
+t_status "the same command finishes it" 0 env BULLETFARM_ALLOW_TEMPORARY=0 "$BASH" "$CREATE" --allow-temporary --city "$S/hc" --rig-name demo --rig-path "$S/half"
+t_contains "the rig is bound once" "1" "$(grep -c '^\[\[rig\]\]' "$S/hc/.gc/site.toml")"
+t_contains "the rig's settings are kept" "keep = 1" "$(cat "$S/hc/.gc/bulletfarm.conf")"
+t_contains "both stores are pinned" "dolt.auto-commit: on" "$(cat "$S/hc/.beads/config.yaml")"
+t_status "a finished city is refused again" 2 create --city "$S/hc" --rig-name demo --rig-path "$S/half"
+new_rig "$S/half2"
+t_status "another unfinished city" 1 env BF_STUB_RIG_FAILS=1 "$BASH" "$CREATE" --city "$S/hc2" --rig-name demo --rig-path "$S/half2"
+( . "$T_ROOT/lib/rig-setup.sh"; bf_register_rig "$S/hc2" demo "$S/half2" main ) >/dev/null 2>&1
+t_status "a rig bound by rig add finishes it: setup never starts it over" 2 create --city "$S/hc2" --rig-name demo --rig-path "$S/half2"
+
+new_rig "$S/half3"
+t_status "a third" 1 env BF_STUB_RIG_FAILS=1 "$BASH" "$CREATE" --city "$S/hc3" --rig-name demo --rig-path "$S/half3"
+touch "$S/hc3/.gc/controller.lock"
+t_status "a city that was started is never started over" 2 create --city "$S/hc3" --rig-name demo --rig-path "$S/half3"
+t_eq "and keeps its store" yes "$([ -f "$S/hc3/.beads/config.yaml" ] && echo yes)"
 
 # A rig with no commits (bf-cd0): bd init stages .gitignore, gc then appends to
 # it, and there is no HEAD to reset to. Setup still leaves no index entry of its

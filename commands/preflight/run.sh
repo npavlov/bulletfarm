@@ -6,16 +6,18 @@
 #   1  at least one check failed (the FAIL lines say which and why)
 #   2  preflight could not run: bad usage, or the city cannot be found
 #
-# Checks: gc and bd versions; the tier table and the agents' tiers; the
-# default harness CLI and Claude authentication; rig binding; the model and
-# effort every role starts with (one "role" line each, then the effort
-# check); .beads/ not tracked by the rig's git; reachable, durability-pinned
-# bead stores; a confirmed project profile; a writable worktree base; the
-# rig's forge repository (forge-repo); the city's forge env file when present
-# (forge-env); and, in the environment gc gives a gate (HOME is the city, no
-# terminal, none of this shell's variables), the prerequisites of each final
-# check the profile declares (one final_checks.NAME line each), the forge CLI
-# login (forge) and a dry-run push of the rig's HEAD to origin (forge-push).
+# Checks: gc and bd versions; the pack the city names (city-pack; when it is
+# gone gc cannot load the city, so the checks stop there); the tier table and
+# the agents' tiers; the default harness CLI and Claude authentication; rig
+# binding; the model and effort every role starts with (one "role" line each,
+# then the effort check); .beads/ not tracked by the rig's git; reachable,
+# durability-pinned bead stores; a confirmed project profile, also on the
+# target branch, which is fetched (profile-branch); a writable worktree base;
+# the rig's forge repository (forge-repo); the city's forge env file when
+# present (forge-env); and, in the environment gc gives a gate (HOME is the
+# city, no terminal, none of this shell's variables), the prerequisites of each
+# final check the profile declares (one final_checks.NAME line each), the forge
+# CLI login (forge) and a dry-run push of the rig's HEAD to origin (forge-push).
 #
 # Flags: --city DIR, --rig NAME|PATH, --json (one JSON object on stdout:
 # {"city", "ready", "checks": [{"name", "ok", "detail", "fix"}], "roles":
@@ -40,7 +42,7 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" -eq 1 ]; then
-  sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 SETUP=0
@@ -59,12 +61,14 @@ done
 . "$PACK_DIR/lib/beads.sh"
 # shellcheck source=lib/tiers.sh
 . "$PACK_DIR/lib/tiers.sh"
+# shellcheck source=lib/city-pack.sh
+. "$PACK_DIR/lib/city-pack.sh"
 
 # gc sets GC_BIN to the gc that invoked this command; prefer it.
 GC="${GC_BIN:-gc}"
 
 FAILED=0
-CHECKS_JSON=""
+CHECKS_JSON="" ROLES_JSON=""
 record() {
   # record NAME OK DETAIL [FIX] — one check, as a line of text or a JSON
   # element. DETAIL says what the check found; FIX, for a failed check, how to
@@ -81,6 +85,22 @@ record() {
 }
 pass() { record "$1" 1 "$2"; }
 fail() { record "$1" 0 "$2" "${3:-}"; FAILED=1; }
+
+# finish — the result, on stdout and as the exit status.
+finish() {
+  local ready=0
+  [ "$FAILED" -eq 0 ] && ready=1
+  if [ "$BF_JSON" -eq 1 ]; then
+    printf '{"city":%s,"ready":%s,"checks":[%s],"roles":[%s]}\n' \
+      "$(bf_json_str "$CITY_DIR")" "$(bf_json_bool "$ready")" "$CHECKS_JSON" "$ROLES_JSON"
+  elif [ "$ready" -eq 1 ]; then
+    printf 'preflight: ready\n'
+  else
+    printf 'preflight: not ready\n'
+  fi
+  [ "$ready" -eq 1 ] && exit 0
+  exit 1
+}
 
 CITY_DIR="$(bf_city_dir)" || exit 2
 [ "$BF_JSON" -eq 1 ] || printf 'city  %s\n' "$CITY_DIR"
@@ -110,6 +130,25 @@ else
   check_version gc-version "$GC" "$MIN_GC"
 fi
 check_version bd-version bd "$BF_MIN_BD"
+
+# --- the city's pack --------------------------------------------------------------
+problem="$(bf_city_pack_problem "$CITY_DIR" "$PACK_DIR")"
+bf_city_pack "$CITY_DIR"
+if [ -z "$problem" ]; then
+  pass city-pack "the city runs Bullet Farm ${BF_PACK_VERSION:+$BF_PACK_VERSION }from $BF_PACK_SOURCE"
+else
+  fail city-pack "${problem%%
+*}" "${problem#*
+}"
+  [ "$BF_PACK_STATE" != missing ] || finish
+fi
+if bf_temporary_dir "$CITY_DIR"; then
+  pass city-location "$CITY_DIR is under a temporary directory: the system empties it, and the city is lost (docs/operator-guide.md, \"A city was lost\"). Keep only a trial there"
+fi
+# What an idle city costs (gc 1.5.1's order mol-dog-stale-db).
+if "$GC" --city "$CITY_DIR" order list --json 2>/dev/null | jq -e 'any(.orders[]?; .name == "mol-dog-stale-db" and .enabled != false)' >/dev/null 2>&1; then
+  pass idle-cost "gc's order mol-dog-stale-db starts a model session every four hours even when no run is active; the pack's order dolt-cleanup does the same without a model, so add mol-dog-stale-db to skip under [orders] in $CITY_DIR/city.toml (bulletfarm upgrade-city does it)"
+fi
 
 # --- tiers and harness ------------------------------------------------------------
 if msg="$(bf_check_providers "$CITY_DIR/providers.toml" 2>&1)"; then
@@ -160,7 +199,6 @@ rm -f "$errf"
 # What a new session of each role starts with, resolved the way gc launches it
 # (city patches included), so the operator sees what every agent runs on
 # before a run spends a token.
-ROLES_JSON=""
 check_roles() {
   local rig="" config table role harness tier model effort override missing="" claude=0 file level
   [ "$RIG_OK" -eq 1 ] && rig="$BF_RIG_NAME"
@@ -284,11 +322,39 @@ check_final_checks() {
 $(jq -r '.[] | [.name, (.available | tostring), (.advisory | tostring), .command, (.reason // "")] | map(gsub("[\t\n]"; " ")) | join("\t")' <<< "$probed")
 EOF
 }
+# A run reads the profile committed at its starting commit, so dispatch
+# refuses a target branch that does not carry the confirmed one. The branch
+# is the rig's default, fetched the way dispatch fetches it.
+check_profile_branch() {
+  local target revision msg
+  target="$("$GC" --city "$CITY_DIR" rig list --json 2>/dev/null | jq -r --arg rig "$BF_RIG_NAME" \
+    '.rigs[]? | select(.name == $rig and .hq != true) | .default_branch // empty' 2>/dev/null)"
+  if [ -z "$target" ]; then
+    fail profile-branch "gc knows no default branch for rig $BF_RIG_NAME, so dispatch has no target branch" \
+      "set default_branch under the rig's [[rigs]] entry in $CITY_DIR/city.toml"
+    return
+  fi
+  if ! msg="$(GIT_TERMINAL_PROMPT=0 git -C "$BF_RIG_DIR" fetch --quiet --no-tags --no-write-fetch-head origin \
+      "+refs/heads/$target:refs/remotes/origin/$target" </dev/null 2>&1)"; then
+    fail profile-branch "cannot fetch the target branch $target from origin, as dispatch does: $(printf '%s' "$msg" | tail -n 1)" \
+      "check that origin has the branch $target and that git -C '$BF_RIG_DIR' fetch origin $target works"
+    return
+  fi
+  revision="$(git -C "$BF_RIG_DIR" rev-parse "refs/remotes/origin/$target^{commit}" 2>/dev/null)"
+  if msg="$(bf_profile_confirmed_at "$CITY_DIR" "$BF_RIG_NAME" "$BF_RIG_DIR" "$revision" 2>&1)"; then
+    pass profile-branch "origin's $target carries the confirmed project profile"
+  else
+    msg="${msg#bulletfarm: }"
+    fail profile-branch "dispatch to $target would be refused: ${msg%%;*}" \
+      "commit .bulletfarm/profile.toml as confirmed to $target and push it, or, when the branch has the right one, pull it and confirm it with bulletfarm profile verify and approve"
+  fi
+}
 if [ "$RIG_OK" -eq 1 ] && [ "$SETUP" -eq 0 ]; then
   # shellcheck source=lib/profile.sh
   . "$PACK_DIR/lib/profile.sh"
   if msg="$(bf_profile_status "$CITY_DIR" "$BF_RIG_NAME" "$BF_RIG_DIR" 2>&1)"; then
     pass profile "the confirmed project profile is installed"
+    check_profile_branch
     check_final_checks
   else
     fail profile "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')" "review it with bulletfarm profile show, verify and approve"
@@ -300,7 +366,11 @@ if [ "$RIG_OK" -eq 1 ]; then
   probe="$BF_WORKTREE_BASE/.bulletfarm-preflight.$$"
   if mkdir -p "$BF_WORKTREE_BASE" 2>/dev/null && : > "$probe" 2>/dev/null; then
     rm -f "$probe"
-    pass worktree-base "$BF_WORKTREE_BASE is writable"
+    if bf_temporary_dir "$BF_WORKTREE_BASE" && ! bf_temporary_dir "$CITY_DIR"; then
+      pass worktree-base "$BF_WORKTREE_BASE is writable, but under a temporary directory: the system empties it, and unpublished work in it is lost"
+    else
+      pass worktree-base "$BF_WORKTREE_BASE is writable"
+    fi
   else
     fail worktree-base "cannot write to $BF_WORKTREE_BASE" \
       "make $BF_WORKTREE_BASE writable, or set BULLETFARM_WORKTREE_BASE to a writable directory"
@@ -414,15 +484,4 @@ if [ "$RIG_OK" -eq 1 ]; then
   fi
 fi
 
-READY=0
-[ "$FAILED" -eq 0 ] && READY=1
-if [ "$BF_JSON" -eq 1 ]; then
-  printf '{"city":%s,"ready":%s,"checks":[%s],"roles":[%s]}\n' \
-    "$(bf_json_str "$CITY_DIR")" "$(bf_json_bool "$READY")" "$CHECKS_JSON" "$ROLES_JSON"
-elif [ "$READY" -eq 1 ]; then
-  printf 'preflight: ready\n'
-else
-  printf 'preflight: not ready\n'
-fi
-[ "$READY" -eq 1 ] && exit 0
-exit 1
+finish
