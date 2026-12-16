@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
 )
@@ -13,6 +14,12 @@ import (
 // a person; Detail is the verb's command and standard error, for the
 // collapsed "Technical details". Errors.Is matches Kind, the sentinel that
 // picks the HTTP status (ErrDesignAction, ErrRework, ...).
+// workflowTimeout bounds an action that cooks gc workflows or asks the forge.
+// Approval cooks one workflow per unit, tens of seconds each on a slow store.
+// Cut off at the default limit, the verb keeps working in the background
+// while the operator reads that the action failed.
+const workflowTimeout = 10 * time.Minute
+
 type ActionError struct {
 	Kind    error
 	Message string

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
@@ -153,5 +154,34 @@ func TestActionErrorSkipsTheStoreNotice(t *testing.T) {
 	_, err = (&Client{Runner: f}).GateAction(context.Background(), "demo-x1", "it-1", "retry", "admin", "")
 	if err == nil || err.Error() != "Could not retry the gate: Issue it-1 not found." {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// limitRunner records each command's own time limit and answers nothing.
+type limitRunner struct{ limits map[string]time.Duration }
+
+func (r limitRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
+	limit, _ := gcexec.TimeLimit(ctx)
+	r.limits[args[1]] = limit
+	return nil, errors.New("not run")
+}
+
+// Approving a design of two units took 40 s on a small city: the default 30 s
+// limit reported a failure while the approval went on.
+func TestActionsThatCookWorkflowsOutliveTheDefaultLimit(t *testing.T) {
+	r := limitRunner{limits: map[string]time.Duration{}}
+	c, ctx := &Client{Runner: r}, context.Background()
+	_, _ = c.RunDesign(ctx, "approve", "demo-1", "", "", nil)
+	_, _ = c.RunDesign(ctx, "send-back", "demo-1", "Split it", "", nil)
+	_, _ = c.RunDesign(ctx, "edit", "demo-1", "", "", &apigen.DesignEdit{Content: "# Design", Sha256: "aa"})
+	_, _ = c.ReworkRun(ctx, "demo-1", apigen.ReworkRequest{Note: "Fix it"})
+	_, _ = c.ApplyReviewFeedback(ctx, "demo-1", apigen.ReviewFeedbackSelection{Snapshot: strings.Repeat("a", 64), Comments: []string{"gitlab-note:1"}})
+	_, _ = c.DispatchReview(ctx, apigen.ReviewDispatchRequest{Order: "review-widgets", Change: "7"})
+	_, _ = c.ResumeRun(ctx, "demo-1")
+	_ = c.CleanStaleWorktrees(ctx)
+	for _, verb := range []string{"approve", "send-back", "design", "rework", "review-fixes", "review", "resume", "worktree"} {
+		if limit, ok := r.limits[verb]; !ok || limit < 5*time.Minute {
+			t.Errorf("%s: limit %s (called %v), want minutes", verb, limit, ok)
+		}
 	}
 }

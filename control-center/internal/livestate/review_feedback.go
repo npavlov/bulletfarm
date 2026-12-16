@@ -53,6 +53,7 @@ func (c *Client) ApplyReviewFeedback(ctx context.Context, id string, selection a
 		seen[comment] = true
 		flags = append(flags, "--comment", comment)
 	}
+	ctx = gcexec.WithTimeout(ctx, workflowTimeout)
 	err := c.reviewFeedbackCommand(ctx, id, "Could not send the selected feedback to rework", &result, flags...)
 	if err == nil && (result.RunId != id || result.Phase == "") {
 		err = asUpstream("review-fixes", errors.New("unexpected rework result"))

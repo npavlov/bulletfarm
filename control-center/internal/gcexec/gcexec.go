@@ -79,10 +79,16 @@ func WithTimeout(ctx context.Context, timeout time.Duration) context.Context {
 	return context.WithValue(ctx, timeoutKey{}, timeout)
 }
 
+// TimeLimit is the operation's own time limit, if WithTimeout set one.
+func TimeLimit(ctx context.Context) (time.Duration, bool) {
+	timeout, ok := ctx.Value(timeoutKey{}).(time.Duration)
+	return timeout, ok
+}
+
 // Run implements Runner.
 func (e Exec) Run(ctx context.Context, args ...string) ([]byte, error) {
 	timeout := e.Timeout
-	if specific, ok := ctx.Value(timeoutKey{}).(time.Duration); ok {
+	if specific, ok := TimeLimit(ctx); ok {
 		timeout = specific
 	}
 	if timeout <= 0 {

@@ -135,6 +135,7 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 		args = append(args, in.Change)
 	}
 	const op = "gc bulletfarm review"
+	ctx = gcexec.WithTimeout(ctx, workflowTimeout)
 	err := c.runJSON(ctx, op, &result, args...)
 	var exit *gcexec.ExitError
 	lead := "Could not start the review"
