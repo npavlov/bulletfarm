@@ -94,7 +94,7 @@ func (s *Store) StorageHealth(ctx context.Context, cityDir, logPath string) apig
 			}
 		})
 	}
-	if samplingDetail != "" && h.Database.Growth.Available == false && len(samples) > 0 {
+	if samplingDetail != "" && !h.Database.Growth.Available && len(samples) > 0 {
 		h.Database.Growth.Detail = samplingDetail
 	}
 

@@ -408,8 +408,6 @@ make generate   # regenerate internal/apigen from api/openapi.yaml
   (failed steps, holding sessions), never from the phase string alone.
 - Check the production build: `build.target` stays ES2022. Rebuild and
   restart the control center after merging UI or server changes.
-- LogView and Showcase tests can time out under load; rerun them alone
-  before treating a failure as real.
 - Schema changes are new numbered files in `internal/store/migrations/`;
   applied migrations are never edited.
 

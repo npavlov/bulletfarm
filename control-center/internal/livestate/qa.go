@@ -10,7 +10,7 @@ import (
 	"github.com/npavlov/bulletfarm/control-center/internal/gcexec"
 )
 
-var ErrQAUnavailable = errors.New("Manual QA unavailable")
+var ErrQAUnavailable = errors.New("manual QA unavailable")
 
 func (c *Client) StartManualQA(ctx context.Context, id string) (apigen.ManualQAReport, error) {
 	var result apigen.ManualQAReport
