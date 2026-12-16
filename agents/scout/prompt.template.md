@@ -15,9 +15,16 @@ from the worktree root. Describe any missing prerequisite in the receipt.
 
 Write the proposed TOML at the assigned draft path using the format in
 `{{ .ConfigDir }}/docs/profile.md`. Cite a tracked source for each proposed
-command. Include only operations evidenced in this rig. Leave out package
-installation, deployment and publication. Every
-proposed command must leave the worktree clean: the gates fail when
+command. Include only operations evidenced in this rig. Leave out deployment
+and publication.
+
+Each command runs by itself in a fresh checkout that holds tracked files only:
+no dependency is installed there and no other command ran before it. When a
+command needs the project's dependencies, put the install command the CI uses,
+the one that follows the lockfile, in front of it, joined with `&&`. Do so for
+`start` and for final checks too. Leave it out where the command works without.
+
+Every proposed command must leave the worktree clean: the gates fail when
 `git status --porcelain --untracked-files=all` lists anything afterwards.
 Prefer a variant that writes nothing to tracked or unignored paths, such as
 a compile-only or check mode the project already uses. If no such variant

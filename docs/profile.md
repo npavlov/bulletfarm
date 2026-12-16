@@ -28,6 +28,11 @@ lint = "./scripts/inspect"
 | `[commands]` | Shell command strings run from the worktree root. Supported keys are `build`, `test`, `lint`, `typecheck`, `format`, `start` and `stop`. Omit operations the rig does not provide. Keep the table even if it is empty. |
 | `[final_checks.NAME]` | Optional. An integration or contract check the final gate runs on the whole run branch, with its prerequisites. See [Final checks](#final-checks). |
 
+Each command runs by itself in a worktree that holds tracked files only, so a
+command that needs installed dependencies installs them first, from the
+lockfile: `test = "npm ci && npm test"`. The scout proposes commands this way.
+The directory they go to must be ignored by git.
+
 Use bare keys, table headers, quoted strings and arrays of quoted strings.
 The reader accepts comments, single- or double-quoted strings, multiline
 arrays and trailing commas in arrays. It reports duplicate definitions,
