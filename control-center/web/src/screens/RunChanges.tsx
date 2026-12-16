@@ -439,7 +439,8 @@ export function RunChanges({ run }: { run: string }) {
     banner = <Banner tone="idle" action={query.status === "uncommitted" ? undefined : <Button size="sm" onClick={() => navigate({ ...query, status: "uncommitted" }, "replace")}>Show them</Button>}>
       {plural(uncommitted + untracked, "file")} {uncommitted + untracked === 1 ? "is" : "are"} not committed yet. The draft is built from commits only.
     </Banner>;
-  } else if (phase === "implementing" || (openUnits > 0 && kind === "feature" && !architectPhase)) {
+  } else if (detail?.flow !== "direct" && (phase === "implementing" || (openUnits > 0 && kind === "feature" && !architectPhase))) {
+    // Solo works in the run's own worktree: a direct run's changes show as they are made.
     banner = <Banner tone="wait" action={<Link href={`#/runs/${encodeURIComponent(run)}`}>Progress</Link>}>
       {openUnits > 0 ? `${plural(openUnits, "unit")} ${openUnits === 1 ? "is" : "are"} still working in ${openUnits === 1 ? "its own worktree" : "their own worktrees"}.` : "Hands work in their own unit worktrees."} Their changes appear here after integration.
     </Banner>;

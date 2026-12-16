@@ -241,6 +241,14 @@ it("explains that Hands' work appears after integration while units are working"
   expect(screen.getByRole("link", { name: "Progress" })).toHaveAttribute("href", "#/runs/demo-run");
 });
 
+it("says nothing about Hands in a direct run, whose Solo works in the run's worktree", async () => {
+  serve({ detail: { run: { id: "demo-run", title: "Gift cards", status: "open", owned: true, progress: { closed: 0, total: 0 }, kind: "feature" }, units: [], phase: "implementing", flow: "direct" },
+    list: { ...list, files: files.slice(0, 1) } });
+  render(<RunChanges run="demo-run" />);
+  expect(await screen.findByText(/pinned at dispatch/)).toBeVisible();
+  expect(screen.queryByText(/Hands work/)).toBeNull();
+});
+
 it("distinguishes unavailable provenance, a missing worktree and an empty diff", async () => {
   serve({ list: { ...list, state: "baseline_unavailable", baseCommit: "", worktree: "", files: [] } });
   const view = render(<RunChanges run="demo-run" />);
