@@ -32,7 +32,17 @@ import { runEvents } from "./runFeed";
 import { runsListHref } from "./runPreferences";
 import { askerWord, hasQuestions, stagesAskedQuestions, useRunQuestions } from "./runQuestionsData";
 import {
-  failedGate, flowWord, kindWords, modeWord, nextStep, runPhase, runTitle, shortSha, type RunKind, type RunPhase,
+  failedGate,
+  flowWord,
+  kindWords,
+  modeWord,
+  nextStep,
+  phaseWord,
+  type RunKind,
+  runPhase,
+  type RunPhase,
+  runTitle,
+  shortSha,
 } from "./runWords";
 
 type Detail = components["schemas"]["RunDetail"];
@@ -171,7 +181,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   const step = detail ? nextStep(detail.run, detail, askerWord(questions.data)) : undefined;
   const next = step && published ? harvestStep(step, checks.data) : step;
   // A Code Review is over with its workflow; its bead stays open until the automation's next sweep.
-  const ended = phase === "aborted" || (kind === "review" && Boolean(state?.finished));
+  const ended = phase === "aborted" || (kind === "review" && phase !== undefined && Boolean(phaseWord(phase).finished));
   const open = detail ? detail.run.status !== "closed" && !ended : false;
   const branch = useUpdateStatus(id, feature && Boolean(detail) && !open);
   const qaFailed = kind === "qa" && Boolean(detail?.qa?.criteria?.some(c => c.result === "fail"));
