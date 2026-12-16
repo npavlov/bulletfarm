@@ -6,6 +6,7 @@ import {
   Stepper, Text, Timestamp, useToast, type DataTableColumn, type DataTableSort, type MenuItem,
 } from "../design-system";
 import { AbortRunDialog } from "./AbortRun";
+import { checksWord, harvestWord, useHarvestChecks } from "./changeChecks";
 import { StartManualQADialog } from "./ManualQA";
 import { NewRun } from "./NewRun";
 import { AnswerQuestionsDialog } from "./RunQuestions";
@@ -140,6 +141,7 @@ export function RunsList({ query }: { query: string }) {
     return [...closed, ...settled].sort((a, b) => time(b.updated) - time(a.updated));
   }, [harvest.runs, listed]);
   const feed = tab === "harvest" ? harvest : open;
+  const checks = useHarvestChecks(tab === "harvest" && Boolean(harvestRows?.some(row => row.phase === "harvested" && row.publishedHead)));
   // A stopped city or suspended rig holds up every run that waits for Gas City; the server reports it on each.
   const halted = openRows?.find(row => row.nextAction?.halted)?.nextAction?.halted;
   const tabRows = tab === "harvest" ? harvestRows : tab === "needs-you" ? needsYouRows : openRows;
@@ -185,7 +187,7 @@ export function RunsList({ query }: { query: string }) {
 
   const columns: DataTableColumn<RunRow>[] = [
     { key: "state", label: "State", sortable: true, sortValue: row => attentionRank(row.phase),
-      render: row => { const state = phaseWord(row.phase); return <Pill tone={state.tone}>{state.word}</Pill>; } },
+      render: row => { const state = harvestWord(row.phase, checks.of(row)?.checksState); return <Pill tone={state.tone}>{state.word}</Pill>; } },
     { key: "name", label: "Run", sortable: true, render: row => <Stack gap={1}>
       <Link href={runHref(row)}>{row.name}</Link>
       <Text variant="small" as="span">
@@ -197,6 +199,16 @@ export function RunsList({ query }: { query: string }) {
       { key: "stages", label: "Stage", hideBelow: "narrow" as const, render: (row: RunRow) => row.stages?.length
         ? <Stepper label={`Stages of ${row.name}`} steps={row.stages} density="compact" /> : "—" },
       { key: "waiting", label: "Waiting for", hideBelow: "narrow" as const, render: (row: RunRow) => waitingOwner(row, row.phase) },
+    ] : []),
+    ...(tab === "harvest" ? [
+      // The forge's answer, read beside the list: a run that was not read says so instead of looking passed.
+      { key: "checks", label: "Draft checks", render: (row: RunRow) => {
+        if (row.phase !== "harvested" || !row.publishedHead) return "—";
+        const read = checks.of(row);
+        if (!read) return checks.settled ? "Not read" : "Reading";
+        const word = checksWord(read.checksState);
+        return <Pill tone={word.tone}>{word.word}</Pill>;
+      } },
     ] : []),
     { key: "updated", label: tab === "harvest" ? "Finished" : "Updated", sortable: true, sortValue: (row: RunRow) => time(row.updated),
       render: (row: RunRow) => row.updated ? <Timestamp value={row.updated} /> : "—" },
@@ -235,6 +247,9 @@ export function RunsList({ query }: { query: string }) {
           {tabRows ? "Showing runs as last read. " : ""}{feed.error}
         </Banner> : halted && tab !== "harvest" && <Banner tone="bad" detail={halted.resume} detailLabel="Resume with">
           {halted.message} Runs that wait for Gas City do not advance until it resumes.
+        </Banner>}
+        {!feed.error && tab === "harvest" && checks.problem && <Banner tone="wait" detail={checks.problem}>
+          Some drafts' checks could not be read from the forge, so they are unknown.
         </Banner>}
         {tabRows && total === 0 && !filtering
           ? <EmptyState title={empty.title} action={tab === "active" ? <Button onClick={() => setNewRunOpen(true)}>New run</Button> : undefined}>{empty.text}</EmptyState>

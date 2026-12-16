@@ -848,6 +848,50 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/checks:
+    get:
+      operationId: getRunChecks
+      tags: [runs]
+      summary: The project's CI results for the revision a feature run published.
+      description: >-
+        Read from the forge when asked and kept in memory for a short time; never stored and never
+        waited for. A forge that cannot be read answers 200 with checksState unknown and the reason
+        in unavailable.
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string, minLength: 1 } }
+        - name: refresh
+          in: query
+          description: Ask the forge again now instead of using the last answer.
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: The checks of exactly headSha, or why they are unknown.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunChecks" }
+        "404":
+          description: No such run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/run-checks:
+    get:
+      operationId: listRunChecks
+      tags: [runs]
+      summary: One CI state for each of the most recently finished feature runs.
+      description: >-
+        The Harvest's signal. One forge request covers up to twenty changes, the answer is kept in
+        memory for a short time, and the runs list never waits for it: it is a read of its own.
+      responses:
+        "200":
+          description: One state per published run; runs older than the newest forty are not read.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunChecksList" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/reviews/dispatch:
     post:
       operationId: dispatchReview
@@ -1938,6 +1982,12 @@ components:
           type: array
           uniqueItems: true
           items: { type: string, pattern: "^[a-z0-9][a-z0-9-]*$" }
+        failingChecks:
+          type: boolean
+          description: >-
+            Also give the agent the CI checks that fail on the published revision: name, link and, when
+            the forge offers a log, its end with credentials removed. Refused when none failed or they
+            cannot be read.
     ManualQAHistory:
       type: object
       required: [sourceRunId, reports]
@@ -2134,6 +2184,18 @@ components:
         bead_id: { type: string }
         routed: { type: boolean, description: The scout's assignment is queued. }
         candidate: { type: boolean, description: The scout's proposal and its report are available. }
+        left_out:
+          type: array
+          x-go-type-skip-optional-pointer: false
+          description: The CI's verification commands the scout did not propose. Absent when its receipt does not say; empty when it left none out.
+          items: { $ref: "#/components/schemas/ProfileLeftOut" }
+    ProfileLeftOut:
+      type: object
+      required: [command, source, reason]
+      properties:
+        command: { type: string }
+        source: { type: string, description: The tracked file that runs it. }
+        reason: { type: string }
     ProfileEdit:
       type: object
       required: [content, sha256]
@@ -2650,6 +2712,81 @@ components:
             The panel, `bulletfarm show` and MCP `get_run` print the same list.
             Omitted when the run type is unknown.
           items: { $ref: "#/components/schemas/RunStage" }
+    ChecksState:
+      type: string
+      enum: [passed, failed, running, skipped, none, unknown]
+      x-enum-varnames: [ChecksPassed, ChecksFailed, ChecksRunning, ChecksSkipped, ChecksNone, ChecksUnknown]
+      description: >-
+        passed: at least one check passed and every other passed or was skipped. failed: a check the
+        project does not allow to fail failed. none: the forge reports no check for the revision.
+        unknown: the forge could not be read, or reported a state that is not known.
+    RunChecks:
+      type: object
+      required: [runId, readAt, checksState, checks]
+      properties:
+        runId: { type: string }
+        changeUrl: { type: string }
+        headSha: { type: string, description: The published revision these checks belong to. }
+        changeHeadSha: { type: string, description: The change's current head; differs when someone pushed after publication. }
+        readAt: { type: string, format: date-time, x-go-type: string, description: When the forge answered. }
+        checksState: { $ref: "#/components/schemas/ChecksState" }
+        counts:
+          type: object
+          x-go-type-skip-optional-pointer: false
+          required: [passed, failed, running, skipped, unknown]
+          properties:
+            passed: { type: integer }
+            failed: { type: integer }
+            running: { type: integer }
+            skipped: { type: integer }
+            unknown: { type: integer }
+        checks:
+          type: array
+          description: Failed checks first.
+          items: { $ref: "#/components/schemas/ChangeCheck" }
+        unavailable:
+          allOf: [{ $ref: "#/components/schemas/ChecksUnavailable" }]
+          x-go-type-skip-optional-pointer: false
+    ChecksUnavailable:
+      type: object
+      required: [kind, message]
+      description: Why the checks are unknown.
+      properties:
+        kind: { type: string, description: "not_published, auth (no login or a missing permission), rate_limited, not_found, usage (a setting to fix) or error." }
+        message: { type: string }
+    ChangeCheck:
+      type: object
+      required: [id, name, changeCheckState]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        group: { type: string, description: The GitHub workflow or GitLab stage. }
+        changeCheckState:
+          type: string
+          enum: [passed, failed, running, skipped, unknown]
+          x-enum-varnames: [CICheckPassed, CICheckFailed, CICheckRunning, CICheckSkipped, CICheckUnknown]
+        result: { type: string, description: "The forge's own word, such as timed_out or cancelled." }
+        required: { type: boolean, x-go-type-skip-optional-pointer: false, description: Whether the forge requires it to merge; absent when the forge does not say. }
+        mayFail: { type: boolean, description: The project allows it to fail (GitLab allow_failure). }
+        url: { type: string }
+        detail: { type: string, description: The check's own one-line summary. }
+    RunChecksList:
+      type: object
+      required: [readAt, runs, omitted]
+      properties:
+        readAt: { type: string, format: date-time, x-go-type: string }
+        omitted: { type: integer, description: Older published runs that were not read. }
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/RunChecksSummary" }
+    RunChecksSummary:
+      type: object
+      required: [runId, headSha, checksState]
+      properties:
+        runId: { type: string }
+        headSha: { type: string }
+        checksState: { $ref: "#/components/schemas/ChecksState" }
+        reason: { type: string, description: Why the state is unknown. }
     RunVerificationRecord:
       type: object
       description: >-

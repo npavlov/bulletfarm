@@ -58,6 +58,8 @@ type api struct {
 	readiness     *readinessTracker
 	rig           RigContext
 	rigs          *rigListCache
+	runChecks     *liveCache[apigen.RunChecks]
+	listChecks    *liveCache[apigen.RunChecksList]
 }
 
 var _ apigen.StrictServerInterface = (*api)(nil)

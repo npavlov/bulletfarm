@@ -1,0 +1,4 @@
+description = "Read the CI check results of a run's published PR or MR"
+
+[bulletfarm]
+json = true

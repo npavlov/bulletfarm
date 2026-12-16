@@ -162,3 +162,15 @@ def rw_budget_word: {ok: "Within budget", warning: "Close to limit", exhausted: 
 # vocabulary.ts: criterionStateWord, criterionRoleWord.
 def rw_criterion_word: {verified: "Verified", manual_qa: "Left to Manual QA", not_recorded: "Not recorded"}[.] // rw_humanize;
 def rw_criterion_role: if . == "implementer" then "Hand" else rw_humanize end;
+
+# The published change's CI checks (changeChecks.ts: checksWord, checkWord, countsWord).
+def rw_checks_word: {passed: "Checks passed", failed: "Checks failing", running: "Checks running", skipped: "Checks skipped",
+  none: "No checks reported", unknown: "Checks unknown"}[.] // "Checks unknown";
+def rw_checks_counts: . as $c | [("failed", "unknown", "running", "passed", "skipped") | select(($c[.] // 0) > 0) | "\($c[.]) \(.)"] | join(", ");
+def rw_checks_lines:
+  "\(.checksState | rw_checks_word)\(if .headSha then " on \(.headSha[0:12])" else "" end)\(.counts // {} | rw_checks_counts | if . == "" then "" else ": \(.)" end)",
+  (if .unavailable then "  \(.unavailable.message)" else empty end),
+  (if (.changeHeadSha // "") != "" and .changeHeadSha != .headSha then
+    "  The change has moved to \(.changeHeadSha[0:12]); these are the published revision's checks." else empty end),
+  (.checks[] | "CI  \(.changeCheckState)  \(.name)\(if .group then " (\(.group))" else "" end)\(if .required then "  required" elif .mayFail then "  allowed to fail" else "" end)",
+    (if .detail then "  \(.detail)" else empty end), (if .url then "  \(.url)" else empty end));
