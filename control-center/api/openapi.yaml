@@ -911,7 +911,7 @@ paths:
           schema: { type: boolean }
       responses:
         "200":
-          description: Automation status from the city's order files, with each automation's last run read from the rig's beads.
+          description: Automation status from the city's order files, with each automation's last check and its last run read from the rig's beads.
           content:
             application/json:
               schema:
@@ -1046,7 +1046,7 @@ paths:
       summary: AI Manual QA automations (QA orders), including disabled ones.
       responses:
         "200":
-          description: Automation status from the city's validated QA order files, with each automation's last run read from the rig's beads.
+          description: Automation status from the city's validated QA order files, with each automation's last check and its last run read from the rig's beads.
           content:
             application/json:
               schema:
@@ -2980,6 +2980,10 @@ components:
             lastActivityAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: "When this automation's most recent run finished, or started while it is still running. Absent when it has none." }
             lastOutcome: { $ref: "#/components/schemas/AutomationOutcome" }
             lastRunId: { type: string, description: The run (bead id) of that most recent run. }
+            lastCheck:
+              allOf: [{ $ref: "#/components/schemas/AutomationCheck" }]
+              x-go-type-skip-optional-pointer: false
+              description: The automation's last check, scheduled or Run now. Absent when none is recorded for the repository it watches.
     QaOrderVerifyRequest:
       type: object
       properties:
@@ -3030,6 +3034,27 @@ components:
       type: string
       description: "How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled."
       enum: [running, passed, failed, finished, blocked, canceled]
+    AutomationCheck:
+      type: object
+      description: "One check (sweep) of an automation: what it found to start, recorded by the sweep itself. A preview, a review of one change and a check refused because another is running or the automation is off are not checks."
+      required: [startedAt, trigger, result, message, startedRuns]
+      properties:
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: Absent while the check runs and when it was interrupted. }
+        trigger: { $ref: "#/components/schemas/AutomationCheckTrigger" }
+        result: { $ref: "#/components/schemas/AutomationCheckResult" }
+        message: { type: string, description: "One short sentence for a person; for a failed check, the reason, without credentials." }
+        startedRuns: { type: integer, description: How many runs it started. A failed check may have started some first. }
+    AutomationCheckTrigger:
+      type: string
+      description: "interval: Gas City started it on the automation's interval; run_now: an operator started it."
+      enum: [interval, run_now]
+      x-enum-varnames: [CheckByInterval, CheckByRunNow]
+    AutomationCheckResult:
+      type: string
+      description: "running: in progress; started: it started runs; nothing: there was nothing to start; limited: the parallel review limit was reached; paused: the automation paused itself after failures; failed: the check failed; interrupted: it was stopped before it finished, such as at its timeout."
+      enum: [running, started, nothing, limited, paused, failed, interrupted]
+      x-enum-varnames: [CheckRunning, CheckStarted, CheckNothing, CheckLimited, CheckPaused, CheckFailed, CheckInterrupted]
     AutomationRun:
       type: object
       required: [id, outcome, startedAt]
@@ -3087,6 +3112,10 @@ components:
             lastActivityAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: "When this automation's most recent run finished, or started while it is still running. Absent when it has none." }
             lastOutcome: { $ref: "#/components/schemas/AutomationOutcome" }
             lastRunId: { type: string, description: The run (bead id) of that most recent run. }
+            lastCheck:
+              allOf: [{ $ref: "#/components/schemas/AutomationCheck" }]
+              x-go-type-skip-optional-pointer: false
+              description: The automation's last check, scheduled or Run now. Absent when none is recorded for the repository it watches.
     Order:
       type: object
       required: [name, scopedName, type, trigger, enabled]

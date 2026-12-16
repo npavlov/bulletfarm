@@ -6,6 +6,7 @@ require 'fileutils'
 require 'tempfile'
 require 'uri'
 require_relative '../order/manage'
+require_relative '../../lib/sweep-log'
 
 class QASweepError < StandardError; end
 # The order names no rig bound in the city: the operator's setting to fix.
@@ -29,7 +30,7 @@ class QASweep
 
   def command(env, *args)
     output, error, status = Open3.capture3(env, *args)
-    raise QASweepError, "#{File.basename(args.first)} #{args[1]} exited #{status.exitstatus}: #{error.strip}" unless status.success?
+    raise QASweepError, "#{File.basename(args.first)} #{File.basename(args[1])} exited #{status.exitstatus}: #{error.strip}" unless status.success?
     output
   end
 
@@ -54,21 +55,30 @@ class QASweep
         checker = File.expand_path('../../lib/qa-orders.sh', __dir__)
         @order = JSON.parse(command({}, '/bin/bash', checker, 'json', path))
         return 'disabled' unless @order.fetch('enabled')
-        @rig = bound_rig
-        @state = read_state
-        started = 0
-        failures = []
-        forge('list-prs').each do |change|
-          begin
-            started += 1 if observe(change)
-          rescue QASweepError, KeyError, JSON::ParserError, ArgumentError => e
-            failures << e.message
-          end
+        outcome = nil
+        SweepLog.new(@city, @name, SweepLog.watch(@order)).record(@started) do
+          outcome = sweep
+          qa_sweep_result(@name, outcome, @started)
         end
-        raise QASweepError, failures.join('; ') unless failures.empty?
-        "started #{started}"
+        outcome
       end
     end
+  end
+
+  def sweep
+    @rig = bound_rig
+    @state = read_state
+    started = 0
+    failures = []
+    forge('list-prs').each do |change|
+      begin
+        started += 1 if observe(change)
+      rescue QASweepError, KeyError, JSON::ParserError, ArgumentError => e
+        failures << e.message
+      end
+    end
+    raise QASweepError, failures.join('; ') unless failures.empty?
+    "started #{started}"
   end
 
   # The rig the order runs in, or QAOrderRigError naming the setting to fix.

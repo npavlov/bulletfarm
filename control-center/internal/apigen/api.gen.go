@@ -102,6 +102,57 @@ func (e ArtifactGroupStatus) Valid() bool {
 	}
 }
 
+// Defines values for AutomationCheckResult.
+const (
+	CheckFailed      AutomationCheckResult = "failed"
+	CheckInterrupted AutomationCheckResult = "interrupted"
+	CheckLimited     AutomationCheckResult = "limited"
+	CheckNothing     AutomationCheckResult = "nothing"
+	CheckPaused      AutomationCheckResult = "paused"
+	CheckRunning     AutomationCheckResult = "running"
+	CheckStarted     AutomationCheckResult = "started"
+)
+
+// Valid indicates whether the value is a known member of the AutomationCheckResult enum.
+func (e AutomationCheckResult) Valid() bool {
+	switch e {
+	case CheckFailed:
+		return true
+	case CheckInterrupted:
+		return true
+	case CheckLimited:
+		return true
+	case CheckNothing:
+		return true
+	case CheckPaused:
+		return true
+	case CheckRunning:
+		return true
+	case CheckStarted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AutomationCheckTrigger.
+const (
+	CheckByInterval AutomationCheckTrigger = "interval"
+	CheckByRunNow   AutomationCheckTrigger = "run_now"
+)
+
+// Valid indicates whether the value is a known member of the AutomationCheckTrigger enum.
+func (e AutomationCheckTrigger) Valid() bool {
+	switch e {
+	case CheckByInterval:
+		return true
+	case CheckByRunNow:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AutomationOutcome.
 const (
 	AutomationOutcomeBlocked  AutomationOutcome = "blocked"
@@ -1459,6 +1510,31 @@ type ArtifactStorage struct {
 	Status StorageReadStatus `json:"status"`
 }
 
+// AutomationCheck One check (sweep) of an automation: what it found to start, recorded by the sweep itself. A preview, a review of one change and a check refused because another is running or the automation is off are not checks.
+type AutomationCheck struct {
+	// FinishedAt Absent while the check runs and when it was interrupted.
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+
+	// Message One short sentence for a person; for a failed check, the reason, without credentials.
+	Message string `json:"message"`
+
+	// Result running: in progress; started: it started runs; nothing: there was nothing to start; limited: the parallel review limit was reached; paused: the automation paused itself after failures; failed: the check failed; interrupted: it was stopped before it finished, such as at its timeout.
+	Result    AutomationCheckResult `json:"result"`
+	StartedAt time.Time             `json:"startedAt"`
+
+	// StartedRuns How many runs it started. A failed check may have started some first.
+	StartedRuns int `json:"startedRuns"`
+
+	// Trigger interval: Gas City started it on the automation's interval; run_now: an operator started it.
+	Trigger AutomationCheckTrigger `json:"trigger"`
+}
+
+// AutomationCheckResult running: in progress; started: it started runs; nothing: there was nothing to start; limited: the parallel review limit was reached; paused: the automation paused itself after failures; failed: the check failed; interrupted: it was stopped before it finished, such as at its timeout.
+type AutomationCheckResult string
+
+// AutomationCheckTrigger interval: Gas City started it on the automation's interval; run_now: an operator started it.
+type AutomationCheckTrigger string
+
 // AutomationOutcome How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
 type AutomationOutcome string
 
@@ -2061,6 +2137,9 @@ type QaOrder struct {
 	// LastActivityAt When this automation's most recent run finished, or started while it is still running. Absent when it has none.
 	LastActivityAt *time.Time `json:"lastActivityAt,omitempty"`
 
+	// LastCheck The automation's last check, scheduled or Run now. Absent when none is recorded for the repository it watches.
+	LastCheck *AutomationCheck `json:"lastCheck,omitempty"`
+
 	// LastOutcome How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
 	LastOutcome AutomationOutcome `json:"lastOutcome,omitempty"`
 
@@ -2359,6 +2438,9 @@ type ReviewOrder struct {
 
 	// LastActivityAt When this automation's most recent run finished, or started while it is still running. Absent when it has none.
 	LastActivityAt *time.Time `json:"lastActivityAt,omitempty"`
+
+	// LastCheck The automation's last check, scheduled or Run now. Absent when none is recorded for the repository it watches.
+	LastCheck *AutomationCheck `json:"lastCheck,omitempty"`
 
 	// LastOutcome How an automation's run ended: running, passed or failed (a review's gate), finished (a QA report), blocked (QA could not test), or canceled.
 	LastOutcome AutomationOutcome `json:"lastOutcome,omitempty"`

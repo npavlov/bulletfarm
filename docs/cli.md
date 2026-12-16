@@ -308,7 +308,12 @@ runs.
 
 `bulletfarm order list --activity` and `bulletfarm qa-order list --activity`
 add each automation's last run (time, outcome and run id), which the control
-center reads from the rig's beads. `bulletfarm qa-order runs qa-NAME` lists
+center reads from the rig's beads, and its last check. `bulletfarm order list`
+and `bulletfarm order show NAME` (and `qa-order list|show`) print the last
+check without the control center: when the automation last looked, on its
+interval or by Run now, and what came of it, also when it started nothing or
+failed. MCP's `list_review_orders` and `list_qa_orders` carry it as
+`lastCheck`. See [The last check](orders.md#the-last-check). `bulletfarm qa-order runs qa-NAME` lists
 the QA runs one automation started (MCP `list_qa_order_runs`), and
 `bulletfarm review-history --order review-NAME` the reviews one Code Review
 automation completed.

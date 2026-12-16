@@ -37,13 +37,13 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `launchRunTerminal` | `terminal RUN --open shell` or `terminal RUN --open ide` |
 | `dispatchReview` | `review URL` or `review --settings JSON --dry-run` |
 | `listReviewHistory` | `review-history --order NAME` |
-| `listReviewOrders` | `order list --activity` |
+| `listReviewOrders` | `order list --activity` or `order show NAME` |
 | `createReviewOrder` | `order create NAME --file PATH` |
 | `editReviewOrder` | `order edit NAME --file PATH` |
 | `removeReviewOrder` | `order remove NAME` |
 | `setReviewOrderEnabled` | `order enable NAME` or `order disable NAME` |
 | `sweepReviewOrder` | `review-sweep NAME --json` |
-| `listQaOrders` | `qa-order list --activity` |
+| `listQaOrders` | `qa-order list --activity` or `qa-order show NAME` |
 | `createQaOrder` | `qa-order create NAME --file PATH` |
 | `editQaOrder` | `qa-order edit NAME --file PATH` |
 | `removeQaOrder` | `qa-order remove NAME` |

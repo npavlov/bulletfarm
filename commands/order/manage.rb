@@ -5,6 +5,7 @@ require 'fileutils'
 require 'open3'
 require 'tmpdir'
 require 'time'
+require_relative '../../lib/sweep-log'
 
 class UsageError < StandardError; end
 class OrderError < StandardError; end
@@ -69,22 +70,44 @@ class ReviewOrders
     output
   end
 
+  # Every order, as list prints them. The paused banner polls the paused ones
+  # and needs no last check.
+  def orders(paused_only: false)
+    return [] unless File.directory?(@dir)
+    File.open(@dir) do |lock|
+      lock.flock(File::LOCK_SH)
+      found = read_orders(paused_only: paused_only)
+      paused_only ? found : found.each { |order| add_last_check(order) }
+    end
+  end
+
+  def add_last_check(order)
+    check = SweepLog.new(File.dirname(@dir), order.fetch('name'), SweepLog.watch(order)).read
+    order['lastCheck'] = check if check
+  end
+
   def list(json, paused_only: false)
-    orders = if File.directory?(@dir)
-               File.open(@dir) do |lock|
-                 lock.flock(File::LOCK_SH)
-                 read_orders(paused_only: paused_only)
-               end
-             else
-               []
-             end
+    found = orders(paused_only: paused_only)
     if json
-      puts JSON.generate(orders: orders)
+      puts JSON.generate(orders: found)
     else
-      orders.each do |o|
-        puts [o['name'], o['enabled'] ? 'enabled' : 'disabled', o['forge'], o['repository'], o['pause_reason']].compact.join("\t")
+      found.each do |o|
+        puts [o['name'], o['enabled'] ? 'enabled' : 'disabled', o['forge'], o['repository'], o['pause_reason'],
+              (SweepLog.describe(o['lastCheck']) unless paused_only)].compact.join("\t")
       end
     end
+  end
+
+  # One order's settings and its last check.
+  def show(name, json)
+    order = orders.find { |row| row['name'] == name }
+    raise OrderError, "#{name} does not exist" unless order
+    return puts(JSON.generate(order)) if json
+    order.each do |key, value|
+      next if key == 'lastCheck' || value.to_s.empty?
+      puts "#{key}: #{value.is_a?(String) ? value : JSON.generate(value)}"
+    end
+    puts "last check: #{SweepLog.describe(order['lastCheck'])}"
   end
 
   def read_orders(paused_only: false)
@@ -135,6 +158,7 @@ class ReviewOrders
       raise OrderError, "#{name} does not exist" if action != 'create' && !exists
       if action == 'remove'
         File.unlink(path)
+        forget_checks(name)
         return
       end
 
@@ -154,14 +178,23 @@ class ReviewOrders
                 else
                   current
                 end
-      install(path, exists) do |candidate, stage|
+      saved = install(path, exists) do |candidate, stage|
         File.write(candidate, content)
         check('validate', candidate, stage: stage)
         content = with_rig(name, candidate, content, stage) if %w[create edit enable].include?(action)
         content = with_pause_state(content, current, action, pause_reason)
         set_enabled(content, enabled)
       end
+      # A new order does not inherit the last check of a removed one.
+      forget_checks(name) if action == 'create'
+      saved
     end
+  end
+
+  # Drops the recorded checks of NAME and of orders whose file was removed
+  # or renamed by hand, of either kind.
+  def forget_checks(name)
+    SweepLog.forget(File.dirname(@dir), name, Dir.glob(File.join(@dir, '*.toml')).map { |path| File.basename(path, '.toml') })
   end
 
   # Pins every order of this kind that names no rig to RIG, each validated
@@ -298,8 +331,11 @@ if $PROGRAM_NAME == __FILE__
     if action == 'list'
       raise UsageError, 'expected list [--paused-only]' unless args.empty? || args == ['--paused-only']
       manager.list(json == '1', paused_only: !args.empty?)
+    elsif action == 'show'
+      raise UsageError, 'expected show NAME' unless args.size == 1
+      manager.show(args.first, json == '1')
     else
-      raise UsageError, '--json is supported only by order list' if json == '1'
+      raise UsageError, '--json is supported only by order list and show' if json == '1'
       manager.change(action, args.shift, args)
     end
   rescue UsageError, OrderRigError, JSON::ParserError, SystemCallError => e

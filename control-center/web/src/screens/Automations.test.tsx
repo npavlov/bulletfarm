@@ -424,6 +424,53 @@ it("shows each rule's last activity and runs a sweep now after a confirmation th
   expect(request).toHaveBeenCalledWith("/api/v1/review-orders/review-widgets/sweep", expect.objectContaining({ method: "POST" }));
 });
 
+it("says when each rule last checked and what came of it, also when it started nothing", async () => {
+  const check = (patch: Record<string, unknown>) => ({ startedAt: "2026-12-08T10:00:00Z", finishedAt: "2026-12-08T10:00:04Z",
+    trigger: "interval", result: "nothing", message: "No eligible changes to review.", startedRuns: 0, ...patch });
+  const reason = `bash forge.sh exited 4: not authorized. ${"x".repeat(200)} end`;
+  city([
+    { ...widgets, lastCheck: check({}) },
+    { ...widgets, name: "review-broken", repository: "acme/broken", lastCheck: check({ result: "failed", message: reason }) },
+    { ...widgets, name: "review-busy", repository: "acme/busy", lastCheck: check({ result: "running", finishedAt: undefined }) },
+    { ...widgets, name: "review-new", repository: "acme/new" },
+  ], [{ ...storefront, enabled: true, lastCheck: check({ result: "started", startedRuns: 2 }) }]);
+  window.location.hash = "/automations/rules";
+  render(<App />);
+  const table = await screen.findByRole("table", { name: "Automation rules" });
+  const row = async (name: string) => (await within(table).findByRole("link", { name })).closest("tr");
+  expect(await row("github.com/acme/widgets")).toHaveTextContent(/No run started\s*Checked .+: nothing to start/);
+  expect(await row("github.com/acme/broken")).toHaveTextContent(/Check failed .+: bash forge\.sh exited 4: not authorized\. x+…/);
+  expect(await row("github.com/acme/busy")).toHaveTextContent(/Checking since /);
+  expect(await row("github.com/acme/new")).toHaveTextContent("No check recorded");
+  expect(await row("acme/storefront")).toHaveTextContent(/Checked .+: started 2 runs/);
+});
+
+it("shows a rule's last check in full on its page, and reads it again after a failed Run now", async () => {
+  const user = userEvent.setup();
+  const { state, request } = city([{ ...widgets, lastCheck: { startedAt: "2026-12-08T10:00:00Z", finishedAt: "2026-12-08T10:00:04Z",
+    trigger: "interval", result: "nothing", message: "No eligible changes to review.", startedRuns: 0 } }]);
+  window.location.hash = "/automations/rules/review-widgets";
+  render(<App />);
+  expect(await screen.findByText("Nothing to start")).toHaveAttribute("data-tone", "idle");
+  expect(screen.getByText("On its interval")).toBeVisible();
+  expect(screen.getByText("No eligible changes to review.")).toBeVisible();
+
+  const answer = request.getMockImplementation() ?? fetch;
+  request.mockImplementation(async (url: string, init: RequestInit = {}) => {
+    if (!url.endsWith("/sweep")) return answer(url, init);
+    state.review = state.review.map(order => ({ ...order, lastCheck: { startedAt: "2026-12-08T11:00:00Z", finishedAt: "2026-12-08T11:00:01Z",
+      trigger: "run_now", result: "failed", message: "could not resolve host", startedRuns: 0 } }));
+    return Response.json({ error: "gc_failed", message: "Gas City could not run the check." }, { status: 502 });
+  });
+  await user.click(screen.getByRole("button", { name: "Run now…" }));
+  const confirm = await screen.findByRole("dialog", { name: "Run now?" });
+  await user.click(within(confirm).getByRole("button", { name: "Run now and spend tokens" }));
+  expect(await within(confirm).findByText("Gas City could not run the check.")).toBeVisible();
+  await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+  expect(await screen.findByText("Check failed")).toHaveAttribute("data-tone", "bad");
+  expect(screen.getByText("could not resolve host")).toBeVisible();
+});
+
 it("does not offer Run now for a disabled rule", async () => {
   const user = userEvent.setup();
   city([], [storefront]);

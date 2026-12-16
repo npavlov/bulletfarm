@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { removeAutomation, setAutomationEnabled, sweepAutomation, type SweepResult } from "../api/automations";
+import { removeAutomation, setAutomationEnabled, sweepAutomation } from "../api/automations";
 import { problem } from "../api/client";
 import { Banner, ConfirmDialog, Stack, Text, useToast } from "../design-system";
 import {
@@ -69,7 +69,7 @@ export function RemoveAutomationDialog({ target, onClose, onRemoved }: { target:
  * Run now: one sweep of the rule, at once. It spends tokens on every run it
  * starts, so it confirms; the result is a toast naming what happened.
  */
-export function RunNowDialog({ target, onClose, onSwept }: { target: AutomationTarget; onClose: () => void; onSwept?: (result: SweepResult) => void }) {
+export function RunNowDialog({ target, onClose, onSwept }: { target: AutomationTarget; onClose: () => void; onSwept?: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; detail?: string }>();
@@ -80,10 +80,12 @@ export function RunNowDialog({ target, onClose, onSwept }: { target: AutomationT
       const result = await sweepAutomation(target.kind, target.order.name);
       const tone = result.status === "paused" ? "bad" : result.status === "started" && result.runs.length > 0 ? "ok" : "idle";
       toast.show(tone, `${automationTitle(target)}: ${result.message}`);
-      onSwept?.(result);
+      onSwept?.();
       onClose();
     } catch (e) {
       setError(problem(e, "Could not run the automation."));
+      // A failed check is recorded too: the page behind shows it.
+      onSwept?.();
       setBusy(false);
     }
   }

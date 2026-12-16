@@ -11,7 +11,7 @@ import {
 import { navigate, replaceRoute } from "../routes";
 import { disableAutomation } from "./automationActions";
 import { EnableAutomationDialog, RemoveAutomationDialog, RunNowDialog } from "./AutomationConfirm";
-import { LastActivity } from "./AutomationRules";
+import { LastActivity, LastCheck } from "./AutomationRules";
 import {
   automationKindWords, automationTitle, everyWords, forgeWord, repositoryName, reviewFilterWords, reviewModeWords,
   ruleHref, triggerWords, type AutomationTarget,
@@ -61,7 +61,7 @@ function RuleSettings({ kind, order }: { kind: AutomationKind; order: Order }) {
   return <Panel title="Settings">
     <Stack>
       <KeyValue items={items} />
-      <Text variant="small">Saved as {order.name}.toml in the city's orders/. The CLI shows it with bulletfarm {kind === "qa" ? "qa-order" : "order"} list.</Text>
+      <Text variant="small">Saved as {order.name}.toml in the city's orders/. The CLI shows it with bulletfarm {kind === "qa" ? "qa-order" : "order"} show {order.name}.</Text>
     </Stack>
   </Panel>;
 }
@@ -91,7 +91,7 @@ function QaActivity({ name }: { name: string }) {
 }
 
 /**
- * One automation: its last activity and recent runs (Activity) and every
+ * One automation: its last check, last activity and recent runs (Activity) and every
  * setting (Settings), with Edit, Run now, Enable or Disable and Remove in
  * the header.
  */
@@ -175,6 +175,7 @@ export function AutomationDetail({ name, view }: { name: string; view: View }) {
             ? <RuleSettings kind={kind} order={order} />
             : <Stack>
               <KeyValue items={[
+                { label: "Last check", value: <LastCheck order={order} full /> },
                 { label: "Last activity", value: <LastActivity order={order} unavailable={Boolean(list.data?.activityUnavailable)} /> },
                 ...(order.lastRunId ? [{ label: "Last run", value: <Link href={`#/runs/${encodeURIComponent(order.lastRunId)}`}>{order.lastRunId}</Link>, data: true }] : []),
                 { label: "Checks", value: everyWords(order.interval) },

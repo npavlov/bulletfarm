@@ -18,11 +18,13 @@ const beadList = "bd list --all --include-ephemeral --include-gates --limit 0 --
 func TestAutomationListsCarryLastActivity(t *testing.T) {
 	f := newFake()
 	f.Set("bulletfarm order list --json", `{"orders":[
-		{"name":"review-widgets","enabled":true,"forge":"github","host":"github.com","repository":"example/widgets"},
+		{"name":"review-widgets","enabled":true,"forge":"github","host":"github.com","repository":"example/widgets",
+		 "lastCheck":{"startedAt":"2026-12-01T11:00:00.000Z","finishedAt":"2026-12-01T11:00:02.000Z","trigger":"interval","result":"nothing","message":"No eligible changes to review.","startedRuns":0}},
 		{"name":"review-quiet","enabled":false,"forge":"github","host":"github.com","repository":"example/quiet"}]}`)
 	f.Set(beadList+"--has-metadata-key bf.order_name", `[
 		{"id":"rv-1","status":"closed","created_at":"2026-12-01T10:00:00Z","closed_at":"2026-12-01T10:30:00Z","metadata":{"bf.order_name":"review-widgets","bf.review_outcome":"fail"}}]`)
-	f.Set("bulletfarm qa-order list --json", `{"orders":[{"name":"qa-widgets","enabled":true,"forge":"github","host":"github.com","repository":"example/widgets"}]}`)
+	f.Set("bulletfarm qa-order list --json", `{"orders":[{"name":"qa-widgets","enabled":true,"forge":"github","host":"github.com","repository":"example/widgets",
+		"lastCheck":{"startedAt":"2026-12-01T11:00:00.000Z","trigger":"run_now","result":"interrupted","message":"The check was stopped before it finished.","startedRuns":0}}]}`)
 	f.SetResponse(beadList+"--type convoy --has-metadata-key bf.qa_order", gcexec.Response{Err: &gcexec.ExitError{ExitCode: 1, Stderr: "store offline"}})
 	srv, _ := newServer(t, f, pinger{})
 
@@ -38,6 +40,13 @@ func TestAutomationListsCarryLastActivity(t *testing.T) {
 	if quiet.LastActivityAt != nil || quiet.LastOutcome != "" || quiet.LastRunId != "" {
 		t.Fatalf("an automation without runs has no activity: %+v", quiet)
 	}
+	// A check that started nothing is told apart from no check at all.
+	if c := widgets.LastCheck; c == nil || c.Result != apigen.CheckNothing || c.Trigger != apigen.CheckByInterval || c.FinishedAt == nil || c.Message == "" {
+		t.Fatalf("last check: %+v", widgets.LastCheck)
+	}
+	if quiet.LastCheck != nil {
+		t.Fatalf("no recorded check: %+v", quiet.LastCheck)
+	}
 	// The paused banner does not pay for the bead read.
 	calls := len(f.Calls())
 	f.Set("bulletfarm order list --json --paused-only", `{"orders":[]}`)
@@ -48,6 +57,10 @@ func TestAutomationListsCarryLastActivity(t *testing.T) {
 	var qa apigen.ListQaOrders200JSONResponse
 	if code := getJSON(t, srv.URL+"/api/v1/qa-orders", &qa); code != 200 || len(qa.Orders) != 1 || qa.ActivityUnavailable == "" || qa.Orders[0].LastActivityAt != nil {
 		t.Fatalf("unreadable activity still lists the automations: %d %+v", code, qa)
+	}
+	// The last check comes with the order, so unreadable beads do not hide it.
+	if c := qa.Orders[0].LastCheck; c == nil || c.Result != apigen.CheckInterrupted || c.Trigger != apigen.CheckByRunNow || c.FinishedAt != nil {
+		t.Fatalf("interrupted check: %+v", qa.Orders[0].LastCheck)
 	}
 }
 

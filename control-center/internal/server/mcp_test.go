@@ -356,6 +356,15 @@ func TestMCPOperatorActions(t *testing.T) {
 		t.Fatalf("sweep_review_order: %s", raw)
 	}
 	call("sweep_qa_order", map[string]any{"name": "qa-demo"})
+	// The last check reaches MCP, so an agent can tell a rule that found
+	// nothing from one that never looked.
+	for kind, tool := range map[string]string{"order": "list_review_orders", "qa-order": "list_qa_orders"} {
+		f.Set("bulletfarm "+kind+" list --json", `{"orders":[{"name":"demo","enabled":true,"forge":"github","repository":"example/widgets",
+			"lastCheck":{"startedAt":"2026-12-02T10:00:00.000Z","finishedAt":"2026-12-02T10:00:01.000Z","trigger":"interval","result":"nothing","message":"Nothing to start.","startedRuns":0}}]}`)
+		if raw, _ := json.Marshal(call(tool, map[string]any{}).StructuredContent); !strings.Contains(string(raw), `"result":"nothing"`) {
+			t.Fatalf("%s: %s", tool, raw)
+		}
+	}
 	qaRuns := call("list_qa_order_runs", map[string]any{"name": "qa-demo", "limit": 5})
 	if raw, _ := json.Marshal(qaRuns.StructuredContent); !strings.Contains(string(raw), `"id":"qa-run"`) {
 		t.Fatalf("list_qa_order_runs: %s", raw)

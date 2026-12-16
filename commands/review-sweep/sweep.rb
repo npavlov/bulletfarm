@@ -7,6 +7,7 @@ require 'fileutils'
 require 'shellwords'
 require 'tempfile'
 require_relative '../order/manage'
+require_relative '../../lib/sweep-log'
 
 class SweepError < StandardError; end
 class PauseReviewOrder < StandardError; end
@@ -26,8 +27,10 @@ class ReviewSweep
   end
 
   def command(*args)
-    output, status = Open3.capture2(*args)
-    raise SweepError, "#{File.basename(args.first)} #{args[1]} exited #{status.exitstatus}" unless status.success?
+    output, error, status = Open3.capture3(*args)
+    # A failure's reason belongs in the message: the order's last check shows it.
+    raise SweepError, "#{File.basename(args.first)} #{File.basename(args[1])} exited #{status.exitstatus}: #{error.strip}" unless status.success?
+    $stderr.write(error)
     output
   end
 
@@ -46,18 +49,51 @@ class ReviewSweep
         @since = Time.iso8601(@revision[ReviewOrders::RESUMED, 1]) if @revision.match?(ReviewOrders::RESUMED)
         @order = JSON.parse(command('/bin/bash', File.join(LIB, 'orders.sh'), 'json', path))
         return 'disabled' unless intent || @order.fetch('enabled')
-        reason = OrderRig.problem(@order.fetch('rig'), @rigs)
-        raise OrderRigError, "#{@name}: #{reason}" if reason
-        @rig = OrderRig.resolve(@order.fetch('rig'), @rigs)
-        @watch = %w[forge host repository].map { |key| @order.fetch(key).downcase }.join('/')
-        intent ? manual_review(intent) : sweep
+        @watch = SweepLog.watch(@order)
+        return recorded_sweep unless intent
+        bind_rig
+        manual_review(intent)
       end
     end
   rescue PauseReviewOrder => e
-    # Upgrade to the writer's lock after releasing both read locks. An edit
-    # that won this race supersedes the old snapshot and must be preserved.
-    paused = ReviewOrders.new(@directory).change('disable', @name, [], expected: @revision, pause_reason: e.message)
-    paused ? "paused: #{e.message}" : 'order changed during pause'
+    pause(e.message)
+  end
+
+  # The order's last check is its last sweep: a manual review of one change
+  # and a preview are not recorded.
+  def recorded_sweep
+    outcome = paused = nil
+    @log = SweepLog.new(@city, @name, @watch)
+    @log.record(@started) do
+      begin
+        bind_rig
+        outcome = sweep
+      rescue PauseReviewOrder => e
+        paused = e
+        outcome = "paused: #{e.message}"
+      end
+      review_sweep_result(@name, outcome, @started)
+    end
+    raise paused if paused
+    outcome
+  end
+
+  # Upgrade to the writer's lock after releasing both read locks. An edit
+  # that won this race supersedes the old snapshot and must be preserved.
+  def pause(reason)
+    return "paused: #{reason}" if ReviewOrders.new(@directory).change('disable', @name, [], expected: @revision, pause_reason: reason)
+    outcome = 'order changed during pause'
+    @log&.finish(*review_sweep_result(@name, outcome, @started).values_at(:status, :message))
+    outcome
+  rescue StandardError, SystemExit => e
+    @log&.finish('failed', "could not pause after #{reason}: #{e.message}")
+    raise
+  end
+
+  def bind_rig
+    reason = OrderRig.problem(@order.fetch('rig'), @rigs)
+    raise OrderRigError, "#{@name}: #{reason}" if reason
+    @rig = OrderRig.resolve(@order.fetch('rig'), @rigs)
   end
 
   def beads(*args)

@@ -18,7 +18,7 @@ import { CodeReviewWizard } from "./CodeReviewWizard";
 import { ManualQAWizard } from "./ManualQAWizard";
 import { useReportFreshness } from "./pageFreshness";
 import { ReviewChangeDialog } from "./ReviewChangeDialog";
-import { automationOutcomeWord, automationWord } from "./vocabulary";
+import { automationCheckWord, automationOutcomeWord, automationWord } from "./vocabulary";
 
 type StateFilter = "enabled" | "disabled" | "paused";
 type CityHalt = components["schemas"]["CityHalt"];
@@ -56,8 +56,7 @@ function toRow(kind: AutomationKind, order: ReviewOrder | QaOrder): RuleRow {
 
 /**
  * When a rule last started a run and how that went, "Unavailable" when the beads could not be read.
- * Activity is the runs it started: a check that found nothing to start records none, so a rule that has
- * only checked says "No run started" rather than "Never", which read as if it had never checked.
+ * Activity is the runs it started; LastCheck says when it last looked, also when it started nothing.
  */
 export function LastActivity({ order, unavailable }: { order: ReviewOrder | QaOrder; unavailable?: boolean }) {
   if (!order.lastActivityAt) return <Text as="span" variant="small">{unavailable ? "Unavailable" : "No run started"}</Text>;
@@ -66,6 +65,30 @@ export function LastActivity({ order, unavailable }: { order: ReviewOrder | QaOr
     <Pill tone={outcome.tone}>{outcome.word}</Pill>
     <Timestamp value={order.lastActivityAt} />
   </Row>;
+}
+
+/** A table cell holds one sentence; the rule's page shows all of it. */
+const shorten = (message: string) => message.length > 140 ? `${message.slice(0, 139).trimEnd()}…` : message;
+
+/** When a rule last checked its repository, scheduled or Run now, and what came of it. `full` is for the rule's own page. */
+export function LastCheck({ order, full = false }: { order: ReviewOrder | QaOrder; full?: boolean }) {
+  const check = order.lastCheck;
+  if (!check) return <Text as="span" variant="small">No check recorded</Text>;
+  const word = automationCheckWord(check);
+  const when = <Timestamp value={check.finishedAt ?? check.startedAt} />;
+  if (!full) {
+    if (check.result === "running") return <Text as="span" variant="small">Checking since {when}</Text>;
+    if (word.tone === "bad") return <Text as="span" variant="small">{word.word} {when}: {shorten(check.message)}</Text>;
+    return <Text as="span" variant="small">Checked {when}: {word.word.toLowerCase()}</Text>;
+  }
+  return <Stack gap={1}>
+    <Row gap={2}>
+      <Pill tone={word.tone}>{word.word}</Pill>
+      {when}
+      <Text as="span" variant="small">{check.trigger === "run_now" ? "Run now" : "On its interval"}</Text>
+    </Row>
+    <Text as="span" variant="small">{check.message}</Text>
+  </Stack>;
 }
 
 /** What the page asks the Rules tab to open: a creation wizard from its address. */
@@ -151,10 +174,12 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
         {row.state !== "paused" && !row.order.problem && row.order.enabled && halted && <Pill tone="bad">Not running</Pill>}
       </Row>;
     } },
-    { key: "last", label: "Last activity", sortable: true, hideBelow: "narrow",
+    { key: "last", label: "Last activity", sortable: true, hideBelow: "narrow", wrap: true,
       sortValue: row => (row.order.lastActivityAt ? Date.parse(row.order.lastActivityAt) : 0),
-      render: row => <LastActivity order={row.order}
-        unavailable={Boolean((row.kind === "review" ? review : qa).data?.activityUnavailable)} /> },
+      render: row => <Stack gap={1}>
+        <LastActivity order={row.order} unavailable={Boolean((row.kind === "review" ? review : qa).data?.activityUnavailable)} />
+        <LastCheck order={row.order} />
+      </Stack> },
     { key: "actions", label: "Actions", render: row => <Menu label={`Actions for ${automationTitle(row)}`} items={menu(row)} size="sm" /> },
   ];
 

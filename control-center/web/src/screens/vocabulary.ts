@@ -3,7 +3,9 @@
  * design system's state vocabulary. Screens show these words, never the raw
  * enum the API returns. Run words live in runWords.ts.
  */
+import type { AutomationCheck } from "../api/automations";
 import type { StateTone } from "../design-system";
+import { plural } from "./format";
 import { humanize } from "./runWords";
 
 export interface StateWord {
@@ -124,6 +126,20 @@ export function automationOutcomeWord(outcome: string): StateWord {
     case "blocked": return { word: "Blocked", tone: "bad" };
     case "canceled": return { word: "Canceled", tone: "idle" };
     default: return { word: humanize(outcome) || "Unknown", tone: "idle" };
+  }
+}
+
+/** What came of an automation's last check. One that found nothing to start is a working rule, not a problem. */
+export function automationCheckWord(check: AutomationCheck): StateWord {
+  switch (check.result) {
+    case "running": return { word: "Checking now", tone: "wait" };
+    case "started": return { word: `Started ${plural(check.startedRuns, "run")}`, tone: "ok" };
+    case "nothing": return { word: "Nothing to start", tone: "idle" };
+    case "limited": return { word: "At its limit", tone: "idle" };
+    case "paused": return { word: "Paused itself", tone: "bad" };
+    case "failed": return { word: "Check failed", tone: "bad" };
+    case "interrupted": return { word: "Check interrupted", tone: "bad" };
+    default: return { word: humanize(check.result) || "Unknown", tone: "idle" };
   }
 }
 
