@@ -195,6 +195,9 @@ _bf_forge_classify() {
     2??)
       if [ "$ep" = graphql ] && jq -e 'any(.errors[]?; .type == "RATE_LIMITED")' "$_BF_T/body" >/dev/null 2>&1; then
         echo rate
+      elif [ "$rc" -ne 0 ] && [ "$ep" != graphql ]; then
+        # The forge answered, but the CLI did not hand the answer over whole.
+        echo other
       else
         echo ok
       fi ;;
@@ -246,16 +249,24 @@ _bf_forge_body_message() {
 # _BF_MSG on failure. Call it directly, never in $(...).
 _bf_forge_api() {
   local method="$1" ep="$2" input="${3:-}" accept="${4:-}"
-  local attempt=0 rc class wait detail
+  local attempt=0 rc class wait detail escapes=""
   local retries="${BF_FORGE_RETRIES:-3}" maxwait="${BF_FORGE_MAX_WAIT:-60}"
   _BF_MSG=""
   while :; do
     set -- api -i -X "$method" --hostname "$_BF_HOST"
+    [ -n "$escapes" ] && set -- "$@" "$escapes"
     [ -n "$accept" ] && set -- "$@" -H "Accept: $accept"
     [ -n "$input" ] && set -- "$@" -H "Content-Type: application/json" --input "$input"
     set -- "$@" "$ep"
     "$_BF_CLI" "$@" > "$_BF_T/out" 2> "$_BF_T/err"
     rc=$?
+    # A newer gh withholds a body with terminal codes, such as a coloured job
+    # log or a diff that contains one, unless told otherwise; an older gh does
+    # not know the flag. Only a read is repeated: a write has already happened.
+    if [ "$rc" -ne 0 ] && [ "$method" = GET ] && [ -z "$escapes" ] && grep -q -e '--allow-escape-sequences' "$_BF_T/err"; then
+      escapes=--allow-escape-sequences
+      continue
+    fi
     _bf_forge_split
     # No status line but the CLI named one on stderr: use it.
     if [ "$_BF_STATUS" -eq 0 ] && [ "$rc" -ne 0 ]; then

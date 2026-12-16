@@ -22,7 +22,7 @@
 # request body sent with --input is kept as $BF_FAKE_STATE/body.N.json.
 set -u
 
-method=GET endpoint="" input=""
+method=GET endpoint="" input="" escapes=""
 [ "${1:-}" = api ] && shift
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -30,6 +30,7 @@ while [ $# -gt 0 ]; do
     --hostname|-H|--header) shift 2 ;;
     --input) input="$2"; shift 2 ;;
     -i|--include) shift ;;
+    --allow-escape-sequences) escapes=1; shift ;;
     -*) printf 'fake-cli: unsupported flag %s\n' "$1" >&2; exit 98 ;;
     *) endpoint="$1"; shift ;;
   esac
@@ -69,6 +70,12 @@ eval "resp=\${$idx}"
 case "$resp" in
   *.stderr) cat "$dir/$resp" >&2; exit 1 ;;
 esac
+# gh 2.105 prints the headers, then refuses a body with terminal codes.
+if [ -z "$escapes" ] && LC_ALL=C grep -q "$(printf '\033')" "$dir/$resp"; then
+  sed '/^[[:space:]]*$/q' "$dir/$resp"
+  echo 'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway' >&2
+  exit 1
+fi
 cat "$dir/$resp"
 status="$(head -n 1 "$dir/$resp" | awk '{ print $2 }')"
 [ "${status:-0}" -ge 400 ] && exit 1
