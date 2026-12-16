@@ -58,9 +58,17 @@ test = "touch ./executed"
 EOF
 receipt="$T_SCRATCH/receipt.json"
 jq -n --arg path "$f" '{receipt:"bulletfarm/scout/v1",status:"done",profile_path:$path,
+  left_out:[{command:"./scan --upload",source:"BUILDING.md",reason:"Needs a CI credential"}],
   evidence:{test:{source:"BUILDING.md",reason:"Documented local check",programs:["touch"]}}}' > "$receipt"
 t_status "scout command and tracked evidence" 0 bf_profile_check_tools "$f" "$rig" "$receipt"
 t_eq "evidence check leaves executable unrun" no "$([ -e "$rig/executed" ] && echo yes || echo no)"
+left() { jq "$1" "$receipt" > "$receipt.left"; bf_profile_check_tools "$f" "$rig" "$receipt.left"; }
+t_status "a CI command left out needs no mention only when none is" 0 left '.left_out = []'
+t_status "the receipt says what it left out of the CI" 1 left 'del(.left_out)'
+t_contains "missing list diagnosed" 'left_out' "$T_OUT"
+t_status "each with a reason" 1 left '.left_out[0].reason = " "'
+t_status "and a tracked source" 1 left '.left_out[0].source = "ci.yml"'
+t_status "a proposed command is not left out" 1 left '.left_out[0].command = "touch ./executed"'
 sed 's/touch .\/executed/missing-profile-utility run/' "$f" > "$f.next" && mv -f "$f.next" "$f"
 t_status "undisclosed missing executable" 1 bf_profile_check_tools "$f" "$rig" "$receipt"
 t_contains "absent name diagnosed" missing-profile-utility "$T_OUT"

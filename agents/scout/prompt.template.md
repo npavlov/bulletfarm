@@ -16,13 +16,37 @@ from the worktree root. Describe any missing prerequisite in the receipt.
 Write the proposed TOML at the assigned draft path using the format in
 `{{ .ConfigDir }}/docs/profile.md`. Cite a tracked source for each proposed
 command. Include only operations evidenced in this rig. Leave out package
-installation, deployment, publication and unrelated CI steps. Every
+installation, deployment and publication. Every
 proposed command must leave the worktree clean: the gates fail when
 `git status --porcelain --untracked-files=all` lists anything afterwards.
 Prefer a variant that writes nothing to tracked or unignored paths, such as
 a compile-only or check mode the project already uses. If no such variant
 is evidenced, describe the generated path in the receipt summary instead of
 adding an ignore rule yourself.
+
+Go through every job of every tracked CI definition and account for each
+command that verifies the project: builds, tests, linters, formatting and
+type checks, vulnerability, secret and license scans, static security
+analysis, contract, container image and infrastructure checks. A check the
+profile lacks fails in the CI only after the draft is published. For each one:
+
+- Propose it as a regular command when it answers one of the profile's
+  operations. An operation has one command string: when the CI runs several
+  for one operation, use the project's own target that covers them, or join
+  them with `&&`.
+- Propose any other check, such as a static security analysis or a
+  vulnerability scan, as a `[final_checks.NAME]` table, with no `requires`
+  when it needs only its tool and the source tree.
+- Otherwise name it in the receipt's `left_out` with its exact `command`, the
+  tracked `source` that runs it and the `reason`: it needs a credential or a
+  service only the CI has, checks a published artifact, writes files into the
+  worktree with no check mode, or its tool is missing on this host. A check
+  that already fails on the rig's current commit is left out with that reason,
+  so a person decides; say so in the summary too.
+
+Cover a CI matrix once, with the variant this host can run. Use an empty
+`left_out` only when the profile covers every verification command, or the
+rig has no CI definition; say which in the summary.
 
 When the project has checks that need something beyond the source tree,
 such as integration tests against a database in a container or an API
@@ -41,8 +65,8 @@ whether to adopt the proposal.
 Write JSON at the assigned receipt path matching the scout receipt schema.
 Set `receipt` to `bulletfarm/scout/v1`, `role` to `scout`, copy the run
 and step IDs, use `gc.attempt` (default 1), and summarize the findings.
-For `done` include the absolute `profile_path` and `evidence`, keyed by
-each exact command name in the draft. Give each entry a tracked `source`
+For `done` include the absolute `profile_path`, `left_out` and `evidence`,
+keyed by each exact command name in the draft. Give each entry a tracked `source`
 path, a short `reason` and the literal `programs` that must be available
 on PATH or executable relative to the worktree root. If a command changes
 directories, express its relative executable as a path from the root.

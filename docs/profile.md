@@ -55,12 +55,25 @@ and a receipt path. Discovery uses the project's tracked CI definitions,
 manifests, scripts and instructions. The scout records the source and
 required executables for each proposed command in its receipt.
 
+The scout accounts for every verification command the project's CI runs, so a
+lint or security scan is known before the draft is published instead of after
+it. Each one becomes a regular command, becomes a [final check](#final-checks)
+(a static security analysis or vulnerability scan usually does), or is named
+in the receipt's `left_out` with its command, the CI file that runs it and the
+reason: it needs a credential only the CI has, checks a published artifact, or
+already fails on the current commit. `bulletfarm profile show`, the panel's
+Project tab and MCP `get_project_profile` (`discovery.left_out`) list what was
+left out. A person decides whether to add any of it before approving. A
+profile approved earlier is not changed; run `bulletfarm profile discover` to
+have the CI read again.
+
 ```bash
 bash lib/profile.sh tools DRAFT WORKTREE RECEIPT
 ```
 
 This check reads the draft, checks shell syntax, verifies that evidence comes
-from files tracked in the worktree and looks up the declared executables.
+from files tracked in the worktree, requires the `left_out` list and looks up
+the declared executables.
 A missing program or missing source returns 1. The check leaves the rig
 and its approved profile untouched.
 
@@ -131,7 +144,7 @@ Commit `.bulletfarm/profile.toml` so runs check out those instructions.
 | `confirmed` | The profile and digest gates run, or null. |
 | `rig_revision` | The rig's current commit. |
 | `verification_run` | The latest verification: `running`, the digest it checks, `started_at` and the end of its `log`. |
-| `discovery` | The scout's assignment, and whether its proposal is ready. |
+| `discovery` | The scout's assignment, whether its proposal is ready, and `left_out`: the CI verification commands it did not propose, each with its source and reason. Absent when the receipt does not say. |
 
 `edit` and `approve` accept `--if-sha256 DIGEST` and refuse when the
 displayed profile no longer has that digest, so a person approves the bytes
