@@ -219,9 +219,11 @@ workflow root opens the same review.
 Feature detail includes its design, token total and draft link, and once the
 final gate ran its checks a `Verification on REVISION:` block: one `Check`
 line per command with its result (passed, failed, skipped), what a final
-check verifies, why one was skipped, and `Left to Manual QA:` lines (the
+check verifies and why one was skipped, then one `Criterion` line per
+acceptance criterion: `Verified` with the command, tests and role that
+verified it, `Left to Manual QA` with the reason, or `Not recorded` (the
 panel's Verification tab and `get_run`'s `verification` show the same; see
-[final checks](profile.md#final-checks)); QA includes
+[what the run verified](profile.md#what-the-run-verified)); QA includes
 its pinned revision, plan, criteria and evidence; Code Review includes its
 target, reviewed revision and publication-verified findings. Both commands
 accept `--json` and `--city DIR`. They share the control center's run reader

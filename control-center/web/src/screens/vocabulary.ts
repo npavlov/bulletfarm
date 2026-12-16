@@ -165,6 +165,21 @@ export function verifiedCheckWord(result: string): StateWord {
   }
 }
 
+/** What the final gate recorded for one acceptance criterion (bf.verification); lib/panel-words.jq mirrors it. */
+export function criterionStateWord(state: string): StateWord {
+  switch (state) {
+    case "verified": return { word: "Verified", tone: "ok" };
+    case "manual_qa": return { word: "Left to Manual QA", tone: "wait" };
+    case "not_recorded": return { word: "Not recorded", tone: "idle" };
+    default: return { word: humanize(state) || "Unknown", tone: "idle" };
+  }
+}
+
+/** The role whose receipt says what verified a criterion. */
+export function criterionRoleWord(role: string): string {
+  return role === "implementer" ? "Hand" : humanize(role) || "Unknown";
+}
+
 /** gc order triggers, for the Schedule tab. */
 export function triggerWord(trigger: string): string {
   switch (trigger) {

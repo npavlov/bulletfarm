@@ -103,4 +103,19 @@ t_contains 'a skipped advisory check and why' 'Check  skipped  final_checks.cont
   prerequisite ./ready failed (exit 1)' "$T_OUT"
 t_contains 'the skipped check is left to Manual QA' 'Left to Manual QA: final_checks.contract — The API contract' "$T_OUT"
 t_contains 'and the Tester scenario' 'Left to Manual QA: Export opens in a browser (needs a browser)' "$T_OUT"
+t_contains 'criteria without a record say so' 'Acceptance criteria: what verified each one was not recorded' "$T_OUT"
+
+# Each acceptance criterion: what verified it, or why nothing did.
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"closed","kind":"feature"},"units":[],"flow":"full","phase":"draft","verification":{"head":"0123456789abcdef0123","commands":[{"name":"test","command":"./scripts/check","final":false,"advisory":false,"checkResult":"passed","exitCode":0}],"criteria":[{"criterion":"Totals are exported","unit":"api","criterionState":"verified","verifiedBy":[{"role":"tester","command":"test","tests":["TestTotals","TestEmpty"]},{"role":"implementer","command":"lint"}]},{"criterion":"Export opens in a browser","criterionState":"manual_qa","reason":"needs a browser"},{"criterion":"Old criterion","criterionState":"not_recorded"}],"manualQa":[{"criterion":"Export opens in a browser","reason":"needs a browser"}]}}'
+FAKE
+t_status 'show the criteria' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
+t_contains 'a verified criterion names its commands, tests and role' 'Criterion  Verified  Totals are exported  (unit api)
+  By: test (TestTotals, TestEmpty) — Tester
+  By: lint — Hand' "$T_OUT"
+t_contains 'one left to Manual QA says why' 'Criterion  Left to Manual QA  Export opens in a browser
+  needs a browser' "$T_OUT"
+t_contains 'one no receipt maps' 'Criterion  Not recorded  Old criterion' "$T_OUT"
+t_not_contains 'nothing is listed twice' 'Left to Manual QA: Export' "$T_OUT"
 t_done

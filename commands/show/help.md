@@ -11,8 +11,10 @@ waits for you, a Gate decision line names it and the `retry-gate` and
 `skip-gate` commands that decide it. A blocked run's "Can advance" names what
 continues it now: resume, the pending gate, or abort.
 A feature whose final gate ran its checks lists each command it ran with its
-result, what each final check verifies, why one was skipped and what was left
-to Manual QA.
+result, what each final check verifies and why one was skipped, then each
+acceptance criterion: verified, with the command and tests that verified it;
+left to Manual QA, with the reason; or not recorded, when no receipt says what
+verified it.
 Include type-specific plans, evidence and verified findings, plus units,
 recorded gate attempts, token total and published PR or MR when applicable.
 The control center service can be stopped. Use --progress-only to skip reading

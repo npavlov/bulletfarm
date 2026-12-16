@@ -134,3 +134,7 @@ def rw_verdict_word:
 def rw_budget_scope: if .scope == "run" and (.run // "") != "" then "Run \(.run)"
   else {run: "Each run", day: "Today (UTC)", witness: "Code Review today (UTC)"}[.scope] // (.scope | rw_humanize) end;
 def rw_budget_word: {ok: "Within budget", warning: "Close to limit", exhausted: "Over budget", unlimited: "Unlimited"}[.] // (rw_humanize | if . == "" then "Unknown" else . end);
+
+# vocabulary.ts: criterionStateWord, criterionRoleWord.
+def rw_criterion_word: {verified: "Verified", manual_qa: "Left to Manual QA", not_recorded: "Not recorded"}[.] // rw_humanize;
+def rw_criterion_role: if . == "implementer" then "Hand" else rw_humanize end;
