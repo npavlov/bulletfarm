@@ -3,7 +3,7 @@
 # the control center with its web UI, never the placeholder; building publishes
 # nothing; publishing is a separate command that needs --yes. And
 # tools/install.sh installs such an archive without build tools.
-# go, pnpm and gh are fakes; the repository, its origin and every install
+# go, node, pnpm and gh are fakes; the repository, its origin and every install
 # prefix are scratch directories.
 . "$(dirname "$0")/../helpers.sh"
 
@@ -48,6 +48,7 @@ case "\$1" in
   licenses) printf '{"MIT":[{"name":"gadget","versions":["2.0.0"],"paths":["$S/modules/gadget"],"license":"MIT"}]}\n' ;;
 esac
 STUB
+printf '#!/bin/bash\n' > "$S/bin/node" # only looked for, never run
 # The "binary" is a script that answers version and serves the embedded page.
 cat > "$S/bin/go" <<STUB
 #!/bin/bash
@@ -185,7 +186,7 @@ for f in control-center tests .beads .github AGENTS.md; do
 done
 t_contains "notices: Go module" "Widget license" "$(cat "$A/THIRD_PARTY_NOTICES.md")"
 t_contains "notices: npm package without a license file" "License: MIT" "$(cat "$A/THIRD_PARTY_NOTICES.md")"
-t_eq "owned by no local user" "0" "$(tar -tvzf "$S/out/$N.tar.gz" | grep -c " $(id -un) ")"
+t_eq "every entry is owned by root, not by who built it" "0" "$(tar -tvzf "$S/out/$N.tar.gz" | grep -vc root)"
 
 t_status "the same commit again" 0 release build --out "$S/again"
 t_eq "gives the same checksums" "$(cat "$S/out/"*checksums.txt)" "$(cat "$S/again/"*checksums.txt)"
