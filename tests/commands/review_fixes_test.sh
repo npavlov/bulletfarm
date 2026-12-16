@@ -9,8 +9,6 @@ cp -R "$T_ROOT/tests/fixtures/forge/github" "$BF_FAKE_DIR"
 ln -s "$T_ROOT/tests/fixtures/forge/fake-cli.sh" "$T_SCRATCH/bin/gh"
 export PATH="$T_SCRATCH/bin:$PATH"
 sed -i.bak -e "s/3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d/$sha/g" -e 's@feature/retry@bulletfarm/run-demo-run@g' "$BF_FAKE_DIR/pr-7.http"
-# A stationary recorded discussion while the read and selection repeat.
-echo '@discussions GET repos/example-org/widgets/issues/7/comments?per_page=100&page=1 issue-comments-marked.http' >> "$BF_FAKE_DIR/routes"
 act() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo review-fixes demo-run --json "$@"; }
 t_status 'list feedback on the published change' 0 act
 snapshot="$(jq -r .snapshot <<< "$T_OUT")"

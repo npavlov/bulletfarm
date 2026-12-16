@@ -44,3 +44,6 @@ GET repos/example-org/widgets/pulls?state=open&head=example-org%3Afeature%2Fretr
 # Final review discussion snapshot (human feedback and the account's own posts).
 GET repos/example-org/widgets/pulls/7/reviews?per_page=100&page=1 human-reviews.http
 @discussions GET repos/example-org/widgets/pulls/7/comments?per_page=100&page=1 human-thread.http
+# The recorded discussion stays the same while it is read again: without this
+# route the untagged sequence above answers empty first and comments later.
+@discussions GET repos/example-org/widgets/issues/7/comments?per_page=100&page=1 issue-comments-marked.http
