@@ -60,11 +60,11 @@ Bullet Farm runs on macOS and Linux, on arm64 and amd64.
   ./bulletfarm/tools/install.sh
   ```
 
-- **Homebrew**, built from the current `main`:
+- **Homebrew**:
 
   ```bash
   brew tap npavlov/bulletfarm https://github.com/npavlov/bulletfarm.git
-  brew install --HEAD npavlov/bulletfarm/bulletfarm
+  brew install npavlov/bulletfarm/bulletfarm
   ```
 
 The first two install into `~/.local`; add `~/.local/bin` to your `PATH`. The [install guide](docs/install.md) has the exact commands, checksum verification, upgrades and removal. [CHANGELOG.md](CHANGELOG.md) lists what each version does and its known limits.

@@ -68,9 +68,6 @@ brew install npavlov/bulletfarm/bulletfarm          # the released version
 brew install --HEAD npavlov/bulletfarm/bulletfarm   # or: the current main, built from source
 ```
 
-The first form works once a release is published and recorded in
-`Formula/bulletfarm.rb`.
-
 ## Upgrade
 
 **Let runs finish first**, or abort them. An upgrade changes the gates of
