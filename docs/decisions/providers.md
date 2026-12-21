@@ -4,6 +4,9 @@ Status: accepted. Verified against gc 1.5.1, bd 1.3.4, Claude Code 2.1.336 and
 Codex CLI 0.169.0. Claude tier mapping revised 2026-12-09 (bf-gjb), model ids
 checked with Claude Code 2.1.340. Reasoning effort per tier added 2026-12-09
 (bf-aq3), verified with Claude Code 2.1.340 and Codex CLI 0.174.0.
+`standard` and `cheap` moved from Opus 5.5 and Sonnet 5.5 to Opus 5.6 and Sonnet
+5.6 on 2026-12-21 (owner decision), model ids checked with Claude Code 2.1.354.
+Measurements below that name a 5.5 model were taken before that.
 
 ## Decision
 
@@ -27,8 +30,8 @@ checked with Claude Code 2.1.340. Reasoning effort per tier added 2026-12-09
    it.
 6. **Claude tiers: Fable plans and reviews, Opus implements, Sonnet assists.
    Haiku is not used.** The template maps `strong` to Fable 5.2
-   (`claude-fable-5-2`), `standard` to Opus 5.5 (`claude-opus-5-5`) and
-   `cheap` to Sonnet 5.5 (`claude-sonnet-5-5`). The Codex mapping is
+   (`claude-fable-5-2`), `standard` to Opus 5.6 (`claude-opus-5-6`) and
+   `cheap` to Sonnet 5.6 (`claude-sonnet-5-6`). The Codex mapping is
    unchanged. See "Claude tier mapping" below.
 7. **Reasoning effort is part of the tier, set in the same file.** Each tier
    starts its sessions with an explicit effort: `strong` high, `standard`
@@ -77,8 +80,8 @@ closed it. After the schema default was added, the maintenance pool launched
 with `--model claude-sonnet-5-5` (tier `standard`).
 
 The model ids were checked by a one-line non-interactive call to each:
-`claude -p --model <id>` for `claude-fable-5-2`, `claude-opus-5-5`,
-`claude-sonnet-5-5` (current mapping); `codex exec --model <id>` for
+`claude -p --model <id>` for `claude-fable-5-2`, `claude-opus-5-6`,
+`claude-sonnet-5-6` (current mapping); `codex exec --model <id>` for
 `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`.
 
 ## Reasoning effort
@@ -248,8 +251,8 @@ put the variables in `env` above. Codex still reads `~/.codex/config.toml`.
 | Tier | Claude model | Roles |
 |---|---|---|
 | `strong` | Fable 5.2, `claude-fable-5-2` | Architect, Design Reviewer |
-| `standard` | Opus 5.5, `claude-opus-5-5` | Hands (Backend, Frontend, Fullstack, Security and the legacy `implementer` pool), Solo, Tester, QA planner, Manual QA, `reviewer`, `reviewer-security`, `reviewer-strong`, `reviewer-security-strong`, Code Review final reviewer (`review-final`) |
-| `cheap` | Sonnet 5.5, `claude-sonnet-5-5` | Integrator, setup Scout, Code Review triage, `reviewer-cheap`, `reviewer-security-cheap`, the suspended `unit-root` parking pool, gc's title generation |
+| `standard` | Opus 5.6, `claude-opus-5-6` | Hands (Backend, Frontend, Fullstack, Security and the legacy `implementer` pool), Solo, Tester, QA planner, Manual QA, `reviewer`, `reviewer-security`, `reviewer-strong`, `reviewer-security-strong`, Code Review final reviewer (`review-final`) |
+| `cheap` | Sonnet 5.6, `claude-sonnet-5-6` | Integrator, setup Scout, Code Review triage, `reviewer-cheap`, `reviewer-security-cheap`, the suspended `unit-root` parking pool, gc's title generation |
 
 Rationale:
 
@@ -278,8 +281,8 @@ changes only new cities. To move an existing city to this mapping, either:
 
   ```toml
   { value = "strong", label = "Strong", flag_args = ["--model", "claude-fable-5-2"] },
-  { value = "standard", label = "Standard", flag_args = ["--model", "claude-opus-5-5"] },
-  { value = "cheap", label = "Cheap", flag_args = ["--model", "claude-sonnet-5-5"] },
+  { value = "standard", label = "Standard", flag_args = ["--model", "claude-opus-5-6"] },
+  { value = "cheap", label = "Cheap", flag_args = ["--model", "claude-sonnet-5-6"] },
   ```
 
 - or render a scratch city into a new directory and copy its file over,

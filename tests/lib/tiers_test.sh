@@ -28,8 +28,8 @@ claude_model() {
     $1 == t { m = $2; sub(/.*"--model",[[:space:]]*"/, "", m); sub(/".*/, "", m); print m }'
 }
 t_eq "Claude strong is Fable" claude-fable-5-2 "$(claude_model strong)"
-t_eq "Claude standard is Opus" claude-opus-5-5 "$(claude_model standard)"
-t_eq "Claude cheap is Sonnet" claude-sonnet-5-5 "$(claude_model cheap)"
+t_eq "Claude standard is Opus" claude-opus-5-6 "$(claude_model standard)"
+t_eq "Claude cheap is Sonnet" claude-sonnet-5-6 "$(claude_model cheap)"
 t_eq "no Claude tier maps to a Haiku model" "" "$(_bf_model_choices "$P" claude | grep -i haiku || true)"
 haiku_roles=""
 for f in "$T_ROOT"/agents/*/agent.toml; do
@@ -83,7 +83,7 @@ for h in claude codex; do
 done
 t_contains "Claude Code takes --effort" '"--effort", "medium"' "$(_bf_model_choices "$P" claude)"
 t_contains "Codex takes model_reasoning_effort" '"-c", "model_reasoning_effort=medium"' "$(_bf_model_choices "$P" codex)"
-t_eq "Claude standard model" claude-opus-5-5 "$(bf_tier_model "$P" claude standard)"
+t_eq "Claude standard model" claude-opus-5-6 "$(bf_tier_model "$P" claude standard)"
 t_eq "Codex cheap model" gpt-5.6-luna "$(bf_tier_model "$P" codex cheap)"
 
 # No role starts without an explicit effort: every role's tier carries one on
@@ -103,7 +103,7 @@ for h in claude codex; do
     "$(_bf_option_entries "$P" "$h" | awk -F '\t' '$1 == "effort" && $2 == 1 { n++ } END { print n + 0 }')"
 done
 
-sed 's/"claude-opus-5-5", "--effort", "high"/"claude-opus-5-5"/' "$P" > "$S/noeffort.toml"
+sed 's/"claude-opus-5-6", "--effort", "high"/"claude-opus-5-6"/' "$P" > "$S/noeffort.toml"
 t_status "a tier without an effort" 1 bf_check_providers "$S/noeffort.toml"
 t_contains "names the tier" "[providers.claude] tier 'standard' must set exactly one effort" "$T_OUT"
 
@@ -111,7 +111,7 @@ sed 's/"gpt-5.6-sol", "-c", "model_reasoning_effort=high"/"gpt-5.6-sol", "--effo
 t_status "a Claude effort flag on Codex" 1 bf_check_providers "$S/codexflag.toml"
 t_contains "names the Codex form" "[providers.codex] tier 'strong' must set exactly one effort in its flag_args (-c model_reasoning_effort=<level>" "$T_OUT"
 
-sed 's/"claude-sonnet-5-5", "--effort", "medium"/"claude-sonnet-5-5", "--effort", "medium", "--effort", "low"/' "$P" > "$S/twoeffort.toml"
+sed 's/"claude-sonnet-5-6", "--effort", "medium"/"claude-sonnet-5-6", "--effort", "medium", "--effort", "low"/' "$P" > "$S/twoeffort.toml"
 t_status "two efforts on one tier" 1 bf_check_providers "$S/twoeffort.toml"
 
 sed 's/"claude-fable-5-2", "--effort", "high"/"claude-fable-5-2", "--effort", "extreme"/' "$P" > "$S/badeffort.toml"
@@ -222,14 +222,14 @@ cp -f "$P" "$S/city/providers.toml"
 printf '[workspace]\nprovider = "claude"\n' > "$S/city/city.toml"
 table="$(bf_role_table "$T_ROOT" "$S/city" demo)"
 t_contains "files: architect" "$(printf 'architect\tclaude\tstrong\tclaude-fable-5-2\thigh\t')" "$table"
-t_contains "files: integrator" "$(printf 'integrator\tclaude\tcheap\tclaude-sonnet-5-5\tmedium\t')" "$table"
+t_contains "files: integrator" "$(printf 'integrator\tclaude\tcheap\tclaude-sonnet-5-6\tmedium\t')" "$table"
 t_eq "files: one row per role" "$(ls "$T_ROOT"/agents/*/agent.toml | wc -l | tr -d ' ')" "$(printf '%s\n' "$table" | wc -l | tr -d ' ')"
 config='{"config":{"Workspace":{"Provider":"claude"},"Agents":[
   {"Name":"tester","Dir":"demo","Provider":"","OptionDefaults":{"model":"standard","effort":"low"}},
   {"Name":"integrator","Dir":"demo","Provider":"codex","OptionDefaults":{"model":"cheap"}},
   {"Name":"architect","Dir":"other","Provider":"","OptionDefaults":{"model":"cheap"}}]}}'
 table="$(bf_role_table "$T_ROOT" "$S/city" demo "$config")"
-t_contains "config: a role override" "$(printf 'tester\tclaude\tstandard\tclaude-opus-5-5\tlow\tlow')" "$table"
+t_contains "config: a role override" "$(printf 'tester\tclaude\tstandard\tclaude-opus-5-6\tlow\tlow')" "$table"
 t_contains "config: another harness" "$(printf 'integrator\tcodex\tcheap\tgpt-5.6-luna\tmedium\t')" "$table"
 t_contains "config: another rig is ignored" "$(printf 'architect\tclaude\tstrong\tclaude-fable-5-2\thigh\t')" "$table"
 printf '[workspace]\nprovider = "none"\n' > "$S/city/city.toml"
