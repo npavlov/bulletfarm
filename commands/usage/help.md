@@ -14,4 +14,10 @@ responses whose transcript recorded none) to limit any grouping to one level.
 
 `report` reconciles formula executions. Select RUN to see every participating
 attempt, role, model and effort, including retries and attempts with missing telemetry.
-Handoff waiting is claim-to-first-response time, not a token-based reread cost.
+For a finished run it also shows where the time went, per step and in total:
+agent work, gates, waiting for gc, waiting for a person, and what the records
+do not explain. The parts add up to the elapsed time. Steps of parallel units
+overlap, so the steps add up to more than the run.
+FIRST RESPONSE S is claim-to-first-response time, a small part of the waiting.
+New tokens are input, output and cache writes; cache reads are context sent
+again at a fraction of the price.

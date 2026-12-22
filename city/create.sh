@@ -270,6 +270,7 @@ if [ "$PREFLIGHT" -eq 1 ]; then
   fi
   bf_setup_profile "$CITY_DIR" "$RIG_NAME" "$RIG_PATH"
   printf '\nNext: gc start "%s"\n' "$CITY_DIR"
+  printf 'Once the control center runs, confirm the published model prices: bulletfarm --city "%s" prices published\n' "$CITY_DIR"
   exit 0
 fi
 cat <<EOF

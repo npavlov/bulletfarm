@@ -16,20 +16,28 @@ if [ "${1:-}" = report ]; then
   result="$(bf_api_request GET "$target")"
   if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
   if [ -z "$run" ]; then
-    printf '%s\n' "$result" | jq -r '(["FORMULA","RUNS","MEASURED","TOKENS","ELAPSED S","HANDOFF WAIT S","UNMEASURED HANDOFFS","USD"],
-      (.formulas[] | [.formula,.runs,.measuredRuns,.usage.tokens,.elapsedSeconds,.handoffWaitSeconds,.unmeasuredHandoffs,
+    printf '%s\n' "$result" | jq -r '(["FORMULA","RUNS","MEASURED","NEW TOKENS","CACHE READS","ELAPSED S","FIRST RESPONSE S","UNMEASURED RESPONSES","USD"],
+      (.formulas[] | [.formula,.runs,.measuredRuns,(.usage.tokens - .usage.cacheRead),.usage.cacheRead,.elapsedSeconds,.handoffWaitSeconds,.unmeasuredHandoffs,
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv,
       (if (.cityAgents.observations // 0)>0 then "City agents (no run): \(.cityAgents.observations) observations, \(.cityAgents.tokens) tokens" else empty end),
       (if .unattributed.observations>0 then "Unattributed: \(.unattributed.observations) observations, \(.unattributed.tokens) tokens" else empty end),
       .handoffMethod'
   else
     # A run that ran several formulas names them all; each attempt names its own.
-    printf '%s\n' "$result" | jq -r '(["RUN","FORMULA","TOKENS","ELAPSED S","HANDOFF WAIT S","UNMEASURED HANDOFFS","USD"],
+    printf '%s\n' "$result" | jq -r '(["RUN","FORMULA","NEW TOKENS","CACHE READS","ELAPSED S","USD"],
       (.execution | [.runId,(if .formula != "" then .formula else ([.agents[].formula // "" | select(. != "")] | unique | join(",")) end),
-      .usage.tokens,(.elapsedSeconds // "Unknown"),.handoffWaitSeconds,.unmeasuredHandoffs,
+      (.usage.tokens - .usage.cacheRead),.usage.cacheRead,(.elapsedSeconds // "Unknown"),
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
-    printf '%s\n' "$result" | jq -r '(["ATTEMPT","FORMULA","ROLE","MODEL","EFFORT","UNIT","OBSERVATIONS","TOKENS","HANDOFF WAIT S","EXECUTION S","TELEMETRY","USD"],
-      (.execution.agents[] | [.attemptId,(.formula // ""),(.role + (if .sessionOverhead then " (session overhead)" else "" end)),.model,(if (.effort // "") == "" then "Not recorded" else .effort end),.unitId,.usage.observations,.usage.tokens,
+    # Where the time went. The parts of each line add up to its ELAPSED S.
+    printf '%s\n' "$result" | jq -r 'def parts: [.agentSeconds,.gateSeconds,.gcSeconds,.personSeconds,.unknownSeconds];
+      .execution | if .timing then
+        ((["STEP","UNIT","ROUND","ATTEMPTS","OUTCOME","ELAPSED S","AGENT S","GATE S","WAITING FOR GC S","WAITING FOR A PERSON S","UNKNOWN S"],
+          (.timing.steps[] | [.step,.unit,.round,.attempts,.outcome,.elapsedSeconds] + parts),
+          (.timing | ["Whole run","","","","",.elapsedSeconds] + parts)) | @tsv),
+        (.timing.unknownReasons[]? | "Unknown: \(.)")
+      else "Time by step: \(.timingReason // "" | if . == "" then "not available" else . end)" end'
+    printf '%s\n' "$result" | jq -r '(["ATTEMPT","FORMULA","ROLE","MODEL","EFFORT","UNIT","OBSERVATIONS","NEW TOKENS","CACHE READS","FIRST RESPONSE S","EXECUTION S","TELEMETRY","USD"],
+      (.execution.agents[] | [.attemptId,(.formula // ""),(.role + (if .sessionOverhead then " (session overhead)" else "" end)),.model,(if (.effort // "") == "" then "Not recorded" else .effort end),.unitId,.usage.observations,(.usage.tokens - .usage.cacheRead),.usage.cacheRead,
       (.handoffWaitSeconds // "Unknown"),(.executionSeconds // "Unknown"),.telemetryStatus,
       (if .usage.costMicrousd==null then "Unpriced" else (.usage.costMicrousd / 1000000) end)])) | @tsv'
   fi
