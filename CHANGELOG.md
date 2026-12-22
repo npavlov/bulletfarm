@@ -59,6 +59,10 @@ What changes for operators, newest version first. The version is the one
 - Watch a running agent's console in the browser, read-only, from the run's
   Agents tab or the session's page. Local panel only; it sends nothing to the
   agent and neither resizes nor keeps awake its session.
+- **A city at rest takes much less of the machine.** The panel reads runs every
+  few seconds only while one is at work, `show` and `status` read the store once,
+  and new cities skip gc orders they have no use for; run `bulletfarm
+  upgrade-city` for an existing one.
 
 ## 0.1.0 - 2026-12-17
 

@@ -23,7 +23,7 @@ function words(state: FreshnessState, at?: Date, reason?: string): string {
     case "live":
       return at ? `Live · updated ${clockTime(at)}` : "Live";
     case "refreshing":
-      return "Refreshing";
+      return at ? `Refreshing · updated ${clockTime(at)}` : "Refreshing";
     case "stale":
       return (at ? `Stale since ${clockTime(at)}` : "Stale") + why;
     case "offline":

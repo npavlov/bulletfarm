@@ -5,12 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strconv"
-	"strings"
-	"sync"
-
-	"golang.org/x/sync/errgroup"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
@@ -25,10 +20,9 @@ type gateOwner struct{ run, unit string }
 
 // listOpenGates finds, for the listed open feature runs, the gates that check
 // a finished attempt or wait for the operator to retry or skip them. It reads
-// the same facts as the run detail (openGates, placeOpenGates). One read lists
-// the open exec checks of the rig; only their workflows are read further, and
-// the recorded verdicts only when an attempt waits for its gate.
-func (c *Client) listOpenGates(ctx context.Context, rows []featureConvoy, byID map[string]apigen.Run) (map[string][]apigen.RunGate, error) {
+// the same facts as the run detail (openGates, placeOpenGates), from the runs'
+// records.
+func listOpenGates(rows []featureConvoy, byID map[string]apigen.Run, records []runBead) map[string][]apigen.RunGate {
 	owners := map[string]gateOwner{} // workflow root -> run
 	candidates := map[string]bool{}
 	for _, row := range rows {
@@ -44,90 +38,36 @@ func (c *Client) listOpenGates(ctx context.Context, rows []featureConvoy, byID m
 		}
 	}
 	if len(candidates) == 0 {
-		return nil, nil
-	}
-	args := append(c.rigArgs(), "bd", "list", "--include-ephemeral", "--status", "open,in_progress,blocked",
-		"--metadata-field", "gc.kind=ralph", "--metadata-field", "gc.check_mode=exec", "--limit", "0", "--json")
-	out, err := c.run(ctx, "gc bd list", args...)
-	if err != nil {
-		return nil, err
-	}
-	checks, err := decodeRows[runBead](out)
-	if err != nil {
-		return nil, asUpstream("gc bd list", err)
-	}
-	roots := map[string]gateOwner{}
-	var unknown []string
-	for _, check := range checks {
-		root := check.Meta["gc.root_bead_id"]
-		if root == "" || check.Status == "closed" {
-			continue
-		}
-		if owner, ok := owners[root]; ok {
-			roots[root] = owner
-		} else if run := check.Meta["bf.run_id"]; candidates[run] {
-			roots[root] = gateOwner{run: run, unit: check.Meta["bf.unit_id"]}
-		} else {
-			unknown = append(unknown, root)
-		}
+		return nil
 	}
 	// A unit's workflow is nested: its root names the unit assignment it
 	// drains (gc.drain_member_id), and the assignment names the run.
-	if len(unknown) > 0 {
-		sort.Strings(unknown)
-		workflows, err := c.showBeads(ctx, slices.Compact(unknown))
-		if err != nil {
-			return nil, err
-		}
-		member := map[string]string{} // unit assignment -> workflow root
-		var members []string
-		for _, workflow := range workflows {
-			if id := workflow.Meta["gc.drain_member_id"]; id != "" && workflow.Meta["gc.kind"] == "workflow" {
-				member[id] = workflow.ID
-				members = append(members, id)
-			}
-		}
-		if len(members) > 0 {
-			sort.Strings(members)
-			units, err := c.showBeads(ctx, slices.Compact(members))
-			if err != nil {
-				return nil, err
-			}
-			for _, unit := range units {
-				if run := unit.Meta["bf.run_id"]; candidates[run] && member[unit.ID] != "" {
-					roots[member[unit.ID]] = gateOwner{run: run, unit: unit.Meta["bf.unit_id"]}
-				}
-			}
+	units := map[string]runBead{}
+	for _, row := range records {
+		if candidates[row.Meta["bf.run_id"]] {
+			units[row.ID] = row
 		}
 	}
-	if len(roots) == 0 {
-		return nil, nil
+	for _, row := range records {
+		if unit, ok := units[row.Meta["gc.drain_member_id"]]; ok && row.Meta["gc.kind"] == "workflow" {
+			owners[row.ID] = gateOwner{run: unit.Meta["bf.run_id"], unit: unit.Meta["bf.unit_id"]}
+		}
 	}
-	var mu sync.Mutex
+	verdicts := gateVerdicts(records)
 	found := map[string][]openGate{}
-	var open []openGate
-	reads, readCtx := errgroup.WithContext(ctx)
-	reads.SetLimit(readParallelism)
-	for root, owner := range roots {
-		reads.Go(func() error {
-			steps, err := c.runBeads(readCtx, "--metadata-field", "gc.root_bead_id="+root)
-			if err != nil {
-				return err
+	for root, steps := range groupBy(records, "gc.root_bead_id") {
+		owner, ok := owners[root]
+		if !ok {
+			// A step control may name the run itself.
+			i := slices.IndexFunc(steps, func(step runBead) bool {
+				return step.Meta["gc.kind"] == "ralph" && candidates[step.Meta["bf.run_id"]]
+			})
+			if i < 0 {
+				continue
 			}
-			gates := openGates(root, owner.unit, steps)
-			mu.Lock()
-			defer mu.Unlock()
-			found[owner.run] = append(found[owner.run], gates...)
-			open = append(open, gates...)
-			return nil
-		})
-	}
-	if err := reads.Wait(); err != nil {
-		return nil, err
-	}
-	verdicts, err := c.readGateVerdicts(ctx, open)
-	if err != nil {
-		return nil, err
+			owner = gateOwner{run: steps[i].Meta["bf.run_id"], unit: steps[i].Meta["bf.unit_id"]}
+		}
+		found[owner.run] = append(found[owner.run], openGates(root, owner.unit, steps)...)
 	}
 	ordered := map[string][]apigen.RunGate{}
 	for run, gates := range found {
@@ -135,7 +75,7 @@ func (c *Client) listOpenGates(ctx context.Context, rows []featureConvoy, byID m
 		placeOpenGates(gates, verdicts, true, placed)
 		ordered[run] = orderGates(placed)
 	}
-	return ordered, nil
+	return ordered
 }
 
 // showBeads reads the given beads in one call.
@@ -262,25 +202,4 @@ func gateVerdicts(rows []runBead) map[string]string {
 		}
 	}
 	return verdicts
-}
-
-// readGateVerdicts reads the recorded verdicts of the given attempts in one query.
-func (c *Client) readGateVerdicts(ctx context.Context, open []openGate) (map[string]string, error) {
-	if len(open) == 0 {
-		return nil, nil
-	}
-	ids := make([]string, 0, len(open))
-	for _, g := range open {
-		ids = append(ids, g.gate.Id+"-gate")
-	}
-	args := append(c.rigArgs(), "bd", "list", "--all", "--id", strings.Join(ids, ","), "--limit", "0", "--json")
-	out, err := c.run(ctx, "gc bd list", args...)
-	if err != nil {
-		return nil, err
-	}
-	var rows []runBead
-	if err := json.Unmarshal(out, &rows); err != nil {
-		return nil, asUpstream("gc bd list", err)
-	}
-	return gateVerdicts(rows), nil
 }

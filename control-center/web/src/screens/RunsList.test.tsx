@@ -358,3 +358,21 @@ it("lists an aborted run as Aborted in Harvest, with no Inspect", async () => {
   expect(within(row).getByText("Aborted")).toBeVisible();
   expect(within(row).queryByRole("link", { name: "Inspect" })).toBeNull();
 });
+
+it("says at once that the runs are being read, and keeps the last ones with their age when it opens again", async () => {
+  let answer: (response: Response) => void = () => undefined;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { answer = resolve; })));
+  const first = renderWithToasts(<Harness />);
+  expect(screen.getByText("Refreshing")).toBeVisible();
+  expect(screen.getByText("Reading the runs from Gas City")).toBeVisible();
+  expect(screen.queryByText("No runs in progress")).toBeNull();
+  await act(async () => { await Promise.resolve(); });
+  await act(async () => { answer(Response.json({ runs: openRuns })); });
+  expect(await screen.findByRole("table", { name: "Runs that need you" })).toBeVisible();
+  expect(screen.getByText(/^Live · updated/)).toBeVisible();
+  first.unmount();
+
+  renderWithToasts(<Harness />);
+  expect(screen.getByRole("table", { name: "Runs that need you" })).toBeVisible();
+  expect(screen.getByText(/^Refreshing · updated/)).toBeVisible();
+});

@@ -1,7 +1,6 @@
 package livestate
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -152,10 +151,10 @@ func runFailure(step *failedStep, gates map[string]apigen.RunGate) *apigen.RunFa
 
 // addListFailures reports the listed runs whose current workflow has a
 // failed step, as run detail, `bulletfarm show` and MCP get_run do. bf.phase
-// stays where the run was when a workflow fails, so the list asks gc once for
-// the rig's failed step controls and keeps those of the runs' current
-// workflows. Gate output is read only by the run detail.
-func (c *Client) addListFailures(ctx context.Context, rows []featureConvoy, byID map[string]apigen.Run) error {
+// stays where the run was when a workflow fails, so the list looks for failed
+// step controls of the runs' current workflows among their records. Gate
+// output is read only by the run detail.
+func addListFailures(rows []featureConvoy, byID map[string]apigen.Run, records []runBead) {
 	owner := map[string]string{} // current workflow root -> run
 	metaOf := map[string]beadFields{}
 	for _, row := range rows {
@@ -169,21 +168,11 @@ func (c *Client) addListFailures(ctx context.Context, rows []featureConvoy, byID
 		}
 	}
 	if len(owner) == 0 {
-		return nil
+		return
 	}
-	args := append(c.rigArgs(), "bd", "list", "--all", "--include-ephemeral", "--status", "closed",
-		"--metadata-field", "gc.outcome=fail", "--brief", "--limit", "0", "--json")
-	out, err := c.run(ctx, "gc bd list", args...)
-	if err != nil {
-		return err
-	}
-	var steps []runBead
-	if err := json.Unmarshal(out, &steps); err != nil {
-		return asUpstream("gc bd list", err)
-	}
-	reasons := attemptReasons(steps)
+	reasons := attemptReasons(records)
 	failed := map[string]*failedStep{}
-	for _, row := range steps {
+	for _, row := range records {
 		root := row.Meta["gc.root_bead_id"]
 		id, ok := owner[root]
 		if !ok || !failedControl(row) {
@@ -198,7 +187,6 @@ func (c *Client) addListFailures(ctx context.Context, rows []featureConvoy, byID
 		addRunFailure(&run.NextAction, run, metaOf[id], runFailure(step, nil))
 		byID[id] = run
 	}
-	return nil
 }
 
 const errorLineLimit = 300

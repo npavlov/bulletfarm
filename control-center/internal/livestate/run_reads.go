@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -43,8 +42,9 @@ func decodeRows[T any](out []byte) ([]T, error) {
 }
 
 // rigRuns lists the rig's open convoys and active review intakes, then reads
-// them all in one batch show. The two lists are read concurrently.
-func (c *Client) rigRuns(ctx context.Context) ([]apigen.Run, []featureConvoy, error) {
+// them all in one batch show and their records (addRunMetadata). The two lists
+// are read concurrently.
+func (c *Client) rigRuns(ctx context.Context) ([]apigen.Run, []featureConvoy, []runBead, error) {
 	var convoyList, reviewList []byte
 	lists, listCtx := errgroup.WithContext(ctx)
 	lists.Go(func() error {
@@ -61,11 +61,11 @@ func (c *Client) rigRuns(ctx context.Context) ([]apigen.Run, []featureConvoy, er
 		return err
 	})
 	if err := lists.Wait(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	convoys, err := decodeRows[runBead](convoyList)
 	if err != nil {
-		return nil, nil, asUpstream("gc bd list", err)
+		return nil, nil, nil, asUpstream("gc bd list", err)
 	}
 	runs := make([]apigen.Run, 0, len(convoys))
 	for _, row := range convoys {
@@ -148,57 +148,16 @@ func (c *Client) getRigRun(ctx context.Context, id string, projection runProject
 		return c.reviewRun(ctx, row.runBead, projection)
 	}
 	detail := apigen.RunDetail{Run: row.summary(nil), Units: row.units()}
-	if err := c.enrichFromRoot(ctx, &detail, projection, &row.runBead); err != nil {
+	if err := c.enrichFromRoot(ctx, &detail, projection, &row.runBead, nil); err != nil {
 		return apigen.RunDetail{}, err
 	}
 	return detail, nil
 }
 
-// unitRecords reads the records of the given open runs that carry key, in
-// one query limited to records created since the oldest of those runs, and
-// groups them by bf.run_id. It reads nothing for no runs.
-func (c *Client) unitRecords(ctx context.Context, rows []featureConvoy, key string) (map[string][]runBead, error) {
-	if len(rows) == 0 {
-		return nil, nil
-	}
-	open := make(map[string]bool, len(rows))
-	var oldest time.Time
-	dated := true
-	for _, row := range rows {
-		open[row.ID] = true
-		created, err := time.Parse(time.RFC3339, row.Created)
-		if err != nil {
-			dated = false
-		} else if oldest.IsZero() || created.Before(oldest) {
-			oldest = created
-		}
-	}
-	filters := []string{"--has-metadata-key", key, "--brief", "--skip-labels"}
-	if dated {
-		filters = append(filters, "--created-after", oldest.Add(-unitWindow).UTC().Format(time.RFC3339))
-	}
-	related, err := c.runBeads(ctx, filters...)
-	if err != nil {
-		return nil, err
-	}
-	byRun := map[string][]runBead{}
-	for _, row := range related {
-		if id := row.Meta["bf.run_id"]; open[id] {
-			byRun[id] = append(byRun[id], row)
-		}
-	}
-	return byRun, nil
-}
-
-// unitWindow is how long before its run a unit record may be dated, to
-// allow for clocks that disagree.
-const unitWindow = time.Hour
-
 // RunsAndUnits reads the open runs and the units of every native run, for
 // the event stream. GetRunUnits per run would start two gc processes for each
 // open run on every poll; with a rig selected this reads the runs as ListRuns
-// does and then every run's unit records in one query, limited to records
-// created since the oldest open run.
+// does, whose records hold every run's units.
 func (c *Client) RunsAndUnits(ctx context.Context) ([]apigen.Run, []apigen.Unit, error) {
 	if c.Rig == "" {
 		runs, err := c.ListRuns(ctx)
@@ -218,7 +177,7 @@ func (c *Client) RunsAndUnits(ctx context.Context) ([]apigen.Run, []apigen.Unit,
 		}
 		return runs, units, nil
 	}
-	runs, shown, err := c.rigRuns(ctx)
+	runs, shown, records, err := c.rigRuns(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -227,25 +186,18 @@ func (c *Client) RunsAndUnits(ctx context.Context) ([]apigen.Run, []apigen.Unit,
 	for _, run := range runs {
 		open[run.Id] = true
 	}
-	var listed, roots []featureConvoy
+	var roots []featureConvoy
 	for _, row := range shown {
-		if !open[row.ID] {
-			continue
-		}
-		listed = append(listed, row)
 		// Review intakes are not convoys and, as before, have no units here.
-		if row.Type == "convoy" {
+		if open[row.ID] && row.Type == "convoy" {
 			roots = append(roots, row)
 		}
 	}
-	byRun, held, err := c.listRecords(ctx, runs, listed)
-	if err != nil {
-		return nil, nil, err
-	}
+	byRun := groupBy(records, "bf.run_id")
 	// The stream's runs carry the stages and next action the list shows, so
 	// a change of either is a run change.
 	addListStages(runs, shown, byRun)
-	addListActivity(runs, byRun, held)
+	addListActivity(runs, byRun, heldByRun(records))
 	c.applyGateOutages(runs)
 	c.applyListHalt(ctx, runs)
 	var units []apigen.Unit

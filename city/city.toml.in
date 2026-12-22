@@ -23,12 +23,30 @@ provider = "bd"
 # name = "bulletfarm.implementer"
 # provider = "codex"
 
-# gc's own order mol-dog-stale-db starts a model session every four hours to
-# run one fixed shell script (gc 1.5.1). The pack's order dolt-cleanup runs the
-# same cleanup without a model. `skip`, unlike [[orders.overrides]], stays
-# valid when a later gc renames or drops the order.
+# gc's own orders a Bullet Farm city has no use for (gc 1.5.3). Every firing
+# starts processes, writes a tracking record, and holds up the cycle in which gc
+# starts agent sessions. Orders that recover a store, orphaned work or a waiting
+# decision stay on. `skip`, unlike [[orders.overrides]], stays valid when a
+# later gc renames or drops an order.
 [orders]
-skip = ["mol-dog-stale-db"]
+skip = [
+  # A model session every four hours to run one fixed script; the pack's order
+  # dolt-cleanup runs the same cleanup without a model.
+  "mol-dog-stale-db",
+  # Checks timer and GitHub gates; Bullet Farm creates only human gates.
+  "gate-sweep",
+  # Report on the Dolt server and change nothing; beads-health recovers it.
+  "dolt-health",
+  "mol-dog-doctor",
+  # gc's controller does both sweeps itself, every 30 seconds and 5 minutes.
+  "order-tracking-sweep",
+  "nudge-mail-sweep",
+  # Resolves dependencies between rigs' stores; Bullet Farm creates none.
+  "cross-rig-deps",
+  # Counts work that a merge role rejected or recovered; no Bullet Farm role
+  # records either.
+  "spawn-storm-detect",
+]
 
 # The rig is appended below by `gc rig add` (create.sh --rig-name). Its name
 # is the first part of every routing identity: <rig>/bulletfarm.<role>. The

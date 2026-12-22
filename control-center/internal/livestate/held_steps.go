@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"golang.org/x/sync/errgroup"
-
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
 
@@ -50,76 +48,28 @@ func heldInSteps(stepsOf map[string][]runBead, units map[string]string) []heldSt
 	return held
 }
 
-// heldByRun finds the steps agent sessions hold for the listed runs that are
-// at work, by run id: one query for the rig's claimed steps, and one for the
-// workflow roots of drained units when there are any. related are the unit
-// records already read, by run id. It reads nothing when no run is at work.
-func (c *Client) heldByRun(ctx context.Context, runs []apigen.Run, related func() map[string][]runBead) (map[string][]heldStep, error) {
-	if !slices.ContainsFunc(runs, awaitsAgent) {
-		return nil, nil
-	}
-	claims, err := c.beadRows(ctx, "--include-ephemeral", "--status", "in_progress", "--has-metadata-key", "gc.session_id")
-	if err != nil {
-		return nil, err
-	}
-	claims = slices.DeleteFunc(claims, func(row runBead) bool { return !isHeld(row) })
-	owners, err := c.stepOwners(ctx, claims, related)
-	if err != nil {
-		return nil, err
+// heldByRun finds the steps agent sessions hold among the runs' records, by
+// run id. A step of a drained unit is resolved through its workflow root and
+// the unit's record.
+func heldByRun(records []runBead) map[string][]heldStep {
+	byID := make(map[string]runBead, len(records))
+	for _, row := range records {
+		byID[row.ID] = row
 	}
 	held := map[string][]heldStep{}
-	for _, row := range claims {
-		if owner := owners[row.ID]; owner.run != "" {
-			held[owner.run] = append(held[owner.run], heldStep{row: row, unit: owner.unit})
-		}
-	}
-	return held, nil
-}
-
-// stepOwner is the run and unit a step works for.
-type stepOwner struct{ run, unit string }
-
-// stepOwners names the run and unit of each step. A step of a drained unit is
-// resolved through its workflow root, read here in one query, and the unit's
-// record in related.
-func (c *Client) stepOwners(ctx context.Context, steps []runBead, related func() map[string][]runBead) (map[string]stepOwner, error) {
-	owners := make(map[string]stepOwner, len(steps))
-	var roots []string
-	for _, row := range steps {
-		m := row.Meta
-		if run := firstNonempty(m["bf.run_id"], m["bf.review_id"]); run != "" {
-			owners[row.ID] = stepOwner{run, m["bf.unit_id"]}
-		} else if root := m["gc.root_bead_id"]; root != "" {
-			roots = append(roots, root)
-		}
-	}
-	if len(roots) == 0 {
-		return owners, nil
-	}
-	slices.Sort(roots)
-	rows, err := c.beadRows(ctx, "--all", "--include-ephemeral", "--id", strings.Join(slices.Compact(roots), ","))
-	if err != nil {
-		return nil, err
-	}
-	members := map[string]string{}
-	for _, row := range rows {
-		members[row.ID] = row.Meta["gc.drain_member_id"]
-	}
-	units := map[string]stepOwner{}
-	for run, records := range related() {
-		for _, record := range records {
-			units[record.ID] = stepOwner{run, record.Meta["bf.unit_id"]}
-		}
-	}
-	for _, row := range steps {
-		if _, known := owners[row.ID]; known {
+	for _, row := range records {
+		if !isHeld(row) {
 			continue
 		}
-		if owner, ok := units[members[row.Meta["gc.root_bead_id"]]]; ok {
-			owners[row.ID] = owner
+		m := row.Meta
+		if firstNonempty(m["bf.run_id"], m["bf.review_id"]) == "" {
+			m = byID[byID[m["gc.root_bead_id"]].Meta["gc.drain_member_id"]].Meta
+		}
+		if run := firstNonempty(m["bf.run_id"], m["bf.review_id"]); run != "" {
+			held[run] = append(held[run], heldStep{row: row, unit: m["bf.unit_id"]})
 		}
 	}
-	return owners, nil
+	return held
 }
 
 // beadRows lists beads with their metadata, without a limit.
@@ -134,29 +84,6 @@ func (c *Client) beadRows(ctx context.Context, filters ...string) ([]runBead, er
 		return nil, asUpstream("gc bd list", err)
 	}
 	return rows, nil
-}
-
-// listRecords reads what the runs list and the event stream derive stages and
-// activity from: every listed run's unit records and the steps agent sessions
-// hold, side by side.
-func (c *Client) listRecords(ctx context.Context, runs []apigen.Run, rows []featureConvoy) (map[string][]runBead, map[string][]heldStep, error) {
-	var related map[string][]runBead
-	var held map[string][]heldStep
-	read := make(chan struct{})
-	reads, readCtx := errgroup.WithContext(ctx)
-	reads.Go(func() error {
-		defer close(read)
-		var err error
-		related, err = c.unitRecords(readCtx, rows, "bf.run_id")
-		return err
-	})
-	reads.Go(func() error {
-		var err error
-		held, err = c.heldByRun(readCtx, runs, func() map[string][]runBead { <-read; return related })
-		return err
-	})
-	err := reads.Wait()
-	return related, held, err
 }
 
 // awaitsAgent reports a run whose next action a held step can explain.

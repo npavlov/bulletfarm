@@ -140,12 +140,7 @@ func agreementCity(status string) *gcexec.Fake {
 	f.Set(convoyQuery, `{"issues":[`+strings.Join(list, ",")+`]}`)
 	f.Set(reviewQuery, "[]")
 	f.Set("--rig app bd show --include-dependents --json "+strings.Join(ids, " "), "["+strings.Join(roots, ",")+"]")
-	f.Set(beadQuery+"--has-metadata-key bf.run_id --brief --skip-labels --created-after 2026-01-02T02:04:05Z", `{"issues":[`+strings.Join(all, ",")+`]}`)
-	f.Set("--rig app "+heldStepsQuery, `{"issues":[`+agreementRuns[0].records[0]+","+drainedStep+`]}`)
-	f.Set("--rig app bd list --all --include-ephemeral --id wf-unit --brief --skip-labels --limit 0 --json", `{"issues":[`+drainedRoot+`]}`)
-	f.Set(beadQuery+"--metadata-field gc.drain_member_id=g-checkout", "["+drainedRoot+"]")
-	f.Set(beadQuery+"--metadata-field gc.drain_member_id=g-mail", "[]")
-	f.Set(beadQuery+"--metadata-field gc.root_bead_id=wf-unit", "["+drainedStep+"]")
+	f.Set(recordQuery, `{"issues":[`+strings.Join(append(all, drainedStep, drainedRoot), ",")+`]}`)
 	f.Set(statusQuery, status)
 	return f
 }

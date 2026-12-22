@@ -142,7 +142,7 @@ row when it lands or changes.
 | `Loader` | inline, block | Pixel animation, stepped. | done |
 | `Skeleton` | line, card, table | For lists that load. A busy status named by its label; the shapes are hidden from screen readers and pulse in steps, still under reduced motion. | done |
 | `Timestamp` | — | A moment as relative words ("4 min ago") in a `<time>`, with the absolute time in a `Tooltip`. Focusable so the absolute time can be read from the keyboard. | done |
-| `Freshness` | live, refreshing, stale, offline · refresh | How fresh a page's data is ("Live · updated 14:02:31", "Stale since 14:01"), with the page's one "Refresh now". Sits in the `PageHeader`; stale data stays on screen. | done |
+| `Freshness` | live, refreshing, stale, offline · refresh | How fresh a page's data is ("Live · updated 14:02:31", "Refreshing · updated 14:02:31", "Stale since 14:01"), with the page's one "Refresh now". Sits in the `PageHeader`; stale data stays on screen. | done |
 | `ErrorBoundary` | — | Contains a view that crashed while rendering: an `EmptyState` "View failed" with "Reload view" and the error under Technical details, while the shell keeps working. Wrap each tab panel; `resetKey` retries when the tab changes. | done |
 
 ### Brand and product pieces

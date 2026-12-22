@@ -64,13 +64,23 @@ func (c *Client) reviewRun(ctx context.Context, root runBead, projection runProj
 		}
 		root = rows[0]
 	}
-	if err := c.settleReviews(ctx, []*runBead{&root}); err != nil {
-		return apigen.RunDetail{}, err
+	var records []runBead
+	if projection == runUnitsOnly {
+		if err := c.settleReviews(ctx, []*runBead{&root}); err != nil {
+			return apigen.RunDetail{}, err
+		}
+	} else {
+		// The review's records also say how its workflow ended.
+		var err error
+		if records, err = c.readRecords(ctx, []runBead{root}); err != nil {
+			return apigen.RunDetail{}, err
+		}
+		settleFrom(unsettledReviews([]*runBead{&root}), records)
 	}
 	run := (featureConvoy{runBead: root}).summary(nil)
 	applyRunType(&run, featureConvoy{runBead: root})
 	detail := apigen.RunDetail{Run: run, Units: []apigen.Unit{}}
-	if err := c.enrichFromRoot(ctx, &detail, projection, &root); err != nil {
+	if err := c.enrichFromRoot(ctx, &detail, projection, &root, records); err != nil {
 		return apigen.RunDetail{}, err
 	}
 	return detail, nil

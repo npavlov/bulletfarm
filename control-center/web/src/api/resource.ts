@@ -20,7 +20,7 @@ export interface Resource<T> {
   error?: ApiError;
   /** When `data` was read. */
   lastRead?: Date;
-  /** A refresh asked for with refresh() is running. */
+  /** A refresh asked for with refresh() is running, or the first read over a remembered answer. */
   refreshing: boolean;
   /** Reads again now. Stable across renders. */
   refresh: () => void;
@@ -38,7 +38,15 @@ export interface ResourceOptions {
    * "order.", or exact types. Left out, the resource only polls.
    */
   events?: readonly string[];
+  /**
+   * Show the address's last answer, with the time it was read, while a view
+   * that opens again reads it anew. For slow reads an operator returns to.
+   */
+  remember?: boolean;
 }
+
+/** The last answer of each remembered address, for as long as the page is open. */
+const remembered = new Map<string, { data: unknown; at: Date }>();
 
 /** While the stream is live, the poll that remains is a safety net this slow at least. */
 export const pushedInterval = 60_000;
@@ -87,11 +95,12 @@ function sharedRead<T>(url: string, failure: string, fresh: boolean): { promise:
 }
 
 /** Reads `url` and keeps it current. An empty url reads nothing. */
-export function useResource<T>(url: string, { interval = 15_000, failure = "Could not read the control center.", events }: ResourceOptions = {}): Resource<T> {
-  const [data, setData] = useState<T>();
+export function useResource<T>(url: string, { interval = 15_000, failure = "Could not read the control center.", events, remember = false }: ResourceOptions = {}): Resource<T> {
+  const kept = remember ? remembered.get(url) : undefined;
+  const [data, setData] = useState<T | undefined>(kept?.data as T | undefined);
   const [error, setError] = useState<ApiError>();
-  const [lastRead, setLastRead] = useState<Date>();
-  const [refreshing, setRefreshing] = useState(false);
+  const [lastRead, setLastRead] = useState(kept?.at);
+  const [refreshing, setRefreshing] = useState(Boolean(kept));
   const [revision, setRevision] = useState(0);
   const manual = useRef(false);
   const loadedUrl = useRef(url);
@@ -103,9 +112,10 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
   // Another resource: forget the old one's data rather than show it under the new address.
   if (loadedUrl.current !== url) {
     loadedUrl.current = url;
-    setData(undefined);
+    setData(kept?.data as T | undefined);
     setError(undefined);
-    setLastRead(undefined);
+    setLastRead(kept?.at);
+    setRefreshing(Boolean(kept));
   }
 
   // The read itself, its timer and its event subscription are separate
@@ -127,16 +137,18 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
       try {
         const value = await shared.promise;
         if (!active) return;
+        const at = new Date();
+        if (remember) remembered.set(url, { data: value, at });
         setData(value);
         setError(undefined);
-        setLastRead(new Date());
+        setLastRead(at);
       } catch (e) {
         if (!active || isAbort(e)) return;
         setError(e instanceof ApiError ? e : new ApiError(e instanceof Error ? e.message : failure, 0));
       } finally {
         reading = false;
         shared.leave();
-        if (active && manual.current) {
+        if (active) {
           manual.current = false;
           setRefreshing(false);
         }
@@ -153,7 +165,7 @@ export function useResource<T>(url: string, { interval = 15_000, failure = "Coul
       if (readVisible.current === visible) readVisible.current = undefined;
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [url, failure, revision]);
+  }, [url, failure, revision, remember]);
 
   // The stream dropping or coming back is news about the control center
   // itself: read at once, so Freshness turns Stale when it stops and Live
@@ -220,8 +232,9 @@ export function freshnessOf(resources: readonly ResourceState[], reason: string)
   return { state: resources.some(resource => resource.refreshing) ? "refreshing" : "live", at, onRefresh: refresh };
 }
 
-/** For tests: forget reads in flight, so one test never receives another's answer. */
+/** For tests: forget reads in flight and remembered answers, so one test never receives another's answer. */
 export function resetResourcesForTests() {
   inflight.forEach(read => read.controller.abort());
   inflight.clear();
+  remembered.clear();
 }

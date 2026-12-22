@@ -191,9 +191,16 @@ the same. A dry run comes first; an error, an unsafe name, a blocker or more
 than 20 databases stop it before a change, and the order then shows as failed
 with the reason.
 
-A new city's `city.toml` turns gc's order off with `[orders] skip =
-["mol-dog-stale-db"]`, and `bulletfarm upgrade-city` adds that to an older
-city. Preflight names the cost (`idle-cost`) while the order is on.
+A new city's `city.toml` turns gc's order off with `[orders] skip`, and
+`bulletfarm upgrade-city` adds that to an older city. Preflight names the cost
+(`idle-cost`) while the order is on.
+
+The same list turns off seven more of gc's orders that a Bullet Farm city has no
+use for, each with the reason next to it. In a trial city they were three of
+every five firings and more than half of the time orders held up gc's cycle,
+which also delays the start of agent sessions. Orders that recover the store,
+release orphaned work or remind you of a waiting decision stay on. Remove a name
+from the list to turn that order on again.
 `bulletfarm order scheduled` lists every order of a city.
 
 ### What gc does with a bad file

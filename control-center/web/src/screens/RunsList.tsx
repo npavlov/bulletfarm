@@ -97,8 +97,8 @@ function time(value: string | undefined): number {
 
 /** Reads a run list, again on every run change (or every 15 s while the event stream is down). Off when `url` is empty. */
 function useRunFeed(url: string) {
-  const feed = useResource<components["schemas"]["RunList"]>(url, { failure: "Could not read the runs.", events: runEvents });
-  return { runs: feed.data?.runs, error: feed.error?.message ?? "", detail: feed.error?.detail || undefined, lastRead: feed.lastRead, refresh: feed.refresh };
+  const feed = useResource<components["schemas"]["RunList"]>(url, { failure: "Could not read the runs.", events: runEvents, remember: true });
+  return { runs: feed.data?.runs, error: feed.error?.message ?? "", detail: feed.error?.detail || undefined, lastRead: feed.lastRead, refreshing: feed.refreshing || !(feed.lastRead || feed.error), refresh: feed.refresh };
 }
 
 const emptyTabs: Record<ListTab, { title: string; text: string }> = {
@@ -235,8 +235,8 @@ export function RunsList({ query }: { query: string }) {
 
   return <Stack gap={5}>
     <PageHeader title="Runs"
-      freshness={feed.lastRead || feed.error ? <Freshness state={feed.error ? (tabRows ? "stale" : "offline") : "live"} at={feed.lastRead}
-        reason={feed.error ? "runs could not be read" : undefined} onRefresh={feed.refresh} /> : undefined}
+      freshness={<Freshness state={feed.refreshing ? "refreshing" : feed.error ? (tabRows ? "stale" : "offline") : "live"} at={feed.lastRead}
+        reason={feed.error ? "runs could not be read" : undefined} onRefresh={feed.refresh} />}
       actions={<Button tone="primary" icon="plus" onClick={() => setNewRunOpen(true)}>New run</Button>} />
     <Tabs label="Runs by who acts next" value={tab} panelId={id => `runs-${id}-panel`}
       items={tabs.map(id => ({ id, label: id === "needs-you" ? "Needs you" : id === "active" ? "Active" : "Harvest", ...(counts[id] !== undefined ? { count: counts[id] } : {}) }))}
@@ -259,7 +259,7 @@ export function RunsList({ query }: { query: string }) {
             sort={view.sort ?? null} onSortChange={sort => update({ sort: sort ?? undefined })}
             empty="No runs match these filters." emptyAction={filtering ? <Button size="sm" onClick={clear}>Clear filters</Button> : undefined}
             toolbar={<FilterBar search={{ value: view.q ?? "", onChange: q => update({ q: q || undefined }), placeholder: "Title, id or source", label: "Search runs" }}
-              summary={tabRows ? (filtering ? `${shown} of ${total} ${noun}` : `${total} ${noun}`) : undefined}
+              summary={tabRows ? (filtering ? `${shown} of ${total} ${noun}` : `${total} ${noun}`) : "Reading the runs from Gas City"}
               onClear={filtering ? clear : undefined}>
               <Select label="Type" value={view.type ?? ""} onChange={type => update({ type: (type || undefined) as TypeFilter | undefined })}
                 options={[{ value: "", label: "All types" }, ...types.map(type => ({ value: type, label: kindWords[type] }))]} />

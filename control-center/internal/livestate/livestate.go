@@ -176,30 +176,14 @@ func (c *Client) rigArgs(args ...string) []string {
 // takes seconds per dozen runs.
 func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 	if c.Rig != "" {
-		runs, shown, err := c.rigRuns(ctx)
+		runs, shown, records, err := c.rigRuns(ctx)
 		if err != nil {
 			return nil, err
 		}
 		runs = finishRuns(runs)
-		// At most three more queries, whatever the number of runs: the records
-		// the run detail derives stages from and the steps sessions hold, for
-		// every listed run at once.
-		listed := make(map[string]bool, len(runs))
-		for _, run := range runs {
-			listed[run.Id] = run.Kind != "legacy"
-		}
-		var rows []featureConvoy
-		for _, row := range shown {
-			if listed[row.ID] {
-				rows = append(rows, row)
-			}
-		}
-		related, held, err := c.listRecords(ctx, runs, rows)
-		if err != nil {
-			return nil, err
-		}
+		related := groupBy(records, "bf.run_id")
 		addListStages(runs, shown, related)
-		addListActivity(runs, related, held)
+		addListActivity(runs, related, heldByRun(records))
 		c.applyGateOutages(runs)
 		c.applyListHalt(ctx, runs)
 		return runs, nil

@@ -52,12 +52,20 @@ puts "#{gates} gate script#{'s' unless gates == 1} of earlier runs updated" if g
 
 config = File.join(city, 'city.toml')
 text = File.read(config)
-unless text.gsub(/^[ \t]*#.*$/, '').include?('mol-dog-stale-db')
-  if text.match?(/^[ \t]*\[orders\]/)
-    puts 'city.toml has its own [orders] table, left as it is: add skip = ["mol-dog-stale-db"] to it to stop the model session gc starts every four hours'
-  else
-    template = File.read(File.join(__dir__, '..', '..', 'city', 'city.toml.in'))
-    replace(config, "#{text.chomp}\n\n#{template[/(?:^#[^\n]*\n)+\[orders\]\n[^\n]*\n/]}")
-    puts "city.toml turns off gc's order mol-dog-stale-db; the pack's order dolt-cleanup does its work without a model"
-  end
+template = File.read(File.join(__dir__, '..', '..', 'city', 'city.toml.in'))
+block = template[/(?:^#[^\n]*\n)+\[orders\]\nskip = \[\n[^\]]*\]\n/]
+skips = block.gsub(/^\s*#.*$/, '').scan(/"([^"]+)"/).flatten
+code = text.gsub(/^[ \t]*#.*$/, '')
+missing = skips.reject { |name| code.include?(%("#{name}")) }
+# What create.sh and this verb wrote up to 0.1.0, which nobody has edited.
+before = /(?:^# gc's own order mol-dog-stale-db [^\n]*\n(?:#[^\n]*\n)*)?^\[orders\]\nskip = \["mol-dog-stale-db"\]\n/
+if !code.match?(/^[ \t]*\[orders\]/)
+  replace(config, "#{text.chomp}\n\n#{block}")
+  puts "city.toml turns off gc's own orders this city has no use for: #{missing.join(', ')}"
+elsif missing == skips - ['mol-dog-stale-db'] && text.match?(before)
+  replace(config, text.sub(before) { block })
+  puts "city.toml turns off gc's own orders this city has no use for: #{missing.join(', ')}"
+elsif missing == skips || missing == skips - ['mol-dog-stale-db']
+  puts 'city.toml has its own [orders] table, left as it is: add ' \
+       "skip = [#{missing.map { |name| %("#{name}") }.join(', ')}] to it to stop gc's own orders this city has no use for"
 end

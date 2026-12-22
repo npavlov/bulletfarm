@@ -14,7 +14,7 @@ const (
 	convoyQuery = "--rig app bd list --type convoy --include-ephemeral --brief --skip-labels --limit 0 --json"
 	reviewQuery = "--rig app bd list --has-metadata-key bf.review_watch --brief --limit 0 --json"
 	beadQuery   = "--rig app bd list --all --include-ephemeral --include-gates --limit 0 --json "
-	failedQuery = "--rig app bd list --all --include-ephemeral --status closed --metadata-field gc.outcome=fail --brief --limit 0 --json"
+	recordQuery = beadQuery + "--brief --skip-labels --created-after 2026-01-02T02:04:05Z"
 )
 
 // openRuns fakes a rig with n open feature runs, each with two planned units
@@ -32,8 +32,6 @@ func openRuns(f *gcexec.Fake, n int) []string {
 	}
 	f.Set(convoyQuery, `{"issues":[`+strings.Join(list, ",")+`]}`)
 	f.Set(reviewQuery, "[]")
-	f.Set(failedQuery, "[]")
-	f.Set("--rig app "+pendingChecksQuery, "[]")
 	size := min(max(showChunk, (n+showChunks-1)/showChunks), showMax)
 	for batch := range slices.Chunk(ids, size) {
 		args := []string{"--rig app bd show --include-dependents --json"}
@@ -47,20 +45,17 @@ func openRuns(f *gcexec.Fake, n int) []string {
 		}
 		f.Set(strings.Join(args, " "), "["+strings.Join(rows, ",")+"]")
 	}
-	f.Set(beadQuery+"--has-metadata-key bf.run_id --brief --skip-labels --created-after 2026-01-02T02:04:05Z", `{"issues":[`+strings.Join(units, ",")+`]}`)
-	f.Set("--rig app "+heldStepsQuery, "[]")
+	f.Set(recordQuery, `{"issues":[`+strings.Join(units, ",")+`]}`)
 	f.Set(statusQuery, runningStatus)
 	return ids
 }
 
 // The runs list costs the same few gc calls however many runs are open, and
 // never asks gc for convoy progress (one `gc convoy list` takes seconds).
-// Failed steps of every run's current workflow are one query, the gates
-// that wait for the operator one more, the runs' records the stages are
-// derived from one more, the steps sessions hold one more, and whether the
-// city runs a last one.
+// Two lists, the shows, one read of the runs' records (failed steps, open
+// gates, stages and held steps all come from it) and whether the city runs.
 func TestListRunsCallsDoNotGrowWithRuns(t *testing.T) {
-	for _, tc := range []struct{ runs, calls int }{{1, 8}, {16, 8}, {50, 11}, {200, 11}} {
+	for _, tc := range []struct{ runs, calls int }{{1, 5}, {16, 5}, {50, 8}, {200, 8}} {
 		f := gcexec.NewFake()
 		openRuns(f, tc.runs)
 		runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
@@ -74,22 +69,22 @@ func TestListRunsCallsDoNotGrowWithRuns(t *testing.T) {
 		if len(calls) != tc.calls {
 			t.Fatalf("%d runs: %d gc calls, want %d: %v", tc.runs, len(calls), tc.calls, calls)
 		}
-		failedReads := 0
+		recordReads := 0
 		for _, call := range calls {
 			if strings.Contains(call, "convoy list") || strings.Contains(call, "convoy status") {
 				t.Fatalf("list asked gc for convoy progress: %s", call)
 			}
-			if call == failedQuery {
-				failedReads++
+			if call == recordQuery {
+				recordReads++
 			}
 		}
-		if failedReads != 1 {
-			t.Fatalf("%d runs: %d failed-step reads, want 1: %v", tc.runs, failedReads, calls)
+		if recordReads != 1 {
+			t.Fatalf("%d runs: %d record reads, want 1: %v", tc.runs, recordReads, calls)
 		}
 	}
 }
 
-// The event stream reads every run's units in one query, not one per run.
+// The event stream takes every run's units from the records the list read.
 func TestRunsAndUnitsCallsDoNotGrowWithRuns(t *testing.T) {
 	for _, n := range []int{1, 50} {
 		f := gcexec.NewFake()
@@ -101,18 +96,19 @@ func TestRunsAndUnitsCallsDoNotGrowWithRuns(t *testing.T) {
 		if len(runs) != n || len(units) != 2*n || units[0].Id != "app-000-api" || units[0].RunId != "app-000" {
 			t.Fatalf("%d runs: %d runs, %d units %+v", n, len(runs), len(units), units[:1])
 		}
-		listCalls := 7 // with the failed-step, pending-gate, held-step and city status reads
+		want := 5
 		if n > showChunk {
-			listCalls = 10
+			want = 8
 		}
-		if calls := f.Calls(); len(calls) != listCalls+1 {
+		if calls := f.Calls(); len(calls) != want {
 			t.Fatalf("%d runs: %d gc calls: %v", n, len(calls), calls)
 		}
 	}
 }
 
-// A run's progress reads its root and members in one show, then the reads
-// that depend on what it records; nothing from `gc convoy status`.
+// A run's progress costs three gc calls however many workflows and units it
+// has: its root and members in one show, its records in one read, and whether
+// the city runs. Nothing comes from `gc convoy status`.
 func TestGetRunProgressCalls(t *testing.T) {
 	f := gcexec.NewFake()
 	f.Set("--rig app bd show --include-dependents --json --id=app-run", `[{"id":"app-run","title":"Export","status":"open","issue_type":"convoy",
@@ -135,7 +131,7 @@ func TestGetRunProgressCalls(t *testing.T) {
 		t.Fatalf("detail = %+v", d)
 	}
 	calls := f.Calls()
-	if len(calls) != 7 {
+	if len(calls) != 3 {
 		t.Fatalf("%d gc calls: %v", len(calls), calls)
 	}
 	for _, call := range calls {
@@ -155,5 +151,27 @@ func TestDecodeRowsReadsBothShapes(t *testing.T) {
 	}
 	if _, err := decodeRows[runBead]([]byte(`{"error":"no issues"}`)); err == nil {
 		t.Fatal("an object without issues must not read as an empty list")
+	}
+}
+
+// An idle rig, whose list holds no Bullet Farm run, reads no records. A closed
+// run's records end with it, however much the store has grown since.
+func TestRecordsAreReadOnlyForTheRunsShown(t *testing.T) {
+	f := gcexec.NewFake()
+	if rows, err := (&Client{Runner: f, Rig: "app"}).readRecords(context.Background(), nil); err != nil || rows != nil || len(f.Calls()) != 0 {
+		t.Fatalf("no runs: rows %v, error %v, calls %v", rows, err, f.Calls())
+	}
+	const window = beadQuery + "--brief --skip-labels --created-after 2026-01-02T02:04:05Z"
+	f.Set(window+" --created-before 2026-01-03T06:00:00Z", "[]")
+	f.Set(window, "[]")
+	closed := runBead{Status: "closed", Created: "2026-01-02T03:04:05Z", Closed: "2026-01-03T04:00:00Z", Updated: "2026-01-03T05:00:00Z"}
+	open := runBead{Status: "open", Created: "2026-01-05T03:04:05Z"}
+	for _, roots := range [][]runBead{{closed}, {closed, open}} {
+		if _, err := (&Client{Runner: f, Rig: "app"}).readRecords(context.Background(), roots); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls := f.Calls(); len(calls) != 2 || calls[1] != window {
+		t.Fatalf("calls = %v", calls)
 	}
 }

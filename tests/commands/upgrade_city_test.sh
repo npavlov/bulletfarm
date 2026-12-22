@@ -116,15 +116,24 @@ t_contains "and get the line that gives them the operator's tools" "bf_gate_path
 t_contains "from the PATH of this shell" "$S/bin:" "$(cat "$city/.gc/bulletfarm/gate-path")"
 t_eq "and stay executable" yes "$([ -x "$city/.gc/bulletfarm/unit-gates/demo.sh" ] && echo yes)"
 t_contains "also one of a version removed earlier" "exec /bin/bash $stable/commands/qa/gate.sh check" "$(cat "$city/.gc/bulletfarm/qa-gates/demo/q.sh")"
-t_eq "gc's model-run order is off" 'skip = ["mol-dog-stale-db"]' "$(sed -n '/^\[orders\]/,$p' "$city/city.toml" | sed -n 2p)"
+skips() { sed -n '/^\[orders\]/,/^\]/p' "$1" | sed -n 's/^  "\(.*\)",$/\1/p' | tr '\n' ' '; }
+every="mol-dog-stale-db gate-sweep dolt-health mol-dog-doctor order-tracking-sweep nudge-mail-sweep cross-rig-deps spawn-storm-detect "
+t_eq "gc's orders the city has no use for are off" "$every" "$(skips "$city/city.toml")"
 t_status "repeated with the run in flight: refused" 1 upgrade
 t_status "or forced" 1 upgrade --force --json
 t_eq "with nothing to change but the reload" "the running city loaded the pack" "$(jq -r '.changes|join("|")' <<< "$T_OUT")"
 t_status "a stopped city" 1 env FAKE_STOPPED=1 "$bf" --city "$city" upgrade-city --force
 t_contains "is named in what comes next" "start the city: gc start '$city'" "$T_OUT"
-printf '\n[orders]\nmax_timeout = "60s"\n' > "$S/orders"; sed '/^\[orders\]/,/^skip/d' "$city/city.toml" | cat - "$S/orders" > "$S/c" && cp -f "$S/c" "$city/city.toml"
+# The table 0.1.0 wrote gets the new list; what else stands there stays.
+sed '/^\[orders\]/,/^\]/d' "$city/city.toml" > "$S/bare"
+printf '\n# gc'"'"'s own order mol-dog-stale-db starts a model session\n# every four hours.\n[orders]\nskip = ["mol-dog-stale-db"]\nmax_timeout = "60s"\n' | cat "$S/bare" - > "$city/city.toml"
+t_status "a city of 0.1.0" 1 upgrade --force
+t_eq "gets the longer list" "$every" "$(skips "$city/city.toml")"
+t_eq "in place of the old one" "1|max_timeout = \"60s\"|0" \
+  "$(grep -c '^\[orders\]' "$city/city.toml")|$(grep '^max_timeout' "$city/city.toml")|$(grep -c 'starts a model session$' "$city/city.toml")"
+printf '\n[orders]\nmax_timeout = "60s"\n' | cat "$S/bare" - > "$S/c" && cp -f "$S/c" "$city/city.toml"
 t_status "an operator's own [orders] table" 1 upgrade --force
-t_contains "is left alone and named" 'add skip = ["mol-dog-stale-db"] to it' "$T_OUT"
+t_contains "is left alone and named" 'add skip = ["mol-dog-stale-db", "gate-sweep"' "$T_OUT"
 t_eq "unchanged" "" "$(diff "$S/c" "$city/city.toml")"
 
 # Model tiers of an older city (bf-1rk.3.60) and its missing agent settings

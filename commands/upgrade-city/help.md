@@ -10,9 +10,10 @@ Run it after upgrading Bullet Farm, for each city, with the installed
 2. points the gate scripts of earlier runs, in .gc/bulletfarm, at it too,
    and has gates look for programs on the PATH of the shell you run it in, then
    where they looked before;
-3. turns off gc's order mol-dog-stale-db, which runs a model session every
-   four hours; the pack's order dolt-cleanup does its work without one. A
-   city.toml with its own [orders] table is left alone and named instead;
+3. turns off gc's own orders the city has no use for, among them
+   mol-dog-stale-db, which runs a model session every four hours (the reasons
+   are written next to them in city.toml). A city.toml with its own [orders]
+   table is left alone and named instead;
 4. writes the settings of the city's Claude Code agents,
    .claude/settings.json: no instruction files from outside the rig, no tools
    that no role uses. Your own keys in it stay;
