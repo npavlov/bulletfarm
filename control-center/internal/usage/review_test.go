@@ -87,10 +87,10 @@ func TestImportAttributesCodeReviewToTheReviewBead(t *testing.T) {
 	if err := st.DB.QueryRow(`SELECT COUNT(*) FROM usage_attempts WHERE run_id='rv-7' AND formula LIKE 'bulletfarm-review%'`).Scan(&attempts); err != nil || attempts != 2 {
 		t.Fatalf("attempts under the review: %d %v", attempts, err)
 	}
-	if tokens, err := st.RunTokens(ctx, "rv-7"); err != nil || tokens == nil || *tokens != 184 {
+	if tokens, _, err := st.RunTokens(ctx, "rv-7"); err != nil || tokens == nil || *tokens != 184 {
 		t.Fatalf("run tokens: %v %v", tokens, err)
 	}
-	if tokens, err := st.RunTokens(ctx, "cv-7"); err != nil || tokens != nil {
+	if tokens, _, err := st.RunTokens(ctx, "cv-7"); err != nil || tokens != nil {
 		t.Fatalf("usage left under the convoy: %v %v", tokens, err)
 	}
 }

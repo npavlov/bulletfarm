@@ -445,6 +445,9 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 					Output int64 `json:"output_tokens"`
 					Read   int64 `json:"cache_read_input_tokens"`
 					Write  int64 `json:"cache_creation_input_tokens"`
+					Kept   *struct {
+						Hour int64 `json:"ephemeral_1h_input_tokens"`
+					} `json:"cache_creation"`
 				}
 			}
 		}
@@ -465,6 +468,9 @@ func readClaude(ctx context.Context, src io.Reader, s session, claims []assignme
 			}
 			record := store.UsageRecord{SessionID: s.ID, SourceRef: event.Message.ID, Role: role, Harness: "claude", Provider: s.Provider, Model: event.Message.Model,
 				Effort: cmp.Or(effortLevel(event.Effort), requested), Input: u.Input, Output: u.Output, CacheRead: u.Read, CacheWrite: u.Write, OccurredAt: at}
+			if u.Kept != nil && u.Kept.Hour >= 0 && u.Kept.Hour <= u.Write {
+				record.CacheWrite1h = &u.Kept.Hour
+			}
 			attribute(&record, claims)
 			records = append(records, record)
 		}

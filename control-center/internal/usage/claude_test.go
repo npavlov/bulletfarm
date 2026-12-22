@@ -23,7 +23,7 @@ func TestImportClaudeReusedSession(t *testing.T) {
 	transcript := filepath.Join(dir, "demo.jsonl")
 	data := `{"type":"user","message":{"content":"irrelevant"}}
 {"type":"assistant","timestamp":"2026-01-01T01:00:00Z","message":{"id":"first","model":"demo","usage":{"input_tokens":4,"output_tokens":1}}}
-{"type":"assistant","timestamp":"2026-01-01T01:00:01Z","message":{"id":"first","model":"demo","usage":{"input_tokens":4,"output_tokens":5,"cache_creation_input_tokens":3}}}
+{"type":"assistant","timestamp":"2026-01-01T01:00:01Z","message":{"id":"first","model":"demo","usage":{"input_tokens":4,"output_tokens":5,"cache_creation_input_tokens":3,"cache_creation":{"ephemeral_5m_input_tokens":1,"ephemeral_1h_input_tokens":2}}}}
 {"type":"assistant","timestamp":"2026-01-01T02:00:00Z","message":{"id":"gap","model":"demo","usage":{"input_tokens":2}}}
 {"type":"assistant","timestamp":"2026-01-01T03:00:00Z","message":{"id":"second","model":"demo","usage":{"cache_read_input_tokens":4}}}
 {"type":"assistant",`
@@ -44,9 +44,9 @@ func TestImportClaudeReusedSession(t *testing.T) {
 		}
 	}
 	for _, q := range []string{
-		"SELECT COUNT(*) FROM token_usage WHERE run_id='r1' AND unit_id='storage' AND input_tokens=4 AND output_tokens=5 AND cache_write_tokens=3",
+		"SELECT COUNT(*) FROM token_usage WHERE run_id='r1' AND unit_id='storage' AND input_tokens=4 AND output_tokens=5 AND cache_write_tokens=3 AND cache_write_1h_tokens=2",
 		"SELECT COUNT(*) FROM token_usage WHERE run_id='r2' AND unit_id='search' AND cache_read_tokens=4",
-		"SELECT COUNT(*) FROM token_usage WHERE run_id='' AND source_ref='gap' AND input_tokens=2",
+		"SELECT COUNT(*) FROM token_usage WHERE run_id='' AND source_ref='gap' AND input_tokens=2 AND cache_write_1h_tokens IS NULL",
 	} {
 		var n int
 		if err := s.DB.QueryRow(q).Scan(&n); err != nil || n != 1 {

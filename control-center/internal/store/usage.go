@@ -18,7 +18,10 @@ type UsageRecord struct {
 	RunID, UnitID, Role, Harness, Provider, Model, Tier string
 	Effort, AttemptID                                   string
 	Input, Output, CacheRead, CacheWrite                int64
-	OccurredAt                                          time.Time
+	// CacheWrite1h is the part of CacheWrite kept for an hour, which costs more
+	// than the usual five minutes; nil when the harness did not record it.
+	CacheWrite1h *int64
+	OccurredAt   time.Time
 }
 
 // UsageAttempt is one claimed iteration in a harness session. Its timestamps
@@ -44,8 +47,8 @@ func (s *Store) RecordUsage(ctx context.Context, records []UsageRecord) error {
 	}
 	defer tx.Rollback()
 	stmt, err := tx.PrepareContext(ctx, `INSERT INTO token_usage
-		(session_id,source_ref,run_id,unit_id,role,harness,provider,model,effort,tier,attempt_id,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,occurred_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		(session_id,source_ref,run_id,unit_id,role,harness,provider,model,effort,tier,attempt_id,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cache_write_1h_tokens,occurred_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_id,source_ref) DO UPDATE SET
 		run_id=COALESCE(NULLIF(excluded.run_id,''),token_usage.run_id),unit_id=COALESCE(NULLIF(excluded.unit_id,''),token_usage.unit_id),
 		role=COALESCE(NULLIF(excluded.role,''),token_usage.role),tier=COALESCE(NULLIF(excluded.tier,''),token_usage.tier),
@@ -54,17 +57,19 @@ func (s *Store) RecordUsage(ctx context.Context, records []UsageRecord) error {
 		provider=COALESCE(NULLIF(excluded.provider,''),token_usage.provider),harness=excluded.harness,
 		model=COALESCE(NULLIF(excluded.model,''),token_usage.model),effort=COALESCE(NULLIF(excluded.effort,''),token_usage.effort),
 		input_tokens=excluded.input_tokens,output_tokens=excluded.output_tokens,cache_read_tokens=excluded.cache_read_tokens,
-		cache_write_tokens=excluded.cache_write_tokens,occurred_at=excluded.occurred_at`)
+		cache_write_tokens=excluded.cache_write_tokens,
+		cache_write_1h_tokens=COALESCE(excluded.cache_write_1h_tokens,token_usage.cache_write_1h_tokens),occurred_at=excluded.occurred_at`)
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
 	for _, r := range records {
 		if r.SessionID == "" || r.SourceRef == "" || r.Harness == "" || r.OccurredAt.IsZero() ||
-			r.Input < 0 || r.Output < 0 || r.CacheRead < 0 || r.CacheWrite < 0 {
+			r.Input < 0 || r.Output < 0 || r.CacheRead < 0 || r.CacheWrite < 0 ||
+			r.CacheWrite1h != nil && (*r.CacheWrite1h < 0 || *r.CacheWrite1h > r.CacheWrite) {
 			return fmt.Errorf("invalid usage observation for session %q response %q", r.SessionID, r.SourceRef)
 		}
-		_, err = stmt.ExecContext(ctx, r.SessionID, r.SourceRef, r.RunID, r.UnitID, r.Role, r.Harness, r.Provider, r.Model, r.Effort, r.Tier, r.AttemptID, r.Input, r.Output, r.CacheRead, r.CacheWrite, r.OccurredAt.UTC().Format(time.RFC3339Nano))
+		_, err = stmt.ExecContext(ctx, r.SessionID, r.SourceRef, r.RunID, r.UnitID, r.Role, r.Harness, r.Provider, r.Model, r.Effort, r.Tier, r.AttemptID, r.Input, r.Output, r.CacheRead, r.CacheWrite, r.CacheWrite1h, r.OccurredAt.UTC().Format(time.RFC3339Nano))
 		if err != nil {
 			return err
 		}
@@ -263,10 +268,28 @@ func (s *Store) RecordedSessionSettings(ctx context.Context, sessions []string) 
 	return found, rows.Err()
 }
 
-// RunTokens includes cached tokens. A nil result means nothing was observed.
-func (s *Store) RunTokens(ctx context.Context, run string) (*int64, error) {
-	var value *int64
-	err := s.DB.QueryRowContext(ctx, `SELECT sum(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens)
-		FROM token_usage WHERE run_id = ?`, run).Scan(&value)
-	return value, err
+// RunTokens is all of a run's recorded tokens and the part of them read from
+// the prompt cache. A nil result means nothing was observed.
+func (s *Store) RunTokens(ctx context.Context, run string) (total, cacheRead *int64, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT sum(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens), sum(cache_read_tokens)
+		FROM token_usage WHERE run_id = ?`, run).Scan(&total, &cacheRead)
+	return total, cacheRead, err
+}
+
+// UsedModels are the models with recorded usage.
+func (s *Store) UsedModels(ctx context.Context) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT model FROM token_usage WHERE model<>'' ORDER BY model`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var models []string
+	for rows.Next() {
+		var model string
+		if err := rows.Scan(&model); err != nil {
+			return nil, err
+		}
+		models = append(models, model)
+	}
+	return models, rows.Err()
 }

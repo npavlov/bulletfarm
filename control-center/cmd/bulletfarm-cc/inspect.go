@@ -83,7 +83,7 @@ func inspect(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		defer db.Close()
-		detail.Tokens, err = (&store.Store{DB: db}).RunTokens(ctx, detail.Run.Id)
+		detail.Tokens, detail.CacheReadTokens, err = (&store.Store{DB: db}).RunTokens(ctx, detail.Run.Id)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2

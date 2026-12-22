@@ -13,13 +13,14 @@ import (
 
 var ErrUsageRun = errors.New("formula execution not found")
 
-const HandoffMethod = "Handoff waiting is the observable interval from claim to first model response; it includes queueing, session startup and context preparation. Execution is first response to claim close. Input tokens are reported as usage, not used as a context-reread or handoff-cost proxy."
+const HandoffMethod = "First response is the observable interval from an agent's claim to its first model response: session startup and context preparation. It is only a small part of the waiting between agents; a finished run's timing shows all of it. Execution is first response to claim close. Input tokens are reported as usage, not used as a context-reread or handoff-cost proxy."
 
 type usageRow struct {
 	id                                                  int64
 	session, source, run, unit, role, harness, provider string
 	model, effort, tier, attempt                        string
 	input, output, cacheRead, cacheWrite, legacyCost    int64
+	cacheWrite1h                                        sql.NullInt64
 	occurred                                            time.Time
 	// formula is the workflow formula the response was made in: its
 	// attempt's, else its run's.
@@ -48,7 +49,9 @@ type runRow struct {
 	attempts           []attemptRow
 }
 
-type priceRate [4]*big.Rat
+// priceRate holds the rates of input, output, cache reads, cache writes and
+// one-hour cache writes; the last is nil when all writes cost the same.
+type priceRate [5]*big.Rat
 
 type usageAggregate struct {
 	usage apigen.UsageSummary
@@ -62,8 +65,18 @@ func (a *usageAggregate) add(row usageRow, prices map[string]priceRate) {
 	a.usage.CacheRead += row.cacheRead
 	a.usage.CacheWrite += row.cacheWrite
 	a.usage.Tokens += row.input + row.output + row.cacheRead + row.cacheWrite
-	if rate, ok := prices[row.model]; ok {
-		for i, count := range []int64{row.input, row.output, row.cacheRead, row.cacheWrite} {
+	rate, ok := prices[row.model]
+	if ok && rate[4] != nil && row.cacheWrite > 0 && !row.cacheWrite1h.Valid {
+		a.usage.Unpriced++ // Which of the two write rates applies is not known.
+	} else if ok {
+		hour := int64(0)
+		if rate[4] != nil {
+			hour = row.cacheWrite1h.Int64
+		}
+		for i, count := range []int64{row.input, row.output, row.cacheRead, row.cacheWrite - hour, hour} {
+			if count == 0 {
+				continue
+			}
 			term := new(big.Rat).Mul(rate[i], new(big.Rat).SetInt64(count))
 			a.cost.Add(&a.cost, term)
 		}
@@ -214,6 +227,10 @@ func (s *Store) UsageReport(ctx context.Context, selected string, prices []apige
 			if execution.Formula == "" && len(parts) == 1 {
 				execution.Formula = parts[0].formula
 			}
+			execution.Timing, execution.TimingReason, err = s.runTiming(ctx, run.id, run.finished)
+			if err != nil {
+				return report, err
+			}
 			report.Execution = &execution
 		}
 	}
@@ -351,7 +368,7 @@ func (s *Store) reportRuns(ctx context.Context) (map[string]*runRow, error) {
 
 func (s *Store) reportUsage(ctx context.Context) ([]usageRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,session_id,source_ref,run_id,unit_id,role,harness,provider,model,effort,tier,attempt_id,
-		input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_microusd,occurred_at,overhead<>0 FROM token_usage ORDER BY id`)
+		input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cache_write_1h_tokens,cost_microusd,occurred_at,overhead<>0 FROM token_usage ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +378,7 @@ func (s *Store) reportUsage(ctx context.Context) ([]usageRow, error) {
 		var row usageRow
 		var occurred string
 		if err := rows.Scan(&row.id, &row.session, &row.source, &row.run, &row.unit, &row.role, &row.harness, &row.provider,
-			&row.model, &row.effort, &row.tier, &row.attempt, &row.input, &row.output, &row.cacheRead, &row.cacheWrite, &row.legacyCost, &occurred, &row.overhead); err != nil {
+			&row.model, &row.effort, &row.tier, &row.attempt, &row.input, &row.output, &row.cacheRead, &row.cacheWrite, &row.cacheWrite1h, &row.legacyCost, &occurred, &row.overhead); err != nil {
 			return nil, err
 		}
 		row.occurred, err = time.Parse(time.RFC3339Nano, occurred)
@@ -406,7 +423,10 @@ func reportPrices(prices []apigen.ModelPrice) map[string]priceRate {
 	for _, price := range prices {
 		var rate priceRate
 		valid := true
-		for i, raw := range []string{price.Input, price.Output, price.CacheRead, price.CacheWrite} {
+		for i, raw := range []string{price.Input, price.Output, price.CacheRead, price.CacheWrite, price.CacheWrite1h} {
+			if i == 4 && raw == "" {
+				continue
+			}
 			value, ok := new(big.Rat).SetString(raw)
 			if !ok || value.Sign() < 0 {
 				valid = false

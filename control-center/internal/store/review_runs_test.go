@@ -99,7 +99,7 @@ func TestReviewRunMigrationMovesConvoyUsageToTheReview(t *testing.T) {
 	}
 
 	// The review's own ID reports its usage everywhere it is asked for.
-	if tokens, err := s.RunTokens(ctx, "rv-done"); err != nil || tokens == nil || *tokens != 10 {
+	if tokens, _, err := s.RunTokens(ctx, "rv-done"); err != nil || tokens == nil || *tokens != 10 {
 		t.Fatalf("run tokens: %v %v", tokens, err)
 	}
 	groups, err := s.Usage(ctx, "unit", UsageFilter{Run: "rv-done"}, nil)
