@@ -31,7 +31,8 @@ missing or failed, stop with a blocked receipt identifying it.
 
 Merge the passed unit branches in `needs` order. Confirm the commits in
 each receipt are present on its unit branch and use the revision that
-passed the gate. Investigate any discrepancy before bringing unverified
+passed the gate. A unit's branch also contains the units it needs, up to its
+`bf.base_commit`; its own commits are the later ones. Investigate any discrepancy before bringing unverified
 changes onto the run branch. On a retry, read the last gate's output and
 inspect the current run branch. Skip merges already present and preserve
 unit commits and their trailers.

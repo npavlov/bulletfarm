@@ -64,6 +64,21 @@ when ['formula', 'cook']
       'gc.step_id' => 'resolve', 'gc.attempt' => '1', 'bf.role' => 'resolver', 'bf.run_id' => vars.fetch('run_id'),
       'gc.run_target' => vars.fetch('resolver')}}
   end
+  if formula == 'bulletfarm-unit-resume'
+    # Each agent step is a control with its first attempt; the handoff holds all.
+    steps = vars.fetch('start') == 'implement' ? ['implement'] : []
+    steps << 'test' if vars.fetch('tested') == 'yes'
+    held = [{'id' => "#{id}-handoff", 'dependency_type' => 'blocks'}]
+    items["#{id}-handoff"] = {'id' => "#{id}-handoff", 'status' => 'open',
+      'metadata' => {'gc.root_bead_id' => id, 'gc.step_id' => 'bulletfarm-unit-resume.handoff'}}
+    steps.each do |step|
+      items["#{id}-#{step}"] = {'id' => "#{id}-#{step}", 'status' => 'open', 'dependencies' => held.dup,
+        'metadata' => {'gc.root_bead_id' => id, 'gc.step_id' => step, 'gc.kind' => 'ralph'}}
+      items["#{id}-#{step}-1"] = {'id' => "#{id}-#{step}-1", 'status' => 'open', 'dependencies' => held.dup,
+        'metadata' => {'gc.root_bead_id' => id, 'gc.step_id' => step, 'gc.attempt' => '1', 'gc.logical_bead_id' => "#{id}-#{step}"}}
+      held = [held.first, {'id' => "#{id}-#{step}", 'dependency_type' => 'blocks'}]
+    end
+  end
   if formula == 'bulletfarm-integrate'
     {'hold' => 'bulletfarm-integrate.handoff', 'logical' => 'integrate', 'iteration' => 'integrate'}.each do |key, step|
       m = {'gc.root_bead_id'=>id,'gc.step_id'=>step}
@@ -85,9 +100,18 @@ when ['bd', 'close']
   end
 when ['bd', 'update']
   row = items.fetch(args.shift)
+  forced = args.delete('--force')
   args.each_slice(2) do |flag, arg|
     if flag == '--status'
+      # Like bd: only --force closes an issue with an open blocker.
+      if arg == 'closed' && !forced && (row['dependencies'] || []).any? { |d| d['dependency_type'] == 'blocks' && items.dig(d['id'], 'status') == 'open' }
+        abort "cannot close blocked issue: #{row['id']}"
+      end
       row['status'] = arg
+      next
+    end
+    if flag == '--unset-metadata'
+      row.fetch('metadata').delete(arg)
       next
     end
     if flag == '--metadata'

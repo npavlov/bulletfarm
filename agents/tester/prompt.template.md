@@ -8,6 +8,10 @@ In the full flow, follow the step's workflow root (`gc.root_bead_id`) to the
 unit member named by its `gc.drain_member_id`. Read the member's
 `bf.unit_acceptance`, `bf.worktree`, `bf.branch`, `bf.hand_head` and
 `bf.receipt_dir`, and evaluate every unit criterion against that revision.
+The branch starts at the member's `bf.base_commit`, which already holds the
+verified code of the units it needs; only later commits are this unit's work.
+When the member has a `bf.resume_note`, an operator resumed the unit after it
+stopped: read what stopped it and check that it is resolved.
 In the direct flow the run step and run convoy supply these fields. Read
 `bf.target` from the run convoy for its target branch. Your receipt path is
 `bf.receipt_dir/<claimed-bead-id>.json`.

@@ -25,6 +25,8 @@ sha="$(git -C "$rig" rev-parse HEAD)"
 tree="$base/run-1/units/widget"
 mkdir -p "$(dirname "$tree")"
 git -C "$rig" worktree add -qb bulletfarm/unit-run-1/widget "$tree" "$sha" || exit 1
+git -C "$tree" commit -q --allow-empty -m 'Start the unit' || exit 1
+own="$(git -C "$tree" rev-parse HEAD)"
 shasum -a 256 "$rig/.bulletfarm/profile.toml" | cut -d' ' -f1 > "$city/.gc/bulletfarm/profiles/widget/confirmed.sha256"
 export GC_BIN="$T_SCRATCH/gc" GC_BEAD_ID=iteration BF_FIXTURE_DIR="$T_SCRATCH"
 cat > "$GC_BIN" <<'FAKE'
@@ -82,7 +84,7 @@ fi
 assign '["client/it works"]'
 gate="$(bash "$T_ROOT/lib/unit-gate.sh" install "$city" widget "$rig" "$base")" || exit 1
 t_status 'missing receipt returns to Hand' 1 "$gate"
-jq -n --arg tree "$tree" --arg sha "$sha" '{receipt:"bulletfarm/implementer/v1",role:"implementer",run_id:"run-1",unit_id:"widget",worktree:$tree,branch:"bulletfarm/unit-run-1/widget",bead_id:"iteration",attempt:1,status:"done",summary:"Scoped change",commits:[{sha:$sha,subject:"Implement the unit"}],files:[{path:"client/it works",status:"added"}],outside_surface:[],commands:[],acceptance:[{criterion:"Client works",met:true,evidence:"client check"}]}' > "$receipt_dir/iteration.json"
+jq -n --arg tree "$tree" --arg sha "$own" '{receipt:"bulletfarm/implementer/v1",role:"implementer",run_id:"run-1",unit_id:"widget",worktree:$tree,branch:"bulletfarm/unit-run-1/widget",bead_id:"iteration",attempt:1,status:"done",summary:"Scoped change",commits:[{sha:$sha,subject:"Implement the unit"}],files:[{path:"client/it works",status:"added"}],outside_surface:[],commands:[],acceptance:[{criterion:"Client works",met:true,evidence:"client check"}]}' > "$receipt_dir/iteration.json"
 t_status 'failed scoped check' 1 "$gate"
 t_contains 'failed command returned to engine' 'client-check' "$T_OUT"
 t_eq 'durable stdout matches the failing command' client-check "$(jq -r '.metadata["bf.gate_stdout"] | split("\n") | .[3]' "$T_SCRATCH/gate-record.json")"
@@ -90,6 +92,11 @@ t_status 'durable stderr matches the failure delivered to the agent' 0 jq -e '.m
 t_eq 'dependencies installed once before the checks' install-dependencies "$(jq -r '.metadata["bf.gate_stdout"] | split("\n") | .[1]' "$T_SCRATCH/gate-record.json")"
 t_not_contains 'whole rig skipped' 'global-check' "$T_OUT"
 t_eq 'unit remains open' no "$(if [ -f "$T_SCRATCH/closed" ]; then echo yes; else echo no; fi)"
+# The base also holds the needed units' commits: they are not this unit's work.
+cp -f "$receipt_dir/iteration.json" "$T_SCRATCH/own" && jq --arg sha "$sha" '.commits[0].sha=$sha' "$T_SCRATCH/own" > "$receipt_dir/iteration.json"
+t_status 'a commit from before the unit returns to Hand' 1 "$gate"
+t_contains 'names that commit' "reported commit $sha was there before this unit started" "$T_OUT"
+cp -f "$T_SCRATCH/own" "$receipt_dir/iteration.json"
 # A criterion verified by a command the receipt does not show passing.
 jq '.acceptance[0].commands=["client-test"]' "$receipt_dir/iteration.json" > "$T_SCRATCH/mapped" && cp -f "$receipt_dir/iteration.json" "$T_SCRATCH/unmapped" && cp -f "$T_SCRATCH/mapped" "$receipt_dir/iteration.json"
 t_status 'a mapping to an unlisted command returns to Hand' 1 "$gate"
@@ -112,6 +119,10 @@ t_eq 'so the unit is not given up' null "$(jq -r '.metadata["bf.phase"]' "$T_SCR
 t_status 'the last attempt that could not be checked' 75 "$gate"
 t_eq 'fails the unit and blocks the run' failed/blocked/widget \
   "$(jq -r '.metadata["bf.phase"]' "$T_SCRATCH/unit.json")/$(jq -r '.metadata | "\(.["bf.phase"])/\(.["bf.blocked_unit"])"' "$T_SCRATCH/run-1.json")"
+t_eq 'and says why' 'The implementer gate did not pass attempt 1 of 1' "$(jq -r '.metadata["bf.blocked_reason"]' "$T_SCRATCH/run-1.json")"
+jq '.metadata += {"bf.gate_halted":"true","gc.failure_reason":"A program is missing"}' "$T_SCRATCH/iteration.json" > "$T_SCRATCH/halted" && mv -f "$T_SCRATCH/halted" "$T_SCRATCH/iteration.json"
+t_status 'a gate that halted its step for a person' 75 "$gate"
+t_eq 'gives the run its reason' 'A program is missing' "$(jq -r '.metadata["bf.blocked_reason"]' "$T_SCRATCH/run-1.json")"
 mv -f "$T_SCRATCH/iteration.saved" "$T_SCRATCH/iteration.json"
 assign '["client/it works"]'
 mkdir -p "$tree/client"

@@ -52,7 +52,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
           workflow="$("${gc_bd[@]}" show "$root" --json)" || exit 75
           member="$(jq -r 'if type=="array" then .[0] else . end | .metadata["gc.drain_member_id"] // empty' <<< "$workflow")" || exit 75
           if [ -n "$member" ]; then
-            ruby --disable-gems "$BF_RECEIPT_LIB/unit-failure.rb" "$city" "$rig" "$run" "$member" || exit 75
+            ruby --disable-gems "$BF_RECEIPT_LIB/unit-failure.rb" "$city" "$rig" "$run" "$member" "$reason" || exit 75
           fi ;;
       esac
       # gc runs no check on an attempt that closed failed, and starts the next

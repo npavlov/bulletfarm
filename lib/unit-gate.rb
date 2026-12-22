@@ -9,7 +9,7 @@ def capture(*argv)
 end
 
 begin
-  city, rig_name, tree = ARGV
+  city, rig_name, tree, receipt = ARGV
   metadata = JSON.parse(STDIN.read)
   base = metadata.fetch('bf.base_commit')
   raise ArgumentError, 'expected full base commit' unless /\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z/.match?(base)
@@ -23,6 +23,13 @@ begin
   changes = capture(*git, 'status', '--porcelain', '-z', '--untracked-files=all')
   abort 'commit the remaining unit changes before closing the step' unless changes.empty?
   tip = capture(*git, 'rev-parse', 'HEAD').strip
+  # The base holds the needed units' code too: their commits are not this unit's.
+  JSON.parse(File.read(receipt)).fetch('commits', []).each do |commit|
+    sha = commit.fetch('sha')
+    abort "reported commit #{sha} is not on the unit branch" unless system(*git, 'merge-base', '--is-ancestor', sha, tip, err: File::NULL)
+    abort "reported commit #{sha} was there before this unit started; report only the unit's own commits" if
+      system(*git, 'merge-base', '--is-ancestor', sha, base)
+  end
   # --no-renames lists both sides of a rename. NULs preserve every valid filename.
   changed = capture(*git, 'diff', '--no-renames', '--name-only', '-z', base, tip, '--').split("\0")
   profile = capture('/bin/bash', File.join(__dir__, 'profile.sh'), 'confirmed', city, rig_name, tree)

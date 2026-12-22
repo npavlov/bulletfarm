@@ -55,6 +55,8 @@ module PipelineBuild
       end
       attrs.merge!('bf.rework_generation'=>round.to_s,'bf.rework_note'=>field('rework_note')) if round
       attrs['bf.success_gate'] = "#{scope}-pass-#{unit}" if prerequisites.include?(unit)
+      # Held until the verified heads of its needs are in its branch (lib/unit-needs.rb).
+      attrs['bf.ready_gate'] = "#{scope}-ready-#{unit}" unless u.fetch('needs').empty?
       if rows.empty?
         command(*@bd, 'create', u.fetch('title'), '--id', id, '--silent',
                 '--description', acceptance.join("\n"), '--metadata', JSON.generate(attrs))
@@ -93,20 +95,16 @@ module PipelineBuild
       members.each_value { |id| command(*@bd, 'dep', 'add', id, verdict) }
     end
     prerequisites.each do |unit|
-      latch = "#{scope}-pass-#{unit}"
-      old = JSON.parse(command(*@bd, 'list', '--all', '--id', latch, '--json'))
-      if old.empty?
-        command(*@bd, 'create', "Passing gate for #{@run} / #{unit}", '--id', latch, '--silent',
-          '--metadata', JSON.generate('bf.run_id' => @run, 'bf.success_for' => members.fetch(unit)))
-      elsif old.first.fetch('metadata', {})['bf.success_for'] != members.fetch(unit)
-        raise "existing pass marker #{latch} belongs to another unit"
-      end
+      unit_marker("#{scope}-pass-#{unit}", "Passing gate for #{@run} / #{unit}", 'bf.success_for', members.fetch(unit))
     end
     units.each do |u|
       u.fetch('needs').each do |need|
         command(*@bd, 'dep', 'add', members.fetch(u.fetch('id')), members.fetch(need))
         command(*@bd, 'dep', 'add', members.fetch(u.fetch('id')), "#{scope}-pass-#{need}")
       end
+      next if u.fetch('needs').empty?
+      ready = unit_marker("#{scope}-ready-#{u.fetch('id')}", "Prepared branch for #{@run} / #{u.fetch('id')}", 'bf.ready_for', members.fetch(u.fetch('id')))
+      command(*@bd, 'dep', 'add', members.fetch(u.fetch('id')), ready)
     end
 
     title = "Units for #{@run}"
@@ -134,6 +132,18 @@ module PipelineBuild
     attrs.merge!('crew_start'=>start, 'crew_workflows'=>JSON.generate(lanes)) if specialist
     update(attrs)
     release_crew
+  end
+
+  # A bead outside the unit convoy that holds unit workflows until a gate closes it.
+  def unit_marker(id, title, owner, member)
+    old = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
+    if old.empty?
+      command(*@bd, 'create', title, '--id', id, '--silent',
+        '--metadata', JSON.generate('bf.run_id' => @run, owner => member))
+    elsif old.first.fetch('metadata', {})[owner] != member
+      raise "existing marker #{id} belongs to another unit"
+    end
+    id
   end
 
   # The run records the complete graph before specialist sessions can claim it.

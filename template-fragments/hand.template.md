@@ -15,7 +15,15 @@ to the paths you touch. Read the project profile for the checks that cover
 this surface. On a retry, inspect the previous gate's output and the changes
 already on the unit branch before doing more work.
 
+The unit starts at `bf.base_commit` of its assignment. That revision already
+contains the verified code of every unit in its `bf.unit_needs`: build on it.
+Only later commits are this unit's work. Do not merge another unit's branch;
+if code a needed unit should provide is missing, report a blocked receipt.
+
 Read the source run’s `bf.rework_note` when present and address that operator feedback.
+When the assignment has a `bf.resume_note`, an operator resumed this unit after
+it stopped: read what stopped it and the receipt it names, keep the work already
+committed and finish what is missing.
 
 {{ template "bulletfarm-gate-retry" . }}
 
@@ -58,8 +66,9 @@ unit's `bf.receipt_dir/<iteration-bead-id>.json` outside the worktree. Include `
 Use `done` when the unit meets all its criteria and all applicable profile
 checks pass. Include:
 
-- `commits` made by this attempt, oldest first, each with its full `sha`
-  and `subject`.
+- `commits` this unit made after `bf.base_commit`, oldest first, each with its
+  full `sha` and `subject`, including those of its earlier attempts. The gate
+  rejects a commit of a needed unit.
 - `files` changed by those commits, with repository-relative `path` and
   `status` (`added`, `modified`, `deleted` or `renamed`). For a rename
   also give `old_path`. List every changed path outside the unit's surface
