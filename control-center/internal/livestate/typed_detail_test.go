@@ -123,27 +123,32 @@ func TestReviewFindingsOverTheInlineLimitAreReadInFull(t *testing.T) {
 	}
 	client := &Client{Rig: "demo", CityDir: city}
 	root := runBead{ID: "review-one", Meta: beadFields{"bf.head_sha": head}}
-	read := func(findings string) ([]apigen.ReviewFinding, error) {
+	read := func(findings string) ([]apigen.ReviewFinding, []apigen.ReviewFinding, error) {
 		report := `{"head_sha":"` + head + `","summary":{"body":"Findings:"},"comments":[],"findings":` + findings + `}`
 		if err := os.WriteFile(filepath.Join(dir, "report.json"), []byte(report), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return client.verifiedReviewFindings(root)
 	}
-	got, err := read(`[{"file":"service.go","path":"service.go","side":"new","line":12,"severity":"high","confidence":"high","claim":"Retry limit is ignored.","impact":"Requests can loop.","evidence":"No counter is read.","suggested_fix":"Check it."},
+	got, fixed, err := read(`[{"file":"service.go","path":"service.go","side":"new","line":12,"severity":"high","confidence":"high","claim":"Retry limit is ignored.","impact":"Requests can loop.","evidence":"No counter is read.","suggested_fix":"Check it.","state":"open"},
 		{"file":"store.go","path":"store.go","side":"old","line":3,"severity":"medium","confidence":"high","claim":"The guard is gone.","impact":"A row repeats.","evidence":"Line 3 was removed.","suggested_fix":"Restore it."}]`)
-	if err != nil || len(got) != 2 {
-		t.Fatalf("findings = %+v, %v", got, err)
+	if err != nil || len(got) != 2 || len(fixed) != 0 {
+		t.Fatalf("findings = %+v, fixed = %+v, %v", got, fixed, err)
+	}
+	if got[0].FollowUp != apigen.ReviewFindingFollowUpOpen {
+		t.Fatalf("an earlier finding that remains = %+v", got[0])
 	}
 	want := apigen.ReviewFinding{Path: "store.go", Side: "old", Line: 3, Severity: "medium", Confidence: "high",
 		Claim: "The guard is gone.", Impact: "A row repeats.", Evidence: "Line 3 was removed.", SuggestedFix: "Restore it."}
 	if got[1] != want {
 		t.Fatalf("finding = %+v, want %+v", got[1], want)
 	}
-	if got, err := read(`[]`); err != nil || len(got) != 0 {
-		t.Fatalf("a clean review = %+v, %v", got, err)
+	// The earlier review's findings that are gone, as its handoff has them.
+	got, fixed, err = read(`[],"fixed":[{"file":"limit.go","side":"new","line":5,"severity":"high","confidence":"high","claim":"The limit is ignored.","impact":"Requests loop.","evidence":"Line 5.","suggested_fix":"Check it."}]`)
+	if err != nil || len(got) != 0 || len(fixed) != 1 || fixed[0].Path != "limit.go" || fixed[0].Claim != "The limit is ignored." {
+		t.Fatalf("a clean review = %+v, fixed = %+v, %v", got, fixed, err)
 	}
-	if _, err := read(`[{"path":"service.go","side":"new","line":0,"severity":"high","claim":"x","evidence":"y"}]`); err == nil {
+	if _, _, err := read(`[{"path":"service.go","side":"new","line":0,"severity":"high","claim":"x","evidence":"y"}]`); err == nil {
 		t.Fatal("a finding without a location was accepted")
 	}
 }

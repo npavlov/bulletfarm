@@ -245,43 +245,68 @@ func (c *Client) setReviewDetail(detail *apigen.RunDetail, root runBead) error {
 			review.Lanes = []string{}
 		}
 	}
-	findings, err := c.verifiedReviewFindings(root)
+	findings, fixed, err := c.verifiedReviewFindings(root)
 	if err != nil {
 		return err
 	}
-	review.Findings = findings
+	review.Findings, review.FixedFindings = findings, fixed
 	detail.Review = &review
 	return nil
 }
 
-func (c *Client) verifiedReviewFindings(root runBead) ([]apigen.ReviewFinding, error) {
-	findings := []apigen.ReviewFinding{}
+// reportFinding is a finding as the review's gate records it. One of the
+// earlier review has no path, which only differs from file for a removed line
+// of a renamed file.
+type reportFinding struct {
+	Path         string `json:"path"`
+	File         string `json:"file"`
+	Side         string `json:"side"`
+	Line         int    `json:"line"`
+	Severity     string `json:"severity"`
+	Confidence   string `json:"confidence"`
+	Claim        string `json:"claim"`
+	Impact       string `json:"impact"`
+	Evidence     string `json:"evidence"`
+	SuggestedFix string `json:"suggested_fix"`
+	State        string `json:"state"`
+}
+
+func (f reportFinding) read() (apigen.ReviewFinding, error) {
+	finding := apigen.ReviewFinding{Path: f.Path, Side: apigen.ReviewFindingSide(f.Side), Line: f.Line, Severity: f.Severity,
+		Confidence: f.Confidence, Claim: f.Claim, Impact: f.Impact, Evidence: f.Evidence, SuggestedFix: f.SuggestedFix}
+	if finding.Path == "" {
+		finding.Path = f.File
+	}
+	if state := apigen.ReviewFindingFollowUp(f.State); state.Valid() {
+		finding.FollowUp = state
+	}
+	if finding.Path == "" || finding.Line < 1 || !finding.Side.Valid() || finding.Severity == "" || finding.Claim == "" || finding.Evidence == "" {
+		return finding, errors.New("the report has an incomplete finding")
+	}
+	return finding, nil
+}
+
+// verifiedReviewFindings returns the review's findings and the earlier ones it
+// found fixed.
+func (c *Client) verifiedReviewFindings(root runBead) (findings, fixed []apigen.ReviewFinding, err error) {
+	findings = []apigen.ReviewFinding{}
 	if c.CityDir == "" || !artifactRigName.MatchString(c.Rig) || !runName.MatchString(root.ID) {
-		return findings, nil
+		return findings, nil, nil
 	}
 	dir := filepath.Join(c.CityDir, ".gc", "bulletfarm", "reviews", c.Rig, root.ID)
 	raw, found, err := readRunArtifact(filepath.Join(dir, "report.json"), dir)
 	if err != nil {
-		return nil, asUpstream("Code Review report", err)
+		return nil, nil, asUpstream("Code Review report", err)
 	}
 	if !found || len(raw) == 0 {
-		return findings, nil
+		return findings, nil, nil
 	}
 	var report struct {
 		HeadSHA string `json:"head_sha"`
 		// Every finding in full. Comments holds only those within the inline
 		// limit; a report written before findings was added has just comments.
-		Findings []struct {
-			Path         string `json:"path"`
-			Side         string `json:"side"`
-			Line         int    `json:"line"`
-			Severity     string `json:"severity"`
-			Confidence   string `json:"confidence"`
-			Claim        string `json:"claim"`
-			Impact       string `json:"impact"`
-			Evidence     string `json:"evidence"`
-			SuggestedFix string `json:"suggested_fix"`
-		} `json:"findings"`
+		Findings []reportFinding `json:"findings"`
+		Fixed    []reportFinding `json:"fixed"`
 		Comments []struct {
 			Path string `json:"path"`
 			Side string `json:"side"`
@@ -290,30 +315,36 @@ func (c *Client) verifiedReviewFindings(root runBead) ([]apigen.ReviewFinding, e
 		} `json:"comments"`
 	}
 	if err := json.Unmarshal(raw, &report); err != nil {
-		return nil, asUpstream("Code Review report", err)
+		return nil, nil, asUpstream("Code Review report", err)
 	}
 	if report.HeadSHA == "" || report.HeadSHA != root.Meta["bf.head_sha"] {
-		return nil, asUpstream("Code Review report", errors.New("published report revision differs from the intake"))
+		return nil, nil, asUpstream("Code Review report", errors.New("published report revision differs from the intake"))
 	}
 	if report.Findings != nil {
 		for _, f := range report.Findings {
-			finding := apigen.ReviewFinding{Path: f.Path, Side: apigen.ReviewFindingSide(f.Side), Line: f.Line, Severity: f.Severity,
-				Confidence: f.Confidence, Claim: f.Claim, Impact: f.Impact, Evidence: f.Evidence, SuggestedFix: f.SuggestedFix}
-			if finding.Path == "" || finding.Line < 1 || !finding.Side.Valid() || finding.Severity == "" || finding.Claim == "" || finding.Evidence == "" {
-				return nil, asUpstream("Code Review finding", errors.New("the report has an incomplete finding"))
+			finding, err := f.read()
+			if err != nil {
+				return nil, nil, asUpstream("Code Review finding", err)
 			}
 			findings = append(findings, finding)
 		}
-		return findings, nil
+		for _, f := range report.Fixed {
+			finding, err := f.read()
+			if err != nil {
+				return nil, nil, asUpstream("Code Review finding", err)
+			}
+			fixed = append(fixed, finding)
+		}
+		return findings, fixed, nil
 	}
 	for _, comment := range report.Comments {
 		finding, err := parsePublishedFinding(comment.Path, comment.Side, comment.Line, comment.Body)
 		if err != nil {
-			return nil, asUpstream("Code Review finding", err)
+			return nil, nil, asUpstream("Code Review finding", err)
 		}
 		findings = append(findings, finding)
 	}
-	return findings, nil
+	return findings, nil, nil
 }
 
 func parsePublishedFinding(path, side string, line int, body string) (apigen.ReviewFinding, error) {

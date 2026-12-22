@@ -3462,6 +3462,7 @@ components:
         previousHeadSha: { type: string }
         lanes: { type: array, items: { type: string } }
         findings: { type: array, description: "Every verified finding in full, the most severe first, also those the forge got as one line of the summary.", items: { $ref: "#/components/schemas/ReviewFinding" } }
+        fixedFindings: { type: array, description: "The earlier review's findings that this one found fixed, at their lines of the earlier head.", items: { $ref: "#/components/schemas/ReviewFinding" } }
     ReviewFinding:
       type: object
       required: [claim, severity, confidence, evidence, suggestedFix]
@@ -3475,6 +3476,7 @@ components:
         confidence: { type: string }
         evidence: { type: string }
         suggestedFix: { type: string }
+        followUp: { type: string, enum: [new, open, resolved], description: "After an earlier review: new since it, still open from it, or still there although a person resolved its thread on the forge, so it was not raised again. Left out of a review that has nothing to compare with." }
     GateActionResult:
       type: object
       required: [runId, gateId, attempt, action, outcome, operator]

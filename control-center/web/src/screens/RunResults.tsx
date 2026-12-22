@@ -16,15 +16,24 @@ export function QAResults({ detail }: { detail: Detail }) {
 
 const severityTone: Record<string, StateTone> = { critical: "bad", high: "bad", medium: "wait", low: "idle", info: "idle" };
 
-function findingId(finding: Finding, index: number): string {
+const followUp: Record<string, { word: string; tone: StateTone }> = {
+  new: { word: "New", tone: "wait" },
+  open: { word: "Still open", tone: "bad" },
+  resolved: { word: "Resolved by a person", tone: "idle" },
+  fixed: { word: "Fixed", tone: "ok" },
+};
+
+function findingId(finding: Pick<Finding, "path" | "line">, index: number): string {
   return `${finding.path ?? ""}:${finding.line ?? ""}:${index}`;
 }
 
 /** Code Review's verified findings; choosing one shows its evidence and fix: the Findings tab. */
 export function ReviewFindings({ detail }: { detail: Detail }) {
   const review = detail.review;
-  const findings = review?.findings ?? [];
-  const [selected, setSelected] = useState(() => (findings.length ? findingId(findings[0] as Finding, 0) : ""));
+  // What became of the earlier review's findings: the fixed ones come last.
+  const findings: (Omit<Finding, "followUp"> & { followUp?: string })[] = [...(review?.findings ?? []),
+    ...(review?.fixedFindings ?? []).map(finding => ({ ...finding, followUp: "fixed" }))];
+  const [selected, setSelected] = useState(() => (findings.length ? findingId(findings[0]!, 0) : ""));
   if (!review) return <EmptyState title="No review yet">Verified findings appear here once the reviewers and the final verification finish.</EmptyState>;
   const phase = phaseWord(runPhase(detail.run, detail));
   const rows = findings.map((finding, index) => ({ ...finding, id: findingId(finding, index), location: `${finding.path || "Summary"}:${finding.line || "—"}` }));
@@ -46,6 +55,10 @@ export function ReviewFindings({ detail }: { detail: Detail }) {
       : <DataTable label="Verified findings" rows={rows} columns={[
         { key: "location", label: "Location" },
         { key: "severity", label: "Severity", render: f => <Pill tone={severityTone[f.severity.toLowerCase()] ?? "idle"}>{humanize(f.severity)}</Pill> },
+        ...(rows.some(row => row.followUp) ? [{ key: "followUp", label: "State", render: (f: typeof rows[number]) => {
+          const state = followUp[f.followUp ?? ""];
+          return state ? <Pill tone={state.tone}>{state.word}</Pill> : "—";
+        } }] : []),
         { key: "confidence", label: "Confidence", render: f => humanize(f.confidence) },
         { key: "claim", label: "Finding" },
         { key: "details", label: "Evidence", render: f => f.id === selected ? "Shown below"
