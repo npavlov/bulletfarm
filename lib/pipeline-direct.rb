@@ -1,7 +1,9 @@
 module PipelineDirect
   # resume: the operator's resume round after a failed Solo step, which gets a
-  # fresh assignment and asks no clarifying questions again.
-  def queue_direct(resume: nil)
+  # fresh assignment and asks no clarifying questions again. handoff: a parked
+  # step holds Solo's until resume has handed the committed work over; the run
+  # then names the workflow in bf.resume_release while that is still to be done.
+  def queue_direct(resume: nil, handoff: false)
     receipt_dir = File.join(@city, '.gc/bulletfarm/receipts', @run)
     FileUtils.mkdir_p(receipt_dir)
     id = "#{@run}-direct"
@@ -25,6 +27,7 @@ module PipelineDirect
     end
     # Clarifying questions are asked once, before the first build.
     vars.merge!(clarify_vars(!@meta['bf.rework_generation'] && !resume))
+    vars['handoff'] = 'yes' if handoff
     edges = record(id).fetch('dependencies', []).select { |d| d['dependency_type'] == 'blocks' }
     raise 'unexpected direct workflow dependencies' if edges.length > 1
     if edges.empty?
@@ -34,7 +37,9 @@ module PipelineDirect
       root = edges.first.fetch('id')
       raise 'unexpected direct workflow attachment' unless record(root).fetch('metadata')['gc.formula_name'] == formula
     end
-    update('phase' => 'implementing', 'build_workflow' => root)
+    attrs = {'phase' => 'implementing', 'build_workflow' => root}
+    attrs['resume_release'] = root if handoff
+    update(attrs)
     state
   end
 end

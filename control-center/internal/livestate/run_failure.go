@@ -245,7 +245,7 @@ var resumeOffers = map[apigen.RunResumeResumeStep]apigen.RunResume{
 	apigen.RunResumeResumeStepPublish:   {SpendsTokens: false, Summary: "Resume runs the publication gate again on the verified run branch. No agent works."},
 	apigen.RunResumeResumeStepIntegrate: {SpendsTokens: true, Summary: "Resume has the Integrator merge the passed units again."},
 	apigen.RunResumeResumeStepUnit:      {SpendsTokens: true, Summary: "Resume continues only the units that stopped and keeps the design and the passed units. A gate checks committed work again before any agent works; the units that wait and the integration follow."},
-	apigen.RunResumeResumeStepSolo:      {SpendsTokens: true, Summary: "Resume has Solo implement the spec again, without asking questions."},
+	apigen.RunResumeResumeStepSolo:      {SpendsTokens: true, Summary: "Resume has Solo's gate check committed work again before any agent works; otherwise, or when the gate refuses it, Solo implements the spec again without asking questions."},
 	apigen.RunResumeResumeStepTest:      {SpendsTokens: true, Summary: "Resume has the Tester check the passing Solo revision again."},
 	apigen.RunResumeResumeStepMerge:     {SpendsTokens: true, Summary: "Resume has the Integrator, or Solo in a direct run, finish merging the target branch. When you already committed the merge or its repair in the run's worktree, the publication gate checks it and no agent works."},
 	apigen.RunResumeResumeStepReplan:    {SpendsTokens: true, Summary: "Resume has the Architect write a new design revision."},
@@ -343,6 +343,18 @@ func publishedNotClosed(next *apigen.RunNextAction, f *apigen.RunFailure) {
 		next.WaitingFor += ": " + f.Error
 	}
 	next.AdvanceBy = "Operator: resume the run to close it; no agent works"
+}
+
+// resumeCutOff is the resume that releases the step an interrupted resume
+// still holds in the run's current workflow (bf.resume_release), or nil.
+func resumeCutOff(meta beadFields) *apigen.RunResume {
+	if root := meta["bf.resume_release"]; root == "" || root != meta["bf.build_workflow"] {
+		return nil
+	}
+	if meta["bf.verified_head"] != "" {
+		return resumeOffer(apigen.RunResumeResumeStepPublish)
+	}
+	return resumeOffer(apigen.RunResumeResumeStepSolo)
 }
 
 // unitResume is what resumeRun does for a full run stopped by a blocked or

@@ -86,6 +86,17 @@ when ['formula', 'cook']
       held = [held.first, {'id' => "#{id}-#{step}", 'dependency_type' => 'blocks'}]
     end
   end
+  if formula.start_with?('bulletfarm-direct') && vars['handoff'] == 'yes'
+    # Solo's control with its first attempt, held until the verb closes the handoff.
+    held = [{'id' => "#{id}-handoff", 'dependency_type' => 'blocks'}]
+    items["#{id}-handoff"] = {'id' => "#{id}-handoff", 'status' => 'open',
+      'metadata' => {'gc.root_bead_id' => id, 'gc.step_id' => "#{formula}.handoff"}}
+    items["#{id}-solo"] = {'id' => "#{id}-solo", 'status' => 'open', 'dependencies' => held.dup,
+      'metadata' => {'gc.root_bead_id' => id, 'gc.step_id' => 'solo', 'gc.kind' => 'ralph', 'gc.max_attempts' => '3'}}
+    items["#{id}-solo-1"] = {'id' => "#{id}-solo-1", 'status' => 'open', 'dependencies' => held.dup,
+      'metadata' => {'gc.root_bead_id' => id, 'gc.step_id' => 'solo', 'gc.attempt' => '1', 'gc.logical_bead_id' => "#{id}-solo",
+        'bf.role' => 'solo', 'bf.run_id' => vars.fetch('run_id')}}
+  end
   if formula == 'bulletfarm-integrate'
     {'hold' => 'bulletfarm-integrate.handoff', 'logical' => 'integrate', 'iteration' => 'integrate'}.each do |key, step|
       m = {'gc.root_bead_id'=>id,'gc.step_id'=>step}

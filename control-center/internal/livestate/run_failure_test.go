@@ -348,6 +348,25 @@ func TestPublishedRunThatWasNotClosedOffersToCloseIt(t *testing.T) {
 	}
 }
 
+// A resume that was cut off before it released the step it holds can be
+// repeated; the release of an earlier workflow says nothing.
+func TestInterruptedResumeOffersToFinishIt(t *testing.T) {
+	feature := apigen.Run{Id: "r", Kind: "feature", Status: "open"}
+	meta := beadFields{"bf.flow": "direct", "bf.phase": "implementing", "bf.build_workflow": "b2", "bf.resume_release": "b2"}
+	next := recordedNextAction(feature, runBead{ID: "r", Meta: meta})
+	if next.State != "waiting" || next.Resume == nil || next.Resume.ResumeStep != apigen.RunResumeResumeStepSolo {
+		t.Fatalf("next action = %+v", next)
+	}
+	meta["bf.verified_head"] = "abc"
+	if next = recordedNextAction(feature, runBead{ID: "r", Meta: meta}); next.Resume == nil || next.Resume.SpendsTokens {
+		t.Fatalf("publication = %+v", next)
+	}
+	meta["bf.build_workflow"] = "b3"
+	if next = recordedNextAction(feature, runBead{ID: "r", Meta: meta}); next.Resume != nil || next.State != "active" {
+		t.Fatalf("later workflow = %+v", next)
+	}
+}
+
 // An abort that could not read what an interrupted publication left says how
 // to finish it.
 func TestAbortThatCouldNotReadThePublication(t *testing.T) {

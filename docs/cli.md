@@ -475,7 +475,8 @@ branch, worktree, starting commit and finished work.
 | Any role gate whose agent work passed, then publication failed (forge setting, full checks, push) | The publication gate on the verified revision (`bf.verified_head`) | none |
 | A unit (full), blocked or failed | Only that unit, from the step that stopped. Finished, committed work goes to its gate first, and an agent works only if the gate refuses; a defect a test showed goes back to the Hand, then the Tester. The passed units stay; the units that need it and the integration follow | yes |
 | `integrate`, work not verified | The Integrator, over the passed units | yes |
-| `solo` or `clarify` (direct) | Solo, without asking questions again | yes |
+| `solo` (direct) | Solo's gate on its finished, committed work; Solo works only if the gate refuses, or when there is no such work. No questions are asked again | yes, unless the gate passes |
+| `clarify` (direct) | Solo, without asking questions again | yes |
 | `test` (direct) | The Tester, on the passing Solo revision | yes |
 | `plan` or `clarify` (full) | A new Architect design revision | yes |
 | `review` | An independent review of the same design | yes |

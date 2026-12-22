@@ -226,6 +226,11 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		}
 		next.Resume = unitResume(root.Meta)
 		next.AdvanceBy = blockedAdvance(&next)
+	case run.Kind == "feature" && run.Status != "closed" && resumeCutOff(root.Meta) != nil:
+		next.State = "waiting"
+		next.WaitingFor = "Resume to release the gate of the work it handed over"
+		next.AdvanceBy = "Resume; if it stopped, resume the run again to finish it"
+		next.Resume = resumeCutOff(root.Meta)
 	case phase == "updating" && run.Status != "closed":
 		// bulletfarm update merged the target branch, or an agent finishes the
 		// merge; only the gate that follows publishes it.
