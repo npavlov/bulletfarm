@@ -46,7 +46,7 @@ max_attempts = 3
 [steps.check.check]
 mode = "exec"
 path = "{{clarify_gate}}"
-timeout = "5m"
+timeout = "15m"
 
 [[steps]]
 id = "answers"
@@ -68,7 +68,7 @@ max_attempts = 3
 [steps.check.check]
 mode = "exec"
 path = "{{plan_gate}}"
-timeout = "5m"
+timeout = "15m"
 
 # The scope's body: gc closes it with the scope's outcome; no agent claims it.
 [[steps]]

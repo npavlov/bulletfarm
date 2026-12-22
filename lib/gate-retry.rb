@@ -36,19 +36,30 @@ module GateRetry
 
   # The gate's state, shared with the commands it runs through their
   # environment. A project's own checks run without it: PROJECT is their env.
-  PROJECT = %w[BF_GATE_STARTED BF_GATE_TIMEOUT BF_GATE_WAIT BF_GATE_NAME].map { |key| [key, nil] }.to_h.freeze
+  PROJECT = %w[BF_GATE_STARTED BF_GATE_TIMEOUT BF_GATE_WAIT BF_GATE_NAME BF_GATE_PID].map { |key| [key, nil] }.to_h.freeze
 
   module_function
 
   def start(city, attempt, run:, step:)
     ENV['BF_GATE_STARTED'] = Time.now.to_f.to_s
     ENV['BF_GATE_TIMEOUT'] = DEFAULT_TIMEOUT.to_s
+    ENV['BF_GATE_PID'] = Process.pid.to_s
     ENV['BF_GATE_WAIT'] = File.join(city, '.gc', 'bulletfarm', 'gate-waits', "#{attempt}.json")
     name(run: run, step: step)
   end
 
   def active?
     !ENV['BF_GATE_STARTED'].to_s.empty?
+  end
+
+  # gc ended the gate at its timeout. It kills only the process it started, so
+  # a verifier that process started works on, while gc goes on with the step.
+  def cut_off?
+    return false unless active? && ENV['BF_GATE_PID']
+    Process.kill(0, ENV['BF_GATE_PID'].to_i)
+    false
+  rescue Errno::ESRCH
+    true
   end
 
   def name(run:, step:, unit: nil)
