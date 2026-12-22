@@ -1,4 +1,6 @@
 require 'json'
+require 'tmpdir'
+require_relative 'gate-halt'
 
 class DesignRevisionRequested < StandardError; end
 
@@ -65,10 +67,11 @@ module PipelinePlan
              'bf.plan_generation' => generation,
              'bf.plan_assignment' => @meta.fetch('bf.plan_assignment', "#{@run}-plan-#{generation}"),
              'bf.design_sha256' => digest}
+    keep_reviewed_design(digest)
     rows = JSON.parse(command(*@bd, 'list', '--all', '--id', id, '--json'))
     if rows.empty?
       command(*@bd, 'create', "Review design #{@run}, revision #{generation}", '--id', id, '--silent',
-              '--metadata', JSON.generate(attrs))
+              '--metadata', JSON.generate(attrs.merge(previous_review(digest))))
     elsif attrs.any? { |k, v| rows.first.fetch('metadata', {})[k] != v }
       raise 'existing design review assignment has different metadata'
     end
@@ -89,6 +92,58 @@ module PipelinePlan
     update('review_assignment' => id, 'review_workflow' => root, 'review_design_sha256' => digest,
            'design_reviewed_sha256' => '', 'design_review_verdict' => '', 'phase' => 'reviewing')
     state
+  end
+
+  # Every revision given to review stays beside the run's receipts, so the next
+  # review can compare its own with it: design.md is replaced, not committed.
+  def reviewed_design(digest)
+    File.join(@city, '.gc/bulletfarm/receipts', @run, 'designs', "#{digest}.md")
+  end
+
+  def keep_reviewed_design(digest)
+    path = reviewed_design(digest)
+    return if File.file?(path)
+    bytes = File.binread(@design)
+    raise 'design changed while review was being queued' unless Digest::SHA256.hexdigest(bytes) == digest
+    FileUtils.mkdir_p(File.dirname(path), mode: 0700)
+    File.binwrite("#{path}.tmp", bytes)
+    File.rename("#{path}.tmp", path)
+  end
+
+  # What the assignment says about the last review that reached a verdict. The
+  # reviewer may start from it only while everything else it judged the design
+  # against is the same: the spec, the answers, the rules and the code. Without
+  # bf.previous_review the review is a complete one.
+  def previous_review(digest)
+    basis = review_basis
+    attrs = {'bf.review_basis' => basis}
+    path = @meta['bf.design_review_receipt'].to_s
+    return attrs unless !basis.empty? && @meta['bf.design_review_basis'].to_s == basis && File.file?(path)
+    receipt = JSON.parse(File.read(path))
+    reviewed = receipt['design_sha256'].to_s
+    before = reviewed_design(reviewed)
+    return attrs unless reviewed.match?(/\A[0-9a-f]{64}\z/) && reviewed != digest && File.file?(before) &&
+      Digest::SHA256.file(before).hexdigest == reviewed
+    attrs.merge('bf.previous_review' => path, 'bf.previous_design' => before)
+  rescue JSON::ParserError
+    attrs
+  end
+
+  # The run worktree without design.md, as a git tree id: a copy of the index
+  # leaves what is staged there alone. Empty when git cannot tell.
+  def review_basis
+    git = ['git', '-C', @tree]
+    Dir.mktmpdir('bf-review-basis') do |dir|
+      index = File.join(dir, 'index')
+      own = File.expand_path(command(*git, 'rev-parse', '--git-path', 'index').strip, @tree)
+      FileUtils.cp(own, index) if File.file?(own)
+      env = {'GIT_INDEX_FILE' => index}
+      command(env, *git, 'add', '-A')
+      command(env, *git, '--literal-pathspecs', 'rm', '-q', '--cached', '--ignore-unmatch', '--', @design.delete_prefix(@tree + '/'))
+      command(env, *git, 'write-tree').strip
+    end
+  rescue RuntimeError, SystemCallError
+    ''
   end
 
   def send_back(note)
@@ -148,8 +203,17 @@ module PipelinePlan
         location = finding['unit_id'] || finding['criterion'] || finding.fetch('area')
         "#{location}: #{finding.fetch('defect')} Required change: #{finding.fetch('required_change')}"
       end).join("\n")
+      # A material revision belongs to a new Architect generation, not another
+      # review attempt against the rejected bytes. Halt the step before the
+      # Architect's work is queued: that can outlast the gate's timeout, and
+      # gc would then start another review (lib/gate-halt.rb).
+      halted = "Design revision requested: #{receipt.fetch('summary')}"
+      control = GateHalt.stop(@bd, receipt.fetch('bead_id'), halted, settle: false)
+      command(*@bd, 'update', control, '--set-metadata', 'gc.failure_class=hard', '--set-metadata', 'gc.outcome=fail',
+              '--set-metadata', "gc.failure_reason=#{halted}") if control
       update('design_review_reason' => reason, 'design_review_verdict' => 'revise',
              'design_review_summary' => receipt.fetch('summary'), 'design_review_receipt' => receipt_path,
+             'design_review_basis' => assigned['bf.review_basis'],
              'replan_note' => reason, 'plan_generation' => generation.to_i + 1, 'phase' => 'replanning')
       queue_architect
       raise DesignRevisionRequested, reason
@@ -157,7 +221,8 @@ module PipelinePlan
 
     digest = snapshot.fetch('sha256')
     update('design_reviewed_sha256' => digest, 'design_review_verdict' => 'pass',
-           'design_review_summary' => receipt.fetch('summary'), 'design_review_receipt' => receipt_path)
+           'design_review_summary' => receipt.fetch('summary'), 'design_review_receipt' => receipt_path,
+           'design_review_basis' => assigned['bf.review_basis'])
     if field('mode') == 'manual'
       if field('phase') == 'reviewing'
         inspect_design

@@ -28,15 +28,10 @@ bf_receipt_check design-reviewer "$receipt" "$run" "$GC_BEAD_ID" "$attempt" || {
 ruby --disable-gems "$dir/design-flow.rb" verify-review "$city" "$name" "$rig" "$base" "$run" "$assignment" "$receipt"
 rc="$?"
 if [ "$rc" = 4 ]; then
-  # A material revision belongs to a new Architect generation, not another
-  # review attempt against the rejected bytes. Halt this native review loop
-  # (lib/gate-halt.rb): gc starts no further review attempt.
-  logical="$(jq -er 'if type=="array" then .[0] else . end | .metadata["gc.logical_bead_id"] | strings' <<< "$row")" || exit 75
-  reason="Design revision requested: $(jq -er '.summary' "$receipt")" || exit 75
-  ruby --disable-gems "$dir/gate-halt.rb" "$city" "$name" "$GC_BEAD_ID" "$reason" || exit 75
-  bf_gate_store "$city" "$name" update "$logical" \
-    --set-metadata gc.failure_class=hard --set-metadata gc.outcome=fail \
-    --set-metadata "gc.failure_reason=$reason" >/dev/null || exit 75
+  # The review step is halted and the Architect has the next revision. When gc
+  # cut this gate off meanwhile, end the attempt it may have started.
+  ruby --disable-gems "$dir/gate-halt.rb" settle "$city" "$name" "$GC_BEAD_ID" \
+    "Design revision requested: $(jq -r '.summary' "$receipt")" || exit 75
   exit 1
 fi
 exit "$rc"

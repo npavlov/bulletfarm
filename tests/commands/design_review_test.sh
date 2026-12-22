@@ -19,6 +19,8 @@ submit() { ruby --disable-gems "$T_ROOT/lib/design-flow.rb" submit "$city" demo 
 t_status 'queue the first independent review' 0 submit 1
 assignment="$(jq -r '."demo-run".metadata["bf.review_assignment"]' "$BF_FIXTURE_DB")"
 digest="$(shasum -a 256 "$spec/design.md" | cut -d' ' -f1)"
+assigned() { jq -r --arg id "$assignment" --arg key "$1" '.[$id].metadata[$key] // "-"' "$BF_FIXTURE_DB"; }
+t_eq 'the first review has no earlier one to start from' - "$(assigned bf.previous_review)"
 receipt_dir="$city/.gc/bulletfarm/receipts/$run"
 mkdir -p "$receipt_dir"
 receipt="$receipt_dir/review-iteration.json"
@@ -38,7 +40,18 @@ checker="$T_SCRATCH/receipt-checker"
 printf '#!/bin/bash\n[ "$1" = check-receipt ] && [ -f "$2" ] && [ -f "$3" ]\n' > "$checker"
 chmod +x "$checker"
 export BULLETFARM_CC_BIN="$checker" GC_BEAD_ID=review-iteration
+# gc kills a gate at its timeout and starts the next attempt, so the step must
+# be halted before the slow part: cooking the Architect's workflow.
+engine="$GC_BIN"; export GC_BIN="$T_SCRATCH/gc-at-cook" BF_FIXTURE_ENGINE="$engine"
+cat > "$GC_BIN" <<'FAKE'
+#!/bin/bash
+[ "$5 $6" != 'formula cook' ] || jq -r '."review-logical".metadata["gc.max_attempts"]' "$BF_FIXTURE_DB" > "$BF_FIXTURE_DB.bound-at-cook"
+exec "$BF_FIXTURE_ENGINE" "$@"
+FAKE
+chmod +x "$GC_BIN"
 t_status 'material findings return the exact design to the Architect' 1 /bin/bash "$T_ROOT/lib/review-gate.sh" verify "$city" demo "$rig" "$base" "$run" "$assignment"
+GC_BIN="$engine"
+t_eq 'the review step is halted before the Architect is queued' 1 "$(cat "$BF_FIXTURE_DB.bound-at-cook")"
 t_contains 'return reason is visible in gate output' 'validation entry point' "$T_OUT"
 t_eq 'Architect revision is queued' planning "$(jq -r '."demo-run".metadata["bf.phase"]' "$BF_FIXTURE_DB")"
 t_eq 'planning generation advances' 2 "$(jq -r '."demo-run".metadata["bf.plan_generation"]' "$BF_FIXTURE_DB")"
@@ -55,10 +68,24 @@ t_status 'the gate wrapper keeps the exit of a halted revision' 1 ruby --disable
   /bin/bash -c 'echo "design: revision requested" >&2; exit 1'
 t_eq 'no implementation units were created' null "$(jq -r '.["demo-units"]' "$BF_FIXTURE_DB")"
 unset GC_BEAD_ID
+cp -f "$spec/design.md" "$T_SCRATCH/revision-1.md"
 sed -i.bak 's/Validate at the trust boundary./Validate in the command entry point before opening a download./' "$spec/design.md" && rm -f "$spec/design.md.bak"
 t_status 'queue review of the Architect revision' 0 submit 2
 assignment="$(jq -r '."demo-run".metadata["bf.review_assignment"]' "$BF_FIXTURE_DB")"
 digest="$(shasum -a 256 "$spec/design.md" | cut -d' ' -f1)"
+t_eq 'the repeated review starts from the previous verdict' "$receipt" "$(assigned bf.previous_review)"
+t_status 'and from the exact design it judged' 0 cmp "$T_SCRATCH/revision-1.md" "$(assigned bf.previous_design)"
+# What the design is judged against changed: the review is complete again.
+cp -f "$spec/design.md" "$T_SCRATCH/revision-2.md"
+echo 'Downloads also resume.' > "$spec/spec.md"
+sed -i.bak 's/^# Protect downloads/# Protect and resume downloads/' "$spec/design.md" && rm -f "$spec/design.md.bak"
+t_status 'queue a review after the spec changed' 0 submit 2
+assignment="$(jq -r '."demo-run".metadata["bf.review_assignment"]' "$BF_FIXTURE_DB")"
+t_eq 'a changed spec gets a complete review' - "$(assigned bf.previous_review)"
+git -C "$tree" checkout -q -- specs/protect/spec.md && cp -f "$T_SCRATCH/revision-2.md" "$spec/design.md"
+t_status 'queue the earlier revision again' 0 submit 2
+assignment="$(jq -r '."demo-run".metadata["bf.review_assignment"]' "$BF_FIXTURE_DB")"
+t_eq 'the worktree has nothing staged by the comparison' '' "$(git -C "$tree" diff --cached --name-only)"
 write_review "$digest" pass 2
 t_status 'passing re-review releases only manual approval' 0 verify "$assignment"
 t_eq 'manual run waits for a person' awaiting_approval "$(jq -r .phase <<< "$T_OUT")"
