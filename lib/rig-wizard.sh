@@ -252,6 +252,7 @@ if [ "$setup_mode" = add ]; then
     }
   fi
   bf_register_rig "$city" "$name" "$rig" "$branch"
+  bf_gate_path_record "$city" || exit 1
   mv -f "$tmp" "$settings"
   env -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE "$PACK_DIR/bin/bulletfarm" --city "$city" --rig "$name" preflight --setup
   bf_setup_profile "$city" "$name" "$rig"

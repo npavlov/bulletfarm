@@ -1,6 +1,44 @@
 # Validate a proposed profile against the scout's evidence without executing
 # any project command. The validated profile is JSON on stdin.
+#
+#   ruby profile-tools.rb missing PROFILES_DIR RIG PROFILE_JSON
+#
+# names what the gates' checks of a confirmed profile need and this
+# environment does not have, one "needed|noted, command, program" per line,
+# separated by tabs. The programs are the ones a command starts by name and
+# the ones the scout found behind it, for example those of a build target. For
+# a command edited since, the scout's are only noted.
+require 'open3'
 require_relative 'profile-commands'
+
+# The scout's proposal under PROFILES_DIR: its commands and their programs.
+def scouted(area)
+  job = File.join(area, JSON.parse(File.read(File.join(area, 'scout.json'))).fetch('run_id'))
+  json, status = Open3.capture2('/bin/bash', File.join(__dir__, 'profile.sh'), 'json', File.join(job, 'profile.toml'), err: File::NULL)
+  return {} unless status.success?
+  commands = profile_commands(JSON.parse(json))
+  JSON.parse(File.read(File.join(job, 'receipt.json'))).fetch('evidence').to_h do |name, entry|
+    [name, {command: commands[name], programs: entry.fetch('programs').grep(String)}]
+  end
+rescue SystemCallError, JSON::ParserError, KeyError, TypeError, NoMethodError
+  {}
+end
+
+if ARGV.first == 'missing'
+  _, area, rig, json = ARGV
+  evidence = scouted(area)
+  profile_commands(JSON.parse(json)).each do |name, command|
+    next unless name == 'install' || PROFILE_CHECKS.include?(name) ||
+      (name.start_with?('surface_commands.') && PROFILE_CHECKS.include?(name.split('.').last))
+    scout = evidence.fetch(name, {programs: []})
+    needed = ProjectCommand.named(command)
+    noted = scout[:programs] - needed
+    needed += noted if scout[:command] == command
+    ProjectCommand.absent(needed.uniq, rig).each { |program| puts "needed\t#{name}\t#{program}" }
+    ProjectCommand.absent(noted - needed, rig).each { |program| puts "noted\t#{name}\t#{program}" }
+  end
+  exit 0
+end
 
 begin
   draft, worktree, receipt_path = ARGV

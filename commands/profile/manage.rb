@@ -311,7 +311,9 @@ begin
     atomic_write(snapshot, bytes)
     log = profile.path('verify.log')
     File.binwrite(log, '')
-    command = [*profile.checker, 'verify', snapshot, rig, report_path]
+    # The operator's own PATH, or the panel's service's, is where gates find tools.
+    checked('/bin/bash', '-c', '. "$1"; bf_gate_path_record "$2"', 'gate-path', File.join(pack, 'lib', 'gate-env.sh'), city)
+    command = [*profile.checker, 'verify', snapshot, rig, report_path, city]
     started = Time.now.utc.iso8601
     record = ->(pid) { atomic_write(profile.path('verify-run.json'), JSON.generate(pid: pid, profile_sha256: hash, started_at: started)) }
     if opts[:background]

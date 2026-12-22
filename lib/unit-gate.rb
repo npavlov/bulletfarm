@@ -1,5 +1,6 @@
 require 'open3'
-require_relative 'gate-retry'
+require_relative 'gate-halt'
+require_relative 'project-command'
 require_relative 'profile-commands'
 
 def capture(*argv)
@@ -29,17 +30,17 @@ begin
   profile_checks(JSON.parse(profile), (paths + changed).uniq).each do |entry|
     puts "Checking #{entry[:name]}: #{entry[:command]}"
     STDOUT.flush
-    system(GateRetry::PROJECT, '/bin/bash', '-c', entry[:command], chdir: tree)
-    status = $?
-    if [126, 127].include?(status.exitstatus)
-      warn "#{entry[:name]} could not execute (exit #{status.exitstatus})"
-      exit 75
+    result = ProjectCommand.run(entry[:command], tree, env: GateRetry::PROJECT)
+    if result.missing
+      reason = ProjectCommand.missing_reason(entry[:name], entry[:command], result.missing)
+      GateHalt.stop([ENV.fetch('GC_BIN', 'gc'), '--city', city, '--rig', rig_name, 'bd'], ENV.fetch('GC_BEAD_ID'), reason)
+      abort "#{reason}. No agent works on this step again until a person continues the run"
     end
-    abort "#{entry[:name]} failed (exit #{status.exitstatus || 128 + status.termsig})" unless status.success?
+    abort "#{entry[:name]} failed (exit #{result.code})" unless result.code.zero?
   end
   abort 'unit changed during verification' unless tip == capture(*git, 'rev-parse', 'HEAD').strip &&
     capture(*git, 'status', '--porcelain', '-z', '--untracked-files=all').empty?
-rescue IOError, SystemCallError, ArgumentError, KeyError, JSON::ParserError => e
+rescue IOError, SystemCallError, ArgumentError, KeyError, JSON::ParserError, RuntimeError => e
   warn "Unit gate unavailable: #{e.message}"
   exit 75
 end

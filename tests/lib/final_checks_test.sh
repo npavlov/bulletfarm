@@ -11,6 +11,9 @@
 . "$(dirname "$0")/../helpers.sh"
 . "$T_ROOT/lib/profile.sh"
 t_scratch
+# Verification runs the commands as this city's gates do.
+export BULLETFARM_CITY_DIR="$T_SCRATCH/verify-city"
+mkdir -p "$BULLETFARM_CITY_DIR" && : > "$BULLETFARM_CITY_DIR/city.toml"
 S="$T_SCRATCH"
 
 # --- the profile reader ------------------------------------------------------
@@ -97,14 +100,14 @@ t_eq "an available one runs" passed "$(jq -r '.commands[] | select(.name == "fin
 t_eq "in profile order" 'test,final_checks.integration,final_checks.contract' "$(jq -r '[.commands[].name] | join(",")' "$report")"
 touch "$S/runtime-ready"
 t_status "once available, a failing final check fails verification" 1 /bin/bash "$T_ROOT/lib/profile.sh" verify "$f" "$rig" "$report"
-t_contains "names it" 'final_checks.integration failed (exit 127)' "$(jq -r .failure "$report")"
+t_contains "names it" 'final_checks.integration failed (exit 127): gates do not find absent-runtime-client on their PATH' "$(jq -r .failure "$report")"
 rm -f "$S/runtime-ready"
 
 # --- the final gate ----------------------------------------------------------
 rig="$S/gate-rig"; city="$S/city"; base="$S/trees"; remote="$S/remote.git"; run=demo-run
 export GIT_CONFIG_GLOBAL="$S/global.gitconfig" GIT_CONFIG_NOSYSTEM=1
 unset BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST BULLETFARM_RIG BULLETFARM_RIG_DIR \
-  BULLETFARM_WORKTREE_BASE GC_RIG GC_RIG_ROOT
+  BULLETFARM_WORKTREE_BASE BULLETFARM_CITY_DIR GC_RIG GC_RIG_ROOT
 export GC_BIN="$T_ROOT/tests/fixtures/pipeline/gc" BF_FIXTURE_DB="$S/beads.json" GC_BEAD_ID=demo-solo
 export BF_FORGE_RETRIES=0 BF_FORGE_SLEEP=true
 mkdir -p "$S/bin" "$S/forge" "$S/responses"
@@ -131,7 +134,7 @@ source = ["src/**"]
 [commands]
 test = "echo ran >> '$S/checks'"
 [final_checks.integration]
-command = "echo ran >> '$S/integration' && test ! -e '$S/integration-fails'"
+command = "echo ran >> '$S/integration' && test ! -e '$S/integration-fails' && { test ! -e '$S/tool-missing' || absent-contract-tool; }"
 requires = ['test -e "$S/runtime-ready"']
 verifies = "Database migrations and constraints"
 [final_checks.contract]
@@ -209,6 +212,18 @@ t_eq "the advisory one was skipped" no "$(ran contract)"
 t_eq "nothing was pushed" no "$(pushed)"
 t_eq "the run records each result" 'test:passed,final_checks.integration:failed:1,final_checks.contract:skipped' \
   "$(recorded '[.commands[] | "\(.name):\(.result)\(if .exit_code and .exit_code != 0 then ":\(.exit_code)" else "" end)"] | join(",")')"
+
+# A check whose program gates do not find is a setting too: the step halts for
+# a person, and the verified revision waits for a publication-only resume.
+rm -f "$S/integration-fails"; touch "$S/tool-missing"
+reset_run
+t_status "a missing program stops the step" 1 gate
+t_contains "names the check and the program" 'final gate: final_checks.integration needs absent-contract-tool, which gates do not find on their PATH' "$T_OUT"
+t_contains "names the fix and the resume" "Continue the run with bulletfarm resume $run once gates find it" "$T_OUT"
+t_eq "attempt halted as a hard failure" hard/fail/true "$(meta demo-solo gc.failure_class)/$(meta demo-solo gc.outcome)/$(meta demo-solo bf.gate_halted)"
+t_eq "the verified revision is recorded for resume" "$head" "$(meta demo-run bf.verified_head)"
+t_eq "nothing was pushed" no "$(pushed)"
+rm -f "$S/tool-missing"
 
 # Passing: published, the advisory check recorded as skipped and left to
 # Manual QA in the draft description.

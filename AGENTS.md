@@ -379,9 +379,12 @@ scratch city before building on it):
 - A plain step stores its full reference in `gc.step_id`.
 - `bd list` hides type `gate` unless `--type gate` is given.
 - An exec check's path must be under the city.
-- An exec check runs with `HOME` set to the city and only `PATH`, `TMPDIR`,
-  `GC_*` and `BEADS_*` passed. What a gate needs from its installer's
-  environment (e.g. `BULLETFARM_CC_BIN`) goes into the installed gate script.
+- An exec check runs with `HOME` set to the city, only `TMPDIR`, `GC_*` and
+  `BEADS_*` passed, and a `PATH` gc builds from the folders of its own tools:
+  neither the operator's nor the supervisor's. What a gate needs from its
+  installer's environment (e.g. `BULLETFARM_CC_BIN`) goes into the installed
+  gate script, which reads the operator's `PATH` from the city's one record
+  (`lib/gate-env.sh`). Verification and preflight run in that environment too.
 - bd refuses to close an issue that has an open blocker.
 - A city names its pack by path in `pack.toml`. When that path is gone gc
   loads nothing of the city: no `gc bulletfarm` verb, no `gc bd`. What must

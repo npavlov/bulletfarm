@@ -1,5 +1,8 @@
 . "$(dirname "$0")/../helpers.sh"
 t_scratch
+# Verification runs the commands as this city's gates do.
+export BULLETFARM_CITY_DIR="$T_SCRATCH/verify-city"
+mkdir -p "$BULLETFARM_CITY_DIR" && : > "$BULLETFARM_CITY_DIR/city.toml"
 p="$T_SCRATCH/profile.toml"
 cat > "$p" <<'PROFILE'
 schema = 1

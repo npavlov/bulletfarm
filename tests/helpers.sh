@@ -104,6 +104,24 @@ t_stop_servers() {
   return 1
 }
 
+# t_gc_gate CITY CMD... — run CMD as gc 1.5.3 runs a gate's exec check
+# (conditionPATH and ConditionEnv.Environ in its internal/convergence/
+# condition.go): PATH is the folders of bd, gc, dolt and jq, then the system's
+# three, whatever the caller's PATH holds; HOME is the city.
+t_gc_gate() {
+  local city="$1" name dir path="" pass=()
+  shift
+  for name in bd gc dolt jq; do
+    dir="$(type -P "$name")" || continue
+    dir="${dir%/*}"
+    case ":$path" in *":$dir:"*) ;; *) path="$path$dir:" ;; esac
+  done
+  for name in $(compgen -e); do
+    case "$name" in GC_*|BEADS_*) pass+=("$name=${!name}") ;; esac
+  done
+  env -i PATH="$path/usr/local/bin:/usr/bin:/bin" HOME="$city" TMPDIR="${TMPDIR:-/tmp}" ${pass[@]+"${pass[@]}"} "$@" </dev/null
+}
+
 t_done() {
   if [ "$T_FAILS" -eq 0 ]; then
     printf '  %d assertions passed\n' "$T_COUNT"

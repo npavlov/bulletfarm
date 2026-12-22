@@ -81,15 +81,17 @@ bash lib/profile.sh tools DRAFT WORKTREE RECEIPT
 
 This check reads the draft, checks shell syntax, verifies that evidence comes
 from files tracked in the worktree, requires the `left_out` list and looks up
-the declared executables.
+the declared executables where the city's gates look for them.
 A missing program or missing source returns 1. The check leaves the rig
 and its approved profile untouched.
 
 ## Verify the proposed commands
 
-`bash lib/profile.sh verify DRAFT WORKTREE REPORT` snapshots the draft,
+`bash lib/profile.sh verify DRAFT WORKTREE REPORT [CITY]` snapshots the draft,
 checks out the current commit of the supplied worktree in a fresh detached
-worktree and runs the declared commands there. Install runs first, then build
+worktree and runs the declared commands there, in
+[the environment of a gate](#the-environment-of-a-gate) of the city (without
+CITY, the one around the session). Install runs first, then build
 and checks, followed by start and stop. Command output goes to stderr. The report is
 published as JSON and gives the draft's SHA-256, the tested commit and each
 command's text, observed outcome, duration in milliseconds and exit code.
@@ -106,6 +108,52 @@ remaining commands too. Before each command it writes
 `profile verification: running NAME: COMMAND` to stderr, and at the end
 `profile verification: passed` or the failure reason. The scout saves the report beside its draft as
 `<draft>.verify.json` for a person to inspect.
+
+A command that fails runs once more in the environment the verification was
+started from. When it passes there, the failure reason says that only the
+gates' environment is the cause. The profile still does not pass: make what the
+command needs available to gates, or name it in the command.
+
+A verification that is killed cannot remove its worktree. The next one of the
+same rig removes it, with its directory under `/tmp`.
+
+### The environment of a gate
+
+gc runs a gate with `HOME` set to the city, a `PATH` of its own and only
+`TMPDIR`, `GC_*` and `BEADS_*` from its environment. That `PATH` is not the
+operator's and not the supervisor's: gc 1.5.3 puts together the folders of `bd`,
+`gc`, `dolt` and `jq` and adds `/usr/local/bin:/usr/bin:/bin`. A tool in
+`~/go/bin`, `~/.cargo/bin` or a version manager's folder is not on it.
+
+The city therefore keeps the operator's `PATH` in
+`<city>/.gc/bulletfarm/gate-path`, and one file decides for all
+(`lib/gate-env.sh`): every installed gate reads it when it starts and puts it
+before gc's own, and verification, the scout's tool check and preflight use the
+same `PATH`. These commands write it, each putting the folders of the shell it
+runs in first and keeping the ones recorded before; folders that are gone are
+dropped:
+
+- `bulletfarm init` and `bulletfarm rig add`;
+- `bulletfarm upgrade-city`;
+- `bulletfarm profile verify`. From the panel or MCP the shell is the control
+  center's service, with the `PATH` its unit [recorded](service.md#path).
+
+In a city made by an earlier version the first gate installed after the upgrade
+writes it. So after installing a tool in a new folder, run
+`bulletfarm profile verify` from a shell that finds it; gates installed before
+find it too.
+
+`HOME` stays the city. A tool that keeps its state in the operator's home (a
+version manager's selected version, a language's user library) does not find it
+in a gate, and verification says so. Name the location in the command, with the
+variable the tool has for it.
+
+Preflight's `gate-programs` check fails, and dispatch refuses, when gates do not
+find a program an install, build, lint, typecheck or test command starts, or one
+the scout listed for that command. When a gate meets one anyway, the command
+exits 127, or a build tool or script reports it at the end of its output. The
+gate then names the program and stops the step for a person: no further attempt
+starts, because an agent cannot install it.
 
 The gates require a clean worktree after the project's commands, so
 verification does too. After each command the checker reads
@@ -257,7 +305,8 @@ The gate closes the unit bead after a pass.
 |---|---|---|
 | `pass` | Checks ran and passed. | The unit can proceed. |
 | `fail` | A project check failed or the Hand left uncommitted changes. | The same Hand pool gets the failing output, up to three attempts. |
-| `error` (exit 75) | The gate could not read its inputs or execute a required command, or an outage outlasted the gate's waiting. | Like `fail`: the attempt is used. |
+| halted | A command needs a [program gates do not find](#the-environment-of-a-gate). | The step stops for a person; no attempt follows. |
+| `error` (exit 75) | The gate could not read its inputs, or an outage outlasted the gate's waiting. | Like `fail`: the attempt is used. |
 | no result | The gate exceeded the formula's 30-minute deadline and gc stopped it. | Like `fail`: the attempt is used. |
 
 Gas City 1.5.1 counts every run of the check that does not pass as a used
@@ -317,8 +366,8 @@ The names are the table names; reports and evidence call a check
 `final_checks.NAME`. Commands and prerequisites come from the profile only;
 Bullet Farm knows nothing about the runtime behind them.
 
-The final gate runs with HOME set to the city and only PATH, TMPDIR, GC_*
-and BEADS_* from its environment, so a prerequisite must hold there.
+The final gate runs in [the environment of a gate](#the-environment-of-a-gate),
+so a prerequisite must hold there.
 `bulletfarm preflight` runs every final check's prerequisites the same way,
 from the rig checkout, and prints a `final_checks.NAME` line for each: a
 required check that cannot run fails preflight, an advisory one passes and

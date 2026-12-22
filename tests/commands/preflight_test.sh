@@ -98,6 +98,8 @@ for url in git@github.com:example/widget.git https://forge.example.org/team/widg
   git -C "$S/rig" config --add url."$S/remote.git".pushInsteadOf "$url"
 done
 "$BASH" "$T_ROOT/city/create.sh" --render-only --city "$S/city" --rig-name widget --rig-path "$S/rig" >/dev/null
+# Gates look where the stubs are, not where this machine keeps the real CLIs.
+printf '%s\n' "$S/bin:/usr/bin:/bin" > "$S/city/.gc/bulletfarm/gate-path"
 mkdir -p "$S/city/.beads" "$S/rig/.beads"
 printf 'issue-prefix: hq\ndolt.auto-commit: on\n' > "$S/city/.beads/config.yaml"
 printf 'issue-prefix: widget\ndolt.auto-commit: on\n' > "$S/rig/.beads/config.yaml"
@@ -138,7 +140,7 @@ preflight_args() {
 
 # Everything in order.
 t_status "ready" 0 run_preflight
-for check in gc-version bd-version city-pack tiers agent-tiers harness harness-auth rig effort store-city store-rig profile profile-branch worktree-base forge-repo forge forge-push; do
+for check in gc-version bd-version city-pack tiers agent-tiers harness harness-auth rig effort store-city store-rig profile profile-branch gate-programs worktree-base forge-repo forge forge-push; do
   t_contains "check $check passes" "ok    $check" "$T_OUT"
 done
 t_contains "says ready" "preflight: ready" "$T_OUT"
@@ -382,6 +384,33 @@ t_status "prerequisites hold" 0 run_preflight
 t_contains "the final gate will run it" "ok    final_checks.integration its prerequisites hold as gates run them; the final gate runs ./scripts/integration" "$T_OUT"
 t_status "setup leaves final checks out" 0 preflight_args -- --setup
 t_not_contains "no final check rows during setup" "final_checks" "$T_OUT"
+cp -f "$S/profile.bak" "$S/rig/.bulletfarm/profile.toml"
+confirm_profile || exit 1
+
+# Every program a check needs must be where gates look: the ones its command
+# starts, and the ones the scout found behind it.
+mkdir -p "$S/tools" "$S/city/.gc/bulletfarm/profiles/widget/profile-1"
+printf 'schema=1\nlanguages=[]\n[surfaces]\nsource=["**"]\n[commands]\nbuild="true"\nlint="true --all"\ntest="echo start && widget-gen --check"\n' > "$S/rig/.bulletfarm/profile.toml"
+confirm_profile || exit 1
+t_status "a program no one has" 1 run_preflight
+t_contains "is named with its command" "FAIL  gate-programs    gates do not find widget-gen (test) on their PATH; install it, then run bulletfarm profile verify from a shell that finds it" "$T_OUT"
+printf '#!/bin/sh\n' > "$S/tools/widget-gen"; chmod +x "$S/tools/widget-gen"
+t_status "one only this shell finds" 1 run_preflight PATH="$S/bin:$S/tools:/usr/bin:/bin"
+t_contains "is named with its place" "this shell finds $S/tools/widget-gen: run bulletfarm profile verify here" "$T_OUT"
+json_fixes "a program gates do not find"
+printf '%s\n' "$S/bin:$S/tools:/usr/bin:/bin" > "$S/city/.gc/bulletfarm/gate-path"
+t_status "one gates find" 0 run_preflight
+t_contains "passes" "ok    gate-programs    gates find the programs the project's checks start" "$T_OUT"
+area="$S/city/.gc/bulletfarm/profiles/widget"
+echo '{"bead_id":"wd-1","run_id":"profile-1","hidden":true}' > "$area/scout.json"
+cp -f "$S/rig/.bulletfarm/profile.toml" "$area/profile-1/profile.toml"
+echo '{"evidence":{"build":{"programs":["true"]},"lint":{"programs":["gadget-gen"]},"test":{"programs":["widget-gen"]}}}' > "$area/profile-1/receipt.json"
+t_status "a program the scout found behind a command" 1 run_preflight
+t_contains "is needed too" "gates do not find gadget-gen (lint) on their PATH" "$T_OUT"
+sed 's/true --all/true --some/' "$area/profile-1/profile.toml" > "$S/scouted" && cp -f "$S/scouted" "$area/profile-1/profile.toml"
+t_status "for a command edited since it is only a note" 0 run_preflight
+t_contains "which names it" "they do not find gadget-gen (lint), which the scout listed for an earlier version of that command" "$T_OUT"
+rm -rf "$area/scout.json" "$area/profile-1"
 cp -f "$S/profile.bak" "$S/rig/.bulletfarm/profile.toml"
 confirm_profile || exit 1
 

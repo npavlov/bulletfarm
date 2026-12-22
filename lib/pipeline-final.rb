@@ -2,6 +2,7 @@ require 'tempfile'
 require 'time'
 require_relative 'design-flow'
 require_relative 'gate-halt'
+require_relative 'project-command'
 require_relative 'verification'
 
 class GateRejected < StandardError; end
@@ -9,6 +10,9 @@ class GateRejected < StandardError; end
 # A required final check whose prerequisites do not hold on this host: a
 # setting a person fixes, never a reason to run the agent again.
 class FinalCheckSetting < StandardError; end
+
+# A program the profile's commands need is not there for gates.
+class MissingProgram < StandardError; end
 
 # Origin refused the push's credentials: a person must give the gate
 # credentials it can read. The messages are those lib/rig-credentials.sh matches for
@@ -194,6 +198,11 @@ class RunGate < DesignFlow
                                            criteria: criteria, manual_qa: manual))
   end
 
+  def missing_program(checks)
+    check = checks.find { |c| c['missing'] }
+    raise MissingProgram, ProjectCommand.missing_reason(check['name'], check['command'], check['missing']) if check
+  end
+
   def full_checks(head, final: false)
     reject('run branch must be clean') unless command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
     final_prerequisites(head) if final
@@ -202,7 +211,7 @@ class RunGate < DesignFlow
     unless status.success?
       raise 'profile checks could not run' if [2, 75, 126, 127].include?(status.exitstatus)
       checks = JSON.parse(output)
-      raise 'profile executable unavailable' if checks.any? { |c| [126, 127].include?(c['exit_code']) }
+      missing_program(checks)
       record_verification(head, checks, []) if final
       reject('project profile checks failed')
     end
@@ -211,7 +220,7 @@ class RunGate < DesignFlow
       record_verification(head, JSON.parse(output), finals)
       raise FinalCheckSetting, missing_setting(finals.select { |c| c['result'] == 'skipped' && !c['advisory'] && c['reason'].to_s.start_with?('prerequisite') }) if code == 3
       failed = finals.select { |c| c['result'] == 'failed' && !c['advisory'] }
-      raise 'final check executable unavailable' if failed.any? { |c| [126, 127].include?(c['exit_code']) }
+      missing_program(failed)
       reject("final checks failed: #{failed.map { |c| c['name'] }.join(', ')}") unless failed.empty?
     end
     reject('run changed during verification') unless command('git', '-C', @tree, 'rev-parse', 'HEAD').strip == head &&
@@ -482,8 +491,9 @@ class RunGate < DesignFlow
   rescue GateRejected => e
     warn "final gate: #{e.message}"
     1
-  rescue ForgeConfigError, PushAuthError, ForgeAuthError, FinalCheckSetting => e
+  rescue ForgeConfigError, PushAuthError, ForgeAuthError, FinalCheckSetting, MissingProgram => e
     reason = case e
+             when MissingProgram then e.message
              when FinalCheckSetting then "final check setting: #{e.message}"
              when PushAuthError then "git push authentication: origin refused the rig's git credentials (#{e.message})"
              when ForgeAuthError then "forge authentication: #{e.message}"
@@ -497,8 +507,9 @@ class RunGate < DesignFlow
     end
     warn "final gate: #{reason}"
     warn 'final gate: no draft was opened and this step will not be retried. ' +
-      (e.is_a?(FinalCheckSetting) ? 'Gates run with HOME set to the city and only PATH, TMPDIR, GC_* and BEADS_* from ' \
-        "their environment; bulletfarm preflight checks each final check's prerequisites the way this gate runs " \
+      (e.is_a?(MissingProgram) ? "Continue the run with bulletfarm resume #{run} once gates find it." :
+      e.is_a?(FinalCheckSetting) ? 'Gates run with HOME set to the city, the PATH recorded in .gc/bulletfarm/gate-path and only TMPDIR, GC_* and BEADS_* ' \
+        "from their environment; bulletfarm preflight checks each final check's prerequisites the way this gate runs " \
         "them. Make them available, then continue the run with bulletfarm resume #{run}: it publishes the verified " \
         'revision and no agent works again.' :
       e.is_a?(ForgeConfigError) ? "Fix the setting, then continue the run with bulletfarm resume #{run}." :

@@ -1,5 +1,6 @@
 require 'json'
 require_relative 'path-glob'
+require_relative 'project-command'
 
 PROFILE_CHECKS = %w[build lint typecheck test].freeze
 
@@ -66,10 +67,10 @@ if $PROGRAM_NAME == __FILE__
     checks = profile_checks(JSON.parse(STDIN.read), paths)
     if mode == 'run-checks'
       checks.each do |entry|
-        system('/bin/bash', '-c', entry[:command], chdir: tree, out: STDERR)
-        status = $?
-        entry[:exit_code] = status.exitstatus || 128 + status.termsig
-        unless status.success?
+        result = ProjectCommand.run(entry[:command], tree, out: STDERR)
+        entry[:exit_code] = result.code
+        entry[:missing] = result.missing if result.missing
+        unless result.code.zero?
           warn "profile: #{entry[:name]} failed (exit #{entry[:exit_code]})"
           puts JSON.generate(checks.select { |c| c.key?(:exit_code) })
           exit 1

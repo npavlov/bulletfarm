@@ -2,8 +2,9 @@
 # Forge credentials as gates see them: can the publication gate push the run
 # branch and call the forge?
 #
-# Gas City runs a gate's exec check with HOME set to the city directory and
-# only PATH, TMPDIR and the GC_* and BEADS_* variables passed on. Git there
+# Gas City runs a gate's exec check with HOME set to the city directory, a PATH
+# of its own (lib/gate-env.sh) and only TMPDIR and the GC_* and BEADS_*
+# variables passed on. Git there
 # reads no global configuration, so a global credential helper (the system
 # keychain, `gh auth setup-git`) does not apply, and gh and glab find their
 # login only through the directory lib/forge-env.sh exports. What works: the
@@ -27,7 +28,6 @@
 #                                    make it the rig's only helper for HOST
 #   bf_rig_credentials_advice RIG FORGE ENV_FILE
 #                                    how to give gates working credentials
-#   bf_gate_sandbox CITY CMD...      run CMD in the environment gc gives a gate
 #   bf_rig_push_probe RIG FORGE CONFIG_DIR ENV_FILE
 #                                    a dry-run push of the rig's HEAD to origin
 #   bf_forge_auth_probe CLI HOST FORGE CONFIG_DIR ENV_FILE
@@ -36,10 +36,12 @@
 # Run as a command, `rig-credentials.sh push-probe RIG FORGE CONFIG_DIR
 # ENV_FILE` and `rig-credentials.sh auth-status CLI HOST FORGE CONFIG_DIR
 # ENV_FILE` print the probe's output and exit with its status; preflight runs
-# them in bf_gate_sandbox.
+# them in bf_gate_sandbox (lib/gate-env.sh).
 
 # shellcheck source=lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+# shellcheck source=lib/gate-env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/gate-env.sh"
 # shellcheck source=lib/forge-env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/forge-env.sh"
 
@@ -112,18 +114,6 @@ bf_rig_credentials_advice() {
   else
     printf "origin's push URL is not https: gates push over ssh without a terminal, so the key must come from ssh-agent or be named in ~/.ssh/config without a passphrase\n"
   fi
-}
-
-# bf_gate_sandbox CITY CMD... — run CMD with the environment Gas City gives a
-# gate's exec check: HOME is the city; PATH, TMPDIR and every GC_* and BEADS_*
-# variable pass; nothing else does (no terminal prompt either).
-bf_gate_sandbox() {
-  local city="$1" name pass=()
-  shift
-  for name in $(compgen -e); do
-    case "$name" in GC_*|BEADS_*) pass+=("$name=${!name}") ;; esac
-  done
-  env -i PATH="$PATH" HOME="$city" TMPDIR="${TMPDIR:-/tmp}" ${pass[@]+"${pass[@]}"} "$@" </dev/null
 }
 
 # _bf_probe_env FORGE CONFIG_DIR ENV_FILE — in a subshell: what lib/forge.sh

@@ -1,5 +1,13 @@
 # Run the draft's commands in a disposable worktree and publish one report.
+#
+#   ruby profile-verify.rb PROFILE RIG REPORT CITY
+#
+# The commands, and the checks of what they leave behind, run in the environment
+# of a gate of CITY (lib/gate-env.sh), so a profile that passes here cannot fail
+# a gate for its environment. A command that fails there runs once more in the
+# caller's own environment, to say when only the gate's is the reason.
 require 'digest'
+require 'fileutils'
 require_relative 'profile-commands'
 require_relative 'final-checks'
 require 'open3'
@@ -27,6 +35,49 @@ rescue Errno::ESRCH
   # The group already exited.
 ensure
   reap(pid)
+end
+
+# The environment a gate of CITY gives the project's commands.
+def gate_environment(city)
+  out, status = Open3.capture2('/bin/bash', '-c', '. "$1"; shift; bf_gate_sandbox "$@"', 'gate-env',
+                               File.join(__dir__, 'gate-env.sh'), city,
+                               'ruby', '--disable-gems', '-e', 'STDOUT.binmode; print Marshal.dump(ENV.to_h)', binmode: true)
+  abort 'profile verification: gates cannot run ruby; install it, or run this from a shell that finds it' unless status.success?
+  Marshal.load(out)
+end
+
+# Whether COMMAND passes with the caller's environment.
+def passes_outside?(checkout, command, timeout, environment)
+  pid = Process.spawn(environment, '/bin/bash', '-c', command, chdir: checkout, pgroup: true, unsetenv_others: true,
+                      in: File::NULL, out: STDERR, err: STDERR)
+  began = monotonic
+  status = nil
+  until status || monotonic - began >= timeout
+    _, status = Process.waitpid2(pid, Process::WNOHANG)
+    sleep 0.025 unless status
+  end
+  !status.nil? && status.success?
+ensure
+  terminate_group(pid) if pid
+end
+
+# A verifier that was killed leaves its worktree registered in the rig. Each
+# one holds a lock on its directory while it lives; the system drops the lock
+# with the process. A directory without one is of an earlier version.
+def remove_leftovers(rig)
+  list, status = Open3.capture2('git', '-C', rig, 'worktree', 'list', '--porcelain')
+  return unless status.success?
+  list.scan(%r{^worktree ((?:/private)?/tmp/bf-profile-[^/\n]+)/worktree$}).flatten.each do |scratch|
+    lock = File.join(scratch, 'lock')
+    if File.file?(lock)
+      next unless File.open(lock) { |file| file.flock(File::LOCK_EX | File::LOCK_NB) }
+    elsif File.directory?(scratch) && File.mtime(scratch) > Time.now - 86_400
+      next
+    end
+    warn "profile verification: removing #{scratch}, left behind by an interrupted verification"
+    system('git', '-C', rig, 'worktree', 'remove', '--force', File.join(scratch, 'worktree')) &&
+      FileUtils.rm_rf(scratch)
+  end
 end
 
 # Whether the start command ended with an error. One that ended well left its
@@ -67,7 +118,7 @@ def changed_paths(before, after)
   (before.keys | after.keys).reject { |path| before[path] == after[path] }.sort
 end
 
-def check_commands(checkout, commands, timeout, environment, prerequisites = {})
+def check_commands(checkout, commands, timeout, environment, prerequisites, outside)
   groups = []
   results = []
   server = nil
@@ -130,9 +181,19 @@ def check_commands(checkout, commands, timeout, environment, prerequisites = {})
       # Gates require a clean tree after their commands; attribute new
       # changes to the command that made them.
       after = tree_state(checkout)
-      results << {name: key, command: command, exit_code: code,
-                  outcome: outcome || (code.zero? ? 'passed' : 'failed'),
-                  duration_ms: duration, dirty: changed_paths(state, after)}
+      result = {name: key, command: command, exit_code: code,
+                outcome: outcome || (code.zero? ? 'passed' : 'failed'),
+                duration_ms: duration, dirty: changed_paths(state, after)}
+      if result[:outcome] == 'failed'
+        missing = ProjectCommand.absent(ProjectCommand.named(command), checkout)
+        result[:missing] = missing unless missing.empty?
+        unless %w[start environment.health stop].include?(key)
+          warn "profile verification: #{key} failed; running it once more outside the gate's environment"
+          result[:only_in_gate] = true if passes_outside?(checkout, command, timeout, outside.merge(environment))
+          after = tree_state(checkout)
+        end
+      end
+      results << result
       state = after
     end
   ensure
@@ -143,11 +204,16 @@ def check_commands(checkout, commands, timeout, environment, prerequisites = {})
 end
 
 # One sentence naming every command that failed or left changes, or nil.
-def verification_failure(results, dirty)
+def verification_failure(results, dirty, city)
   reasons = results.map do |r|
     problems = []
     problems << 'timed out' if r[:outcome] == 'timeout'
-    problems << "failed (exit #{r[:exit_code]})" if r[:outcome] == 'failed'
+    if r[:outcome] == 'failed'
+      problems << "failed (exit #{r[:exit_code]})"
+      problems.last << ": gates do not find #{r[:missing].join(', ')} on their PATH" if r[:missing]
+      problems.last << ". It passes in the environment this verification was started from, but not in a gate's, where HOME " \
+        "is #{city} and PATH is the one in #{city}/.gc/bulletfarm/gate-path" if r[:only_in_gate]
+    end
     problems << "left changes in the worktree: #{r[:dirty].join(', ')}" unless r[:dirty].empty?
     "#{r[:name]} #{problems.join(' and ')}" unless problems.empty?
   end.compact
@@ -158,13 +224,18 @@ def verification_failure(results, dirty)
 end
 
 begin
-  profile_path, rig, report_path = ARGV.map { |s| File.expand_path(s) }
+  profile_path, rig, report_path, city = ARGV.map { |s| File.expand_path(s) }
   abort 'verification report must differ from profile' if report_path == profile_path
   timeout = Integer(ENV.fetch('BULLETFARM_VERIFY_TIMEOUT', '300'), 10)
   abort 'BULLETFARM_VERIFY_TIMEOUT must be a positive number of seconds' unless timeout.positive?
   bytes = File.binread(profile_path)
   report = nil
+  outside = ENV.to_h
+  inside = gate_environment(city)
+  remove_leftovers(rig)
   Dir.mktmpdir('bf-profile-', '/tmp') do |scratch|
+    lock = File.open(File.join(scratch, 'lock'), File::RDWR | File::CREAT, 0600)
+    lock.flock(File::LOCK_EX)
     snapshot = File.join(scratch, 'profile.toml')
     File.binwrite(snapshot, bytes)
     json, parsed = Open3.capture2('/bin/bash', File.join(__dir__, 'profile.sh'), 'json', snapshot)
@@ -178,19 +249,21 @@ begin
     abort 'cannot create profile verification worktree' unless
       system('git', '-C', rig, 'worktree', 'add', '--quiet', '--detach', checkout, revision.strip)
     begin
+      ENV.replace(inside)
       results = if profile.key?('environment')
                   PreviewIsolation.with_instance(scratch, File.join(scratch, 'ports'), 'verify', profile['environment']['url']) do |environment|
-                    check_commands(checkout, ordered, timeout, environment, prerequisites)
+                    check_commands(checkout, ordered, timeout, environment, prerequisites, outside)
                   end
                 else
-                  check_commands(checkout, ordered, timeout, {}, prerequisites)
+                  check_commands(checkout, ordered, timeout, {}, prerequisites, outside)
                 end
       # Background processes are gone now; anything they left still counts.
       dirty = tree_state(checkout).keys.sort
-      failure = verification_failure(results, dirty)
+      failure = verification_failure(results, dirty, city)
       report = {profile_sha256: Digest::SHA256.hexdigest(bytes), revision: revision.strip,
                 passed: failure.nil?, failure: failure, dirty: dirty, commands: results}
     ensure
+      ENV.replace(outside)
       abort 'cannot remove profile verification worktree' unless
         system('git', '-C', rig, 'worktree', 'remove', '--force', checkout)
     end

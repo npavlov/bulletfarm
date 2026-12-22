@@ -12,7 +12,8 @@
 # binding; the model and effort every role starts with (one "role" line each,
 # then the effort check); .beads/ not tracked by the rig's git; reachable,
 # durability-pinned bead stores; a confirmed project profile, also on the
-# target branch, which is fetched (profile-branch); a writable worktree base;
+# target branch, which is fetched (profile-branch), and the programs its
+# checks need, on the PATH of gates (gate-programs); a writable worktree base;
 # the rig's forge repository (forge-repo); the city's forge env file when
 # present (forge-env); and, in the environment gc gives a gate (HOME is the
 # city, no terminal, none of this shell's variables), the prerequisites of each
@@ -42,7 +43,7 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" -eq 1 ]; then
-  sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 SETUP=0
@@ -350,11 +351,36 @@ check_final_checks() {
       pass "$name" "unavailable to gates ($reason); it is advisory, so the final gate records it as skipped and leaves it to Manual QA"
     else
       fail "$name" "unavailable to gates: $reason; the final gate stops before publishing" \
-        "make the prerequisite available to gates (HOME is the city; only PATH, TMPDIR, GC_* and BEADS_* pass), or set $name.advisory = true in .bulletfarm/profile.toml and approve it"
+        "make the prerequisite available to gates (HOME is the city, PATH is the one in $CITY_DIR/.gc/bulletfarm/gate-path, and only TMPDIR, GC_* and BEADS_* pass), or set $name.advisory = true in .bulletfarm/profile.toml and approve it"
     fi
   done <<EOF
 $(jq -r '.[] | [.name, (.available | tostring), (.advisory | tostring), .command, (.reason // "")] | map(gsub("[\t\n]"; " ")) | join("\t")' <<< "$probed")
 EOF
+}
+# The programs the profile's checks need, looked for where a gate looks
+# (lib/gate-env.sh): a gate that lacks one stops its step for a person.
+check_gate_programs() {
+  local rows kind name program found needed="" noted="" here="" fix
+  if ! rows="$(bf_profile_missing_programs "$CITY_DIR" "$BF_RIG_NAME" "$BF_RIG_DIR" 2>&1)"; then
+    fail gate-programs "cannot check the programs gates need: $(printf '%s' "$rows" | tr '\n' ';')" \
+      "make ruby and jq available to gates: run bulletfarm profile verify from a shell that finds them"
+    return
+  fi
+  while IFS="$(printf '\t')" read -r kind name program; do
+    [ -n "$program" ] || continue
+    if [ "$kind" = noted ]; then noted="${noted:+$noted, }$program ($name)"; continue; fi
+    needed="${needed:+$needed, }$program ($name)"
+    ! found="$(type -P "$program")" || here="${here:+$here, }$found"
+  done <<EOF
+$rows
+EOF
+  if [ -n "$needed" ]; then
+    fix="install it, then run bulletfarm profile verify from a shell that finds it, which adds that shell's folders to the PATH of gates"
+    [ -z "$here" ] || fix="this shell finds $here: run bulletfarm profile verify here, which adds this shell's folders to the PATH of gates"
+    fail gate-programs "gates do not find $needed on their PATH" "$fix"
+  else
+    pass gate-programs "gates find the programs the project's checks start${noted:+; they do not find $noted, which the scout listed for an earlier version of that command}"
+  fi
 }
 # A run reads the profile committed at its starting commit, so dispatch
 # refuses a target branch that does not carry the confirmed one. The branch
@@ -389,6 +415,7 @@ if [ "$RIG_OK" -eq 1 ] && [ "$SETUP" -eq 0 ]; then
   if msg="$(bf_profile_status "$CITY_DIR" "$BF_RIG_NAME" "$BF_RIG_DIR" 2>&1)"; then
     pass profile "the confirmed project profile is installed"
     check_profile_branch
+    check_gate_programs
     check_final_checks
   else
     fail profile "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')" "review it with bulletfarm profile show, verify and approve"

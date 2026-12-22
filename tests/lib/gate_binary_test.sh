@@ -3,7 +3,6 @@
 # installed gate script itself, or a valid receipt fails as "checker
 # unavailable" whenever the binary is not on gc's own PATH.
 . "$(dirname "$0")/../helpers.sh"
-. "$T_ROOT/lib/rig-credentials.sh"
 t_scratch
 s="$T_SCRATCH"; city="$s/city"; rig="$s/rig"; base="$s/trees"
 mkdir -p "$city" "$rig" "$base" "$s/tools"
@@ -19,7 +18,7 @@ printf '{"run_id":"run-1","bead_id":"step-1","attempt":1}\n' > "$receipt"
 # What the gate sees: its script minus the final exec, in gc's environment.
 gate_check() {
   sed '/^exec /d' "$1" > "$s/gate-env.sh"
-  PATH=/usr/bin:/bin bf_gate_sandbox "$city" /bin/bash -c '. "$1"; . "$2/lib/receipt.sh"
+  PATH=/usr/bin:/bin t_gc_gate "$city" /bin/bash -c '. "$1"; . "$2/lib/receipt.sh"
     bf_receipt_check solo "$3" run-1 step-1 1 && printf "%s\n" "$BULLETFARM_CC_BIN"' gate "$s/gate-env.sh" "$T_ROOT" "$receipt"
 }
 
@@ -50,10 +49,10 @@ t_eq 'relative binary pinned absolutely' "$s/tools/bulletfarm-cc" "$(gate_check 
 # then the installed pack's bin/, else a checkout's control-center/bin/.
 unset BULLETFARM_CC_BIN
 pack="$s/pack"; mkdir -p "$pack/lib" "$pack/bin" "$pack/control-center/bin"
-cp -f "$T_ROOT/lib/receipt.sh" "$T_ROOT/lib/cc-binary.sh" "$pack/lib/"
+cp -f "$T_ROOT/lib/receipt.sh" "$T_ROOT/lib/cc-binary.sh" "$T_ROOT/lib/common.sh" "$T_ROOT/lib/gate-env.sh" "$pack/lib/"
 resolve() { PATH="$1" /bin/bash -c '. "$1/lib/receipt.sh"; bf_cc_binary' resolve "$pack"; }
 t_status 'no binary anywhere: none resolved' 1 resolve /usr/bin:/bin
-t_eq 'no binary: the gate pins nothing' '' "$(PATH=/usr/bin:/bin /bin/bash -c '. "$1/lib/receipt.sh"; bf_gate_env' env "$pack")"
+t_eq 'no binary: the gate pins nothing' '' "$(PATH=/usr/bin:/bin /bin/bash -c '. "$1/lib/receipt.sh"; bf_gate_env "$2"' env "$pack" "$city" | grep BULLETFARM_CC_BIN)"
 # A missing binary is a configuration error a person fixes, not a transient
 # failure (exit 75) gc would retry.
 t_status 'no binary: the check fails as a configuration error' 2 /usr/bin/env PATH=/usr/bin:/bin /bin/bash -c '. "$1/lib/receipt.sh"; bf_receipt_check solo "$2" run-1 step-1 1' check "$pack" "$receipt"

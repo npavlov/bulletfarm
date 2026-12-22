@@ -73,8 +73,9 @@ operator's shell, so what a gate can read differs; see the next section.
 ### Push credentials
 
 Gas City runs a gate's exec check in a reduced environment: `HOME` is the
-city directory and only `PATH`, `TMPDIR` and the `GC_*` and `BEADS_*`
-variables pass. A forge call or `git push` that works in the operator's
+city directory, `PATH` is one gc builds itself, and only `TMPDIR` and the
+`GC_*` and `BEADS_*` variables pass. Gates add the operator's `PATH` to it
+([the environment of a gate](profile.md#the-environment-of-a-gate)). A forge call or `git push` that works in the operator's
 shell can therefore fail in the publication gate:
 
 - gh and glab look for their configuration under the city and find no login
@@ -135,13 +136,13 @@ Where each part is checked or set:
   already ask only that helper. `--yes` accepts the offer.
 - **Preflight** runs its `forge` (`gh auth status`) and `forge-push` checks
   in the environment gc gives a gate (`bf_gate_sandbox`: `HOME` is the city,
-  only `PATH`, `TMPDIR`, `GC_*` and `BEADS_*` pass, no terminal), with the
-  same configuration directory and forge env file. `forge-push` pushes the
+  `PATH` is the gates' own, only `TMPDIR`, `GC_*` and `BEADS_*` pass, no
+  terminal), with the same configuration directory and forge env file.
+  `forge-push` pushes the
   rig's HEAD to `refs/heads/bulletfarm/preflight-check` with
   `git push --dry-run`, which authenticates for the push and writes nothing.
   A failure names the cause and the fixes above. `forge-env` reports the
-  forge env file when one exists. The gate's `PATH` is the supervisor's,
-  which preflight cannot see: it uses its own.
+  forge env file when one exists.
 - **The publication gate** pushes with `GIT_TERMINAL_PROMPT=0`. A refused
   authentication (`Authentication failed`, `Invalid username or token`,
   `could not read Username`, HTTP 401/403, `Permission denied (publickey)`),

@@ -16,7 +16,7 @@ if [ "$action" = install ]; then
   mkdir -p "$root" || exit 75
   tmp="$(mktemp "$root/.gate.XXXXXX")" || exit 75
   trap 'rm -f "$tmp"' EXIT
-  { printf '#!/bin/bash\n'; bf_gate_env; printf 'exec /bin/bash %q check %q %q %q %q %q %q\n' "$(bf_installed_path "$dir/final-gate.sh")" "$city" "$name" "$rig" "$base" "$run" "$role"; } > "$tmp" &&
+  { printf '#!/bin/bash\n'; bf_gate_env "$city"; printf 'exec /bin/bash %q check %q %q %q %q %q %q\n' "$(bf_installed_path "$dir/final-gate.sh")" "$city" "$name" "$rig" "$base" "$run" "$role"; } > "$tmp" &&
     chmod 700 "$tmp" && mv -f "$tmp" "$root/$run-$role.sh" || exit 75
   printf '%s\n' "$root/$run-$role.sh"
   exit 0

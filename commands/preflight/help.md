@@ -11,7 +11,8 @@ start without your own settings, plugins, MCP servers and account connectors
 (part of the tiers check); both bead stores
 (durability pin and a read); the rig's project profile is confirmed, and the
 target branch carries it (profile-branch, which fetches that branch), since
-dispatch refuses a run otherwise; the worktree base is writable; the forge CLI (gh or glab) is logged in for the
+dispatch refuses a run otherwise; gates find the programs the profile's checks
+need (gate-programs); the worktree base is writable; the forge CLI (gh or glab) is logged in for the
 rig's remote.
 
 Two lines appear only when they apply, and do not fail preflight:
@@ -34,8 +35,8 @@ before the profile is drafted.
 Each final check the confirmed profile declares (`[final_checks.NAME]`, for
 example integration or contract tests that need a container runtime) gets a
 `final_checks.NAME` line. Its prerequisite commands run from the rig checkout
-in the environment gc gives a gate (HOME is the city, no terminal, only PATH,
-TMPDIR, GC_* and BEADS_*). A required check whose prerequisites fail fails
+in the environment of a gate (HOME is the city, no terminal, PATH is the one in
+the city's .gc/bulletfarm/gate-path, only TMPDIR, GC_* and BEADS_* pass). A required check whose prerequisites fail fails
 preflight, because the final gate would stop before publishing; an advisory
 one passes and says the gate will record it as skipped.
 
