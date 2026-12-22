@@ -97,7 +97,13 @@ class GateAction < DesignFlow
       # Run the trusted pack entry point on this exact subject. The native
       # scheduler alone advances attempts. A failed operator rerun cannot
       # dispatch an additional worker.
-      status = output.run_locked(forward: false)
+      times = GateRetry.times(@city, @id)
+      GateRetry.mark('start', times)
+      begin
+        status = output.run_locked(forward: false)
+      ensure
+        GateRetry.mark('end', times)
+      end
       outcome = status == 0 ? 'pass' : status == 75 ? 'error' : 'fail'
       audit(outcome)
       response(outcome)

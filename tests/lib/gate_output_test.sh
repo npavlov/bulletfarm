@@ -30,6 +30,9 @@ t_status 'infrastructure exit retains category' 75 capture /bin/bash -c 'echo te
 t_status 'infrastructure retry can succeed on same attempt' 0 capture /bin/bash -c 'echo success'
 t_status 'one attempt with latest output and retry count' 0 jq -e 'length==2 and (."demo-iteration-gate".metadata |
   .["bf.gate_infra_retries"]==1 and .["bf.gate_stdout"]=="success\n" and .["bf.gate_truncated"]==false)' "$BF_FIXTURE_DB"
+times="$city/.gc/bulletfarm/gate-times/demo-iteration.log"
+t_eq 'every run of the gate records its start and its end' 'start end start end start end' "$(cut -d' ' -f1 "$times" | tr '\n' ' ' | sed 's/ $//')"
+t_status 'as UTC times' 0 bash -c '! grep -Ev "^(start|end) [0-9]{4}(-[0-9]{2}){2}T[0-9:.]+Z$" "$1"' _ "$times"
 
 export GC_BEAD_ID=demo-next
 jq '.["demo-next"]={"id":"demo-next","metadata":{"gc.root_bead_id":"demo-workflow","gc.step_id":"implement","gc.attempt":3}}' "$BF_FIXTURE_DB" > "$T_SCRATCH/next"
