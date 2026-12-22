@@ -1461,9 +1461,13 @@ export interface components {
             retainedReasons?: string[];
             /** @description The rework or update this abort ended, such as "rework 1". Present only for a run with a published change: the run is finished again at publishedHead, and another rework may start. */
             abortedRound?: string;
-            /** @description The published revision the run returned to, with abortedRound. */
+            /** @description The run had published its change (proposalUrl, at publishedHead) before its gate stopped, so it is finished instead of aborted. */
+            alreadyPublished?: boolean;
+            /** @description The published change, with alreadyPublished. */
+            proposalUrl?: string;
+            /** @description The published revision the run returned to, with abortedRound, or finished at, with alreadyPublished. */
             publishedHead?: string;
-            /** @description Local branches holding the unfinished work of abortedRound. */
+            /** @description Local branches holding the unfinished work of abortedRound, or the work that is not in an already published change. */
             savedBranches?: string[];
         };
         BudgetChange: {
