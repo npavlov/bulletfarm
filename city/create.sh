@@ -64,6 +64,8 @@ PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$PACK_DIR/lib/tiers.sh"
 # shellcheck source=lib/rig-setup.sh
 . "$PACK_DIR/lib/rig-setup.sh"
+# shellcheck source=lib/gate-env.sh
+. "$PACK_DIR/lib/gate-env.sh"
 
 CITY_DIR="" RIG_NAME="" RIG_PATH="" HARNESS="claude" CITY_NAME=""
 HQ_PREFIX="hq" RIG_PREFIX="" RENDER_ONLY=0 DEFAULT_BRANCH="" PREFLIGHT=0
@@ -199,6 +201,9 @@ cat > "$CITY_DIR/.gc/site.toml" <<EOF
 workspace_name = "$CITY_NAME"
 workspace_prefix = "$HQ_PREFIX"
 EOF
+
+# Gates look for the project's tools where this shell finds them.
+bf_gate_path_record "$CITY_DIR" || exit 1
 
 if [ "$RENDER_ONLY" -eq 1 ]; then
   # Declare and bind the rig exactly as `gc rig add` would, without stores,

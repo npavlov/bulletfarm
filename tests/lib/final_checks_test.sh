@@ -11,6 +11,9 @@
 . "$(dirname "$0")/../helpers.sh"
 . "$T_ROOT/lib/profile.sh"
 t_scratch
+# Verification runs the commands as this city's gates do.
+export BULLETFARM_CITY_DIR="$T_SCRATCH/verify-city"
+mkdir -p "$BULLETFARM_CITY_DIR" && : > "$BULLETFARM_CITY_DIR/city.toml"
 S="$T_SCRATCH"
 
 # --- the profile reader ------------------------------------------------------
@@ -97,7 +100,7 @@ t_eq "an available one runs" passed "$(jq -r '.commands[] | select(.name == "fin
 t_eq "in profile order" 'test,final_checks.integration,final_checks.contract' "$(jq -r '[.commands[].name] | join(",")' "$report")"
 touch "$S/runtime-ready"
 t_status "once available, a failing final check fails verification" 1 /bin/bash "$T_ROOT/lib/profile.sh" verify "$f" "$rig" "$report"
-t_contains "names it" 'final_checks.integration failed (exit 127)' "$(jq -r .failure "$report")"
+t_contains "names it" 'final_checks.integration failed (exit 127): gates do not find absent-runtime-client on their PATH' "$(jq -r .failure "$report")"
 rm -f "$S/runtime-ready"
 
 # --- the final gate ----------------------------------------------------------

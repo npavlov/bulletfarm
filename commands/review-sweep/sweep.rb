@@ -248,7 +248,8 @@ class ReviewSweep
   end
 
   # Gas City runs a check in a stripped environment. Bind the trusted pack,
-  # city, and precise rig store in a local, atomically installed executable.
+  # city, and precise rig store in a local, atomically installed executable,
+  # which finds programs as every other gate does (lib/gate-env.sh).
   # Ruby comes from PATH, as in every other gate: the running one's own path
   # names its version, and an upgrade removes it under a review in flight.
   def gate_script
@@ -257,9 +258,10 @@ class ReviewSweep
     target = File.join(dir, @rig + '.sh')
     check = command('/bin/bash', '-c', '. "$1"; bf_installed_path "$2"', 'installed-path',
                     File.join(LIB, 'common.sh'), File.join(__dir__, 'check.rb')).strip
+    setup = command('/bin/bash', '-c', '. "$1"; bf_gate_env "$2"', 'gate-env', File.join(LIB, 'cc-binary.sh'), @city)
     Tempfile.create('gate', dir) do |tmp|
       args = ['ruby', '--disable-gems', check, @city, @rig]
-      tmp.write("#!/bin/sh\nexec #{args.shelljoin}\n")
+      tmp.write("#!/bin/bash\n#{setup}exec #{args.shelljoin}\n")
       tmp.flush
       tmp.chmod(0700)
       File.rename(tmp.path, target)

@@ -99,14 +99,42 @@ t_status 'a mapping to an undeclared final check returns to Hand' 1 "$gate"
 t_contains 'names the final check' 'names final_checks.absent, which the project profile does not declare' "$T_OUT"
 cp -f "$T_SCRATCH/unmapped" "$receipt_dir/iteration.json"
 assign '["server/tool"]'
-t_status 'missing executable requests infrastructure retry' 75 "$gate"
-# gc counts that run of the check as an attempt too. After the last one the
-# unit has failed, and the run says so instead of waiting for it.
+# A program gates do not find is a setting: the step stops for a person at
+# this attempt, whatever attempts are left, and the unit is given up.
 cp -f "$T_SCRATCH/iteration.json" "$T_SCRATCH/iteration.saved"
-echo '{"id":"iteration","metadata":{"gc.root_bead_id":"root","gc.logical_bead_id":"control"}}' > "$T_SCRATCH/iteration.json"
-echo '{"id":"control","metadata":{"gc.max_attempts":"1","gc.check_timeout":"30m"}}' > "$T_SCRATCH/control.json"
-echo '{"id":"run-1","metadata":{}}' > "$T_SCRATCH/run-1.json"
-jq '.metadata["bf.unit_needs"]="[]"' "$T_SCRATCH/unit.json" > "$T_SCRATCH/needs" && mv -f "$T_SCRATCH/needs" "$T_SCRATCH/unit.json"
+halted() {
+  echo '{"id":"iteration","metadata":{"gc.root_bead_id":"root","gc.logical_bead_id":"control","gc.attempt":"1"}}' > "$T_SCRATCH/iteration.json"
+  echo '{"id":"control","metadata":{"gc.max_attempts":"3","gc.control_epoch":"4","gc.check_timeout":"30m"}}' > "$T_SCRATCH/control.json"
+  echo '{"id":"run-1","metadata":{}}' > "$T_SCRATCH/run-1.json"
+  assign '["server/tool"]'
+  jq '.metadata["bf.unit_needs"]="[]"' "$T_SCRATCH/unit.json" > "$T_SCRATCH/needs" && mv -f "$T_SCRATCH/needs" "$T_SCRATCH/unit.json"
+}
+halted
+t_status 'a missing program stops the step' 1 "$gate"
+t_contains 'names the check and the program' "surface_commands.server.test needs bf-fixture-tool-missing, which gates do not find on their PATH" "$T_OUT"
+t_contains 'and the way to give it to gates' 'run bulletfarm profile verify from a shell that finds it' "$T_OUT"
+t_eq 'no further attempt starts' '1/5' "$(jq -r '.metadata | "\(.["gc.max_attempts"])/\(.["gc.control_epoch"])"' "$T_SCRATCH/control.json")"
+t_eq 'the attempt is a hard failure with the reason' 'hard/true/surface_commands.server.test needs bf-fixture-tool-missing' \
+  "$(jq -r '.metadata | "\(.["gc.failure_class"])/\(.["bf.gate_halted"])/\(.["gc.failure_reason"] | split(",")[0])"' "$T_SCRATCH/iteration.json")"
+t_eq 'the unit failed and blocks the run' failed/blocked/widget \
+  "$(jq -r '.metadata["bf.phase"]' "$T_SCRATCH/unit.json")/$(jq -r '.metadata | "\(.["bf.phase"])/\(.["bf.blocked_unit"])"' "$T_SCRATCH/run-1.json")"
+
+# With the tool on the PATH recorded for the city, the same installed gate
+# finds it in the environment gc gives it, where the folder is not on PATH.
+mkdir -p "$T_SCRATCH/go/bin"
+printf '#!/bin/sh\necho generated\n' > "$T_SCRATCH/go/bin/bf-fixture-tool-missing"
+chmod +x "$T_SCRATCH/go/bin/bf-fixture-tool-missing"
+(PATH="$T_SCRATCH/go/bin:$PATH"; . "$T_ROOT/lib/gate-env.sh"; bf_gate_path_record "$city")
+halted
+t_status 'the recorded tool passes the gate' 0 t_gc_gate "$city" /usr/bin/env BF_FIXTURE_DIR="$T_SCRATCH" "$gate"
+t_contains 'and ran' generated "$T_OUT"
+rm -f "$T_SCRATCH/closed"
+
+# gc counts a gate that could not read its inputs as an attempt too. After the
+# last one the unit has failed, and the run says so instead of waiting for it.
+halted
+jq '.metadata["gc.max_attempts"]="1"' "$T_SCRATCH/control.json" > "$T_SCRATCH/needs" && mv -f "$T_SCRATCH/needs" "$T_SCRATCH/control.json"
+jq '.metadata["bf.base_commit"]="unknown"' "$T_SCRATCH/unit.json" > "$T_SCRATCH/needs" && mv -f "$T_SCRATCH/needs" "$T_SCRATCH/unit.json"
 t_status 'an operator repeating the gate uses no attempt' 75 /bin/bash "$T_ROOT/lib/unit-gate.sh" verify-implementer "$city" widget "$rig" "$base"
 t_eq 'so the unit is not given up' null "$(jq -r '.metadata["bf.phase"]' "$T_SCRATCH/unit.json")"
 t_status 'the last attempt that could not be checked' 75 "$gate"

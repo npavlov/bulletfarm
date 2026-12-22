@@ -18,7 +18,8 @@
 # available check runs, its output on stderr, and an advisory check that is
 # unavailable is skipped. It prints one JSON array:
 # [{name, command, verifies, advisory, result, exit_code, reason}], result
-# being passed, failed or skipped, and exits 1 when a required check failed,
+# being passed, failed or skipped, with the programs a failed one did not find
+# in missing, and exits 1 when a required check failed,
 # else 0.
 require 'json'
 require 'tempfile'
@@ -93,11 +94,10 @@ def run_final_checks(tree, probed)
     next entry unless check[:available]
     next entry.merge(reason: "not run: #{missing.map { |c| c[:name] }.join(', ')} cannot run on this host") unless missing.empty?
     warn "final check: running #{check[:name]}: #{check[:command]}"
-    system('/bin/bash', '-c', check[:command], chdir: tree, in: File::NULL, out: STDERR)
-    status = $?
-    code = status.exitstatus || 128 + status.termsig
+    result = ProjectCommand.run(check[:command], tree, out: STDERR)
+    code = result.code
     warn "final check: #{check[:name]} #{code.zero? ? 'passed' : "failed (exit #{code})"}"
-    entry.merge(result: code.zero? ? 'passed' : 'failed', exit_code: code)
+    entry.merge(result: code.zero? ? 'passed' : 'failed', exit_code: code).merge(result.missing ? {missing: result.missing} : {})
   end
 end
 

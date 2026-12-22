@@ -1,9 +1,10 @@
 # Point CITY's files that name the pack at SOURCE at INSTALLED: pack.toml and
-# the gate scripts of earlier runs. Prints one line per change.
+# the gate scripts of earlier runs, which also get PATH_LINE, the line that gives
+# a gate the operator's tools (lib/gate-env.sh). Prints one line per change.
 require 'shellwords'
 require 'tempfile'
 
-city, source, installed = ARGV
+city, source, installed, path_line = ARGV
 
 # Replace the file whole: gc reads it at any moment, and a running gate keeps
 # reading the script it started.
@@ -42,11 +43,12 @@ gates = Dir.glob(File.join(city, '.gc', 'bulletfarm', '*-gates', '**', '*.sh')).
   fixed = fixed.gsub(%r{(/(?:\\.|[^\s\\'"])*/libexec/bulletfarm/build\.[A-Za-z0-9]+)/}) do |match|
     File.directory?(Shellwords.split($1).first) ? match : target
   end
+  fixed = fixed.sub(/\A(#![^\n]*\n)/) { "#{$1}#{path_line}\n" } unless fixed.include?(path_line)
   next false if fixed == script
   replace(gate, fixed)
   true
 end
-puts "#{gates} gate script#{'s' unless gates == 1} of earlier runs moved with it" if gates.positive?
+puts "#{gates} gate script#{'s' unless gates == 1} of earlier runs updated" if gates.positive?
 
 config = File.join(city, 'city.toml')
 text = File.read(config)

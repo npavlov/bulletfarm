@@ -2,6 +2,7 @@
 # Read a rig's .bulletfarm/profile.toml. See docs/profile.md.
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/toml.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/gate-env.sh"
 
 # bf_profile_json FILE — validated, normalized profile on stdout.
 # Exit 0 for success, 1 for an invalid profile, 2 when the checker cannot run.
@@ -183,12 +184,32 @@ bf_profile_final_checks() {
 
 bf_profile_validate() { bf_profile_json "$@" >/dev/null; }
 
-# bf_profile_check_tools PROFILE WORKTREE RECEIPT
+# bf_profile_city [CITY] — the city whose gates a proposed profile must pass:
+# CITY, or the one around an agent's session (lib/city-dir.sh).
+bf_profile_city() (
+  if [ -n "${1:-}" ]; then printf '%s\n' "$1"; exit; fi
+  . "$(dirname "${BASH_SOURCE[0]}")/city-dir.sh"
+  bf_city_dir
+)
+
+# bf_profile_check_tools PROFILE WORKTREE RECEIPT [CITY] — the programs are
+# looked for where gates look for them.
 bf_profile_check_tools() {
-  local profile
-  [ "$#" -eq 3 ] || { bf_err "expected PROFILE WORKTREE RECEIPT"; return 2; }
+  local profile city
+  [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || { bf_err "expected PROFILE WORKTREE RECEIPT [CITY]"; return 2; }
   profile="$(bf_profile_json "$1")" || return
-  printf '%s\n' "$profile" | ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-tools.rb" "$@"
+  city="$(bf_profile_city "${4:-}")" || return 2
+  printf '%s\n' "$profile" | PATH="$(bf_gate_path "$city")" \
+    ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-tools.rb" "$1" "$2" "$3"
+}
+
+# bf_profile_missing_programs CITY RIG_NAME RIG_DIR — the programs the checks of
+# the installed profile need and gates do not find, in the environment of a gate.
+bf_profile_missing_programs() {
+  local profile
+  profile="$(bf_profile_json "$3/.bulletfarm/profile.toml")" || return
+  bf_gate_sandbox "$1" ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-tools.rb" missing \
+    "$1/.gc/bulletfarm/profiles/$2" "$3" "$profile"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
@@ -198,8 +219,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   if [ "${1:-}" = installed ]; then shift; bf_profile_installed_json "$@"; exit $?; fi
   if [ "${1:-}" = confirmed-at ]; then shift; bf_profile_confirmed_at "$@"; exit $?; fi
   if [ "${1:-}" = verify ]; then
-    [ "$#" -eq 4 ] || { bf_err "expected verify PROFILE WORKTREE REPORT"; exit 2; }
-    exec ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-verify.rb" "$2" "$3" "$4"
+    [ "$#" -eq 4 ] || [ "$#" -eq 5 ] || { bf_err "expected verify PROFILE WORKTREE REPORT [CITY]"; exit 2; }
+    city="$(bf_profile_city "${5:-}")" || exit 2
+    exec ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/profile-verify.rb" "$2" "$3" "$4" "$city"
   fi
   if [ "${1:-}" = tools ]; then shift; bf_profile_check_tools "$@"; exit $?; fi
   [ "$#" -eq 2 ] || { bf_err "usage: bash lib/profile.sh validate|json FILE"; exit 2; }

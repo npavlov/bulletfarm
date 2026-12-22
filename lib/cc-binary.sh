@@ -3,6 +3,7 @@
 # validates receipts, finishes budget steps and answers the inspection verbs.
 # Every script that runs it resolves it here. Bash 3.2 compatible.
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/gate-env.sh"
 BF_CC_BINARY_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 # bf_cc_binary — print the absolute path of bulletfarm-cc: BULLETFARM_CC_BIN
@@ -34,13 +35,16 @@ bf_cc_missing() {
   fi
 }
 
-# bf_gate_env — print the line an installed gate script starts with so that
-# its check finds the bulletfarm-cc its installer found. Gas City runs a
-# gate's exec check with only PATH, TMPDIR, GC_* and BEADS_* passed (see
-# docs/forge.md), so BULLETFARM_CC_BIN and the installer's PATH do not reach
-# it. Prints nothing when there is no binary: the check then reports it.
+# bf_gate_env CITY — print the lines an installed gate script starts with, so
+# that its check finds the operator's tools and the bulletfarm-cc its installer
+# found: gc passes neither the installer's PATH nor BULLETFARM_CC_BIN to it
+# (lib/gate-env.sh). A city without a recorded PATH, one made by an earlier
+# version, gets this shell's; a gate that installs the next step's gate has
+# only its own. With no binary the check reports it.
 bf_gate_env() {
   local binary
+  [ -n "${BF_GATE_STARTED:-}" ] || [ -s "$(bf_gate_path_file "$1")" ] || bf_gate_path_record "$1" || true
+  bf_gate_path_line "$1"
   binary="$(bf_cc_binary)" || return 0
   printf 'export BULLETFARM_CC_BIN=%q\n' "$(bf_installed_path "$binary")"
 }

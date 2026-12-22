@@ -39,7 +39,7 @@ t_status 'budget finish: finds the installed binary' 0 \
   /usr/bin/env PATH="$path" /bin/bash "$pack/lib/budget-finish.sh" "$city" demo run-1 step-1 pipeline
 t_eq 'budget finish: finishes the step' "finish-budget-step $city demo run-1 step-1 pipeline" "$(last)"
 t_eq 'gate install: pins the installed binary' "export BULLETFARM_CC_BIN=$pack/bin/bulletfarm-cc" \
-  "$(PATH="$path" /bin/bash -c '. "$1/lib/cc-binary.sh"; bf_gate_env' env "$pack")"
+  "$(PATH="$path" /bin/bash -c '. "$1/lib/cc-binary.sh"; bf_gate_env "$2"' env "$pack" "$city" | tail -n 1)"
 
 # BULLETFARM_CC_BIN, when set, is the only binary used.
 cp -f "$pack/bin/bulletfarm-cc" "$s/tools/chosen-cc"

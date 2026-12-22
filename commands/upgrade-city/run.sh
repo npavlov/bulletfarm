@@ -5,6 +5,7 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 . "$PACK_DIR/lib/cli.sh"
 . "$PACK_DIR/lib/city-dir.sh"
 . "$PACK_DIR/lib/city-pack.sh"
+. "$PACK_DIR/lib/gate-env.sh"
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" -eq 1 ]; then cat "$PACK_DIR/commands/upgrade-city/help.md"; exit 0; fi
 check=0 force=0
@@ -57,8 +58,12 @@ fi
 lock="$city/.bulletfarm-init.lock"
 mkdir "$lock" 2>/dev/null || { bf_err "upgrade-city: another setup holds $lock"; exit 1; }
 trap 'rmdir "$lock"' EXIT
-changes="$(ruby --disable-gems "$PACK_DIR/commands/upgrade-city/repoint.rb" "$city" "$BF_PACK_SOURCE" "$installed")" ||
+before="$(cat "$(bf_gate_path_file "$city")" 2>/dev/null)"
+bf_gate_path_record "$city" || exit 2
+changes="$(ruby --disable-gems "$PACK_DIR/commands/upgrade-city/repoint.rb" "$city" "$BF_PACK_SOURCE" "$installed" "$(bf_gate_path_line "$city")")" ||
   { bf_err "upgrade-city: could not move $city"; exit 2; }
+[ "$before" = "$(cat "$(bf_gate_path_file "$city")")" ] || changes="${changes:+$changes
+}gates look for programs in this shell's PATH first"
 next=""
 add_next() { next="${next:+$next
 }$1"; }

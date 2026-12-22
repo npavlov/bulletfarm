@@ -35,8 +35,9 @@ module GateRetry
   }.freeze
 
   # The gate's state, shared with the commands it runs through their
-  # environment. A project's own checks run without it: PROJECT is their env.
-  PROJECT = %w[BF_GATE_STARTED BF_GATE_TIMEOUT BF_GATE_WAIT BF_GATE_NAME].map { |key| [key, nil] }.to_h.freeze
+  # environment. A project's own checks run without it, and without the binary
+  # an installed gate names: PROJECT is their env.
+  PROJECT = %w[BF_GATE_STARTED BF_GATE_TIMEOUT BF_GATE_WAIT BF_GATE_NAME BULLETFARM_CC_BIN].map { |key| [key, nil] }.to_h.freeze
 
   module_function
 
