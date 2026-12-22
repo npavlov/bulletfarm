@@ -11,6 +11,11 @@ What changes for operators, newest version first. The version is the one
 - `resume` continues a full run whose unit was blocked or failed: the design and
   the passed units stay. A unit now starts from the verified code of the units
   it needs. Applies to runs whose units start after the upgrade.
+  keeps its models: `preflight` names the tiers that differ, and
+  `upgrade-city --apply-tiers` moves those you did not choose yourself.
+- **Agents no longer load your `~/.claude/CLAUDE.md`** or tools no role uses,
+  which took up to 19,000 tokens of every request. Run `upgrade-city` for each existing city.
+- `init` and `preflight` say when Claude Code does not trust the repository yet.
 - Setup keeps the rig's bead store apart from a Beads database the project
   shares through its Git origin. `preflight` reports a rig store that has a Dolt
   remote and how to remove it; cities created with 0.1.0 have one.

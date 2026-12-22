@@ -122,6 +122,15 @@ t_gc_gate() {
   env -i PATH="$path/usr/local/bin:/usr/bin:/bin" HOME="$city" TMPDIR="${TMPDIR:-/tmp}" ${pass[@]+"${pass[@]}"} "$@" </dev/null
 }
 
+# t_claude_trusts CONFIG-DIR RIG... — make CONFIG-DIR the Claude Code
+# configuration of this test, with RIGs as folders the operator trusts. Without
+# it a check would read the trust of whoever runs the tests.
+t_claude_trusts() {
+  export CLAUDE_CONFIG_DIR="$1"; shift
+  mkdir -p "$CLAUDE_CONFIG_DIR"
+  jq -n '{projects: ([$ARGS.positional[] | {(.): {hasTrustDialogAccepted: true}}] | add)}' --args "$@" > "$CLAUDE_CONFIG_DIR/.claude.json"
+}
+
 t_done() {
   if [ "$T_FAILS" -eq 0 ]; then
     printf '  %d assertions passed\n' "$T_COUNT"

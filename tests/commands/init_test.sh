@@ -42,6 +42,7 @@ case "$1" in
 esac
 STUB
 printf '#!/bin/sh\nexit "${BF_TEST_AUTH:-0}"\n' > "$S/bin/claude"
+cp -f "$S/bin/claude" "$S/bin/codex"
 printf '#!/bin/sh\n[ -z "${BF_TEST_NO_IDENTITY:-}" ] || exit 1\necho Demo\n' > "$S/bin/dolt"
 for cli_name in gh glab; do
   cat > "$S/bin/$cli_name" <<'STUB'
@@ -57,6 +58,7 @@ exit "${BF_TEST_AUTH:-0}"
 STUB
 done
 chmod +x "$S/bin/"*
+t_claude_trusts "$S/claude-config" "$S/rig" "$S/extra" "$S/named-rig"
 unset BULLETFARM_INIT_YES BULLETFARM_HARNESS BULLETFARM_RUN_MODE BULLETFARM_DEFAULT_BRANCH BULLETFARM_FORGE_REPO GC_CITY GC_CITY_PATH
 unset BULLETFARM_RIG BULLETFARM_RIG_DIR BULLETFARM_CITY_DIR BULLETFARM_WORKTREE_BASE BULLETFARM_FORGE
 wizard() {
@@ -65,6 +67,7 @@ wizard() {
 }
 t_status "decline" 1 wizard city "$S/custom base" no
 t_contains "summary before approval" "Run mode:       automatic" "$T_OUT"
+t_contains "with Claude Code's trust in the rig" "Claude Code:    trusts this repository" "$T_OUT"
 BF_TEST_NO_IDENTITY=1 t_status "Dolt without an author identity" 1 wizard no-identity "$S/custom base" yes
 t_contains "says how to set one" 'dolt config --global --add user.name' "$T_OUT"
 t_eq "and creates nothing, so setup can run again" "no" "$([ -e "$S/no-identity" ] && echo yes || echo no)"
@@ -129,6 +132,16 @@ t_status "setup reports preflight failures" 1 env PATH="$S/bin:$PATH" BF_TEST_AU
 t_contains "failed check identifies remediation" "claude auth login" "$T_OUT"
 t_contains "setup reports created city" "city created, but preflight failed" "$T_OUT"
 t_eq "preflight failure preserves setup" yes "$([ -f "$S/unready/city.toml" ] && echo yes)"
+# Trusting the rig's folder is the operator's to do: setup says so before it
+# starts, preflight fails on it, and Claude Code's file stays as it is.
+git init -q "$S/new-rig"
+trust_before="$(cat "$CLAUDE_CONFIG_DIR/.claude.json")"
+t_status "a rig Claude Code does not trust" 1 cli --yes --city "$S/untrusted" --rig-path "$S/new-rig" --repo example/widget
+t_contains "the summary says so, with the step" "Claude Code:    does not trust this repository yet, so agents cannot start; if you trust this repository, run cd '$S/new-rig' && claude, choose 'Yes, I trust this folder'" "$T_OUT"
+t_contains "and preflight fails" "FAIL  claude-trust" "$T_OUT"
+t_eq "nobody gave the consent" "$trust_before" "$(cat "$CLAUDE_CONFIG_DIR/.claude.json")"
+t_status "a Codex city does not ask" 0 cli --yes --city "$S/codex" --rig-path "$S/new-rig" --rig-name coded --repo example/widget --harness codex
+t_not_contains "about Claude Code" "Claude Code:" "$T_OUT"
 t_eq "ignores are idempotent" 1 "$(grep -Fxc '/.claude/' "$S/rig/.gitignore")"
 git init -q "$S/extra"
 t_status "explicit unbound path cannot select the only rig" 1 env PATH="$S/bin:$PATH" \
@@ -141,6 +154,8 @@ mkdir -p "$S/city/orders"
 printf '[order]\ntrigger = "cooldown"\ninterval = "5m"\nexec = "gc bulletfarm qa-sweep qa-widget"\nenabled = true\n\n[qa]\nforge = "gitlab"\nrepository = "team/group/widget"\n' \
   > "$S/city/orders/qa-widget.toml"
 t_status "add a second rig" 0 rig_cli add "$S/extra" --yes --repo example/extra
+t_contains "agents of the new rig get nothing from above its worktrees" "$S/city/worktrees/extra/CLAUDE.md" "$(jq -r '.claudeMdExcludes[]' "$S/city/.claude/settings.json")"
+t_contains "nor those of the first, whose worktree base init was given" "$S/custom base/CLAUDE.md" "$(jq -r '.claudeMdExcludes[]' "$S/city/.claude/settings.json")"
 t_eq "existing automations name the first rig" widget "$("$BASH" "$T_ROOT/lib/qa-orders.sh" json "$S/city/orders/qa-widget.toml" | jq -r .rig)"
 t_status "list selects gc JSON mode" 0 rig_cli list --json
 t_eq "list is a JSON document" "extra" "$(jq -r '.rigs[1].name' <<< "$T_OUT")"

@@ -42,6 +42,8 @@ for role in tester manual-qa; do
   t_eq "$role loads project settings only" project "$(jq -r '.argv as $a | $a[($a | index("--setting-sources")) + 1]' <<< "$launch")"
   t_eq "$role has no MCP servers but its own" true "$(jq '.argv | any(. == "--strict-mcp-config")' <<< "$launch")"
   t_eq "$role keeps no memory between runs" 1 "$(jq -r .memory <<< "$launch")"
+  t_eq "$role gets no instruction files from above its worktree" true \
+    "$(jq -r '.argv as $a | $a[($a | index("--settings")) + 1]' <<< "$launch" | xargs cat | jq --arg file "$city/worktrees/CLAUDE.md" '.claudeMdExcludes | index($file) != null')"
   t_eq "$role keeps gc's hooks" true "$(jq '.argv | any(. == "--settings")' <<< "$launch")"
 done
 t_eq 'the Tester has no browser' false "$(jq '.argv | any(. == "--mcp-config")' <<< "$(seen tester)")"

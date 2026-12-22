@@ -223,8 +223,9 @@ args_append = ["--setting-sources", "project", "--strict-mcp-config"]
 ```
 
 - `--setting-sources project`: no user or local settings, and with them no user
-  hooks, plugins, skills, `CLAUDE.md` or settings `env`. gc's own hooks still
-  work, because gc passes them with `--settings`.
+  hooks, plugins, skills or settings `env`. gc's own hooks still work, because
+  gc passes them with `--settings`. It does not keep `~/.claude/CLAUDE.md` out
+  of a rig or city under the home directory; see "Instruction files" below.
 - `--strict-mcp-config`: no MCP servers but those the role's option adds, and no
   account connectors. The rig's `.mcp.json` is not loaded either.
 - The memory variable: Claude Code's notes of one session do not reach another.
@@ -242,9 +243,61 @@ and command-line logins. Claude Code's own login keeps working. A login helper,
 provider or proxy that lives in `~/.claude/settings.json` does not reach agents:
 put the variables in `env` above. Codex still reads `~/.codex/config.toml`.
 
+### Instruction files from outside the rig
+
+Status: accepted 2026-12-22 (bf-1rk.3.43). Claude Code reads `CLAUDE.md`,
+`AGENTS.md`, their `.claude/` variants and `.claude/rules` in the working
+directory and in every directory above it
+([documentation](https://code.claude.com/docs/en/memory.md)), and counts them all
+as project files. For a city or rig under the home directory that includes the
+operator's `~/.claude/CLAUDE.md`. Such a file also hides the `AGENTS.md` of a rig
+that has no `CLAUDE.md`.
+
+The documented setting `claudeMdExcludes` leaves files out by path. `init`,
+`rig add` and `upgrade-city` write one entry per directory above each rig and
+each worktree base into `<city>/.claude/settings.json`, which gc merges into the
+file it passes with `--settings`; other keys in that file stay. The operator's
+own terminal is not affected, except a Claude Code opened in the city directory.
+
+`preflight` checks it as `agent-rules`: first the files on disk against the
+settings, then Claude Code itself, started with the agents' options in a
+temporary directory under the worktree base. A hook records each instruction
+file it loads and another refuses the prompt, so no model is called. Its start
+message lists plugins and MCP servers; any that is not Claude Code's own fails
+the check too. Files, plugins and servers an administrator manages are accepted.
+
+Verified with Claude Code 2.1.355 and gc 1.5.3 by the transcript of a session in
+a worktree under the home directory: before, `~/.claude/CLAUDE.md` was listed;
+after, only the rig's `CLAUDE.md`, `AGENTS.md` and `.claude/rules`.
+
+### Tools no role uses
+
+The same file turns off tools of Claude Code that no role uses: `Artifact`
+(`enableArtifact`), which publishes to the operator's claude.ai account; the
+built-in chart plugin (`cc-plugin-easel@builtin`); and `AskUserQuestion`,
+`ReportFindings`, `ScheduleWakeup`, `Workflow` and the tools that act on the
+operator's Claude account or devices (`PushNotification`, `RemoteTrigger`,
+`SavePlugin`, `SendToProject`, `SendToProjectContext`; all `permissions.deny`), which
+need a person or a feature the pipeline does not use. In an interactive session
+of 2.1.355 with the agents' options and Opus 5.6, `/context` estimated 32.6k
+tokens before the first prompt with them and 13.8k without; the definitions of
+all tools went from 24.6k to 6.2k. To keep one, set `enableArtifact` or the plugin
+to `true` there, or list the tool in `permissions.allow`.
+
+### Folder trust
+
+Claude Code asks once per repository whether its folder is trusted, and an agent
+that meets the question exits. The answer is the operator's consent, so Bullet
+Farm never records it: `init` and `rig add` say when it is missing, and
+`preflight` fails `claude-trust` with the one step to take. Claude Code keeps it
+per main checkout in `~/.claude.json`; worktrees follow, a parent folder's trust
+does not cover a repository inside it. gc 1.5.3 tries to answer the question
+itself, but does not recognise the wording of 2.1.355.
+
 **Adopting it in an existing city.** `preflight` fails the `tiers` check until
 `<city>/providers.toml` has the two lines above. For browser scenarios copy the
-`browser` option from `city/providers.toml` too.
+`browser` option from `city/providers.toml` too. `upgrade-city` writes the agent
+settings; until then `agent-rules` fails when a file from outside is loaded.
 
 ## Claude tier mapping
 
@@ -276,7 +329,14 @@ Rationale:
 ### Adopting the mapping in an existing city
 
 A city keeps the `providers.toml` it was created with; changing the template
-changes only new cities. To move an existing city to this mapping, either:
+changes only new cities. `preflight` (`tier-defaults`) and `upgrade-city --check`
+name each tier that differs, and whether it is an earlier default or the
+operator's own choice. To move an existing city to this mapping, either:
+
+- run `bulletfarm --city <city> upgrade-city --apply-tiers`. It changes only
+  tiers that still have a default an earlier version shipped
+  (`BF_FORMER_TIERS` in `lib/tiers.sh`; a change of the template's defaults adds
+  the old ones there) and leaves the operator's own choices;
 
 - edit the three Claude `flag_args` lines in `<city>/providers.toml`:
 

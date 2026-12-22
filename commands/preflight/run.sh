@@ -14,6 +14,9 @@
 # durability-pinned bead stores; a confirmed project profile, also on the
 # target branch, which is fetched (profile-branch), and the programs its
 # checks need, on the PATH of gates (gate-programs); a writable worktree base;
+# for Claude Code, the operator's trust in the rig's folder (claude-trust) and
+# that no instruction file, plugin or MCP server from outside the rig reaches
+# agents (agent-rules);
 # the rig's forge repository (forge-repo); the city's forge env file when
 # present (forge-env); and, in the environment gc gives a gate (HOME is the
 # city, no terminal, none of this shell's variables), the prerequisites of each
@@ -43,7 +46,7 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" -eq 1 ]; then
-  sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 SETUP=0
@@ -66,6 +69,8 @@ done
 . "$PACK_DIR/lib/tiers.sh"
 # shellcheck source=lib/city-pack.sh
 . "$PACK_DIR/lib/city-pack.sh"
+# shellcheck source=lib/agent-isolation.sh
+. "$PACK_DIR/lib/agent-isolation.sh"
 
 # gc sets GC_BIN to the gc that invoked this command; prefer it.
 GC="${GC_BIN:-gc}"
@@ -165,6 +170,20 @@ else
   fail tiers "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')" \
     "set it in $CITY_DIR/providers.toml as $PACK_DIR/city/providers.toml does"
 fi
+# A city keeps the providers.toml it was made with. Its tiers are its own
+# business, so a difference never fails, but it is said.
+check_tier_defaults() {
+  local differences note
+  [ -f "$CITY_DIR/providers.toml" ] || return 0
+  differences="$(bf_tier_differences "$CITY_DIR/providers.toml" "$PACK_DIR/city/providers.toml")"
+  [ -n "$differences" ] || return 0
+  note="the city's tiers differ from the pack's defaults: $(printf '%s\n' "$differences" | bf_tier_differences_text)"
+  case "$differences" in
+    *former*) note="$note. bulletfarm --city '$CITY_DIR' upgrade-city --apply-tiers moves the earlier defaults and leaves your own choices" ;;
+  esac
+  pass tier-defaults "$note"
+}
+check_tier_defaults
 if msg="$(bf_check_agent_tiers "$PACK_DIR" 2>&1)"; then
   pass agent-tiers "every agent names a tier"
 else
@@ -436,6 +455,47 @@ if [ "$RIG_OK" -eq 1 ]; then
     fail worktree-base "cannot write to $BF_WORKTREE_BASE" \
       "make $BF_WORKTREE_BASE writable, or set BULLETFARM_WORKTREE_BASE to a writable directory"
   fi
+fi
+
+# --- Claude Code agents: the operator's trust, and nobody else's rules ------
+# Claude Code asks once per repository whether its folder is trusted. No agent
+# can answer, so one that starts there exits. The consent is the operator's:
+# name the step, never record it for them.
+check_claude_trust() {
+  if bf_claude_trusts "$BF_RIG_DIR"; then
+    pass claude-trust "Claude Code trusts $(bf_claude_trust_dir "$BF_RIG_DIR")"
+  else
+    fail claude-trust "Claude Code has not been told to trust $(bf_claude_trust_dir "$BF_RIG_DIR"), so agents exit at its question 'Trust this folder?'" \
+      "$(bf_claude_trust_step "$BF_RIG_DIR")"
+  fi
+}
+# Claude Code reads instruction files in every directory above the worktree, the
+# operator's ~/.claude/CLAUDE.md among them (lib/agent-isolation.rb). First what
+# the city's settings leave in, then what Claude Code itself reports.
+check_agent_rules() {
+  local files rc=0 fix="run bulletfarm --city '$CITY_DIR' upgrade-city, which keeps them out in $CITY_DIR/.claude/settings.json"
+  if ! files="$(bf_agent_rules_leaks "$CITY_DIR" 2>&1)"; then
+    fail agent-rules "$(printf '%s' "$files" | sed 's/^bulletfarm: //' | tail -n 1)" "correct $CITY_DIR/.claude/settings.json"
+    return
+  fi
+  if [ -z "$files" ]; then
+    files="$(bf_agent_rules_probe "$CITY_DIR" "$BF_WORKTREE_BASE" "$HARNESS" 2>/dev/null)" || rc=$?
+  fi
+  if [ -n "$files" ]; then
+    case "$files" in
+      /*) ;;
+      *) fix="set args_append under [providers.claude] in $CITY_DIR/providers.toml as $PACK_DIR/city/providers.toml does" ;;
+    esac
+    fail agent-rules "agents load what is not the rig's: $(printf '%s\n' "$files" | paste -sd , - | sed 's/,/, /g')" "$fix"
+  elif [ "$rc" -eq 0 ]; then
+    pass agent-rules "Claude Code loads no instruction file, plugin or MCP server from outside the rig"
+  else
+    pass agent-rules "the city's settings keep instruction files outside the rig out; Claude Code did not report what it loads, so this is not confirmed"
+  fi
+}
+if [ "$RIG_OK" -eq 1 ] && [ "$HARNESS" = claude ] && command -v claude >/dev/null 2>&1; then
+  check_claude_trust
+  check_agent_rules
 fi
 
 # --- forge CLI -------------------------------------------------------------------

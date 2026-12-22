@@ -7,6 +7,7 @@ if [ "${BF_TEST_PIPELINE_LIVE:-0}" != 1 ]; then
 fi
 t_scratch
 s="$T_SCRATCH"; city="$s/city"; rig="$s/rig"; remote="$s/remote.git"
+t_claude_trusts "$s/claude-config" "$rig"
 git init --bare -q "$remote" && git init -q -b main "$rig" || exit 1
 git -C "$rig" config user.name "Fixture"
 git -C "$rig" config user.email fixture@example.invalid

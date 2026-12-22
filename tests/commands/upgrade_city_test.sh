@@ -126,6 +126,26 @@ printf '\n[orders]\nmax_timeout = "60s"\n' > "$S/orders"; sed '/^\[orders\]/,/^s
 t_status "an operator's own [orders] table" 1 upgrade --force
 t_contains "is left alone and named" 'add skip = ["mol-dog-stale-db"] to it' "$T_OUT"
 t_eq "unchanged" "" "$(diff "$S/c" "$city/city.toml")"
+
+# Model tiers of an older city (bf-1rk.3.60) and its missing agent settings
+# (bf-1rk.3.43).
+sed -e '/value = "strong"/s/claude-opus-5-6/claude-fable-5-2/' -e '/value = "cheap"/s/claude-sonnet-5-6/my-model/' "$T_ROOT/city/providers.toml" > "$city/providers.toml"
+printf '{"claudeMdExcludes":["/mine/**"],"theme":"dark"}\n' > "$city/.claude/settings.json"
+upgrade --check --json > "$S/tiers.json"
+t_eq "the check lists tiers unlike the defaults" "strong|claude-fable-5-2|claude-opus-5-6|false cheap|my-model|claude-sonnet-5-6|true" \
+  "$(jq -r '[.tiers[]|[.tier,.model,.defaultModel,(.own|tostring)]|join("|")]|join(" ")' "$S/tiers.json")"
+t_contains "the check says so in words" "claude strong is claude-fable-5-2 high, an earlier default, now claude-opus-5-6 high" "$(upgrade --check)"
+cp -f "$city/providers.toml" "$S/tiers.before"
+upgrade --force --json > "$S/upgrade.json"
+t_contains "an upgrade offers to move them" "upgrade-city --apply-tiers" "$(jq -r '.next|join(" ")' "$S/upgrade.json")"
+t_eq "and does not by itself" "" "$(diff "$S/tiers.before" "$city/providers.toml")"
+t_contains "it keeps outside instruction files from agents" "keeps instruction files outside the rig" "$(jq -r '.changes|join(" ")' "$S/upgrade.json")"
+t_eq "beside the operator's own settings" 'dark|/mine/**' "$(jq -r '"\(.theme)|\(.claudeMdExcludes[0])"' "$city/.claude/settings.json")"
+upgrade --force --apply-tiers --json > "$S/upgrade.json"
+t_contains "asked to, it moves the earlier default" "claude strong is claude-opus-5-6 high (was claude-fable-5-2 high)" "$(jq -r '.changes|join(" ")' "$S/upgrade.json")"
+t_eq "and only that one" "$(sed 's/claude-fable-5-2/claude-opus-5-6/' "$S/tiers.before")" "$(cat "$city/providers.toml")"
+t_not_contains "nothing is offered for the operator's own choice" "--apply-tiers" "$(jq -r '.next|join(" ")' "$S/upgrade.json")"
+t_status "a check that would change something" 2 upgrade --check --apply-tiers
 t_status "unknown argument" 2 upgrade --frob
 t_status "a city in a checkout's hands is fine" 0 "$bf" --city "$S/new" upgrade-city --check
 t_done

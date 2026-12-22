@@ -79,7 +79,13 @@ You need the [requirements](#requirements) below and a repository on GitHub or G
 bulletfarm doctor
 ```
 
-**2. Create a city for your repository.** A city is a directory outside the repository that holds Bullet Farm's settings and live state. `init` asks about each setting and offers what it read from the repository, then shows a summary and waits for your yes. `gc start` then starts the agents' supervisor.
+**2. Trust the repository in Claude Code.** Claude Code asks once whether you trust a folder, and an agent that meets the question exits. Open your repository's main checkout once, choose "Yes, I trust this folder" and leave with `/exit`. Bullet Farm never answers for you; `init` and `preflight` say when it is missing.
+
+```bash
+cd /absolute/path/to/repository && claude
+```
+
+**3. Create a city for your repository.** A city is a directory outside the repository that holds Bullet Farm's settings and live state. `init` asks about each setting and offers what it read from the repository, then shows a summary and waits for your yes. `gc start` then starts the agents' supervisor.
 
 ```bash
 export CITY="$HOME/.local/share/bulletfarm/cities/main" RIG="/absolute/path/to/repository"
@@ -87,7 +93,7 @@ bulletfarm init --city "$CITY" --rig-path "$RIG"
 gc start "$CITY"
 ```
 
-**3. Confirm your project's commands.** A setup scout reads the repository and drafts its build, test and lint commands; this is the first step that spends tokens. Repeat `profile show` until it shows the scout's proposal, correct it with `profile edit` if needed, then verify and approve it. Runs read the profile from the repository, so commit and push it, together with the entries setup added to `.gitignore`.
+**4. Confirm your project's commands.** A setup scout reads the repository and drafts its build, test and lint commands; this is the first step that spends tokens. Repeat `profile show` until it shows the scout's proposal, correct it with `profile edit` if needed, then verify and approve it. Runs read the profile from the repository, so commit and push it, together with the entries setup added to `.gitignore`.
 
 ```bash
 bulletfarm --city "$CITY" profile show
@@ -96,20 +102,20 @@ bulletfarm --city "$CITY" profile approve
 git -C "$RIG" add .bulletfarm/profile.toml .gitignore && git -C "$RIG" commit -m "Add the Bullet Farm project profile" && git -C "$RIG" push
 ```
 
-**4. Dispatch the spec.** The run waits for you to approve the reviewed design; add `--mode automatic` to continue without that stop, or `--flow direct` to skip the design for a small spec.
+**5. Dispatch the spec.** The run waits for you to approve the reviewed design; add `--mode automatic` to continue without that stop, or `--flow direct` to skip the design for a small spec.
 
 ```bash
 bulletfarm --city "$CITY" preflight
 bulletfarm --city "$CITY" dispatch specs/my-feature
 ```
 
-**5. Open the control center** and visit `http://127.0.0.1:7788`. **Runs** shows the spec, the current step and what it waits for. `bulletfarm-cc service install -city "$CITY"` runs it in the background instead, from every login on.
+**6. Open the control center** and visit `http://127.0.0.1:7788`. **Runs** shows the spec, the current step and what it waits for. `bulletfarm-cc service install -city "$CITY"` runs it in the background instead, from every login on.
 
 ```bash
 bulletfarm-cc -city "$CITY"
 ```
 
-**6. Watch the repository's pull requests**, if you want Code Review. A new watch is report-only: it records findings and posts nothing.
+**7. Watch the repository's pull requests**, if you want Code Review. A new watch is report-only: it records findings and posts nothing.
 
 ```bash
 bulletfarm --city "$CITY" order create review-my-rig --forge github --repository OWNER/PROJECT
@@ -158,7 +164,7 @@ For a persistent city use `bulletfarm init`, as in the quickstart. Setup makes n
 - **Host:** macOS or Linux with Gas City (`gc`) 1.5.1 or later, Beads (`bd`) 1.3.4 or later, Dolt, tmux, Git, jq, Ruby 2.6 or later and Bash 3.2 or later. `brew install gastownhall/gascity/gascity` brings `gc`, `bd`, Dolt, tmux and jq. Dolt needs an author identity of its own: `dolt config --global --add user.name "Your Name"`, and the same for `user.email`.
 - **Forge:** an authenticated `gh` or `glab`. Gates run without your shell's environment, so they need a login stored in a file or a token in the city; see [push credentials](docs/forge.md#push-credentials).
 - **Agent harness:** Claude Code, authenticated. Runs spend your own subscription's or API account's tokens. Codex uses the same tier and provider seams and can be selected during city creation; it is not verified end to end yet.
-- **Trust:** agents run as your user with the harness's permission prompts switched off, so they can work unattended. They do not get your own Claude Code settings, plugins, MCP servers or account connectors. Use Bullet Farm on repositories and specs you trust.
+- **Trust:** agents run as your user with the harness's permission prompts switched off, so they can work unattended. They do not get your own Claude Code settings, `~/.claude/CLAUDE.md`, plugins, MCP servers or account connectors. Use Bullet Farm on repositories and specs you trust.
 
 ## Documentation
 

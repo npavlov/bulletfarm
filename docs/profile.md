@@ -69,7 +69,10 @@ it. Each one becomes a regular command, becomes a [final check](#final-checks)
 (a static security analysis or vulnerability scan usually does), or is named
 in the receipt's `left_out` with its command, the CI file that runs it and the
 reason: it needs a credential only the CI has, checks a published artifact, or
-already fails on the current commit. `bulletfarm profile show`, the panel's
+already fails on the current commit, which the scout reports first. It also
+names tests a command would skip in silence, and proposes no check whose
+prerequisite a fresh worktree cannot have or that replaces shared local names,
+such as a fixed image tag. `bulletfarm profile show`, the panel's
 Project tab and MCP `get_project_profile` (`discovery.left_out`) list what was
 left out. A person decides whether to add any of it before approving. A
 profile approved earlier is not changed; run `bulletfarm profile discover` to

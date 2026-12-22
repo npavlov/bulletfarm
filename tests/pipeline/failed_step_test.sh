@@ -10,6 +10,7 @@ if [ "${BF_TEST_PIPELINE_LIVE:-0}" != 1 ]; then
 fi
 t_scratch
 s="$T_SCRATCH"; city="$s/city"; rig="$s/rig"; remote="$s/remote.git"; run=""
+t_claude_trusts "$s/claude-config" "$rig"
 export GC_HOME="$s/gc-home" BULLETFARM_WORKTREE_BASE="$s/worktrees"
 unset BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST
 mkdir -p "$GC_HOME" "$s/bin" "$s/forge" "$s/responses"

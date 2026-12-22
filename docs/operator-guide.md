@@ -99,6 +99,8 @@ served only to the panel on the host, never to paired devices or MCP.
 | Review feedback requires changes | Use the run's rework flow with the selected review snapshot; new work is checked and published through the same gates. |
 | A finished run fell behind its target branch, or should use a newly approved profile | Commit and push the approved profile to the target branch first, then **Update from BRANCH…** on the run (`bulletfarm update RUN`, MCP `update_run`). Tokens are spent only when the branches conflict. See [updating a run](worktrees.md#update-a-run-from-its-target-branch). |
 | A run must stop | Use **Abort** or `bulletfarm abort RUN`. Preserve its history and inspect worktrees before cleanup. |
+| `claude-trust` fails in preflight, or agents end right after they start | Claude Code has not been told to trust the repository. Run the command the line names once, choose "Yes, I trust this folder" and leave with `/exit`. |
+| `agent-rules` fails in preflight | An instruction file, plugin or MCP server of your own reaches agents. The line names it and the command that keeps it out. |
 | Bullet Farm was upgraded, or `city-pack` fails in doctor or preflight | Run `bulletfarm --city CITY upgrade-city` once its runs have finished, or **Health → Readiness → Move to installed version…**; see [Upgrade](install.md#upgrade). |
 | Preflight's `profile-branch` check fails | The confirmed profile is not on the branch runs start from, so dispatch would refuse. Commit and push `.bulletfarm/profile.toml` there, or pull the branch's and confirm it with `bulletfarm profile verify` and `approve`. |
 | The city's directory is gone | Follow [A city was lost](#a-city-was-lost). |

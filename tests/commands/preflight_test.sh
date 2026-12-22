@@ -74,16 +74,46 @@ EOF
 chmod +x "$S/exec/git-remote-https"
 cat > "$S/bin/claude" <<'EOF'
 #!/bin/sh
-[ "$*" = 'auth status' ] || exit 3
+[ "$*" = 'auth status' ] || exec /usr/bin/env ruby "$(dirname "$0")/../claude.rb" "$@"
 echo 'private harness output'
 exit "${FAKE_CLAUDE_AUTH_RC:-0}"
+EOF
+# Claude Code's memory loading, as far as preflight asks about it: files of the
+# working directory and of every directory above it count as project files
+# (checked with 2.1.355), claudeMdExcludes leaves files out, and hooks see each
+# loaded file and may refuse the prompt. Without a refusal the model is asked.
+cat > "$S/claude.rb" <<'EOF'
+require 'json'
+option = ->(name) { ARGV[ARGV.index(name) + 1] if ARGV.index(name) }
+settings = JSON.parse(option['--settings'] || '{}')
+hooks = ->(event) { (settings.dig('hooks', event) || []).flat_map { |entry| entry['hooks'].map { |hook| hook['command'] } } }
+user = File.join(ENV['CLAUDE_CONFIG_DIR'], 'CLAUDE.md')
+files = option['--setting-sources'] == 'project' ? [] : [[user, 'User']]
+dir = Dir.pwd
+until dir == '/'
+  %w[CLAUDE.md .claude/CLAUDE.md].each { |name| files << [File.join(dir, name), 'Project'] }
+  dir = File.dirname(dir)
+end
+files << [ENV['FAKE_CLAUDE_LOADS'], ENV['FAKE_CLAUDE_LOADS_TYPE'] || 'Project'] if ENV['FAKE_CLAUDE_LOADS']
+files.each do |file, type|
+  next unless file == ENV['FAKE_CLAUDE_LOADS'] || File.file?(file)
+  next if (settings['claudeMdExcludes'] || []).any? { |pattern| File.fnmatch?(pattern, file, File::FNM_PATHNAME | File::FNM_DOTMATCH) }
+  hooks['InstructionsLoaded'].each do |command|
+    IO.popen(['/bin/sh', '-c', command], 'w') { |io| io.write(JSON.generate('file_path' => file, 'memory_type' => type)) }
+  end
+end
+plugins = [{'name' => 'agents', 'source' => 'agents@builtin'}] + ENV['FAKE_CLAUDE_PLUGINS'].to_s.split.map { |name| {'name' => name, 'source' => name} }
+servers = ENV['FAKE_CLAUDE_MCP'].to_s.split.map { |name| {'name' => name, 'status' => 'pending'} }
+puts JSON.generate('type' => 'system', 'subtype' => 'init', 'plugins' => plugins, 'mcp_servers' => servers)
+exit if hooks['UserPromptSubmit'].any? { |command| system('/bin/sh', '-c', command); $?.exitstatus == 2 }
+File.write(File.join(__dir__, 'model-calls'), "asked\n", mode: 'a')
 EOF
 printf '#!/bin/sh\nexit 0\n' > "$S/bin/codex"
 chmod +x "$S/bin/"*
 # jq reads gc's resolved config and Claude Code's settings.
 jq_bin="$(command -v jq)" && ln -s "$jq_bin" "$S/bin/jq"
 # The operator's Claude Code settings stay out: preflight reads these instead.
-mkdir -p "$S/claude-config"
+t_claude_trusts "$S/claude-config" "$S/rig"
 
 # --- a city and a rig ------------------------------------------------------------
 mkdir -p "$S/rig"
@@ -140,12 +170,16 @@ preflight_args() {
 
 # Everything in order.
 t_status "ready" 0 run_preflight
-for check in gc-version bd-version city-pack tiers agent-tiers harness harness-auth rig effort store-city store-rig profile profile-branch gate-programs worktree-base forge-repo forge forge-push; do
+for check in gc-version bd-version city-pack tiers agent-tiers harness harness-auth rig effort store-city store-rig profile profile-branch gate-programs worktree-base claude-trust agent-rules forge-repo forge forge-push; do
   t_contains "check $check passes" "ok    $check" "$T_OUT"
 done
 t_contains "says ready" "preflight: ready" "$T_OUT"
 t_eq "forge host from an scp-style remote" "auth status --hostname github.com" "$(cat "$S/gh.args")"
 t_eq "worktree base created" "yes" "$([ -d "$S/city/worktrees/widget" ] && echo yes)"
+
+t_contains "the rules are what Claude Code reports" "ok    agent-rules      Claude Code loads no instruction file, plugin or MCP server from outside the rig" "$T_OUT"
+t_not_contains "a tier table like the pack's needs no word" "tier-defaults" "$T_OUT"
+t_eq "the probe leaves nothing behind" "" "$(ls -A "$S/city/worktrees/widget")"
 
 # The model and effort every role starts with: from the pack's files when gc
 # cannot resolve the config, from gc's resolved config (city patches) when it can.
@@ -191,6 +225,63 @@ t_status "a Codex-only city ignores Claude Code's settings" 0 run_preflight
 t_contains "Codex roles" "role  architect                codex  strong   gpt-5.6-sol        effort high" "$T_OUT"
 cp -f "$S/city.bak" "$S/city/city.toml"
 rm -f "$S/claude-config/settings.json"
+
+# Instruction files above the worktrees, such as the operator's
+# ~/.claude/CLAUDE.md, count as project files for Claude Code (bf-1rk.3.43).
+# The city's settings leave them out.
+mkdir -p "$S/.claude/rules" && echo 'Personal.' > "$S/.claude/CLAUDE.md"
+t_status "an operator's file above the city" 0 run_preflight
+t_contains "does not reach agents" "ok    agent-rules" "$T_OUT"
+mv -f "$S/city/.claude/settings.json" "$S/agent-settings.bak"
+t_status "a city without those settings" 1 run_preflight
+t_contains "is not ready, and names the file and the command" "FAIL  agent-rules      agents load what is not the rig's: $S/.claude/CLAUDE.md; run bulletfarm --city '$S/city' upgrade-city" "$T_OUT"
+rm -f "$S/.claude/CLAUDE.md"
+t_status "with nothing there to load" 0 run_preflight
+echo 'Personal rule.' > "$S/.claude/rules/style.md"
+t_status "a personal rule" 1 run_preflight
+t_contains "is named as well" "$S/.claude/rules/style.md" "$T_OUT"
+rm -rf "$S/.claude"
+echo '{' > "$S/city/.claude/settings.json"
+t_status "settings that cannot be read" 1 run_preflight
+t_contains "are named" "FAIL  agent-rules      $S/city/.claude/settings.json is not valid JSON" "$T_OUT"
+mv -f "$S/agent-settings.bak" "$S/city/.claude/settings.json"
+# Claude Code has the last word: what it loads against the settings fails too.
+t_status "a file Claude Code loads all the same" 1 run_preflight FAKE_CLAUDE_LOADS=/elsewhere/CLAUDE.md
+t_contains "is found by asking it" "what is not the rig's: /elsewhere/CLAUDE.md" "$T_OUT"
+t_status "an organisation's managed file" 0 run_preflight FAKE_CLAUDE_LOADS=/elsewhere/CLAUDE.md FAKE_CLAUDE_LOADS_TYPE=Managed
+t_status "a plugin of the operator's" 1 run_preflight FAKE_CLAUDE_PLUGINS=notes@market FAKE_CLAUDE_MCP=mail
+t_contains "is named, as is an MCP server" "FAIL  agent-rules      agents load what is not the rig's: plugin notes@market, MCP server mail; set args_append under [providers.claude]" "$T_OUT"
+t_eq "asking never reaches a model" no "$([ -e "$S/model-calls" ] && echo yes || echo no)"
+
+# Claude Code's folder trust (bf-1rk.3.35): preflight names the step and leaves
+# the consent to the operator.
+trust="$S/claude-config/.claude.json"
+cp -f "$trust" "$S/trust.bak"
+for state in '{"projects":{}}' "{\"projects\":{\"$S/rig\":{\"hasTrustDialogAccepted\":false}}}" "{\"projects\":{\"$S\":{\"hasTrustDialogAccepted\":true}}}"; do
+  printf '%s\n' "$state" > "$trust"
+  t_status "no trust in the rig: $state" 1 run_preflight
+  t_contains "names the one step" "FAIL  claude-trust     Claude Code has not been told to trust $S/rig, so agents exit at its question 'Trust this folder?'; if you trust this repository, run cd '$S/rig' && claude, choose 'Yes, I trust this folder' and leave with /exit" "$T_OUT"
+  t_eq "and records nothing" "$state" "$(cat "$trust")"
+done
+rm -f "$trust"
+t_status "Claude Code never started here" 1 run_preflight
+t_contains "is no trust either" "FAIL  claude-trust" "$T_OUT"
+cp -f "$S/trust.bak" "$trust"
+. "$T_ROOT/lib/agent-isolation.sh"
+git -C "$S/rig" worktree add -q "$S/linked" -b linked
+t_eq "a linked worktree is trusted through its main checkout" "$S/rig" "$(bf_claude_trust_dir "$S/linked")"
+git -C "$S/rig" worktree remove --force "$S/linked"
+git -C "$S/rig" branch -q -D linked
+
+# A city keeps the tiers it was made with (bf-1rk.3.60): a difference is said,
+# never failed, and the operator's own choice is told from an earlier default.
+cp -f "$S/city/providers.toml" "$S/providers.bak"
+sed -e '/value = "strong"/s/claude-opus-5-6/claude-fable-5-2/' -e '/value = "cheap"/s/claude-sonnet-5-6/claude-opus-5-6/' "$S/providers.bak" > "$S/city/providers.toml"
+t_status "an older city's tiers" 0 run_preflight
+t_contains "an earlier default is named" "ok    tier-defaults    the city's tiers differ from the pack's defaults: claude strong is claude-fable-5-2 high, an earlier default, now claude-opus-5-6 high" "$T_OUT"
+t_contains "and the operator's own choice" "claude cheap is claude-opus-5-6 medium, your own choice, the default is claude-sonnet-5-6 medium" "$T_OUT"
+t_contains "with the command that moves the first" "upgrade-city --apply-tiers moves the earlier defaults and leaves your own choices" "$T_OUT"
+cp -f "$S/providers.bak" "$S/city/providers.toml"
 
 # A tier without an effort fails both the table and the role check.
 cp -f "$S/city/providers.toml" "$S/providers.bak"
@@ -290,6 +381,7 @@ cp -f "$S/city/city.toml" "$S/city.bak"
 sed 's/^provider = "claude"/provider = "codex"/' "$S/city.bak" > "$S/city/city.toml"
 t_status "Codex city checks CLI presence" 0 run_preflight FAKE_CLAUDE_AUTH_RC=1
 t_not_contains "Claude auth check only runs for Claude" "harness-auth" "$T_OUT"
+t_not_contains "and so does the trust check" "claude-trust" "$T_OUT"
 sed 's/^provider = "claude"/provider = "gemini"/' "$S/city.bak" > "$S/city/city.toml"
 t_status "unsupported harness" 1 run_preflight
 t_contains "harness failure" "FAIL  harness" "$T_OUT"

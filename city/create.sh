@@ -6,7 +6,9 @@
 #
 #   1. renders city.toml, pack.toml and providers.toml from city/ into the new
 #      city, importing this pack by its absolute path, and writes the city's
-#      machine-local identity (.gc/site.toml);
+#      machine-local identity (.gc/site.toml) and .claude/settings.json, which
+#      keeps instruction files outside the rig out of its agents
+#      (lib/agent-isolation.sh);
 #   2. runs `gc init` (city store), `gc doctor --fix` for the built-in core
 #      and bd imports, and `gc rig add` (declares the rig, binds its path in
 #      .gc/site.toml, creates the rig store);
@@ -66,6 +68,8 @@ PACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$PACK_DIR/lib/rig-setup.sh"
 # shellcheck source=lib/gate-env.sh
 . "$PACK_DIR/lib/gate-env.sh"
+# shellcheck source=lib/agent-isolation.sh
+. "$PACK_DIR/lib/agent-isolation.sh"
 
 CITY_DIR="" RIG_NAME="" RIG_PATH="" HARNESS="claude" CITY_NAME=""
 HQ_PREFIX="hq" RIG_PREFIX="" RENDER_ONLY=0 DEFAULT_BRANCH="" PREFLIGHT=0
@@ -201,6 +205,10 @@ cat > "$CITY_DIR/.gc/site.toml" <<EOF
 workspace_name = "$CITY_NAME"
 workspace_prefix = "$HQ_PREFIX"
 EOF
+# Before gc init, which makes the file it starts Claude Code agents with from
+# this one. The wizard has saved the worktree base by now.
+bf_agent_rules_write "$CITY_DIR" "$RIG_PATH" \
+  "$(git config --file "$CITY_DIR/.gc/bulletfarm.conf" --get "rig.$RIG_NAME.worktreeBase" 2>/dev/null || printf '%s' "$CITY_DIR/worktrees/$RIG_NAME")" >/dev/null || exit 1
 
 # Gates look for the project's tools where this shell finds them.
 bf_gate_path_record "$CITY_DIR" || exit 1

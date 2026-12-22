@@ -6,6 +6,7 @@ if [ "${BF_TEST_PIPELINE_LIVE:-0}" != 1 ]; then
 fi
 t_scratch
 s="$T_SCRATCH"; city="$s/city"; rig="$s/rig"; remote="$s/remote.git"
+t_claude_trusts "$s/claude-config" "$rig"
 export GC_HOME="$s/gc-home" BULLETFARM_WORKTREE_BASE="$s/worktrees"
 mkdir -p "$GC_HOME" "$s/bin"
 git init --bare -q "$remote" && git init -q -b main "$rig" || exit 1

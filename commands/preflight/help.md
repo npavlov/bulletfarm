@@ -21,7 +21,17 @@ gc's order mol-dog-stale-db is on and starts a model session every four hours.
 
 For Claude Code, agent-access names a login, provider or proxy kept in your own
 settings, which agents do not load, and qa-browser says whether AI Manual QA can
-run browser scenarios. Neither fails preflight.
+run browser scenarios. Neither fails preflight. Two checks do:
+
+- claude-trust: Claude Code trusts the rig's folder. An agent exits at the
+  question. Only you can answer it: the line names the command to run once.
+- agent-rules: agents load no instruction file, plugin or MCP server from
+  outside the rig, such as ~/.claude/CLAUDE.md. Claude Code is started for a
+  moment to ask it; no model is called. upgrade-city writes the settings.
+
+tier-defaults appears when the city maps a tier to another model or effort than
+the pack does. It says which are earlier defaults and which are your own choice,
+and never fails.
 
 Each FAIL line says what is wrong, then, after "; ", how to fix it.
 

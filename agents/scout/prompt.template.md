@@ -48,12 +48,37 @@ profile lacks fails in the CI only after the draft is published. For each one:
   tracked `source` that runs it and the `reason`: it needs a credential or a
   service only the CI has, checks a published artifact, writes files into the
   worktree with no check mode, or its tool is missing on this host. A check
-  that already fails on the rig's current commit is left out with that reason,
-  so a person decides; say so in the summary too.
+  that already fails on the rig's current commit is reported first, then left
+  out with that reason; see the last rule of the next list.
 
 Cover a CI matrix once, with the variant this host can run. Use an empty
 `left_out` only when the profile covers every verification command, or the
 rig has no CI definition; say which in the summary.
+
+A gate believes the exit code, so a proposed check must fail when it did not
+check, and must be able to pass. For each one:
+
+- **Skipped tests.** Tests that need a service, a credential or a variable often
+  skip themselves without it, and the command still exits 0. Search the tests
+  and scripts for such conditions. Name in the summary the tests the command
+  skips in a fresh worktree and the project's setting that forbids skipping, or
+  say that it has none. Propose the full run as a final check with that setting
+  in its command.
+- **Prerequisites a worktree can meet.** Commands and `requires` run in a new
+  worktree of tracked files, without the operator's shell variables. One that
+  needs an ignored file such as `.env`, or a variable a person exports, never
+  passes there: do not propose it. Use the project's tracked defaults or
+  examples when it has them; otherwise put the check in `left_out` and name
+  what is missing.
+- **Shared local names.** Several runs share this machine with the operator.
+  Avoid a command that replaces something outside the worktree under a fixed
+  name: an image tag, a container, a volume, a database, a globally installed
+  tool. Propose the variant that names nothing or takes a name of its own;
+  without one, put the check in `left_out`.
+- **Tests that already fail.** When a check fails on the unchanged commit,
+  report that before anything else in the summary: the commit, the command, the
+  failing tests and the error. Only then leave it out. Never narrow a command so
+  that it passes over a failing test; a person decides what to do about it.
 
 When the project has checks that need something beyond the source tree,
 such as integration tests against a database in a container or an API
@@ -107,6 +132,7 @@ bash "{{ .ConfigDir }}/lib/profile.sh" verify "$draft" "$worktree" "$draft.verif
 
 Read the report and include each failure in your summary, including
 the paths in a command's `dirty` list. Correct a mistaken
-proposal and recheck it. If a required input or tool
+proposal and recheck it; a test that fails on the unchanged commit is not a
+mistake of the proposal. If a required input or tool
 is unavailable, record `blocked` and a concrete `blocked_reason` for a
 person. Close only the claimed step using `gc bd close <bead_id>`.
