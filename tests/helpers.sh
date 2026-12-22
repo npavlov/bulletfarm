@@ -51,14 +51,58 @@ t_status() {
   if [ "$got" = "$want" ]; then t_ok; else t_fail "$name: exit $got, want $want; output: $T_OUT"; fi
 }
 
-# t_scratch — set T_SCRATCH to a fresh directory under /tmp, removed at exit.
-# Call it directly, not in $(...): the trap must be set in the test's shell.
+# t_scratch — set T_SCRATCH to a fresh directory under /tmp, removed at exit;
+# under tests/run.sh it is inside that run's own directory. Call it directly,
+# not in $(...): the trap must be set in the test's shell.
 t_scratch() {
-  T_SCRATCH="$(mktemp -d /tmp/bf-test.XXXXXX)"
+  # Without a directory T_SCRATCH would become the current one, and be deleted.
+  T_SCRATCH="$(mktemp -d "${BF_TEST_SCRATCH:-/tmp}/bf-test.XXXXXX")" || exit 1
   T_SCRATCH="$(cd "$T_SCRATCH" && pwd -P)"
   trap 't_cleanup' EXIT
 }
-t_cleanup() { [ -n "$T_SCRATCH" ] && rm -rf "$T_SCRATCH"; }
+
+# t_cleanup — stop the store servers of every city in the scratch directory,
+# then remove it. A test with an EXIT trap of its own ends it with this. When a
+# server cannot be stopped the directory stays and the test fails.
+t_cleanup() {
+  [ -n "$T_SCRATCH" ] || return 0
+  trap '' HUP INT TERM   # a second Ctrl-C must not leave a server behind
+  if ! t_stop_servers "$T_SCRATCH"; then
+    printf '  not ok: store servers still run in %s, which was kept: pid %s\n' "$T_SCRATCH" "$(t_servers "$T_SCRATCH" | tr '\n' ' ')"
+    exit 1
+  fi
+  rm -rf "$T_SCRATCH"
+}
+
+# t_servers DIR — the pids of the bd proxies and Dolt servers whose data
+# directory is inside DIR, which need not exist any more. gc and bd detach them
+# from the test, so the command line is what still ties them to it. Any DIR but
+# a scratch directory has none: a city in use is never touched.
+t_servers() {
+  case "$1" in /tmp/bf[.-]?*|/private/tmp/bf[.-]?*) ;; *) return 0 ;; esac
+  ps axwwo pid=,command= | awk -v dir="${1#/private}/" '
+    function inside(path) { sub(/^\/private/, "", path); return index(path, dir) == 1 }
+    { n = split($2, exe, "/"); server = exe[n] " " $3 }
+    server == "dolt sql-server" || server == "bd db-proxy-child" {
+      for (i = 4; i < NF; i++)
+        if (($i == "--config" || $i == "--root") && inside($(i + 1))) { print $1; next }
+    }'
+}
+
+# t_stop_servers DIR — stop them; false when one still runs after 10 seconds.
+# Killed outright, as bd dolt stop does: their data is about to be deleted.
+# Looks again until none is left, because any bd command starts them anew.
+t_stop_servers() {
+  local i pids
+  for ((i=0; i<100; i++)); do
+    pids="$(t_servers "$1")"
+    [ -n "$pids" ] || return 0
+    # shellcheck disable=SC2086 # one pid per word
+    kill -KILL $pids 2>/dev/null
+    sleep 0.1
+  done
+  return 1
+}
 
 t_done() {
   if [ "$T_FAILS" -eq 0 ]; then
@@ -104,8 +148,9 @@ t_stop_control_center() {
 }
 
 # t_stop_city CITY RIG... — stop the store servers of a live test's city that was
-# never started. gc stop would first look up every session each agent could have,
-# which takes minutes.
+# never started; t_cleanup stops any this leaves. Not with gc stop: it starts the
+# city's server to look up every session each agent could have, which takes
+# minutes, and cut short it leaves that server running.
 t_stop_city() {
-  ( . "$T_ROOT/lib/beads.sh"; bf_store_servers_stop "$@" ) || gc stop "$1" >/dev/null 2>&1 || true
+  ( . "$T_ROOT/lib/beads.sh"; bf_store_servers_stop "$@" ) || true
 }

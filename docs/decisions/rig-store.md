@@ -82,7 +82,8 @@ commit instead.
    cities set up before this decision do, and the check names the command that
    removes it.
 7. **Tests keep to scratch directories.** `tests/run.sh` fails any test file
-   that changes this repository (`HEAD`, status, tracked or staged content).
+   that changes this repository (`HEAD`, status, tracked or staged content),
+   or that leaves the server of a scratch store running.
    `tests/city/rig_store_test.sh` covers the rules above with gc and bd stand-ins,
    and with the real ones under `BF_TEST_PIPELINE_LIVE=1`.
 

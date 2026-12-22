@@ -393,6 +393,9 @@ scratch city before building on it):
 - `[orders] skip` in `city.toml` tolerates an order that does not exist;
   `[[orders.overrides]]` for one is an error.
 - `gc init` refuses a directory it initialized before.
+- `gc stop` on a city that is not running starts the city's store server to look
+  up sessions. Cut short, by its time limit or a signal, it leaves that server
+  running: never delete a city's directory on the strength of a `gc stop`.
 - A step's control starts another attempt after any check that did not
   pass, until `gc.max_attempts`, whatever the failure class or exit code: 75
   and a timeout use an attempt like 1. A gate waits out a short outage itself
@@ -440,6 +443,9 @@ gc --city /tmp/c bulletfarm preflight   # exit 0 ready, 1 a check failed, 2 cann
 
 Scratch cities go under `/tmp`, never in this repository. A city created
 without `--render-only` has bead stores; `gc stop <city>` stops their servers.
+Tests make theirs below `t_scratch`: `t_cleanup` stops the servers of every
+store in it before deleting it, and `tests/run.sh` does so again when a run
+ends or is interrupted and fails a test that left one running.
 
 ## Control center: Build & Test
 
