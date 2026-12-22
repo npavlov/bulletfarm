@@ -16,7 +16,7 @@ Ground rules this follows (see `AGENTS.md`):
   receipt names a tier or a model.
 - **Strong plans, standard implements.** The architect selects the fixed implementation
   role and testing needs for each unit in the design. For Claude the tiers are
-  Fable (`strong`), Opus (`standard`) and Sonnet (`cheap`); Haiku is not used
+  Opus (`strong` and `standard`) and Sonnet (`cheap`); Fable and Haiku are not used
   (`docs/decisions/providers.md`).
 - **No automatic escalation.** A failed gate re-engages the same agent on the
   same tier, up to the step's attempt limit; then the run fails and a person

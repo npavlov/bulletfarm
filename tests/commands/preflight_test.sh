@@ -146,9 +146,9 @@ t_eq "worktree base created" "yes" "$([ -d "$S/city/worktrees/widget" ] && echo 
 
 # The model and effort every role starts with: from the pack's files when gc
 # cannot resolve the config, from gc's resolved config (city patches) when it can.
-t_contains "role line: architect" "role  architect                claude strong   claude-fable-5-2   effort high" "$T_OUT"
+t_contains "role line: architect" "role  architect                claude strong   claude-opus-5-6    effort high" "$T_OUT"
 t_contains "role line: integrator" "role  integrator               claude cheap    claude-sonnet-5-6  effort medium" "$T_OUT"
-t_contains "the effort check summarizes the roles" "ok    effort           every role starts with an explicit model and effort, not the operator's settings: claude-fable-5-2 high x" "$T_OUT"
+t_contains "the effort check summarizes the roles" "ok    effort           every role starts with an explicit model and effort, not the operator's settings: claude-opus-5-6 high x" "$T_OUT"
 t_contains "and counts each model and effort" "claude-sonnet-5-6 medium x" "$T_OUT"
 t_eq "one role line per role" "$(ls "$T_ROOT"/agents/*/agent.toml | wc -l | tr -d ' ')" "$(printf '%s\n' "$T_OUT" | grep -c '^role  ')"
 cat > "$S/config.json" <<'EOF'
@@ -162,7 +162,7 @@ t_contains "a role on another harness" "role  integrator               codex  ch
 t_contains "the summary names an override" "claude-opus-5-6 low (tester) x1" "$T_OUT"
 t_status "json roles" 0 preflight_args FAKE_GC_CONFIG="$S/config.json" -- --json
 t_contains "json: a role" '{"role":"tester","harness":"claude","tier":"standard","model":"claude-opus-5-6","effort":"low","override":true}' "$T_OUT"
-t_contains "json: a tier effort" '{"role":"architect","harness":"claude","tier":"strong","model":"claude-fable-5-2","effort":"high","override":false}' "$T_OUT"
+t_contains "json: a tier effort" '{"role":"architect","harness":"claude","tier":"strong","model":"claude-opus-5-6","effort":"high","override":false}' "$T_OUT"
 
 # Agents do not load the operator's Claude Code settings: an effort there does
 # not matter, a login or proxy there is missing for them and is named.
@@ -191,7 +191,7 @@ rm -f "$S/claude-config/settings.json"
 
 # A tier without an effort fails both the table and the role check.
 cp -f "$S/city/providers.toml" "$S/providers.bak"
-sed 's/"claude-opus-5-6", "--effort", "high"/"claude-opus-5-6"/' "$S/providers.bak" > "$S/city/providers.toml"
+sed '/value = "standard"/s/"claude-opus-5-6", "--effort", "high"/"claude-opus-5-6"/' "$S/providers.bak" > "$S/city/providers.toml"
 t_status "a tier without an effort" 1 run_preflight
 t_contains "the table names the tier" "tier 'standard' must set exactly one effort" "$T_OUT"
 t_contains "the role check names the roles" "FAIL  effort           no model or no effort (low medium high xhigh max) for: backend," "$T_OUT"

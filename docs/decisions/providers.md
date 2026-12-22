@@ -28,9 +28,9 @@ Measurements below that name a 5.5 model were taken before that.
    harness maps exactly the three tiers, that the tier default is a tier, and
    that every agent names a tier. `gc bulletfarm preflight` and the tests run
    it.
-6. **Claude tiers: Fable plans and reviews, Opus implements, Sonnet assists.
-   Haiku is not used.** The template maps `strong` to Fable 5.2
-   (`claude-fable-5-2`), `standard` to Opus 5.6 (`claude-opus-5-6`) and
+6. **Claude tiers: Opus plans, reviews and implements, Sonnet assists.
+   Fable and Haiku are not used.** The template maps `strong` and `standard`
+   to Opus 5.6 (`claude-opus-5-6`) and
    `cheap` to Sonnet 5.6 (`claude-sonnet-5-6`). The Codex mapping is
    unchanged. See "Claude tier mapping" below.
 7. **Reasoning effort is part of the tier, set in the same file.** Each tier
@@ -55,7 +55,7 @@ omit = true
 [[providers.claude.options_schema]]   # 2: the tiers are the only choices
 key = "model"
 default = "standard"
-choices = [ { value = "strong", flag_args = ["--model", "claude-fable-5-2"] }, ... ]
+choices = [ { value = "strong", flag_args = ["--model", "claude-opus-5-6"] }, ... ]
 ```
 
 - With `by_key`, an `omit = true` entry removes the inherited option; a second
@@ -250,15 +250,16 @@ put the variables in `env` above. Codex still reads `~/.codex/config.toml`.
 
 | Tier | Claude model | Roles |
 |---|---|---|
-| `strong` | Fable 5.2, `claude-fable-5-2` | Architect, Design Reviewer |
+| `strong` | Opus 5.6, `claude-opus-5-6` | Architect, Design Reviewer |
 | `standard` | Opus 5.6, `claude-opus-5-6` | Hands (Backend, Frontend, Fullstack, Security and the legacy `implementer` pool), Solo, Tester, QA planner, Manual QA, `reviewer`, `reviewer-security`, `reviewer-strong`, `reviewer-security-strong`, Code Review final reviewer (`review-final`) |
 | `cheap` | Sonnet 5.6, `claude-sonnet-5-6` | Integrator, setup Scout, Code Review triage, `reviewer-cheap`, `reviewer-security-cheap`, the suspended `unit-root` parking pool, gc's title generation |
 
 Rationale:
 
-- **Fable plans and reviews designs.** The design and its review decide what
-  every later step does; a mistake there is paid for by every Hand and every
-  reviewer. That is where the strongest model is worth its price.
+- **Opus plans and reviews designs** (owner decision, 2026-12-22; Fable did
+  before). `strong` and `standard` now start the same model with the same
+  effort. The tier stays, because the design and its review decide what every
+  later step does: they can move to another model or effort in one line.
 - **Opus implements.** The Hands used to run on the cheap tier. A failed
   unit gate re-engages the same tier, and each retry re-reads the design, the
   rules and the gate output, so an implementer that passes its gate the first
@@ -280,7 +281,7 @@ changes only new cities. To move an existing city to this mapping, either:
 - edit the three Claude `flag_args` lines in `<city>/providers.toml`:
 
   ```toml
-  { value = "strong", label = "Strong", flag_args = ["--model", "claude-fable-5-2"] },
+  { value = "strong", label = "Strong", flag_args = ["--model", "claude-opus-5-6"] },
   { value = "standard", label = "Standard", flag_args = ["--model", "claude-opus-5-6"] },
   { value = "cheap", label = "Cheap", flag_args = ["--model", "claude-sonnet-5-6"] },
   ```

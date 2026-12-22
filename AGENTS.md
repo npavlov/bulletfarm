@@ -104,12 +104,12 @@ A file that fits none of these needs a new row here in the same change.
   model choice would be ignored anyway.) The tiers are `strong`, `standard` and
   `cheap`; the file is the city's `providers.toml` (template
   `city/providers.toml`). See `docs/decisions/providers.md`.
-- **Claude tiers: strong = Fable, standard = Opus, cheap = Sonnet.** Haiku is
-  not used. Reasoning effort is set per tier (and per role where needed) in the
+- **Claude tiers: strong = Opus, standard = Opus, cheap = Sonnet.** Fable and
+  Haiku are not used. Reasoning effort is set per tier (and per role where needed) in the
   same file, never inherited from the operator's own harness settings. Default
-  effort: strong high, standard high, cheap medium. Fable runs only the
-  Architect and the Design reviewer; all of Code Review (lanes and the final
-  reviewer) runs on Opus at most.
+  effort: strong high, standard high, cheap medium. The `strong` tier stays
+  separate, so the Architect and the Design reviewer can move to another model
+  without touching the other roles.
 - **Agents get nothing of the operator's own.** A Claude Code agent starts with
   the rig's rules and what its role names, never with the operator's settings,
   hooks, plugins, skills, memory, MCP servers or account connectors: agents run

@@ -21,13 +21,13 @@ t_status "shipped agents" 0 bf_check_agent_tiers "$T_ROOT"
 # Break the template in each way that matters.
 P="$T_ROOT/city/providers.toml"
 
-# The shipped Claude mapping: Fable plans and reviews, Opus implements,
-# Sonnet assists. Haiku is not used.
+# The shipped Claude mapping: Opus plans, reviews and implements, Sonnet
+# assists. Fable and Haiku are not used.
 claude_model() {
   _bf_model_choices "$P" claude | awk -F '\t' -v t="$1" '
     $1 == t { m = $2; sub(/.*"--model",[[:space:]]*"/, "", m); sub(/".*/, "", m); print m }'
 }
-t_eq "Claude strong is Fable" claude-fable-5-2 "$(claude_model strong)"
+t_eq "Claude strong is Opus" claude-opus-5-6 "$(claude_model strong)"
 t_eq "Claude standard is Opus" claude-opus-5-6 "$(claude_model standard)"
 t_eq "Claude cheap is Sonnet" claude-sonnet-5-6 "$(claude_model cheap)"
 t_eq "no Claude tier maps to a Haiku model" "" "$(_bf_model_choices "$P" claude | grep -i haiku || true)"
@@ -114,7 +114,7 @@ t_contains "names the Codex form" "[providers.codex] tier 'strong' must set exac
 sed 's/"claude-sonnet-5-6", "--effort", "medium"/"claude-sonnet-5-6", "--effort", "medium", "--effort", "low"/' "$P" > "$S/twoeffort.toml"
 t_status "two efforts on one tier" 1 bf_check_providers "$S/twoeffort.toml"
 
-sed 's/"claude-fable-5-2", "--effort", "high"/"claude-fable-5-2", "--effort", "extreme"/' "$P" > "$S/badeffort.toml"
+sed '/value = "strong"/s/"claude-opus-5-6", "--effort", "high"/"claude-opus-5-6", "--effort", "extreme"/' "$P" > "$S/badeffort.toml"
 t_status "an unknown effort" 1 bf_check_providers "$S/badeffort.toml"
 t_contains "names the level" "tier 'strong' effort 'extreme' is not one of" "$T_OUT"
 
@@ -221,7 +221,7 @@ mkdir -p "$S/city"
 cp -f "$P" "$S/city/providers.toml"
 printf '[workspace]\nprovider = "claude"\n' > "$S/city/city.toml"
 table="$(bf_role_table "$T_ROOT" "$S/city" demo)"
-t_contains "files: architect" "$(printf 'architect\tclaude\tstrong\tclaude-fable-5-2\thigh\t')" "$table"
+t_contains "files: architect" "$(printf 'architect\tclaude\tstrong\tclaude-opus-5-6\thigh\t')" "$table"
 t_contains "files: integrator" "$(printf 'integrator\tclaude\tcheap\tclaude-sonnet-5-6\tmedium\t')" "$table"
 t_eq "files: one row per role" "$(ls "$T_ROOT"/agents/*/agent.toml | wc -l | tr -d ' ')" "$(printf '%s\n' "$table" | wc -l | tr -d ' ')"
 config='{"config":{"Workspace":{"Provider":"claude"},"Agents":[
@@ -231,7 +231,7 @@ config='{"config":{"Workspace":{"Provider":"claude"},"Agents":[
 table="$(bf_role_table "$T_ROOT" "$S/city" demo "$config")"
 t_contains "config: a role override" "$(printf 'tester\tclaude\tstandard\tclaude-opus-5-6\tlow\tlow')" "$table"
 t_contains "config: another harness" "$(printf 'integrator\tcodex\tcheap\tgpt-5.6-luna\tmedium\t')" "$table"
-t_contains "config: another rig is ignored" "$(printf 'architect\tclaude\tstrong\tclaude-fable-5-2\thigh\t')" "$table"
+t_contains "config: another rig is ignored" "$(printf 'architect\tclaude\tstrong\tclaude-opus-5-6\thigh\t')" "$table"
 printf '[workspace]\nprovider = "none"\n' > "$S/city/city.toml"
 t_contains "an unknown harness resolves nothing" "$(printf 'solo\tnone\tstandard\t\t\t')" "$(bf_role_table "$T_ROOT" "$S/city" demo)"
 
