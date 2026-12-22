@@ -165,3 +165,35 @@ func TestBlockedRunAdvice(t *testing.T) {
 		})
 	}
 }
+
+// A run whose rework was aborted is finished at its published revision; the
+// list, the detail and the stages say so and name the round.
+func TestAbortedReworkReturnsToFinishedRun(t *testing.T) {
+	for _, flow := range []string{"full", "direct"} {
+		meta := beadFields{"bf.flow": flow, "bf.phase": "draft", "bf.pr_number": "7", "bf.published_head": "abc", "bf.round_aborted": "rework 1"}
+		root := runBead{ID: "feature", Status: "closed", Closed: "2026-01-02T05:00:00Z", Meta: meta}
+		detail := apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "closed"}}
+		setRunNextAction(&detail, root, nil, nil)
+		next := detail.NextAction
+		if next.State != "completed" || next.LastTransition != "Rework 1 aborted; the run is finished at its published revision" {
+			t.Fatalf("%s: next action = %+v", flow, next)
+		}
+		if list := recordedNextAction(detail.Run, root); list.LastTransition != next.LastTransition {
+			t.Fatalf("%s: list %+v, detail %+v", flow, list, next)
+		}
+		stages := runStages(&detail, root, nil)
+		for _, stage := range stages {
+			if stage.State != stageDone && stage.State != stageSkipped {
+				t.Fatalf("%s: stage %+v", flow, stage)
+			}
+		}
+		if draft := stages[len(stages)-1]; draft.Detail != "#7, rework 1 aborted" {
+			t.Fatalf("%s: draft stage = %+v", flow, draft)
+		}
+		// The next round clears the note; an open run never shows it.
+		meta["bf.phase"] = "implementing"
+		if round := abortedRound(meta); round != "" {
+			t.Fatalf("%s: open run notes %q", flow, round)
+		}
+	}
+}

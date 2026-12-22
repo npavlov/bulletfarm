@@ -241,3 +241,85 @@ bf_worktree_update_undo() {
   git -C "$dir" merge --abort 2>/dev/null || true
   git -C "$dir" reset -q --hard "$published"
 }
+
+# bf_worktree_set_back RIG BASE RUN PUBLISHED SAVE [UNIT]
+# Put the checkout an aborted round worked in back at the run's PUBLISHED
+# commit, ready for another round. Nothing is lost: commits and uncommitted
+# files the published revision does not hold are first kept on the branch SAVE
+# (or SAVE-2, SAVE-3...), whose name is printed. Ignored files stay where they
+# are. A unit without work of its own is left alone, and so is a run checkout
+# whose branch on origin a person has moved. Returns 1, with the reason, when
+# the checkout could not be put back; its work is then still in it or on SAVE.
+bf_worktree_set_back() {
+  if [ "$#" -lt 5 ] || [ "$#" -gt 6 ]; then bf_err 'usage: bf_worktree_set_back RIG BASE RUN PUBLISHED SAVE [UNIT]'; return 2; fi
+  local rig="$1" base="$2" run="$3" published="$4" save="$5" unit="${6:-}" rel branch target tip work changes="" merging="" origin name n=1
+  _bf_worktree_id "$run" || return 2
+  if [ -n "$unit" ]; then
+    _bf_worktree_id "$unit" || return 2
+    rel="$run/units/$unit"; branch="bulletfarm/unit-$run/$unit"
+  else
+    rel="$run/run"; branch="bulletfarm/run-$run"
+  fi
+  target="$(_bf_worktree_path "$rig" "$base" "$rel")" || return 1
+  if [ -e "$target" ]; then
+    _bf_worktree_owned "$rig" "$target" "$branch" || { bf_err "worktree: unexpected checkout at $target"; return 1; }
+    changes="$(git -C "$target" status --porcelain --untracked-files=all)" || return 1
+    merging="$(git -C "$target" rev-parse -q --verify MERGE_HEAD)" || merging=""
+  fi
+  tip="$(git -C "$rig" rev-parse -q --verify "refs/heads/$branch^{commit}")" || return 0
+  if [ -z "$changes$merging" ]; then
+    [ "$tip" != "$published" ] || return 0
+    [ -z "$unit" ] || ! git -C "$rig" merge-base --is-ancestor "$tip" "$published" || return 0
+  fi
+  if [ -z "$unit" ]; then
+    origin="$(git -C "$rig" rev-parse -q --verify "refs/remotes/origin/$branch")" || origin="$published"
+    if [ "$origin" != "$published" ]; then
+      bf_err "worktree: $branch on origin has moved past the published revision; left $target as it is"
+      return 1
+    fi
+  fi
+  work="$tip"
+  if [ -n "$changes$merging" ]; then
+    work="$(_bf_worktree_snapshot "$target" "$tip" "$merging")" || { bf_err "worktree: could not save the changes in $target"; return 1; }
+  fi
+  if ! git -C "$rig" merge-base --is-ancestor "$work" "$published"; then
+    name="$save"
+    while git -C "$rig" show-ref --verify --quiet "refs/heads/$name"; do
+      # A repeated abort finds the work it saved before.
+      if git -C "$rig" merge-base --is-ancestor "$tip" "refs/heads/$name" &&
+          [ "$(git -C "$rig" rev-parse "refs/heads/$name^{tree}")" = "$(git -C "$rig" rev-parse "$work^{tree}")" ]; then break; fi
+      n=$((n + 1)); name="$save-$n"
+    done
+    git -C "$rig" show-ref --verify --quiet "refs/heads/$name" ||
+      git -C "$rig" update-ref "refs/heads/$name" "$work" '' || return 1
+    printf '%s\n' "$name"
+  fi
+  if [ ! -e "$target" ]; then
+    git -C "$rig" worktree prune && ! git -C "$rig" worktree list --porcelain | grep -Fxq "branch refs/heads/$branch" ||
+      { bf_err "worktree: $branch is checked out somewhere else than $target"; return 1; }
+    git -C "$rig" update-ref "refs/heads/$branch" "$published" "$tip"
+    return
+  fi
+  # Clean while the round's own ignore rules apply: exactly the files the
+  # snapshot holds go. Then move, unless an ignored file is in the way.
+  git -C "$target" reset -q --hard && git -C "$target" clean -qfd &&
+    git -C "$target" -c core.hooksPath=/dev/null checkout -q --no-overwrite-ignore -B "$branch" "$published" >&2 ||
+    { bf_err "worktree: could not put $target back at the published revision"; return 1; }
+  changes="$(git -C "$target" status --porcelain --untracked-files=all)" || return 1
+  [ -z "$changes" ] || { bf_err "worktree: local files remain at $target: $(_bf_worktree_names <<< "$changes"); archive or delete them before another round"; return 1; }
+}
+
+# _bf_worktree_snapshot TARGET TIP [MERGING] — print a commit on TIP holding
+# everything git does not ignore in TARGET. The checkout is not touched.
+_bf_worktree_snapshot() (
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/bf-save.XXXXXX")" || exit 1
+  trap 'rm -rf "$dir"' EXIT
+  export GIT_INDEX_FILE="$dir/index"
+  git -C "$1" read-tree "$2" && git -C "$1" add -A 2>/dev/null && tree="$(git -C "$1" write-tree)" || exit 1
+  set -- "$1" "$2" ${3:+"$3"}
+  target="$1"; shift
+  parents=()
+  for parent in "$@"; do parents+=(-p "$parent"); done
+  git -C "$target" -c user.name='Bullet Farm' -c user.email=noreply@users.noreply.github.com \
+    commit-tree "$tree" "${parents[@]}" -m 'Unfinished work of an aborted round'
+)

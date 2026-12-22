@@ -1,6 +1,7 @@
 require 'tempfile'
 require 'uri'
 require_relative '../../lib/design-flow'
+require_relative '../../lib/run-round'
 require_relative '../env/preview'
 
 class QAInfrastructureError < StandardError; end
@@ -123,7 +124,7 @@ class ManualQA < DesignFlow
       expected = plan.fetch('units').flat_map { |unit| unit.fetch('acceptance') }
       members = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json'))
       unit_ids = plan.fetch('units').map { |unit| unit.fetch('id') }
-      assignments = members.map { |row| row.fetch('metadata', {}) }.select { |meta| unit_ids.include?(meta['bf.unit_id']) && meta['bf.unit_paths'] }
+      assignments = members.map { |row| row.fetch('metadata', {}) }.select { |meta| unit_ids.include?(meta['bf.unit_id']) && meta['bf.unit_paths'] && !RunRound.discarded?(meta, m) }
       files = assignments.group_by { |meta| meta.fetch('bf.unit_id') }.values.map do |rounds|
         rounds.max_by { |meta| meta.fetch('bf.rework_generation', 0).to_i }['bf.tester_receipt']
       end.compact

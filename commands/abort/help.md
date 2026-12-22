@@ -6,3 +6,14 @@ command stops assigned sessions and previews, and reports any checkout it
 retained because its work still needs saving. When a checkout is already gone,
 as after a lost city, abort keeps its branch if origin does not have its
 commits, and names it (`keptBranches` with --json). Repeating an abort is safe.
+
+Git-ignored files that the project profile's commands produced do not hold a
+checkout. Any other file does: it is named on stderr, and in `retainedReasons`
+with --json.
+
+A rework or an update of a run with a published change is aborted alone. The
+run is finished again at its published revision (`abortedRound`,
+`publishedHead`), keeps its checkouts, and can be reworked again. Commits and
+uncommitted files of the aborted round move to local branches named
+`bulletfarm/aborted/RUN/...` (`savedBranches`). Repeating abort on a run that an
+older version aborted during a rework finishes it the same way.

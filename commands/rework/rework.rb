@@ -1,6 +1,7 @@
 require 'optparse'
 require_relative '../../lib/design-flow'
 require_relative '../../lib/change-checks'
+require_relative '../../lib/run-round'
 
 class Rework < DesignFlow
   include ChangeChecks
@@ -54,16 +55,16 @@ class Rework < DesignFlow
         missing = units - accepted.fetch('plan').fetch('units').map { |u| u.fetch('id') }
         raise "unknown design unit: #{missing.join(', ')}" unless missing.empty?
       end
-      epoch = @meta.fetch('bf.rework_generation', 0).to_i + 1
+      epoch = RunRound.next_rework(@meta)
       attrs = {'bf.rework_generation'=>epoch, 'bf.rework_base'=>sha,'bf.rework_note'=>note,'bf.rework_units'=>JSON.generate(units),
         'bf.replan_note'=>note, 'bf.implementation_base'=>sha, 'bf.phase'=>'rework_queuing',
-        'bf.plan_generation'=>field('plan_generation').to_i + (field('flow') == 'full' && units.empty? ? 1 : 0)}
+        'bf.plan_generation'=>field('flow') == 'full' && units.empty? ? RunRound.next_plan(@meta) : field('plan_generation').to_i}
       # Keep each note, selected units and starting revision on its own durable
       # record. This also makes a retry after partial setup recoverable.
       audit = "#{@run}-rework-#{epoch}"
       old = JSON.parse(command(*@bd,'list','--all','--id',audit,'--json'))
       previous = %w[unit_convoy crew_start crew_workflows build_workflow solo_head solo_receipt tester_receipt plan_workflow plan_assignment review_workflow review_assignment review_design_sha256 design_reviewed_sha256 design_review_verdict design_review_reason design_review_summary design_review_receipt approval_id blocked_unit verified_head publish_title publish_body]
-      evidence = attrs.merge('bf.kind'=>'rework_request','bf.run_id'=>@run)
+      evidence = attrs.merge('bf.kind'=>'rework_request','bf.run_id'=>@run).merge(RunRound.evidence(@meta))
       previous.each { |key| evidence["bf.previous_#{key}"] = @meta["bf.#{key}"] if @meta.key?("bf.#{key}") }
       if old.empty?
         command(*@bd,'create',"Rework #{@run}, round #{epoch}",'--id',audit,'--status','closed','--silent',
@@ -73,7 +74,7 @@ class Rework < DesignFlow
       elsif old.first.fetch('metadata')['bf.rework_note'] != note || old.first.fetch('metadata')['bf.rework_units'] != JSON.generate(units)
         raise 'resume the existing rework request with its recorded note and units'
       end
-      obsolete = previous.map { |key| "bf.#{key}" }.select { |key| @meta.key?(key) }
+      obsolete = (previous.map { |key| "bf.#{key}" } << RunRound::NOTE).select { |key| @meta.key?(key) }
       obsolete.each { |key| attrs[key] = nil }
       command(*@bd, 'update', @run, '--status','open','--metadata',JSON.generate(attrs))
       @meta.merge!(attrs)

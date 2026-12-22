@@ -1,6 +1,7 @@
 require 'set'
 require 'time'
 require_relative '../../lib/design-flow'
+require_relative '../../lib/run-round'
 require_relative '../env/preview'
 
 class RunAbort < DesignFlow
@@ -138,22 +139,13 @@ class RunAbort < DesignFlow
   # What cleanup had to leave: checkouts with unsaved work, and the branches
   # of checkouts that were already gone, as after a lost city.
   def clean_worktrees
-    return [[], []] if @track == 'witness' # Its immutable review inputs and receipts are city history.
-    lib = File.expand_path('../../lib/worktree.sh', __dir__)
-    path = command('/bin/bash', '-c', '. "$1"; _bf_worktree_path "$2" "$3" "$4/run"', 'abort-path', lib, @rig, @base, @run).strip
-    unit_dir = File.join(File.dirname(path), 'units')
-    prefix = "bulletfarm/unit-#{@run}/"
-    branches = command('git', '-C', @rig, 'for-each-ref', '--format=%(refname:short)', "refs/heads/#{prefix}").lines.map(&:strip)
-    units = Dir.glob(File.join(unit_dir, '*'))
-    branches.each do |branch|
-      unit = branch.delete_prefix(prefix)
-      units << File.join(unit_dir, unit) if ID.match?(unit)
-    end
-    units.uniq!
+    return [[], [], []] if @track == 'witness' # Its immutable review inputs and receipts are city history.
+    units, path, prefix = checkouts
     retained = []
+    reasons = []
     kept = []
     (units + [path]).each do |tree|
-      args = [lib, @rig, @base, @run]
+      args = [WORKTREES, @rig, @base, @run]
       args << File.basename(tree) if tree != path
       out, result = Open3.capture2e('/bin/bash', '-c', '. "$1"; shift; bf_worktree_remove "$@"', 'abort-clean', *args)
       next if result.success?
@@ -162,9 +154,64 @@ class RunAbort < DesignFlow
         kept << (tree == path ? "bulletfarm/run-#{@run}" : prefix + File.basename(tree))
       else
         retained << tree
+        reasons << reason(out)
       end
     end
-    [retained, kept]
+    [retained, kept, reasons]
+  end
+
+  WORKTREES = File.expand_path('../../lib/worktree.sh', __dir__)
+
+  # The helper's own words, without what git printed before them.
+  def reason(out)
+    said = out.lines.map(&:strip).reject(&:empty?)
+    (said.reverse.find { |line| line.include?('worktree: ') } || said.last).to_s.sub(/\A.*?worktree: /, '')
+  end
+
+  # The run's unit checkouts, including those of branches whose checkout is
+  # gone, its own checkout, and the prefix of its unit branches.
+  def checkouts
+    path = command('/bin/bash', '-c', '. "$1"; _bf_worktree_path "$2" "$3" "$4/run"', 'abort-path', WORKTREES, @rig, @base, @run).strip
+    unit_dir = File.join(File.dirname(path), 'units')
+    prefix = "bulletfarm/unit-#{@run}/"
+    branches = command('git', '-C', @rig, 'for-each-ref', '--format=%(refname:short)', "refs/heads/#{prefix}").lines.map(&:strip)
+    units = Dir.glob(File.join(unit_dir, '*'))
+    branches.each do |branch|
+      unit = branch.delete_prefix(prefix)
+      units << File.join(unit_dir, unit) if ID.match?(unit)
+    end
+    [units.uniq, path, prefix]
+  end
+
+  # The checkouts of a published run stay until its change is merged. The work
+  # of its aborted round moves to branches of its own, and each checkout goes
+  # back to the published revision, where another round can start.
+  def set_back_worktrees(published, round)
+    units, path, = checkouts
+    saved = []
+    retained = []
+    reasons = []
+    (units + [path]).each do |tree|
+      unit = File.basename(tree) if tree != path
+      save = "bulletfarm/aborted/#{@run}/#{round[:kind]}-#{round[:number]}/#{unit ? "unit-#{unit}" : 'run'}"
+      out, err, result = Open3.capture3('/bin/bash', '-c', '. "$1"; shift; bf_worktree_set_back "$@"', 'abort-set-back',
+                                        WORKTREES, @rig, @base, @run, published, save, *[unit].compact)
+      saved.concat(out.lines.map(&:strip).reject(&:empty?))
+      next if result.success?
+      warn err.strip
+      retained << tree
+      reasons << reason(err)
+    end
+    [saved, retained, reasons]
+  end
+
+  # End ROUND: the run is finished again as it was before, in one write.
+  def return_to_published(source, meta, round)
+    records = rows.select { |row| row['id'].to_s.start_with?("#{@run}-rework-", "#{@run}-update-") }.to_h { |row| [row['id'], fields(row)] }
+    command(*@bd, 'update', @run, '--status', 'closed', '--force', '--if-status', source.fetch('status'),
+            '--metadata', JSON.generate(RunRound.restored(@run, meta, round, records)))
+    final = record(@run)
+    raise 'run changed while closing; retry abort to finish' unless final['status'] == 'closed' && fields(final)['bf.phase'] == 'draft'
   end
 
   # Match the sweep's directory/file lock order. An order can be renamed
@@ -201,6 +248,7 @@ class RunAbort < DesignFlow
     source = record(@run)
     meta = fields(source)
     @stopped = []
+    round = RunRound.current(meta) if @track == 'pipeline'
     if source['status'] == 'closed' && meta['bf.abort_requested'].to_s != 'true'
       raise 'run already finished'
     end
@@ -208,6 +256,9 @@ class RunAbort < DesignFlow
       command(*@bd, 'update', @run, '--if-status', source.fetch('status'), '--set-metadata', 'bf.abort_requested=true')
       cancel_graph(source)
       Preview.new(@city, @name, @run).stop unless @track == 'witness'
+    end
+    return end_round(source, round) if round
+    unless meta['bf.abort_finished'].to_s == 'true'
       extra = case @track
       when 'qa' then ['--set-metadata','bf.qa_state=aborted','--set-metadata','bf.qa_message=Aborted by operator']
       when 'witness' then ['--set-metadata','bf.review_outcome=cancel','--set-metadata','bf.verdict=cancel','--set-metadata',"bf.review_finished_at=#{Time.now.utc.iso8601}"]
@@ -216,8 +267,18 @@ class RunAbort < DesignFlow
       close_bead(record(@run), extra + ['--set-metadata', 'bf.abort_finished=true'])
       raise 'run changed while closing; retry abort to finish' unless fields(record(@run))['bf.abort_finished'].to_s == 'true'
     end
-    retained, branches = clean_worktrees
-    {'runId'=>@run,'track'=>@track,'stoppedSessions'=>@stopped.uniq,'retainedWorktrees'=>retained,'keptBranches'=>branches}
+    retained, branches, reasons = clean_worktrees
+    {'runId'=>@run,'track'=>@track,'stoppedSessions'=>@stopped.uniq,'retainedWorktrees'=>retained,'keptBranches'=>branches,
+     'retainedReasons'=>reasons}
+  end
+
+  def end_round(source, round)
+    meta = fields(record(@run))
+    published = meta.fetch('bf.published_head')
+    saved, retained, reasons = set_back_worktrees(published, round)
+    return_to_published(source, meta, round)
+    {'runId'=>@run,'track'=>@track,'stoppedSessions'=>@stopped.uniq,'retainedWorktrees'=>retained,'keptBranches'=>[],
+     'retainedReasons'=>reasons,'abortedRound'=>"#{round[:kind]} #{round[:number]}",'publishedHead'=>published,'savedBranches'=>saved}
   end
 end
 
@@ -228,7 +289,12 @@ if $PROGRAM_NAME == __FILE__
     if json == '1'
       puts JSON.generate(result)
     else
-      puts "Aborted #{result.fetch('track')} #{result.fetch('runId')}."
+      if result['abortedRound']
+        puts "Aborted #{result.fetch('abortedRound')} of run #{result.fetch('runId')}. The run is finished again at its published revision #{result.fetch('publishedHead')[0, 12]}."
+        result.fetch('savedBranches').each { |branch| puts "Unfinished work kept on branch: #{branch}" }
+      else
+        puts "Aborted #{result.fetch('track')} #{result.fetch('runId')}."
+      end
       result.fetch('retainedWorktrees').each { |tree| puts "Retained worktree: #{tree}" }
       result.fetch('keptBranches').each { |branch| puts "Kept branch: #{branch} (its checkout is gone, and its commits are not on origin)" }
     end

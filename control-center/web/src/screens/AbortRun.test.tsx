@@ -25,6 +25,16 @@ it("names the run, aborts only on confirmation and reports retained worktrees in
   expect(await screen.findByText(/Aborted Export records\. Retained worktrees: \/trees\/unit-a\. Kept branches .* not on origin: bulletfarm\/unit-demo-1\/api\./)).toBeVisible();
 });
 
+it("says that an aborted rework returned the run to its published revision, and where the work is", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ runId: "demo-1", track: "pipeline", stoppedSessions: [], abortedRound: "rework 1",
+    publishedHead: "a".repeat(40), savedBranches: ["bulletfarm/aborted/demo-1/rework-1/run"], retainedWorktrees: ["/trees/run"],
+    retainedReasons: ["local files remain at /trees/run: notes.txt"] })));
+  renderWithToasts(<AbortRunDialog id="demo-1" title="Export records" onClose={() => {}} />);
+  await user.click(screen.getByRole("button", { name: "Abort run" }));
+  expect(await screen.findByText(/Aborted rework 1 of Export records\. The run is finished again .*bulletfarm\/aborted\/demo-1\/rework-1\/run.*Reasons: .*notes\.txt/)).toBeVisible();
+});
+
 it("keeps the dialog open with the server's reason when the abort fails", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ message: "The run is already closed." }, { status: 409 })));

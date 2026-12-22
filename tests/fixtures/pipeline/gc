@@ -4,6 +4,11 @@ require 'json'
 db = ENV.fetch('BF_FIXTURE_DB')
 items = JSON.parse(File.read(db))
 args = ARGV.dup
+# gc refuses bd's @file form of --metadata.
+def metadata(value)
+  abort "gc bd: refusing --metadata #{value}: @file input cannot be validated before write" if value.start_with?('@')
+  JSON.parse(value)
+end
 args.shift(4) # --city PATH --rig NAME
 case args.shift(2)
 when ['bd', 'show']
@@ -23,7 +28,7 @@ when ['bd', 'create']
   title = args.shift
   id = args.fetch(args.index('--id') + 1)
   abort "duplicate #{id}" if items.key?(id)
-  meta = JSON.parse(args.fetch(args.index('--metadata') + 1))
+  meta = metadata(args.fetch(args.index('--metadata') + 1))
   items[id] = {'id' => id, 'title' => title, 'issue_type' => 'task', 'status' => args.include?('--status') ? args.fetch(args.index('--status') + 1) : 'open', 'metadata' => meta}
   puts id
 when ['bd', 'dep']
@@ -35,7 +40,8 @@ when ['bd', 'dep']
 when ['convoy', 'create']
   title = args.shift
   id = title.start_with?('Crew for ') ? title.downcase.gsub(/[^a-z0-9]+/, '-') : 'demo-units'
-  abort 'duplicate convoy' if items.key?(id)
+  abort 'duplicate convoy' if items.values.any? { |row| row['title'] == title }
+  id = title.downcase.gsub(/[^a-z0-9]+/, '-') if items.key?(id) # another round's units
   edges = args.take_while { |a| !a.start_with?('--') }.map { |a| {'id' => items.fetch(a)['id'], 'dependency_type' => 'tracks'} }
   items[id] = {'id' => id, 'title' => title, 'issue_type' => 'convoy', 'status' => 'open', 'metadata' => {}, 'dependencies' => edges}
   puts JSON.generate('convoy_id' => id)
@@ -45,6 +51,7 @@ when ['formula', 'cook']
   per_source = %w[bulletfarm-plan bulletfarm-design-review].include?(formula) || formula.start_with?('bulletfarm-crew') ||
     convoy.match?(/-(?:resume|update)-/)
   id = per_source ? "#{convoy}-workflow" : 'demo-workflow'
+  id = "#{convoy}-workflow" if items.key?(id) && items[id]['metadata']['gc.input_convoy_id'] != convoy # another round's
   abort 'duplicate workflow' if items.key?(id)
   vars = {}
   args.each_with_index { |value, i| vars.store(*args.fetch(i + 1).split('=', 2)) if value == '--var' }
@@ -85,20 +92,30 @@ when ['bd', 'close']
   end
 when ['bd', 'update']
   row = items.fetch(args.shift)
+  # Like bd: closing over an open blocker needs --force, and a failed
+  # --if-status guard writes nothing.
+  forced = args.delete('--force')
+  if (guard = args.index('--if-status'))
+    _, expected = args.slice!(guard, 2)
+    exit 13 unless row['status'] == expected
+  end
+  abort 'cannot combine --metadata with --set-metadata or --unset-metadata' if args.include?('--metadata') && args.include?('--set-metadata')
   args.each_slice(2) do |flag, arg|
     if flag == '--status'
+      blockers = (row['dependencies'] || []).select { |d| d['dependency_type'] == 'blocks' && items.key?(d['id']) && items[d['id']]['status'] != 'closed' }
+      abort "cannot close blocked issue: #{row['id']}" if arg == 'closed' && !forced && !blockers.empty?
       row['status'] = arg
       next
     end
     if flag == '--metadata'
-      row.fetch('metadata').merge!(JSON.parse(arg))
+      row.fetch('metadata').merge!(metadata(arg))
       next
     end
     abort "unexpected flag #{flag}" unless flag == '--set-metadata'
     key, value = arg.split('=', 2)
     # bd 1.3.4 refuses keys outside this pattern; the fake must too.
     abort %(validation failed: invalid metadata key "#{key}") unless key =~ /\A[a-zA-Z_][a-zA-Z0-9_.\/]*\z/
-    row.fetch('metadata')[key] = value
+    (row['metadata'] ||= {})[key] = value
   end
 when ['bd', 'gate']
   verb = args.shift
