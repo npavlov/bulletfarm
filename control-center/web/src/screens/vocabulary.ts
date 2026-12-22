@@ -33,6 +33,33 @@ export function sessionWord(state: string): StateWord {
   return sessionWords[state] ?? { word: humanize(state) || "Unknown", tone: "idle" };
 }
 
+/** An agent's role by its product name, as the runs list names it: "Security reviewer", "Manual QA". */
+export function agentRoleWord(role: string): string {
+  switch (role) {
+    case "": return "Agent";
+    case "manual-qa": return "Manual QA";
+    case "qa-planner": return "QA planner";
+    case "implementer": return "Hand";
+    case "review-final": return "Final reviewer";
+  }
+  if (role.startsWith("reviewer-security")) return "Security reviewer";
+  if (role.startsWith("reviewer")) return "Reviewer";
+  return humanize(role);
+}
+
+/** How an agent's finished attempt at a step ended. */
+export function agentResultWord(result: string | undefined): StateWord {
+  switch (result) {
+    case "pass": return { word: "Passed", tone: "ok" };
+    case "fail": return { word: "Failed", tone: "bad" };
+    case "error": return { word: "Gate could not run", tone: "bad" };
+    case "timeout": return { word: "Timed out", tone: "bad" };
+    case "skipped": return { word: "Skipped", tone: "idle" };
+    case undefined: case "": return { word: "Finished", tone: "idle" };
+    default: return { word: humanize(result), tone: "idle" };
+  }
+}
+
 /** A session that needs a person: failed to start, quarantined, or running but quiet for long. */
 export const quietAfterMinutes = 15;
 

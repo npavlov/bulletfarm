@@ -90,11 +90,11 @@ type agreementRun struct {
 }
 
 // agreementRuns cover each way a run's next action is derived from its
-// records: a step a session holds, no step held, a step no session took
+// records: a step a session holds, one it holds for a drained unit, no step held, a step no session took
 // yet, units waiting on each other, an operator decision and a blocked unit.
 var agreementRuns = []agreementRun{
 	{id: "app-a", meta: `"bf.flow":"full","bf.phase":"planning"`, records: []string{
-		`{"id":"a-plan","status":"in_progress","assignee":"app/bulletfarm.architect-1","metadata":{"bf.run_id":"app-a","gc.step_id":"plan","gc.root_bead_id":"wf-a"}}`}},
+		`{"id":"a-plan","status":"in_progress","assignee":"app/bulletfarm.architect-1","metadata":{"bf.run_id":"app-a","gc.step_id":"plan","gc.root_bead_id":"wf-a","gc.session_id":"app/bulletfarm.architect-1","gc.run_target":"app/bulletfarm.architect"}}`}},
 	{id: "app-b", meta: `"bf.flow":"direct","bf.phase":"implementing"`, records: []string{
 		`{"id":"b-clarify","status":"closed","metadata":{"bf.run_id":"app-b","gc.step_id":"clarify","gc.root_bead_id":"wf-b"}}`}},
 	{id: "app-c", meta: `"bf.flow":"full","bf.phase":"reviewing"`, records: []string{
@@ -106,7 +106,20 @@ var agreementRuns = []agreementRun{
 		`{"id":"e-plan","status":"closed","metadata":{"bf.run_id":"app-e","gc.step_id":"plan","gc.root_bead_id":"wf-e"}}`}},
 	{id: "app-f", meta: `"bf.flow":"full","bf.phase":"blocked","bf.blocked_unit":"api"`, records: []string{
 		`{"id":"f-api","status":"closed","metadata":{"bf.run_id":"app-f","bf.unit_id":"api","bf.phase":"failed"}}`}},
+	// gc cooks a workflow per unit; its steps name no run (drainedStep).
+	{id: "app-g", meta: `"bf.flow":"full","bf.phase":"implementing"`, records: []string{
+		`{"id":"g-checkout","status":"open","metadata":{"bf.run_id":"app-g","bf.unit_id":"checkout-recovery","bf.unit_paths":"[\"checkout\"]","gc.root_bead_id":"wf-g"}}`,
+		`{"id":"g-mail","status":"open","metadata":{"bf.run_id":"app-g","bf.unit_id":"receipt-emails","bf.unit_paths":"[\"mail\"]","bf.unit_needs":"[\"checkout-recovery\"]"}}`}},
 }
+
+// The workflow gc cooked for app-g's unit checkout-recovery, and the step the
+// Security specialist holds in it. As in gc, only the root names the unit's
+// record, and the step names neither the run nor the unit.
+const (
+	drainedRoot = `{"id":"wf-unit","status":"open","metadata":{"gc.kind":"workflow","gc.drain_member_id":"g-checkout"}}`
+	drainedStep = `{"id":"wf-unit.1","status":"in_progress","assignee":"hq-2b","metadata":{"gc.kind":"task","gc.step_id":"implement","gc.attempt":"2",` +
+		`"gc.root_bead_id":"wf-unit","gc.session_id":"hq-2b","gc.run_target":"app/bulletfarm.security"}}`
+)
 
 // agreementCity fakes a rig with the agreement runs, for both the runs list
 // and each run's detail, and a city whose gc status is status.
@@ -128,6 +141,11 @@ func agreementCity(status string) *gcexec.Fake {
 	f.Set(reviewQuery, "[]")
 	f.Set("--rig app bd show --include-dependents --json "+strings.Join(ids, " "), "["+strings.Join(roots, ",")+"]")
 	f.Set(beadQuery+"--has-metadata-key bf.run_id --brief --skip-labels --created-after 2026-01-02T02:04:05Z", `{"issues":[`+strings.Join(all, ",")+`]}`)
+	f.Set("--rig app "+heldStepsQuery, `{"issues":[`+agreementRuns[0].records[0]+","+drainedStep+`]}`)
+	f.Set("--rig app bd list --all --include-ephemeral --id wf-unit --brief --skip-labels --limit 0 --json", `{"issues":[`+drainedRoot+`]}`)
+	f.Set(beadQuery+"--metadata-field gc.drain_member_id=g-checkout", "["+drainedRoot+"]")
+	f.Set(beadQuery+"--metadata-field gc.drain_member_id=g-mail", "[]")
+	f.Set(beadQuery+"--metadata-field gc.root_bead_id=wf-unit", "["+drainedStep+"]")
 	f.Set(statusQuery, status)
 	return f
 }
@@ -142,12 +160,13 @@ func TestRunListAndDetailAgreeOnNextAction(t *testing.T) {
 		state, waiting, advance string
 		halted                  bool
 	}{
-		"app-a": {state: "active", waiting: "The active assignment's receipt", advance: "app/bulletfarm.architect-1"},
+		"app-a": {state: "active", waiting: "Architect is writing the design", advance: "app/bulletfarm.architect-1"},
 		"app-b": {state: "active", waiting: "Gas City to start the next step; no agent session holds one", advance: "Gas City"},
 		"app-c": {state: "active", waiting: "An agent session to take the step", advance: "Gas City routes it to app/bulletfarm.design-reviewer"},
-		"app-d": {state: "waiting", waiting: "ui waits for api", advance: "dependencies settle"},
+		"app-d": {state: "waiting", waiting: "ui waits for api", advance: "when api is finished"},
 		"app-e": {state: "waiting", waiting: "Operator approval", advance: "approve the design"},
 		"app-f": {state: "blocked", waiting: "blocked receipt or failed unit", advance: "abort the run"},
+		"app-g": {state: "active", waiting: "Security is writing checkout-recovery", advance: "Security, session hq-2b"},
 	}
 	for _, city := range []struct {
 		name   string
@@ -225,7 +244,7 @@ func TestAbortedBlockedRunIsAborted(t *testing.T) {
 				Units: []apigen.Unit{{Id: "unit-theme", Tester: boolPtr(true)}}}
 			related := []runBead{{ID: "unit-theme", Status: "closed", Meta: beadFields{"bf.run_id": "app-run", "bf.unit_id": "theme-toggle",
 				"bf.unit_paths": `["src"]`, "bf.phase": "failed"}}}
-			setRunNextAction(&detail, root, related, &apigen.RunFailure{Step: "implement", Unit: "theme-toggle", Attempts: 3, Error: "tests failed"})
+			setRunNextAction(&detail, root, related, nil, &apigen.RunFailure{Step: "implement", Unit: "theme-toggle", Attempts: 3, Error: "tests failed"})
 			next := detail.NextAction
 			if next.CurrentStep != "Run aborted" || !strings.HasPrefix(next.WaitingFor, "Nothing") || strings.Contains(next.AdvanceBy, "abort the run") {
 				t.Fatalf("next action = %+v", next)

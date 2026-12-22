@@ -17,6 +17,17 @@
   font: 400 var(--bf-text-sm) / var(--bf-leading) var(--bf-font-data);
 }
 
+/* Read-only: the program's own size decides; a wide screen scrolls in the well. */
+.well[data-read-only] {
+  height: auto;
+  min-height: var(--bf-terminal-height);
+  overflow: auto;
+}
+
+.well[data-read-only] > :global(.xterm) {
+  width: max-content;
+}
+
 .well:focus-within {
   box-shadow: var(--bf-focus-ring);
 }

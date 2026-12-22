@@ -194,6 +194,19 @@ export function runTitle(run: Pick<Run, "id" | "title"> & Partial<Pick<Run, "kin
   return title || run.id;
 }
 
+/**
+ * A run's source when it says more than the title above it: "specs/checkout" under
+ * "checkout" repeats it, as do a review's change and the feature a QA run tests.
+ */
+export function sourceNote(run: Pick<Run, "id" | "title" | "source"> & Partial<Pick<Run, "kind">>): string | undefined {
+  if (!run.source) return "Source not recorded";
+  const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const title = words(runTitle(run).replace(/^QA of /, ""));
+  const last = run.source.replace(/\/+$/, "").split("/").pop() ?? "";
+  const same = [run.source, last, last.replace(/\.\w+$/, ""), run.source.replace(/^feature\s+/i, "")].some(text => words(text) === title);
+  return same ? undefined : run.source;
+}
+
 export function flowWord(flow: string | undefined): string {
   if (flow === "full") return "Full";
   if (flow === "direct") return "Direct";
@@ -210,9 +223,12 @@ export function modeWord(mode: string | undefined): string {
  * Who acts next, in a short phrase for the list. Never a bead id. It is the
  * run detail's own "advanced by" (nextStep), from the next action the server
  * derived from recorded facts, so the list and the detail never disagree; a
- * step that waits for the operator keeps a short phrase.
+ * step that waits for the operator keeps a short phrase. While agents hold
+ * steps it says who works on what: "Security is writing checkout-recovery".
  */
 export function waitingOwner(run: Run, phase = runPhase(run)): string {
+  const known = workSentence(run.nextAction, phase) || unitsWaiting(run.nextAction, phase);
+  if (known) return known;
   switch (phase) {
     case "awaiting_answers": return "You: answer questions";
     case "awaiting_approval": return "You: approve design";
@@ -294,13 +310,24 @@ export function blockedAdvice(resume: Resume | undefined, gate: Gate | undefined
   return "You: fix the cause, then abort the run and dispatch the spec again";
 }
 
-/** A server sentence with bead ids and bookkeeping left out. */
+/** A server sentence with bead and session ids and bookkeeping left out. */
 function cleanServerText(text: string | undefined): string {
-  return (text ?? "")
+  const parts = (text ?? "")
     .split(";")
-    .map((part) => part.trim())
-    .filter((part) => part && !/^[a-z0-9]+(?:-[a-z0-9]+)+$/i.test(part) && !/Gas City confirms the transition/i.test(part))
-    .join("; ");
+    .map((part) => part.trim().replace(/, session \S+$/, ""))
+    .filter((part) => part && !/^[a-z0-9]+(?:-[a-z0-9]+)+$/i.test(part) && !/Gas City confirms the transition/i.test(part));
+  return [...new Set(parts)].join("; ");
+}
+
+/** Who works on what now, as the server names it, while agents hold a run's steps; "" otherwise. */
+function workSentence(next: Run["nextAction"], phase: RunPhase): string {
+  const working = agentPhases.includes(phase) || phase === "qa_running" || phase === "reviewing_change";
+  return next?.holder && working ? cleanServerText(next.waitingFor) : "";
+}
+
+/** Which units wait for which, when that is all a run waits for; "" otherwise. */
+function unitsWaiting(next: Run["nextAction"], phase: RunPhase): string {
+  return next?.currentStep === "Unit dependencies" && agentPhases.includes(phase) ? cleanServerText(next.waitingFor) : "";
 }
 
 /** A feature run dispatch recorded and has not started: dispatch may still be starting it, or it stopped. */
@@ -339,6 +366,8 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
         : `${where} waits for ${object}.`);
     }
   }
+  const work = gate ? "" : workSentence(next, phase);
+  if (work) return auto(cleanServerText(next?.advanceBy) || "Gas City", `${work}${phase === "implementing" ? units : ""}.`);
   switch (phase) {
     case "step_failed": {
       const failure = next?.failure as Failure;

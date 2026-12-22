@@ -238,14 +238,14 @@ func (c *Client) RunsAndUnits(ctx context.Context) ([]apigen.Run, []apigen.Unit,
 			roots = append(roots, row)
 		}
 	}
-	byRun, err := c.unitRecords(ctx, listed, "bf.run_id")
+	byRun, held, err := c.listRecords(ctx, runs, listed)
 	if err != nil {
 		return nil, nil, err
 	}
 	// The stream's runs carry the stages and next action the list shows, so
 	// a change of either is a run change.
 	addListStages(runs, shown, byRun)
-	addListActivity(runs, byRun)
+	addListActivity(runs, byRun, held)
 	c.applyGateOutages(runs)
 	c.applyListHalt(ctx, runs)
 	var units []apigen.Unit

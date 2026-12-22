@@ -305,7 +305,7 @@ it("says who advances a run from its recorded next action, as the run detail doe
     run("untaken", { flow: "direct", nextAction: { ...step("Implement", 2), waitingFor: "An agent session to take the step; none holds it yet",
       advanceBy: "Gas City routes it to app/bulletfarm.solo" } }),
     run("held", { flow: "full", phase: "planning", nextAction: { ...step("Plan", 3), holder: "app/bulletfarm.architect-1",
-      waitingFor: "The active assignment's receipt and verification", advanceBy: "app/bulletfarm.architect-1; Gas City confirms the transition" } }),
+      waitingFor: "Architect is writing the design", advanceBy: "Architect, session app/bulletfarm.architect-1; Gas City confirms the transition" } }),
   ] })));
   renderWithToasts(<Harness />);
   await user.click(await screen.findByRole("tab", { name: "Active 3" }));
@@ -314,7 +314,19 @@ it("says who advances a run from its recorded next action, as the run detail doe
   expect(within(byName("unheld")).getByText("Gas City")).toBeVisible();
   expect(within(byName("unheld")).queryByText("Architect")).toBeNull();
   expect(within(byName("untaken")).getByText("Gas City routes it to app/bulletfarm.solo")).toBeVisible();
-  expect(within(byName("held")).getByText("Architect")).toBeVisible();
+  expect(within(byName("held")).getByText("Architect is writing the design")).toBeVisible();
+});
+
+it("shows a run's source only when it adds something to the title", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ runs: [
+    run("checkout"), run("saved-carts", { source: "https://issues.example.com/browse/SHOP-218" }),
+  ] })));
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("tab", { name: "Active 2" }));
+  const table = screen.getByRole("table", { name: "Active runs" });
+  expect(within(table).queryByText(/specs\/checkout/)).toBeNull();
+  expect(within(table).getByText(/issues\.example\.com\/browse\/SHOP-218/)).toBeVisible();
 });
 
 it("puts runs a stopped city or suspended rig holds up under Needs you and says how to resume", async () => {

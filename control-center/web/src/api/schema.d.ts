@@ -72,6 +72,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/{agentId}/console": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare a read-only view of a running agent's console (local panel only).
+         * @description Checks that the session runs and that its tmux session is this
+         *     agent's, and returns a one-time token for `streamAgentConsole`. The
+         *     token is valid for 30 seconds, for this agent only, and for one
+         *     connection. Nothing is attached and the agent is not touched. Only
+         *     the local identity on a loopback connection may call this; any other
+         *     device is refused, paired or not. There is no MCP tool for it.
+         */
+        post: operations["createAgentConsole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{agentId}/console/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Watch an agent's console over a WebSocket, read-only (local panel only).
+         * @description A WebSocket upgrade that only ever sends. The server reads the pane's
+         *     screen with `tmux capture-pane`; it attaches no tmux client, so the
+         *     view cannot resize the agent's window or count as an attached
+         *     operator, which would keep the session alive. Every message is JSON
+         *     text, an `AgentConsoleEvent`: `screen` whenever the screen changed,
+         *     and `ended` once when the agent's session or program is over. A
+         *     message from the client is never read: it closes the connection. The
+         *     upgrade is refused unless the caller is the local identity on a
+         *     loopback connection, the `Origin` header names this control center,
+         *     and `token` is an unused token from `createAgentConsole` for the same
+         *     agent. Written by hand in internal/server and only described here.
+         */
+        get: operations["streamAgentConsole"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the agents that work or worked for one run.
+         * @description One row per step an agent claimed for this run, whatever the run's
+         *     type: running agents first, then finished ones, newest first. Read
+         *     from the rig's claimed steps; steps Gas City no longer keeps come
+         *     from the control center's usage records and carry no step or result.
+         */
+        get: operations["listRunAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{runId}/gates/{gateId}/retry": {
         parameters: {
             query?: never;
@@ -1292,6 +1370,72 @@ export interface components {
             effort?: string;
             effortSource?: components["schemas"]["SettingSource"];
         };
+        AgentConsole: {
+            agentId: string;
+            /** @description The agent's tmux session name. */
+            session: string;
+            /** @description One-time token for streamAgentConsole, valid for 30 seconds. */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        AgentConsoleEvent: {
+            /** @enum {string} */
+            type: "screen" | "ended";
+            /** @description The agent's own screen width in character cells. */
+            cols?: number;
+            /** @description The agent's own screen height in character cells. */
+            rows?: number;
+            /** @description The visible screen, one string a row, with SGR colour sequences and no other control sequence. */
+            lines?: string[];
+            cursorCol?: number;
+            cursorRow?: number;
+            cursorVisible?: boolean;
+        };
+        RunAgent: {
+            /** @description The step attempt the agent claimed (a bead ID). */
+            id: string;
+            /** @description The agent session, as listAgents names it. */
+            sessionId: string;
+            role: string;
+            /** @description The unit, or the lane or phase of a Code Review or QA run. */
+            unitId?: string;
+            /** @description The workflow step: plan, implement, test. Empty when it is no longer recorded. */
+            step?: string;
+            /** @description The step's attempt. */
+            attempt?: number;
+            /** @description The agent holds the step now. */
+            running: boolean;
+            /** @description The state of a running agent's session, as listAgents reports it. */
+            state?: string;
+            /** @description How a finished attempt ended: pass, fail or error from the gate that checked it, else the outcome recorded on the step. Empty when none was recorded. */
+            result?: string;
+            model?: string;
+            modelSource?: components["schemas"]["SettingSource"];
+            effort?: string;
+            effortSource?: components["schemas"]["SettingSource"];
+            /**
+             * Format: date-time
+             * @description When the agent claimed the step.
+             */
+            startedAt?: string;
+            /**
+             * Format: date-time
+             * @description When the attempt closed.
+             */
+            finishedAt?: string;
+            /**
+             * Format: date-time
+             * @description A running agent's last activity; for a finished one, when it finished.
+             */
+            lastActiveAt?: string;
+        };
+        RunAgentList: {
+            runId: string;
+            agents: components["schemas"]["RunAgent"][];
+            /** @description What the run waits for when no agent is running; empty while one runs. */
+            waitingFor: string;
+        };
         /**
          * @description Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown.
          * @enum {string}
@@ -2407,6 +2551,8 @@ export interface components {
             publishedHead?: string;
             /** @description What the final gate verified on the run branch; present once it ran its checks. */
             verification?: components["schemas"]["RunVerificationRecord"];
+            /** @description How many agent sessions hold a step of this run now; listRunAgents names them. */
+            runningAgents?: number;
             nextAction?: components["schemas"]["RunNextAction"];
             /** @description Present only for an AI Manual QA run. */
             qa?: components["schemas"]["ManualQAReport"];
@@ -3220,6 +3366,125 @@ export interface operations {
             };
             /** @description The session is unavailable for this action. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    createAgentConsole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The console and a token for one connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConsole"];
+                };
+            };
+            /** @description The request must come from the local panel on the host. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such Bullet Farm session on this rig. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description The console cannot be shown. `error` is `agent_inactive` (the
+             *     session does not run, so it has no console), `tmux_missing` or
+             *     `terminal_unavailable`.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    streamAgentConsole: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path: {
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching to the WebSocket protocol. Messages are AgentConsoleEvent. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConsoleEvent"];
+                };
+            };
+            /** @description Not the local panel, a foreign origin, or an invalid, used or expired token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listRunAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's agents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunAgentList"];
+                };
+            };
+            /** @description No such run. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

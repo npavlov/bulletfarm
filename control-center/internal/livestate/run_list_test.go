@@ -27,6 +27,7 @@ func TestListRunsIdentifiesTypesSourcesAndLegacyMetadata(t *testing.T) {
 		{"id":"bf-synth","title":"input convoy for bf-feature-plan-1","status":"open","metadata":{"gc.synthetic":"true"}}
 	]`)
 	f.Set("--rig app "+undatedUnitsQuery, "[]")
+	f.Set("--rig app "+heldStepsQuery, "[]")
 	f.Set("--rig app "+endedReviewsQuery, "[]")
 	runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
 	if err != nil {

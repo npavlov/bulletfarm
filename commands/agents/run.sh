@@ -13,11 +13,23 @@ set -- ${BF_ARGS[@]+"${BF_ARGS[@]}"}
 bad() { cat "$dir/help.md" >&2; exit 2; }
 desktop=0
 if [ "${1:-}" = --desktop ]; then desktop=1; shift; fi
+# fail STATUS CODE MESSAGE — report why attach cannot, as a JSON envelope with --json.
+fail() {
+  if [ "$BF_JSON" = 1 ]; then
+    printf '{"ok":false,"error":{"code":%s,"message":%s}}\n' "$(bf_json_str "$2")" "$(bf_json_str "$3")"
+  fi
+  bf_err "agents: $3"
+  exit "$1"
+}
+run=""
 action="${1:-list}"
 if [ "$#" -gt 0 ]; then shift; fi
 case "$action" in
   list)
-    if [ "$#" -gt 0 ]; then
+    if [ "$#" -eq 2 ] && [ "$1" = --run ]; then
+      [[ "$2" =~ ^[a-z0-9][a-z0-9-]*$ ]] || bad
+      run="$2"
+    elif [ "$#" -gt 0 ]; then
       [ "$#" -eq 2 ] && [ "$1" = --state ] || bad
       shift
       case "$1" in active|asleep|suspended|start-pending|creating|draining|failed-create|archived|quarantined|closed|all) ;; *) bad ;; esac
@@ -26,31 +38,51 @@ case "$action" in
   *) bad ;;
 esac
 if [ "$desktop" = 1 ] && [ "$action" != attach ]; then bad; fi
-if [ "$action" = attach ] && [ "$BF_JSON" = 1 ]; then bad; fi
+if [ "$desktop" = 1 ] && [ "$BF_JSON" = 1 ]; then bad; fi
 city="$(bf_city_dir)" && rig="$(bf_rig_name "$city")" || exit 2
 binary="$(bf_cc_binary)" || { bf_cc_missing agents; exit 2; }
 if [ "$action" = attach ]; then
-  agent="$("$binary" agents -city "$city" -rig "$rig" terminal-target "$1")"
-  session="$(jq -er --arg id "$1" --arg rig "$rig" 'select(.id == $id and .rig == $rig and .state == "active") | .sessionName | strings | select(test("^[A-Za-z0-9_-]+$"))' <<< "$agent")" || { bf_err 'agents: expected a live tmux session on this rig'; exit 1; }
-  command -v tmux >/dev/null || { bf_err 'agents: install tmux'; exit 2; }
+  agent="$("$binary" agents -city "$city" -rig "$rig" terminal-target "$1")" || fail 1 terminal_unavailable "no running agent session $1 on this rig"
+  session="$(jq -er --arg id "$1" --arg rig "$rig" 'select(.id == $id and .rig == $rig and .state == "active") | .sessionName | strings | select(test("^[A-Za-z0-9_-]+$"))' <<< "$agent")" || fail 1 terminal_unavailable 'expected a live tmux session on this rig'
+  tmux="$(command -v tmux)" || fail 2 tmux_missing 'install tmux and try again'
   # Gas City uses the effective workspace name unless the city overrides its socket.
   socket="$("${GC_BIN:-gc}" --city "$city" config show --json | jq -er --arg fallback "$(basename "$city")" '
-    [.config.Session.Socket, .config.Workspace.Name, $fallback] | map(select(type=="string" and length>0)) | first')"
-  [[ "$socket" != */* && "$socket" != . && "$socket" != .. ]] || { bf_err 'agents: invalid city tmux socket'; exit 1; }
-  target="$(tmux -L "$socket" display-message -p -t "=$session:" '#{session_id}')" || { bf_err 'agents: the live tmux session is unavailable'; exit 1; }
-  [[ "$target" =~ ^\$[0-9]+$ ]] || { bf_err 'agents: invalid tmux session ID'; exit 1; }
-  identity="$(tmux -L "$socket" show-environment -t "$target" GC_SESSION_ID)"
-  peer_city="$(tmux -L "$socket" show-environment -t "$target" GC_CITY_PATH)"
+    [.config.Session.Socket, .config.Workspace.Name, $fallback] | map(select(type=="string" and length>0)) | first')" || fail 1 terminal_unavailable 'cannot read the city tmux socket'
+  [[ "$socket" != */* && "$socket" != . && "$socket" != .. ]] || fail 1 terminal_unavailable 'invalid city tmux socket'
+  target="$(tmux -L "$socket" display-message -p -t "=$session:" '#{session_id}')" || fail 1 terminal_unavailable 'the live tmux session is unavailable'
+  [[ "$target" =~ ^\$[0-9]+$ ]] || fail 1 terminal_unavailable 'invalid tmux session ID'
+  identity="$(tmux -L "$socket" show-environment -t "$target" GC_SESSION_ID)" || identity=""
+  peer_city="$(tmux -L "$socket" show-environment -t "$target" GC_CITY_PATH)" || peer_city=""
   if [ "$identity" != "GC_SESSION_ID=$1" ] || [[ "$peer_city" != GC_CITY_PATH=/* ]] || ! [ "${peer_city#GC_CITY_PATH=}" -ef "$city" ]; then
-    bf_err 'agents: tmux session identity or city has changed'; exit 1
+    fail 1 terminal_unavailable 'tmux session identity or city has changed'
   fi
-  if [ "$desktop" = 1 ]; then
+  if [ "$BF_JSON" = 1 ]; then
+    # Attaches nothing: the panel's read-only console reads this session's
+    # screen itself, without a tmux client.
+    path="$(tmux -L "$socket" display-message -p -t "$target:" '#{socket_path}')" || fail 1 terminal_unavailable 'the live tmux session is unavailable'
+    printf '{"ok":true,"agent":%s,"session":%s,"target":%s,"tmux":%s,"socket":%s}\n' "$(bf_json_str "$1")" "$(bf_json_str "$session")" \
+      "$(bf_json_str "$target")" "$(bf_json_str "$tmux")" "$(bf_json_str "$path")"
+  elif [ "$desktop" = 1 ]; then
     # The terminal may open later. Resolve ownership again inside that window.
     bf_terminal_desktop "$city" "$pack/bin/bulletfarm" --city "$city" --rig "$rig" agents attach "$1"
   else
     unset TMUX TMUX_PANE
     exec tmux -L "$socket" attach-session -E -r -t "$target"
   fi
+  exit 0
+fi
+if [ -n "$run" ]; then
+  result="$("$binary" agents -city "$city" -rig "$rig" run "$run")"
+  if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
+  # Running agents first, as the panel's Agents tab lists them.
+  jq -r 'def setting(value; source): if (value // "") == "" then "Unknown" else value + " (" + source + ")" end;
+    ([.agents[] | select(.running)] | length) as $running
+    | (if $running == 0 then "No agent is running. The run waits for: \(.waitingFor)" else "\($running) running" end),
+    (if (.agents | length) > 0 then
+      (["SESSION","ROLE","UNIT","STEP","STATE","MODEL","EFFORT","STARTED","LAST ACTIVE"],
+       (.agents[] | [.sessionId, .role, (.unitId // "-"), ((.step // "-") + (if (.attempt // 0) > 1 then " #\(.attempt)" else "" end)),
+         (if .running then (.state // "running") else "finished" + (if (.result // "") == "" then "" else ": " + .result end) end),
+         setting(.model; .modelSource), setting(.effort; .effortSource), (.startedAt // "-"), (.lastActiveAt // "-")])) | @tsv else empty end)' <<< "$result"
   exit 0
 fi
 result="$("$binary" agents -city "$city" -rig "$rig" "$action" "$@")"

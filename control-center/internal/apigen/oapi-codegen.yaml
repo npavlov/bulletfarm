@@ -12,6 +12,8 @@ output-options:
     - streamEvents
     # The run terminal is a WebSocket, written by hand in internal/server.
     - streamRunTerminal
+    # So is the read-only view of an agent's console.
+    - streamAgentConsole
   # Keep schemas only the event stream references (StateEvent).
   skip-prune: true
   # Optional fields become plain values with omitempty instead of pointers.

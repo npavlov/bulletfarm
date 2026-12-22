@@ -47,7 +47,7 @@ func checkMCPInventory(t *testing.T, tools []*mcp.Tool) {
 	t.Helper()
 	names := make(map[string]bool, len(tools))
 	for _, tool := range tools {
-		if strings.Contains(tool.Name, "terminal") {
+		if strings.Contains(tool.Name, "terminal") || strings.Contains(tool.Name, "console") {
 			t.Fatalf("local-only terminal exposed as %s", tool.Name)
 		}
 		if strings.Contains(tool.Description, "Witness") {
@@ -60,7 +60,7 @@ func checkMCPInventory(t *testing.T, tools []*mcp.Tool) {
 		op := contract.Method(i).Name
 		// Pairing exchange establishes the authentication required to enter MCP.
 		if op == "ExchangePairing" || op == "OpenRunTerminal" || op == "OpenAgentTerminal" ||
-			op == "CreateRunTerminalSession" || op == "LaunchRunTerminal" {
+			op == "CreateRunTerminalSession" || op == "LaunchRunTerminal" || op == "CreateAgentConsole" {
 			continue
 		}
 		var name strings.Builder

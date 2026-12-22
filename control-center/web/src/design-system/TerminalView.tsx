@@ -4,11 +4,23 @@ import { Pill } from "./Pill";
 import styles from "./TerminalView.module.css";
 import type { StateTone } from "./types";
 
-export type TerminalViewState = "connecting" | "connected" | "disconnected";
+export type TerminalViewState = "connecting" | "connected" | "watching" | "ended" | "disconnected";
+
+/** One picture of a program's screen, for a read-only view. */
+export interface TerminalScreen {
+  cols: number;
+  rows: number;
+  /** The rows, top to bottom: text with colour sequences only. */
+  lines: readonly string[];
+  /** Where the cursor stands, from 0. Left out, no cursor shows. */
+  cursor?: { col: number; row: number };
+}
 
 export interface TerminalViewHandle {
   /** Draw output from the program: bytes as received, or text. */
   write(data: Uint8Array | string): void;
+  /** Read-only: replace the picture with this screen, at the program's own size. */
+  show(screen: TerminalScreen): void;
   /** Clear the screen and scrollback, for a new connection. */
   reset(): void;
   /** Move keyboard focus into the terminal. */
@@ -22,6 +34,12 @@ export interface TerminalViewProps {
   state: TerminalViewState;
   /** A short note beside the state, such as the session name. */
   detail?: string;
+  /**
+   * Shows a program's screen and takes no input: no keystroke, paste or mouse
+   * event leaves the view, and it keeps the program's size instead of fitting
+   * its well. A wide screen scrolls inside the well.
+   */
+  readOnly?: boolean;
   /** Keystrokes and pastes, encoded as UTF-8 bytes for the program. */
   onInput?: (data: Uint8Array) => void;
   /** The terminal's size in character cells, after it fits its well. */
@@ -30,10 +48,18 @@ export interface TerminalViewProps {
   actions?: ReactNode;
 }
 
-const stateTone: Record<TerminalViewState, StateTone> = { connecting: "wait", connected: "ok", disconnected: "idle" };
+const stateTone: Record<TerminalViewState, StateTone> = {
+  connecting: "wait",
+  connected: "ok",
+  watching: "ok",
+  ended: "idle",
+  disconnected: "idle",
+};
 const stateWord: Record<TerminalViewState, string> = {
   connecting: "connecting",
   connected: "attached",
+  watching: "watching",
+  ended: "ended",
   disconnected: "disconnected",
 };
 
@@ -57,6 +83,13 @@ function themeFrom(node: HTMLElement): { theme: ITheme; fontFamily: string; font
 
 const encoder = new TextEncoder();
 
+/** Draws one screen from its top left corner, without wrapping its last column. */
+function draw(term: Terminal, { cols, rows, lines, cursor }: TerminalScreen) {
+  if (term.cols !== cols || term.rows !== rows) term.resize(cols, rows);
+  term.write("\x1b[?25l\x1b[?7l\x1b[0m\x1b[2J\x1b[H" + lines.slice(0, rows).join("\r\n") + "\x1b[0m"
+    + (cursor ? `\x1b[${cursor.row + 1};${cursor.col + 1}H\x1b[?25h` : ""));
+}
+
 type Emulator = [typeof import("@xterm/xterm"), typeof import("@xterm/addon-fit")];
 let emulator: Promise<Emulator> | undefined;
 
@@ -79,15 +112,17 @@ function loadEmulator(): Promise<Emulator> {
 /**
  * A terminal emulator (xterm.js) in a sunken well, for a program the person
  * works in by hand. The screen connects it: output goes in through the
- * handle's `write`, keystrokes come out of `onInput`.
+ * handle's `write`, keystrokes come out of `onInput`. With `readOnly` it only
+ * shows the screens given to `show`.
  */
 export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(function TerminalView(
-  { label, state, detail, onInput, onResize, actions },
+  { label, state, detail, readOnly = false, onInput, onResize, actions },
   ref,
 ) {
   const well = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const pending = useRef<(Uint8Array | string)[]>([]);
+  const picture = useRef<TerminalScreen | undefined>(undefined);
   const handlers = useRef({ onInput, onResize });
   handlers.current = { onInput, onResize };
   const [failed, setFailed] = useState(false);
@@ -97,8 +132,13 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       if (terminal.current) terminal.current.write(data);
       else pending.current.push(data);
     },
+    show(screen) {
+      picture.current = screen;
+      if (terminal.current) draw(terminal.current, screen);
+    },
     reset() {
       pending.current = [];
+      picture.current = undefined;
       terminal.current?.reset();
     },
     focus() {
@@ -116,15 +156,28 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
         const [{ Terminal }, { FitAddon }] = await loadEmulator();
         if (disposed) return;
         const look = themeFrom(node);
-        const term = new Terminal({ ...look, cursorBlink: true, scrollback: 5000, allowProposedApi: false });
-        const fit = new FitAddon();
-        term.loadAddon(fit);
+        const term = new Terminal({
+          ...look, allowProposedApi: false,
+          ...(readOnly ? { disableStdin: true, cursorBlink: false, scrollback: 0 } : { cursorBlink: true, scrollback: 5000 }),
+        });
+        const fit = readOnly ? undefined : new FitAddon();
+        if (fit) term.loadAddon(fit);
         term.open(node);
         terminal.current = term;
         cleanups.push(() => {
           terminal.current = null;
           term.dispose();
         });
+        // Night and Day: the tokens change under data-theme, the terminal follows.
+        const themes = new MutationObserver(() => {
+          term.options.theme = themeFrom(node).theme;
+        });
+        themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+        cleanups.push(() => themes.disconnect());
+        if (!fit) {
+          if (picture.current) draw(term, picture.current);
+          return;
+        }
         const input = term.onData((data) => handlers.current.onInput?.(encoder.encode(data)));
         // Some mouse reports are raw bytes, one per character.
         const binary = term.onBinary((data) =>
@@ -142,13 +195,6 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
           observer.observe(node);
           cleanups.push(() => observer.disconnect());
         }
-        // Night and Day: the tokens change under data-theme, the terminal follows.
-        const themes = new MutationObserver(() => {
-          const next = themeFrom(node);
-          term.options.theme = next.theme;
-        });
-        themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-        cleanups.push(() => themes.disconnect());
         for (const data of pending.current) term.write(data);
         pending.current = [];
       } catch {
@@ -159,11 +205,11 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       disposed = true;
       for (const cleanup of cleanups.reverse()) cleanup();
     };
-  }, []);
+  }, [readOnly]);
 
   return (
     <div className={styles.frame}>
-      <div className={styles.well} ref={well} role="group" aria-label={label} data-failed={failed || undefined}>
+      <div className={styles.well} ref={well} role="group" aria-label={label} data-read-only={readOnly || undefined} data-failed={failed || undefined}>
         {failed && <p className={styles.message}>This browser could not start the terminal.</p>}
       </div>
       <div className={styles.bar}>

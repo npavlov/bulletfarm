@@ -293,3 +293,31 @@ func (s *Store) UsedModels(ctx context.Context) ([]string, error) {
 	}
 	return models, rows.Err()
 }
+
+// RunAttempts returns the claimed steps recorded for a run, oldest first.
+func (s *Store) RunAttempts(ctx context.Context, run string) ([]UsageAttempt, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,session_id,run_id,unit_id,role,tier,coalesce(formula,''),claimed_at,coalesce(closed_at,'')
+		FROM usage_attempts WHERE run_id=? ORDER BY claimed_at,id`, run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var attempts []UsageAttempt
+	for rows.Next() {
+		var a UsageAttempt
+		var claimed, closed string
+		if err := rows.Scan(&a.ID, &a.SessionID, &a.RunID, &a.UnitID, &a.Role, &a.Tier, &a.Formula, &claimed, &closed); err != nil {
+			return nil, err
+		}
+		if a.ClaimedAt, err = time.Parse(time.RFC3339Nano, claimed); err != nil {
+			return nil, err
+		}
+		if closed != "" {
+			if a.ClosedAt, err = time.Parse(time.RFC3339Nano, closed); err != nil {
+				return nil, err
+			}
+		}
+		attempts = append(attempts, a)
+	}
+	return attempts, rows.Err()
+}

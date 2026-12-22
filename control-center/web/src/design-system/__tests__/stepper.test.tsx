@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { expectNoA11yViolations } from "../../test/a11y";
@@ -47,6 +49,16 @@ describe("Stepper", () => {
     expect(items[1]).toHaveTextContent("Implement: in progress, 3/5 units");
     expect(items[1]).toHaveAttribute("aria-current", "step");
     expect(screen.getByText("Implement 3/5 units")).toBeVisible();
+  });
+
+  // jsdom lays nothing out, so the two declarations that keep a table column from
+  // overlapping the next one are checked in the stylesheet.
+  it("compact keeps its cells' width and never cuts the stage's name", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/design-system/Stepper.module.css"), "utf8");
+    const rule = (selector: string) => css.slice(css.indexOf(`\n${selector} {`)).split("}")[0];
+    expect(rule('.steps[data-density="compact"]')).toContain("min-width: max-content");
+    expect(rule(".summary")).toContain("white-space: normal");
+    expect(rule(".summary")).not.toMatch(/ellipsis|overflow: hidden/);
   });
 
   it("summarizes the run for a table row", () => {

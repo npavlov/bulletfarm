@@ -40,6 +40,9 @@ type Options struct {
 	// Terminal attaches the panel's browser terminal to a run's tmux
 	// session. Nil runs tmux under a pseudo-terminal.
 	Terminal TerminalAttacher
+	// Console reads an agent's screen for the panel's read-only console. Nil
+	// asks tmux.
+	Console ConsoleOpener
 	// Rig is the rig the service serves, chosen at start.
 	Rig RigContext
 }
@@ -57,7 +60,7 @@ func Handler(o Options) http.Handler {
 
 	mux := http.NewServeMux()
 	api := &api{budgetChanged: o.BudgetChanged, source: o.Source, store: o.Store, network: o.Network, logPath: o.LogPath, pairings: o.Pairings, devices: o.Devices, sessions: &auth.Sessions{},
-		terminals: &terminalGrants{}, attach: o.Terminal, readiness: newReadinessTracker(), rig: o.Rig,
+		terminals: &terminalGrants{}, attach: o.Terminal, consoles: &consoleGrants{}, console: o.Console, readiness: newReadinessTracker(), rig: o.Rig,
 		runChecks: newLiveCache[apigen.RunChecks](runChecksTTL), listChecks: newLiveCache[apigen.RunChecksList](listChecksTTL),
 		runUpdates: newLiveCache[apigen.RunUpdateStatus](runChecksTTL)}
 	if o.Source != nil {
@@ -65,6 +68,9 @@ func Handler(o Options) http.Handler {
 	}
 	if api.attach == nil {
 		api.attach = attachTmux
+	}
+	if api.console == nil {
+		api.console = openTmuxConsole
 	}
 	strict := apigen.NewStrictHandlerWithOptions(api, nil,
 		apigen.StrictHTTPServerOptions{
@@ -87,6 +93,7 @@ func Handler(o Options) http.Handler {
 	})
 	mux.Handle("GET /api/v1/events", &events.Handler{Broker: o.Broker, Logger: log})
 	mux.Handle("GET /api/v1/runs/{runId}/terminal/stream", api.streamRunTerminal(log))
+	mux.Handle("GET /api/v1/agents/{agentId}/console/stream", api.streamAgentConsole(log))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such API endpoint: "+r.Method+" "+r.URL.Path)
 	})

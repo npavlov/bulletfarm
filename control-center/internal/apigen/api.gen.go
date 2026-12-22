@@ -42,6 +42,24 @@ func (e AbortResultTrack) Valid() bool {
 	}
 }
 
+// Defines values for AgentConsoleEventType.
+const (
+	ConsoleEnded  AgentConsoleEventType = "ended"
+	ConsoleScreen AgentConsoleEventType = "screen"
+)
+
+// Valid indicates whether the value is a known member of the AgentConsoleEventType enum.
+func (e AgentConsoleEventType) Valid() bool {
+	switch e {
+	case ConsoleEnded:
+		return true
+	case ConsoleScreen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentUsageTelemetryStatus.
 const (
 	TelemetryMeasured AgentUsageTelemetryStatus = "measured"
@@ -1621,6 +1639,37 @@ type AbortResult struct {
 // AbortResultTrack defines model for AbortResult.Track.
 type AbortResultTrack string
 
+// AgentConsole defines model for AgentConsole.
+type AgentConsole struct {
+	AgentId   string    `json:"agentId"`
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Session The agent's tmux session name.
+	Session string `json:"session"`
+
+	// Token One-time token for streamAgentConsole, valid for 30 seconds.
+	Token string `json:"token"`
+}
+
+// AgentConsoleEvent defines model for AgentConsoleEvent.
+type AgentConsoleEvent struct {
+	// Cols The agent's own screen width in character cells.
+	Cols          int  `json:"cols,omitempty"`
+	CursorCol     int  `json:"cursorCol,omitempty"`
+	CursorRow     int  `json:"cursorRow,omitempty"`
+	CursorVisible bool `json:"cursorVisible,omitempty"`
+
+	// Lines The visible screen, one string a row, with SGR colour sequences and no other control sequence.
+	Lines []string `json:"lines,omitempty"`
+
+	// Rows The agent's own screen height in character cells.
+	Rows int                   `json:"rows,omitempty"`
+	Type AgentConsoleEventType `json:"type"`
+}
+
+// AgentConsoleEventType defines model for AgentConsoleEvent.Type.
+type AgentConsoleEventType string
+
 // AgentSession defines model for AgentSession.
 type AgentSession struct {
 	// BeadId Current claimed work bead.
@@ -3054,6 +3103,60 @@ type Run struct {
 // RunKind The run track, or legacy when its metadata is unavailable.
 type RunKind string
 
+// RunAgent defines model for RunAgent.
+type RunAgent struct {
+	// Attempt The step's attempt.
+	Attempt int    `json:"attempt,omitempty"`
+	Effort  string `json:"effort,omitempty"`
+
+	// EffortSource Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown.
+	EffortSource SettingSource `json:"effortSource,omitempty"`
+
+	// FinishedAt When the attempt closed.
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+
+	// Id The step attempt the agent claimed (a bead ID).
+	Id string `json:"id"`
+
+	// LastActiveAt A running agent's last activity; for a finished one, when it finished.
+	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
+	Model        string     `json:"model,omitempty"`
+
+	// ModelSource Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown.
+	ModelSource SettingSource `json:"modelSource,omitempty"`
+
+	// Result How a finished attempt ended: pass, fail or error from the gate that checked it, else the outcome recorded on the step. Empty when none was recorded.
+	Result string `json:"result,omitempty"`
+	Role   string `json:"role"`
+
+	// Running The agent holds the step now.
+	Running bool `json:"running"`
+
+	// SessionId The agent session, as listAgents names it.
+	SessionId string `json:"sessionId"`
+
+	// StartedAt When the agent claimed the step.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+
+	// State The state of a running agent's session, as listAgents reports it.
+	State string `json:"state,omitempty"`
+
+	// Step The workflow step: plan, implement, test. Empty when it is no longer recorded.
+	Step string `json:"step,omitempty"`
+
+	// UnitId The unit, or the lane or phase of a Code Review or QA run.
+	UnitId string `json:"unitId,omitempty"`
+}
+
+// RunAgentList defines model for RunAgentList.
+type RunAgentList struct {
+	Agents []RunAgent `json:"agents"`
+	RunId  string     `json:"runId"`
+
+	// WaitingFor What the run waits for when no agent is running; empty while one runs.
+	WaitingFor string `json:"waitingFor"`
+}
+
 // RunChange defines model for RunChange.
 type RunChange struct {
 	// Added Lines added since the baseline; absent for a binary file.
@@ -3238,6 +3341,9 @@ type RunDetail struct {
 
 	// Run A run is a Gas City convoy; `id` is the convoy bead id.
 	Run Run `json:"run"`
+
+	// RunningAgents How many agent sessions hold a step of this run now; listRunAgents names them.
+	RunningAgents int `json:"runningAgents,omitempty"`
 
 	// Stages Lifecycle stages in order, derived from the recorded run metadata. The panel, `bulletfarm show` and MCP `get_run` print the same list. Omitted when the run type is unknown.
 	Stages []RunStage `json:"stages,omitempty"`
@@ -4042,6 +4148,9 @@ type ServerInterface interface {
 	// Read one rig session and its current assignment.
 	// (GET /api/v1/agents/{agentId})
 	GetAgent(w http.ResponseWriter, r *http.Request, agentId string)
+	// Prepare a read-only view of a running agent's console (local panel only).
+	// (POST /api/v1/agents/{agentId}/console)
+	CreateAgentConsole(w http.ResponseWriter, r *http.Request, agentId string)
 	// Suspend an active session by its durable ID.
 	// (POST /api/v1/agents/{agentId}/stop)
 	StopAgent(w http.ResponseWriter, r *http.Request, agentId string)
@@ -4204,6 +4313,9 @@ type ServerInterface interface {
 	// Abort one feature, Code Review intake or Manual QA run and clean eligible checkouts.
 	// (POST /api/v1/runs/{runId}/abort)
 	AbortRun(w http.ResponseWriter, r *http.Request, runId string)
+	// List the agents that work or worked for one run.
+	// (GET /api/v1/runs/{runId}/agents)
+	ListRunAgents(w http.ResponseWriter, r *http.Request, runId string)
 	// Answer the clarifying questions and release the run.
 	// (POST /api/v1/runs/{runId}/answers)
 	AnswerRunQuestions(w http.ResponseWriter, r *http.Request, runId string)
@@ -4352,6 +4464,39 @@ func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAgent(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAgentConsole operation middleware
+func (siw *ServerInterfaceWrapper) CreateAgentConsole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "agentId" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentId", r.PathValue("agentId"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAgentConsole(w, r, agentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5845,6 +5990,39 @@ func (siw *ServerInterfaceWrapper) AbortRun(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// ListRunAgents operation middleware
+func (siw *ServerInterfaceWrapper) ListRunAgents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRunAgents(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AnswerRunQuestions operation middleware
 func (siw *ServerInterfaceWrapper) AnswerRunQuestions(w http.ResponseWriter, r *http.Request) {
 
@@ -6977,6 +7155,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/agents", wrapper.ListAgents)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/agents/{agentId}", wrapper.GetAgent)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/agents/{agentId}/console", wrapper.CreateAgentConsole)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/agents/{agentId}/stop", wrapper.StopAgent)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/agents/{agentId}/terminal", wrapper.OpenAgentTerminal)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/budgets", wrapper.GetBudgets)
@@ -7031,6 +7210,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs", wrapper.DispatchRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}", wrapper.GetRun)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/abort", wrapper.AbortRun)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/agents", wrapper.ListRunAgents)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/answers", wrapper.AnswerRunQuestions)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/changes", wrapper.GetRunChanges)
@@ -7131,6 +7311,59 @@ func (response GetAgent404JSONResponse) VisitGetAgentResponse(w http.ResponseWri
 type GetAgent502JSONResponse struct{ UpstreamErrorJSONResponse }
 
 func (response GetAgent502JSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateAgentConsoleRequestObject struct {
+	AgentId string `json:"agentId"`
+}
+
+type CreateAgentConsoleResponseObject interface {
+	VisitCreateAgentConsoleResponse(w http.ResponseWriter) error
+}
+
+type CreateAgentConsole200JSONResponse AgentConsole
+
+func (response CreateAgentConsole200JSONResponse) VisitCreateAgentConsoleResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateAgentConsole403JSONResponse Error
+
+func (response CreateAgentConsole403JSONResponse) VisitCreateAgentConsoleResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateAgentConsole404JSONResponse Error
+
+func (response CreateAgentConsole404JSONResponse) VisitCreateAgentConsoleResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateAgentConsole409JSONResponse Error
+
+func (response CreateAgentConsole409JSONResponse) VisitCreateAgentConsoleResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateAgentConsole502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response CreateAgentConsole502JSONResponse) VisitCreateAgentConsoleResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
 
@@ -8756,6 +8989,41 @@ func (response AbortRun502JSONResponse) VisitAbortRunResponse(w http.ResponseWri
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListRunAgentsRequestObject struct {
+	RunId string `json:"runId"`
+}
+
+type ListRunAgentsResponseObject interface {
+	VisitListRunAgentsResponse(w http.ResponseWriter) error
+}
+
+type ListRunAgents200JSONResponse RunAgentList
+
+func (response ListRunAgents200JSONResponse) VisitListRunAgentsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListRunAgents404JSONResponse Error
+
+func (response ListRunAgents404JSONResponse) VisitListRunAgentsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListRunAgents502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response ListRunAgents502JSONResponse) VisitListRunAgentsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type AnswerRunQuestionsRequestObject struct {
 	RunId string `json:"runId"`
 	Body  *AnswerRunQuestionsJSONRequestBody
@@ -9716,6 +9984,9 @@ type StrictServerInterface interface {
 	// Read one rig session and its current assignment.
 	// (GET /api/v1/agents/{agentId})
 	GetAgent(ctx context.Context, request GetAgentRequestObject) (GetAgentResponseObject, error)
+	// Prepare a read-only view of a running agent's console (local panel only).
+	// (POST /api/v1/agents/{agentId}/console)
+	CreateAgentConsole(ctx context.Context, request CreateAgentConsoleRequestObject) (CreateAgentConsoleResponseObject, error)
 	// Suspend an active session by its durable ID.
 	// (POST /api/v1/agents/{agentId}/stop)
 	StopAgent(ctx context.Context, request StopAgentRequestObject) (StopAgentResponseObject, error)
@@ -9878,6 +10149,9 @@ type StrictServerInterface interface {
 	// Abort one feature, Code Review intake or Manual QA run and clean eligible checkouts.
 	// (POST /api/v1/runs/{runId}/abort)
 	AbortRun(ctx context.Context, request AbortRunRequestObject) (AbortRunResponseObject, error)
+	// List the agents that work or worked for one run.
+	// (GET /api/v1/runs/{runId}/agents)
+	ListRunAgents(ctx context.Context, request ListRunAgentsRequestObject) (ListRunAgentsResponseObject, error)
 	// Answer the clarifying questions and release the run.
 	// (POST /api/v1/runs/{runId}/answers)
 	AnswerRunQuestions(ctx context.Context, request AnswerRunQuestionsRequestObject) (AnswerRunQuestionsResponseObject, error)
@@ -10032,6 +10306,32 @@ func (sh *strictHandler) GetAgent(w http.ResponseWriter, r *http.Request, agentI
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAgentResponseObject); ok {
 		if err := validResponse.VisitGetAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAgentConsole operation middleware
+func (sh *strictHandler) CreateAgentConsole(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request CreateAgentConsoleRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateAgentConsole(ctx, request.(CreateAgentConsoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAgentConsole")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAgentConsoleResponseObject); ok {
+		if err := validResponse.VisitCreateAgentConsoleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -11500,6 +11800,32 @@ func (sh *strictHandler) AbortRun(w http.ResponseWriter, r *http.Request, runId 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AbortRunResponseObject); ok {
 		if err := validResponse.VisitAbortRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRunAgents operation middleware
+func (sh *strictHandler) ListRunAgents(w http.ResponseWriter, r *http.Request, runId string) {
+	var request ListRunAgentsRequestObject
+
+	request.RunId = runId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRunAgents(ctx, request.(ListRunAgentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRunAgents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRunAgentsResponseObject); ok {
+		if err := validResponse.VisitListRunAgentsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

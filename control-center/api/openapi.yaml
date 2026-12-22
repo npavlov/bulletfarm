@@ -120,6 +120,108 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "502":
           $ref: "#/components/responses/UpstreamError"
+  /api/v1/agents/{agentId}/console:
+    post:
+      operationId: createAgentConsole
+      tags: [agents]
+      summary: Prepare a read-only view of a running agent's console (local panel only).
+      description: |
+        Checks that the session runs and that its tmux session is this
+        agent's, and returns a one-time token for `streamAgentConsole`. The
+        token is valid for 30 seconds, for this agent only, and for one
+        connection. Nothing is attached and the agent is not touched. Only
+        the local identity on a loopback connection may call this; any other
+        device is refused, paired or not. There is no MCP tool for it.
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The console and a token for one connection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentConsole" }
+        "403":
+          description: The request must come from the local panel on the host.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: No such Bullet Farm session on this rig.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: |
+            The console cannot be shown. `error` is `agent_inactive` (the
+            session does not run, so it has no console), `tmux_missing` or
+            `terminal_unavailable`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/agents/{agentId}/console/stream:
+    get:
+      operationId: streamAgentConsole
+      tags: [agents]
+      summary: Watch an agent's console over a WebSocket, read-only (local panel only).
+      description: |
+        A WebSocket upgrade that only ever sends. The server reads the pane's
+        screen with `tmux capture-pane`; it attaches no tmux client, so the
+        view cannot resize the agent's window or count as an attached
+        operator, which would keep the session alive. Every message is JSON
+        text, an `AgentConsoleEvent`: `screen` whenever the screen changed,
+        and `ended` once when the agent's session or program is over. A
+        message from the client is never read: it closes the connection. The
+        upgrade is refused unless the caller is the local identity on a
+        loopback connection, the `Origin` header names this control center,
+        and `token` is an unused token from `createAgentConsole` for the same
+        agent. Written by hand in internal/server and only described here.
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "101":
+          description: Switching to the WebSocket protocol. Messages are AgentConsoleEvent.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentConsoleEvent" }
+        "403":
+          description: Not the local panel, a foreign origin, or an invalid, used or expired token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/runs/{runId}/agents:
+    get:
+      operationId: listRunAgents
+      tags: [runs]
+      summary: List the agents that work or worked for one run.
+      description: |
+        One row per step an agent claimed for this run, whatever the run's
+        type: running agents first, then finished ones, newest first. Read
+        from the rig's claimed steps; steps Gas City no longer keeps come
+        from the control center's usage records and carry no step or result.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$' }
+      responses:
+        "200":
+          description: The run's agents.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunAgentList" }
+        "404":
+          description: No such run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
   /api/v1/runs/{runId}/gates/{gateId}/retry:
     post:
       operationId: retryGate
@@ -1935,6 +2037,52 @@ components:
         modelSource: { $ref: "#/components/schemas/SettingSource" }
         effort: { type: string, description: "The reasoning effort the session runs with (low, medium, high, xhigh, max): its latest recorded response's effort, else the effort in the command gc launched it with. Empty when neither is known." }
         effortSource: { $ref: "#/components/schemas/SettingSource" }
+    AgentConsole:
+      type: object
+      required: [agentId, session, token, expiresAt]
+      properties:
+        agentId: { type: string }
+        session: { type: string, description: The agent's tmux session name. }
+        token: { type: string, description: "One-time token for streamAgentConsole, valid for 30 seconds." }
+        expiresAt: { type: string, format: date-time }
+    AgentConsoleEvent:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [screen, ended], x-enum-varnames: [ConsoleScreen, ConsoleEnded] }
+        cols: { type: integer, description: The agent's own screen width in character cells. }
+        rows: { type: integer, description: The agent's own screen height in character cells. }
+        lines: { type: array, items: { type: string }, description: "The visible screen, one string a row, with SGR colour sequences and no other control sequence." }
+        cursorCol: { type: integer }
+        cursorRow: { type: integer }
+        cursorVisible: { type: boolean }
+    RunAgent:
+      type: object
+      required: [id, sessionId, role, running]
+      properties:
+        id: { type: string, description: The step attempt the agent claimed (a bead ID). }
+        sessionId: { type: string, description: "The agent session, as listAgents names it." }
+        role: { type: string }
+        unitId: { type: string, description: "The unit, or the lane or phase of a Code Review or QA run." }
+        step: { type: string, description: "The workflow step: plan, implement, test. Empty when it is no longer recorded." }
+        attempt: { type: integer, description: The step's attempt. }
+        running: { type: boolean, description: The agent holds the step now. }
+        state: { type: string, description: "The state of a running agent's session, as listAgents reports it." }
+        result: { type: string, description: "How a finished attempt ended: pass, fail or error from the gate that checked it, else the outcome recorded on the step. Empty when none was recorded." }
+        model: { type: string }
+        modelSource: { $ref: "#/components/schemas/SettingSource" }
+        effort: { type: string }
+        effortSource: { $ref: "#/components/schemas/SettingSource" }
+        startedAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: When the agent claimed the step. }
+        finishedAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: When the attempt closed. }
+        lastActiveAt: { type: string, format: date-time, x-go-type-skip-optional-pointer: false, description: "A running agent's last activity; for a finished one, when it finished." }
+    RunAgentList:
+      type: object
+      required: [runId, agents, waitingFor]
+      properties:
+        runId: { type: string }
+        agents: { type: array, items: { $ref: "#/components/schemas/RunAgent" } }
+        waitingFor: { type: string, description: "What the run waits for when no agent is running; empty while one runs." }
     SettingSource:
       type: string
       description: "Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown."
@@ -2986,6 +3134,7 @@ components:
           allOf: [{ $ref: "#/components/schemas/RunVerificationRecord" }]
           x-go-type-skip-optional-pointer: false
           description: What the final gate verified on the run branch; present once it ran its checks.
+        runningAgents: { type: integer, description: How many agent sessions hold a step of this run now; listRunAgents names them. }
         nextAction:
           $ref: "#/components/schemas/RunNextAction"
         qa:

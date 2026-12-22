@@ -9,6 +9,9 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `getAgent` | `agents show SESSION` |
 | `stopAgent` | `agents stop SESSION` |
 | `openAgentTerminal` | `agents attach SESSION` |
+| `createAgentConsole` | `agents attach SESSION --json` |
+| `streamAgentConsole` | `agents attach SESSION` |
+| `listRunAgents` | `agents list --run RUN` |
 | `dispatchRun` | `dispatch SPEC` |
 | `resumeRun` | `resume RUN` |
 | `listRuns` | `status` |

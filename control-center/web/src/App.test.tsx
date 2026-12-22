@@ -180,6 +180,7 @@ it("opens selected QA detail with its next action, plan, and evidence", async ()
   expect(screen.getByText("The saved value is returned.")).toBeVisible();
   expect(window.location.hash).toBe("#/runs/qa-one/results");
   expect(request.mock.calls.filter(([url]) => String(url).startsWith("/api/v1/runs/"))).toHaveLength(1);
+  expect(screen.getByRole("tab", { name: "Agents" })).toBeVisible();
 });
 
 it("opens Code Review detail with its target and publication-verified findings", async () => {
@@ -202,6 +203,7 @@ it("opens Code Review detail with its target and publication-verified findings",
   expect(details).toHaveTextContent("Changes requested");
   expect(screen.getByRole("link", { name: /Open change/ })).toHaveAttribute("href", run.sourceUrl);
   expect(screen.queryByRole("tab", { name: /Design/ })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Agents" })).toBeVisible();
   await userEvent.click(screen.getByRole("tab", { name: "Findings 1" }));
   expect(screen.getByText("Retry limit is ignored.", { selector: "td" })).toBeVisible();
   expect(screen.getByText("Evidence: The retry branch returns unconditionally.")).toBeVisible();

@@ -52,28 +52,32 @@ type TerminalProcess interface {
 // TerminalAttacher attaches a new client to a prepared tmux session.
 type TerminalAttacher func(ctx context.Context, target livestate.TerminalTarget, cols, rows uint16) (TerminalProcess, error)
 
-type terminalGrant struct {
-	target  livestate.TerminalTarget
+type grant[T any] struct {
+	target  T
 	expires time.Time
 }
 
-// terminalGrants holds the one-time tokens for terminal connections.
-type terminalGrants struct {
+// oneTimeGrants holds one-time tokens for connections to a target. Each kind
+// of connection has its own set: a token to watch an agent opens no terminal.
+type oneTimeGrants[T interface{ Owner() string }] struct {
 	mu     sync.Mutex
 	now    func() time.Time
-	grants map[string]terminalGrant
+	grants map[string]grant[T]
 }
+
+// terminalGrants are the tokens for a run's terminal.
+type terminalGrants = oneTimeGrants[livestate.TerminalTarget]
 
 var errTooManyTerminalGrants = errors.New("too many terminal connections are being opened")
 
-func (g *terminalGrants) clock() time.Time {
+func (g *oneTimeGrants[T]) clock() time.Time {
 	if g.now != nil {
 		return g.now()
 	}
 	return time.Now()
 }
 
-func (g *terminalGrants) issue(target livestate.TerminalTarget) (string, time.Time, error) {
+func (g *oneTimeGrants[T]) issue(target T) (string, time.Time, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.clock()
@@ -91,26 +95,28 @@ func (g *terminalGrants) issue(target livestate.TerminalTarget) (string, time.Ti
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	if g.grants == nil {
-		g.grants = make(map[string]terminalGrant)
+		g.grants = make(map[string]grant[T])
 	}
 	expires := now.Add(terminalGrantTTL)
-	g.grants[token] = terminalGrant{target: target, expires: expires}
+	g.grants[token] = grant[T]{target: target, expires: expires}
 	return token, expires, nil
 }
 
-// redeem consumes token. It succeeds once, before expiry, for its own run.
-func (g *terminalGrants) redeem(token, run string) (livestate.TerminalTarget, bool) {
+// redeem consumes token. It succeeds once, before expiry, for its own run or
+// agent.
+func (g *oneTimeGrants[T]) redeem(token, owner string) (T, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	grant, ok := g.grants[token]
+	var none T
+	held, ok := g.grants[token]
 	if !ok {
-		return livestate.TerminalTarget{}, false
+		return none, false
 	}
 	delete(g.grants, token)
-	if !g.clock().Before(grant.expires) || grant.target.Run != run {
-		return livestate.TerminalTarget{}, false
+	if !g.clock().Before(held.expires) || held.target.Owner() != owner {
+		return none, false
 	}
-	return grant.target, true
+	return held.target, true
 }
 
 // browserOrigin is true when the request names this exact origin. Unlike the

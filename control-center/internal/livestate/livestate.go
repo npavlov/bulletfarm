@@ -62,6 +62,9 @@ type Client struct {
 	// responses were recorded with; without it sessions show the values of
 	// their launch command only.
 	Settings SessionSettingsReader
+	// Attempts, when set, supplies the finished steps of a run that gc no
+	// longer keeps; without it RunAgents lists only gc's own records.
+	Attempts RunAttemptReader
 
 	// Installed runs the installed pack's own CLI (InstalledCLI): the verbs
 	// that must work when the pack the city names does not.
@@ -178,8 +181,8 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 			return nil, err
 		}
 		runs = finishRuns(runs)
-		// One more query, whatever the number of runs: the records the run
-		// detail derives stages and the held step from (bf.run_id), for
+		// At most three more queries, whatever the number of runs: the records
+		// the run detail derives stages from and the steps sessions hold, for
 		// every listed run at once.
 		listed := make(map[string]bool, len(runs))
 		for _, run := range runs {
@@ -191,12 +194,12 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 				rows = append(rows, row)
 			}
 		}
-		related, err := c.unitRecords(ctx, rows, "bf.run_id")
+		related, held, err := c.listRecords(ctx, runs, rows)
 		if err != nil {
 			return nil, err
 		}
 		addListStages(runs, shown, related)
-		addListActivity(runs, related)
+		addListActivity(runs, related, held)
 		c.applyGateOutages(runs)
 		c.applyListHalt(ctx, runs)
 		return runs, nil

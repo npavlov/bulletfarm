@@ -124,7 +124,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 func (c *Client) prepareDetail(detail *apigen.RunDetail, root *runBead) (bool, error) {
 	if root == nil {
 		applyRunType(&detail.Run, featureConvoy{})
-		setRunNextAction(detail, runBead{}, nil, nil)
+		setRunNextAction(detail, runBead{}, nil, nil, nil)
 		return true, nil
 	}
 	meta := root.Meta
@@ -144,7 +144,7 @@ func (c *Client) prepareDetail(detail *apigen.RunDetail, root *runBead) (bool, e
 	detail.PublishedHead = meta["bf.published_head"]
 	detail.Verification = runVerification(meta["bf.verification"])
 	if detail.Run.Kind == "legacy" {
-		setRunNextAction(detail, *root, nil, nil)
+		setRunNextAction(detail, *root, nil, nil, nil)
 		return true, nil
 	}
 	return false, c.setTypeSpecificDetail(detail, *root)
@@ -391,7 +391,9 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 	failure := runFailure(failed, gates)
 	detail.Gates = orderGates(gates)
 	setTrackUnits(detail, related)
-	setRunNextAction(detail, *rootBead, related, failure)
+	held := heldInSteps(stepsOf, roots)
+	detail.RunningAgents = len(sortHeld(slices.Clone(held)))
+	setRunNextAction(detail, *rootBead, related, held, failure)
 	detail.Stages = runStages(detail, *rootBead, related)
 	return nil
 }

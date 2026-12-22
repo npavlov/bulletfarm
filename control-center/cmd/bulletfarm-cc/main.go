@@ -150,6 +150,7 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		CityDir:   cfg.CityDir,
 		Rig:       cfg.Rig,
 		Settings:  st,
+		Attempts:  st,
 		Installed: livestate.InstalledCLI(cfg.CityDir, cfg.GCBinary),
 	}
 	if v, err := source.GCVersion(ctx); err != nil {

@@ -13,7 +13,7 @@ import { AnswerQuestionsDialog } from "./RunQuestions";
 import { readRunsView, storeRunsView } from "./runPreferences";
 import { openRunsUrl, runEvents } from "./runFeed";
 import {
-  attentionRank, kindWords, phaseWord, runPhase, runTitle, waitingOwner, type RunKind, type RunPhase,
+  attentionRank, kindWords, phaseWord, runPhase, runTitle, sourceNote, waitingOwner, type RunKind, type RunPhase,
 } from "./runWords";
 
 type Run = components["schemas"]["Run"];
@@ -188,17 +188,17 @@ export function RunsList({ query }: { query: string }) {
   const columns: DataTableColumn<RunRow>[] = [
     { key: "state", label: "State", sortable: true, sortValue: row => attentionRank(row.phase),
       render: row => { const state = harvestWord(row.phase, checks.of(row)?.checksState); return <Pill tone={state.tone}>{state.word}</Pill>; } },
-    { key: "name", label: "Run", sortable: true, render: row => <Stack gap={1}>
+    { key: "name", label: "Run", sortable: true, wrap: "narrow", render: row => <Stack gap={1}>
       <Link href={runHref(row)}>{row.name}</Link>
       <Text variant="small" as="span">
-        {kindWords[(row.kind ?? "legacy") as RunKind]} · <Mono>{row.id}</Mono> · {row.source || "Source not recorded"}
+        {kindWords[(row.kind ?? "legacy") as RunKind]} · <Mono>{row.id}</Mono>{sourceNote(row) ? ` · ${sourceNote(row)}` : null}
       </Text>
     </Stack> },
     ...(tab !== "harvest" ? [
       // The run detail's stages, compact; the server derives both the same way.
       { key: "stages", label: "Stage", hideBelow: "narrow" as const, render: (row: RunRow) => row.stages?.length
         ? <Stepper label={`Stages of ${row.name}`} steps={row.stages} density="compact" /> : "—" },
-      { key: "waiting", label: "Waiting for", hideBelow: "narrow" as const, render: (row: RunRow) => waitingOwner(row, row.phase) },
+      { key: "waiting", label: "Waiting for", hideBelow: "narrow" as const, wrap: "narrow" as const, render: (row: RunRow) => waitingOwner(row, row.phase) },
     ] : []),
     ...(tab === "harvest" ? [
       // The forge's answer, read beside the list: a run that was not read says so instead of looking passed.
@@ -210,7 +210,7 @@ export function RunsList({ query }: { query: string }) {
         return <Pill tone={word.tone}>{word.word}</Pill>;
       } },
     ] : []),
-    { key: "updated", label: tab === "harvest" ? "Finished" : "Updated", sortable: true, sortValue: (row: RunRow) => time(row.updated),
+    { key: "updated", label: tab === "harvest" ? "Finished" : "Updated", sortable: true, ...(tab !== "harvest" ? { hideBelow: "medium" as const } : {}), sortValue: (row: RunRow) => time(row.updated),
       render: (row: RunRow) => row.updated ? <Timestamp value={row.updated} /> : "—" },
     { key: "action", label: "Action", render: row => <Row gap={1} wrap={false}>
       {action(row)}

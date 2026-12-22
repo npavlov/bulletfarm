@@ -15,16 +15,18 @@ export interface DataTableColumn<R> {
   render?: (row: R) => ReactNode;
   /** What to sort by. Default: the row's field named `key`. */
   sortValue?: (row: R) => string | number;
-  /** `narrow`: hidden below 40rem, for columns a phone can do without. */
-  hideBelow?: "narrow";
+  /** `narrow`: hidden below 40rem, for columns a phone can do without. `medium`: hidden up to 64rem, for the least needed column of a wide table. */
+  hideBelow?: "narrow" | "medium";
   /** Cell alignment. Default: start, or end for numeric columns. */
   align?: "start" | "end";
   /**
    * Prose that wraps: a message or a suggested fix. The column takes the width the
    * other (single-line) columns leave, at least `--bf-column-sm`, at most `--bf-measure`,
    * so a long message cannot push the columns after it out of view.
+   * `narrow`: a name or a short phrase in a table with many columns: it wraps too, down to
+   * `--bf-column-xs`, and stays centred in its row.
    */
-  wrap?: boolean;
+  wrap?: boolean | "narrow";
 }
 
 export type DataTableSort = { key: string; direction: "ascending" | "descending" } | null;

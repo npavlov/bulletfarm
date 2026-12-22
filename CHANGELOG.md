@@ -49,6 +49,16 @@ What changes for operators, newest version first. The version is the one
 - Aborting a rework or an update returns the run to its published revision and
   keeps the unfinished work on a local branch. For a run already aborted that
   way, run `bulletfarm abort RUN` once more.
+- The runs list fits its page at 1024 px: no column overlaps the next, long text
+  wraps, and it says who works on what, such as "Security is writing
+  checkout-recovery", also for the units of the full flow. So do `status`,
+  `show` and MCP.
+- Every run has an **Agents** tab: who works on it now, on which step, with
+  which model, and who worked before, with time and result. The same list is
+  `bulletfarm agents list --run RUN` and the MCP tool `list_run_agents`.
+- Watch a running agent's console in the browser, read-only, from the run's
+  Agents tab or the session's page. Local panel only; it sends nothing to the
+  agent and neither resizes nor keeps awake its session.
 
 ## 0.1.0 - 2026-12-17
 

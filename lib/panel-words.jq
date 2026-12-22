@@ -102,13 +102,18 @@ def rw_clean: (. // "") | split(";") | map(gsub("^\\s+|\\s+$"; "")
 
 # rw_waiting($run; $phase) — who acts next, as the panel's "Waiting for"
 # (waitingOwner, and nextStep's advancedBy), from the recorded next action: a
-# role is named at work only while a session holds the step.
+# role is named at work only while a session holds the step, and then with what
+# it works on: "Security is writing checkout-recovery".
 def rw_waiting($run; $phase):
   ($run.nextAction // {}) as $next
   | ($next.waitingFor | rw_clean) as $waiting
   | (($next.advanceBy | rw_clean) | if . == "" then "Gas City" else . end) as $advance
   | (if $run.flow == "direct" then "Solo" else "Architect" end) as $asker
-  | {awaiting_answers: "You: answer questions", awaiting_approval: "You: approve design",
+  | ($phase | IN("clarifying", "planning", "design_review", "implementing", "testing", "integrating", "updating")) as $agents
+  | if $waiting != "" and ($agents or ($phase | IN("qa_running", "reviewing_change"))) and ($next.holder // "") != "" then $waiting
+    elif $waiting != "" and $agents and $next.currentStep == "Unit dependencies" then $waiting
+    else
+  {awaiting_answers: "You: answer questions", awaiting_approval: "You: approve design",
      gate_decision: "You: gate decision", step_failed: "You: fix the failed step", blocked: "You: resolve the block",
      clarifying: "\($asker): clarifying questions", city_stopped: "You: start the city",
      city_suspended: "You: resume the city", rig_suspended: "You: resume the rig"}[$phase]
@@ -122,7 +127,8 @@ def rw_waiting($run; $phase):
          (if $next.resume != null then "Dispatch; if it stopped, you: resume the run or abort it" else "Gas City" end)
        else {planning: "Architect", design_review: "Design reviewer", approved: "Gas City",
              implementing: (if $run.flow == "direct" then "Solo" else "Hands" end), testing: "Tester",
-             integrating: "Integrate gate", updating: (if $run.flow == "direct" then "Solo" else "Integrator" end), qa_running: "QA agent", reviewing_change: "Reviewers"}[$phase] // $advance end;
+             integrating: "Integrate gate", updating: (if $run.flow == "direct" then "Solo" else "Integrator" end), qa_running: "QA agent", reviewing_change: "Reviewers"}[$phase] // $advance end
+    end;
 
 def rw_flow_word: if . == "full" then "Full" elif . == "direct" then "Direct" else rw_humanize end;
 def rw_mode_word: if . == "manual" then "Manual approval" elif . == "automatic" then "Automatic approval" else rw_humanize end;

@@ -1,14 +1,24 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderWithToasts as render } from "../test/render";
+import { FakeSocket } from "../test/socket";
 import { AgentSession, Agents } from "./Agents";
+
+vi.mock("@xterm/xterm", async () => await import("../test/xterm"));
+vi.mock("@xterm/addon-fit", () => ({ FitAddon: class { fit() {} } }));
+vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
 const backend = {
   id: "worker/17", name: "Worker 17", template: "demo/bulletfarm.backend", role: "backend",
   state: "active", rig: "demo", provider: "claude", runId: "spec-2", unitId: "api",
   beadId: "step-4", workDir: "/tmp/example/units/api",
 };
+const consoleGrant = { agentId: "worker/17", session: "worker-17", token: "one-time-token", expiresAt: "2026-12-08T12:00:30Z" };
+beforeEach(() => {
+  FakeSocket.instances = [];
+  vi.stubGlobal("WebSocket", FakeSocket);
+});
 afterEach(() => {
   window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
@@ -45,6 +55,7 @@ it("lists live sessions with run links, and switches to All and Needs attention 
 it("opens the host terminal for the chosen session and stops only after confirmation", async () => {
   let state = "active";
   const request = vi.fn(async (path: string, options?: RequestInit) => {
+    if (path.endsWith("/console")) return Response.json(consoleGrant);
     if (path.endsWith("/terminal")) return new Response(null, { status: 204 });
     if (path.endsWith("/stop") && options?.method === "POST") {
       state = "suspended";
@@ -67,13 +78,15 @@ it("opens the host terminal for the chosen session and stops only after confirma
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop session" }));
   expect(request).toHaveBeenCalledWith("/api/v1/agents/worker%2F17/stop", { method: "POST" });
   expect(await screen.findByText(/Stopped Worker 17/)).toBeVisible();
+  // The console stays on the page with its last screen.
+  expect(screen.getByRole("group", { name: "Console of Worker 17" })).toBeInTheDocument();
   expect(screen.getAllByText("Suspended").length).toBeGreaterThan(0);
   expect(screen.queryByRole("button", { name: "Stop session" })).not.toBeInTheDocument();
 });
 
 it("keeps a failed stop in the confirmation with the server's message", async () => {
   const user = userEvent.setup();
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/stop")
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/console") ? Response.json(consoleGrant) : url.endsWith("/stop")
     ? Response.json({ message: "This session changed." }, { status: 409 }) : Response.json(backend)));
   render(<AgentSession id={backend.id} />);
   await user.click(await screen.findByRole("button", { name: "Stop session" }));
@@ -102,6 +115,7 @@ it("shows each session's model and reasoning effort and where each was read", as
       { ...backend, id: "worker-8", name: "Worker 8", model: "fixture-small", modelSource: "configured", effort: "low", effortSource: "recorded" },
       { ...backend, id: "worker-9", name: "Worker 9" },
     ] })
+    : url.endsWith("/console") ? Response.json(consoleGrant)
     : Response.json({ ...backend, model: "fixture-large", modelSource: "configured", effort: "medium", effortSource: "configured" })));
   const view = render(<Agents query="" />);
   expect(await screen.findByText("fixture-large")).toBeInTheDocument();
@@ -112,4 +126,19 @@ it("shows each session's model and reasoning effort and where each was read", as
   render(<AgentSession id={backend.id} />);
   expect(await screen.findByText("fixture-large (configured at launch)")).toBeInTheDocument();
   expect(screen.getByText("medium (configured at launch)")).toBeInTheDocument();
+});
+
+it("watches the console of a running session at once, and shows none for one that does not run", async () => {
+  const request = vi.fn(async (url: string) => url.endsWith("/console") ? Response.json(consoleGrant) : Response.json(backend));
+  vi.stubGlobal("fetch", request);
+  const view = render(<AgentSession id={backend.id} />);
+  expect(await screen.findByRole("group", { name: "Console of Worker 17" })).toBeInTheDocument();
+  expect(request).toHaveBeenCalledWith("/api/v1/agents/worker%2F17/console", { method: "POST" });
+  view.unmount();
+  const asleep = vi.fn(async () => Response.json({ ...backend, state: "asleep" }));
+  vi.stubGlobal("fetch", asleep);
+  render(<AgentSession id={backend.id} />);
+  expect(await screen.findByText("Asleep")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Console" })).toBeNull();
+  expect(asleep).toHaveBeenCalledTimes(1);
 });

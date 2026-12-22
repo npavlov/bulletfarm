@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { isLocalOrigin } from "../api/localOrigin";
 import { problem, request, requestJSON } from "../api/client";
 import { freshnessOf, useResource } from "../api/resource";
@@ -8,6 +8,7 @@ import {
   Panel, Pill, SegmentedControl, Select, Stack, Text, Timestamp, useToast, type DataTableColumn,
 } from "../design-system";
 import { replaceQuery } from "../routes";
+import { AgentConsole } from "./AgentConsole";
 import { quietAfterMinutes, sessionNeedsAttention, sessionWord, settingSourceWords, settingWord } from "./vocabulary";
 
 type Session = components["schemas"]["AgentSession"];
@@ -128,6 +129,9 @@ function SessionDetails({ id }: { id: string }) {
   const [pending, setPending] = useState<"terminal" | "stop">();
   const [stopError, setStopError] = useState<{ message: string; detail?: string }>();
   const active = session?.state === "active";
+  // The console stays after the agent finished, with its last screen.
+  const [watched, setWatched] = useState(false);
+  useEffect(() => { if (active) setWatched(true); }, [active]);
   const name = session?.name || id;
 
   async function openLocal() {
@@ -170,6 +174,7 @@ function SessionDetails({ id }: { id: string }) {
         <Button tone="danger" disabled={Boolean(pending)} onClick={() => { setStopError(undefined); setConfirm(true); }}>Stop session</Button>
       </> : undefined} />
     {error && !session && <Banner tone="bad" detail={error.detail} action={<Button size="sm" onClick={refresh}>Retry</Button>}>{error.message}</Banner>}
+    {session && watched && <AgentConsole id={id} name={name} />}
     {session && <Grid min="md">
       <Panel title="Work">
         <KeyValue items={[

@@ -56,9 +56,60 @@ type TerminalTarget struct {
 	Program  string `json:"program"`
 }
 
+// Owner is the run a grant for this target is for.
+func (t TerminalTarget) Owner() string { return t.Run }
+
+// AgentConsoleTarget is a running agent's tmux session as `bulletfarm agents
+// attach SESSION --json` reports it, after the pack checked that the session
+// is this agent's in this city. Target is tmux's own session ID, which, unlike
+// the name, a later session of the same tmux server never takes over.
+type AgentConsoleTarget struct {
+	Agent   string `json:"agent"`
+	Session string `json:"session"`
+	Target  string `json:"target"`
+	Tmux    string `json:"tmux"`
+	Socket  string `json:"socket"`
+}
+
+// Owner is the agent a grant for this target is for.
+func (t AgentConsoleTarget) Owner() string { return t.Agent }
+
+var (
+	tmuxSessionName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	tmuxSessionID   = regexp.MustCompile(`^\$[0-9]+$`)
+)
+
+// PrepareAgentConsole finds the tmux session of a running agent for a
+// read-only view. It attaches nothing and changes nothing.
+func (c *Client) PrepareAgentConsole(ctx context.Context, id string) (AgentConsoleTarget, error) {
+	const op = "gc bulletfarm agents"
+	var target AgentConsoleTarget
+	_, err := c.AgentTerminalTarget(ctx, id)
+	if errors.Is(err, ErrTerminalUnavailable) {
+		return target, &TerminalError{Code: "agent_inactive", Message: "The agent is not running, so it has no console."}
+	}
+	if err != nil {
+		return target, err
+	}
+	err = c.runJSON(ctx, op, &target, append(c.rigArgs(), "bulletfarm", "agents", "attach", id, "--json")...)
+	var up *UpstreamError
+	if errors.As(err, &up) && terminalCodes[up.Code] {
+		msg, _, _ := strings.Cut(up.Detail, "\n")
+		return AgentConsoleTarget{}, &TerminalError{Code: up.Code, Message: msg}
+	}
+	if err == nil && (target.Agent != id || !tmuxSessionName.MatchString(target.Session) || !tmuxSessionID.MatchString(target.Target) ||
+		!filepath.IsAbs(target.Tmux) || !filepath.IsAbs(target.Socket)) {
+		err = asUpstream(op, errors.New("unexpected agent console"))
+	}
+	if err != nil {
+		return AgentConsoleTarget{}, err
+	}
+	return target, nil
+}
+
 // TerminalError is a refusal the operator can act on. Code is one of
 // no_worktree, tmux_missing, harness_missing, ide_missing, ide_failed,
-// terminal_unavailable or bad_request.
+// agent_inactive, terminal_unavailable or bad_request.
 type TerminalError struct {
 	Code    string
 	Message string
@@ -68,7 +119,7 @@ func (e *TerminalError) Error() string { return e.Message }
 
 var terminalCodes = map[string]bool{
 	"no_worktree": true, "tmux_missing": true, "harness_missing": true,
-	"ide_missing": true, "ide_failed": true, "terminal_unavailable": true,
+	"ide_missing": true, "ide_failed": true, "terminal_unavailable": true, "agent_inactive": true,
 }
 
 var terminalLaunchers = map[string]bool{"": true, "shell": true, "claude": true, "codex": true, "ide": true}

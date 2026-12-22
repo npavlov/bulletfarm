@@ -54,7 +54,7 @@ func TestRunNextActionCoversConfirmedStates(t *testing.T) {
 			detail:  apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "in_progress"}},
 			root:    runBead{ID: "feature", Meta: beadFields{"bf.phase": "implementing"}},
 			related: []runBead{{ID: "work", Status: "in_progress", Assignee: "session-1", Meta: beadFields{"gc.step_id": "implement"}}},
-			state:   "active", step: "Implement", waiting: "active assignment", advance: "session-1",
+			state:   "active", step: "Implement", waiting: "An agent is writing a unit", advance: "session-1",
 		},
 		{
 			name:   "update checked by the gate",
@@ -76,7 +76,7 @@ func TestRunNextActionCoversConfirmedStates(t *testing.T) {
 				{ID: "one", Status: "open", Meta: beadFields{"bf.unit_id": "api"}},
 				{ID: "two", Status: "open", Meta: beadFields{"bf.unit_id": "ui", "bf.unit_needs": `["api"]`}},
 			},
-			state: "waiting", step: "Unit dependencies", waiting: "ui waits for api", advance: "dependencies settle",
+			state: "waiting", step: "Unit dependencies", waiting: "ui waits for api", advance: "when api is finished",
 		},
 		{
 			name:   "closed completed",
@@ -93,7 +93,7 @@ func TestRunNextActionCoversConfirmedStates(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			setRunNextAction(&test.detail, test.root, test.related, nil)
+			setRunNextAction(&test.detail, test.root, test.related, nil, nil)
 			next := test.detail.NextAction
 			if next.State != test.state || next.CurrentStep != test.step {
 				t.Fatalf("next action = %+v", next)
@@ -149,7 +149,7 @@ func TestBlockedRunAdvice(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			detail := apigen.RunDetail{Run: feature, Gates: test.gates}
-			setRunNextAction(&detail, runBead{ID: "feature", Status: "open", Meta: test.meta}, nil, test.failure)
+			setRunNextAction(&detail, runBead{ID: "feature", Status: "open", Meta: test.meta}, nil, nil, test.failure)
 			next := detail.NextAction
 			if next.State != "blocked" || next.CurrentStep != "Blocked unit storage" {
 				t.Fatalf("next action = %+v", next)
