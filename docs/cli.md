@@ -29,7 +29,16 @@ gc launched it with); see "Agent sessions" in `docs/guzzoline.md`.
 `agents show ID` prints its current assignment, model and effort, and
 `agents stop ID` suspends that one session. `agents attach ID` opens the existing live tmux
 session read-only on the host. Detach with the tmux prefix and **d**. The
-local panel opens a host terminal window for the same action.
+local panel opens a host terminal window for the same action, and shows the
+session's console in the browser, read-only (see
+[worktrees.md](worktrees.md#watching-an-agent)).
+
+`agents list --run RUN` lists the agents of one run of any type, as the run's
+**Agents** tab and the MCP tool `list_run_agents` do: those running first, with
+their step, unit, model, effort and last activity, then the finished ones with
+their time and result. When none is running it says what the run waits for.
+Steps Gas City no longer keeps come from the usage history and show no step or
+result.
 
 ## Run terminal
 

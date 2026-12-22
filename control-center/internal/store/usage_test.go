@@ -29,3 +29,21 @@ func TestUsageReplayKeepsAttributionAndCorrectsCounters(t *testing.T) {
 		t.Fatalf("replay: %d %d %q %q %v", n, output, tier, run, err)
 	}
 }
+
+// A run's claimed steps are read oldest first, and only that run's.
+func TestRunAttempts(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := s.RecordAttempts(ctx, []UsageAttempt{
+		{ID: "two", SessionID: "s2", RunID: "r", UnitID: "api", Role: "backend", ClaimedAt: at.Add(time.Hour)},
+		{ID: "one", SessionID: "s1", RunID: "r", Role: "architect", ClaimedAt: at, ClosedAt: at.Add(time.Minute)},
+		{ID: "other", SessionID: "s3", RunID: "r9", ClaimedAt: at},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.RunAttempts(ctx, "r")
+	if err != nil || len(got) != 2 || got[0].ID != "one" || !got[0].ClosedAt.Equal(at.Add(time.Minute)) || got[1].UnitID != "api" || !got[1].ClosedAt.IsZero() {
+		t.Fatalf("attempts = %+v, %v", got, err)
+	}
+}

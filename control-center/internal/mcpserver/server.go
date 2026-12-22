@@ -218,6 +218,8 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		return "/api/v1/agents?state=" + url.QueryEscape(string(in.State)), nil
 	})
 	bind(server, api, "get_agent", "Read an agent session, its current assignment, and the model and reasoning effort it runs with (recorded or configured).", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
+	bind(server, api, "list_run_agents", "List the agents that work or worked for one run of any type: running agents first, with their step, unit, state, model, effort and last activity, then finished ones with their time and result. waitingFor says what the run waits for when none is running.", "GET",
+		func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/agents", nil })
 	bind(server, api, "stop_agent", "Suspend the selected active agent session.", "POST", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID) + "/stop", nil })
 	bind(server, api, "get_run", "Read a feature, QA or review run, its lifecycle stages, confirmed next action (with a failed step, its attempts and last gate error; the resume it allows; the gate that waits for retry_gate or skip_gate), units, gates, the commands the final gate ran with their results, the command and tests that verified each acceptance criterion and what was left to Manual QA (verification), and type-specific results. A finished feature's draft can still fail the project's CI: read get_run_checks.", "GET", func(in runView) (string, any) {
 		path := "/api/v1/runs/" + url.PathEscape(in.ID)

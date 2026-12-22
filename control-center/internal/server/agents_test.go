@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -74,6 +76,56 @@ func TestAgentDirectoryHTTPAndMCP(t *testing.T) {
 		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil || result.IsError {
 			t.Fatalf("%s: %+v %v", name, result, err)
+		}
+	}
+}
+
+type runAgentsSource struct {
+	livestate.Source
+	err error
+}
+
+func (s runAgentsSource) RunAgents(_ context.Context, id string) (apigen.RunAgentList, error) {
+	return apigen.RunAgentList{RunId: id, WaitingFor: "", Agents: []apigen.RunAgent{{Id: "c-1", SessionId: "gc-one", Role: "backend", Running: true}}}, s.err
+}
+
+// The agents of one run over HTTP and MCP; the console has no MCP tool.
+func TestRunAgentsHTTPAndMCP(t *testing.T) {
+	var e apigen.Error
+	for _, tc := range []struct {
+		err  error
+		code int
+	}{{livestate.ErrNotFound, 404}, {&livestate.UpstreamError{Op: "bd", Err: errors.New("exit 1")}, 502}} {
+		s := httptest.NewServer(Handler(Options{Source: runAgentsSource{err: tc.err}}))
+		if code := getJSON(t, s.URL+"/api/v1/runs/demo-1/agents", &e); code != tc.code {
+			t.Errorf("%v: %d", tc.err, code)
+		}
+		s.Close()
+	}
+	s := httptest.NewServer(Handler(Options{Source: runAgentsSource{}}))
+	defer s.Close()
+	var list apigen.RunAgentList
+	if code := getJSON(t, s.URL+"/api/v1/runs/demo-1/agents", &list); code != 200 || list.RunId != "demo-1" || len(list.Agents) != 1 || !list.Agents[0].Running {
+		t.Fatalf("list %d %+v", code, list)
+	}
+	ctx := context.Background()
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx,
+		&mcp.StreamableClientTransport{Endpoint: s.URL + "/mcp", HTTPClient: s.Client(), MaxRetries: -1, DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_run_agents", Arguments: map[string]string{"id": "demo-1"}})
+	if err != nil || result.IsError {
+		t.Fatalf("list_run_agents: %+v %v", result, err)
+	}
+	tools, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if strings.Contains(tool.Name, "console") {
+			t.Errorf("the console has an MCP tool: %s", tool.Name)
 		}
 	}
 }

@@ -62,6 +62,9 @@ type Client struct {
 	// responses were recorded with; without it sessions show the values of
 	// their launch command only.
 	Settings SessionSettingsReader
+	// Attempts, when set, supplies the finished steps of a run that gc no
+	// longer keeps; without it RunAgents lists only gc's own records.
+	Attempts RunAttemptReader
 
 	// Installed runs the installed pack's own CLI (InstalledCLI): the verbs
 	// that must work when the pack the city names does not.

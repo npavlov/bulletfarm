@@ -13,6 +13,25 @@ type agentDirectory interface {
 	StopAgent(context.Context, string) (apigen.AgentStopResult, error)
 }
 
+type runAgentDirectory interface {
+	RunAgents(context.Context, string) (apigen.RunAgentList, error)
+}
+
+func (a *api) ListRunAgents(ctx context.Context, req apigen.ListRunAgentsRequestObject) (apigen.ListRunAgentsResponseObject, error) {
+	s, ok := a.source.(runAgentDirectory)
+	if !ok {
+		return nil, errors.New("agent directory unavailable")
+	}
+	list, err := s.RunAgents(ctx, req.RunId)
+	if errors.Is(err, livestate.ErrNotFound) {
+		return apigen.ListRunAgents404JSONResponse{Error: "not_found", Message: "No such run."}, nil
+	}
+	if e, ok := upstream(err); ok {
+		return apigen.ListRunAgents502JSONResponse{UpstreamErrorJSONResponse: apigen.UpstreamErrorJSONResponse(e)}, nil
+	}
+	return apigen.ListRunAgents200JSONResponse(list), err
+}
+
 func (a *api) ListAgents(ctx context.Context, req apigen.ListAgentsRequestObject) (apigen.ListAgentsResponseObject, error) {
 	s, ok := a.source.(agentDirectory)
 	if !ok {

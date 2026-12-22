@@ -391,7 +391,9 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 	failure := runFailure(failed, gates)
 	detail.Gates = orderGates(gates)
 	setTrackUnits(detail, related)
-	setRunNextAction(detail, *rootBead, related, heldInSteps(stepsOf, roots), failure)
+	held := heldInSteps(stepsOf, roots)
+	detail.RunningAgents = len(sortHeld(slices.Clone(held)))
+	setRunNextAction(detail, *rootBead, related, held, failure)
 	detail.Stages = runStages(detail, *rootBead, related)
 	return nil
 }
