@@ -47,6 +47,8 @@ env = { CLAUDE_CODE_EFFORT_LEVEL = "", CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1" }
 # account connectors (mail, calendar, notes). Agents run unattended and read
 # untrusted text. A login, proxy or certificate kept in the operator's
 # ~/.claude/settings.json does not reach them either: put it in env above.
+# Instruction files above the rig, such as ~/.claude/CLAUDE.md, are kept out by
+# the city's .claude/settings.json (lib/agent-isolation.rb).
 args_append = ["--setting-sources", "project", "--strict-mcp-config"]
 # gc names a tier for the short title-generation call.
 title_model = "cheap"

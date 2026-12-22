@@ -47,6 +47,7 @@ t_contains "pack imported by absolute path" "source = \"$T_ROOT\"" "$(cat "$C/pa
 t_contains "binding is bulletfarm" "[imports.bulletfarm]" "$(cat "$C/pack.toml")"
 t_contains "rig bound on this machine" "path = \"$S/rig\"" "$(cat "$C/.gc/site.toml")"
 t_contains "city prefix in site.toml" 'workspace_prefix = "hq"' "$(cat "$C/.gc/site.toml")"
+t_contains "instruction files above the worktrees stay out of agents" "$C/worktrees/CLAUDE.md" "$(jq -r '.claudeMdExcludes[]' "$C/.claude/settings.json")"
 t_eq "providers copied verbatim" "" "$(diff "$T_ROOT/city/providers.toml" "$C/providers.toml")"
 t_contains "gitignore installed" "worktrees/" "$(cat "$C/.gitignore")"
 

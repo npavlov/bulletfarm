@@ -9,6 +9,8 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 . "$PACK_DIR/lib/tiers.sh"
 . "$PACK_DIR/lib/city-dir.sh"
 . "$PACK_DIR/lib/rig-credentials.sh"
+# shellcheck source=lib/agent-isolation.sh
+. "$PACK_DIR/lib/agent-isolation.sh"
 setup_mode="$1"
 have_path=0
 bad() { bf_err "$setup_mode: $*"; exit 2; }
@@ -179,6 +181,15 @@ if push_host="$(bf_rig_push_url_host "$rig")" && command -v "$(printf '%s' "${he
     case "$answer" in y|Y|yes|YES|Yes) push_helper="$helper"; push_note="$helper for $push_host (rig-local)" ;; esac
   fi
 fi
+# Trusting a folder in Claude Code is the operator's consent: setup only says
+# what is missing, and preflight fails until it is given.
+trust_harness="$harness" trust_note=""
+[ "$setup_mode" = init ] || trust_harness="$(bf_city_harness "$city")"
+if [ "$trust_harness" = claude ]; then
+  if bf_claude_trusts "$rig"; then trust_note="trusts this repository"; else
+    trust_note="does not trust this repository yet, so agents cannot start; $(bf_claude_trust_step "$rig")"
+  fi
+fi
 
 cat <<SUMMARY
 City:           $city_name ($city)
@@ -190,7 +201,8 @@ Repository:     $repo
 Harness:        $harness
 Run mode:       $mode
 Forge login:    $login_note
-Git push:       $push_note
+Git push:       $push_note${trust_note:+
+Claude Code:    $trust_note}
 SUMMARY
 if [ "$noninteractive" -eq 0 ]; then
   confirm='Bind this rig to the city?'
@@ -253,6 +265,7 @@ if [ "$setup_mode" = add ]; then
   fi
   bf_register_rig "$city" "$name" "$rig" "$branch"
   mv -f "$tmp" "$settings"
+  bf_agent_rules_write "$city" >/dev/null
   env -u BULLETFARM_FORGE -u BULLETFARM_WORKTREE_BASE "$PACK_DIR/bin/bulletfarm" --city "$city" --rig "$name" preflight --setup
   bf_setup_profile "$city" "$name" "$rig"
   exit
