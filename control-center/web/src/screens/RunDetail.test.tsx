@@ -490,7 +490,7 @@ it("names a run being read once, by its id, until its detail arrives", async () 
 const blockedUnit = {
   ...approval, phase: "blocked", mode: "automatic",
   nextAction: { state: "blocked", currentStep: "Blocked unit theme-toggle", waitingFor: "Resolution of the blocked receipt or failed unit",
-    advanceBy: "Operator: inspect the unit and gate evidence and resolve the cause; resume and rework cannot continue a blocked unit, so abort the run and dispatch the spec again" },
+    advanceBy: "Operator: inspect the unit and gate evidence and resolve the cause; resume cannot continue this run, so abort the run and dispatch the spec again" },
 };
 
 it("advises abort for a blocked unit with nothing to resume or retry, and never offers rework", async () => {
@@ -506,6 +506,21 @@ it("advises abort for a blocked unit with nothing to resume or retry, and never 
   expect(screen.getByRole("link", { name: "Inspect" })).toHaveAttribute("href", "#/runs/expens-a91/verification");
   await user.click(within(banner).getByRole("button", { name: "Abort run…" }));
   expect(screen.getByRole("dialog", { name: /Abort/ })).toBeVisible();
+});
+
+it("resumes a blocked unit and does not advise abort", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const resume = { resumeStep: "unit", spendsTokens: true, summary: "Resume continues only the units that stopped and keeps the design and the passed units." };
+  stub({ ...blockedUnit, nextAction: { ...blockedUnit.nextAction, resume,
+    advanceBy: "Operator: resolve the cause, then resume the run; resuming keeps the design and the passed units" } });
+  renderWithToasts(<Harness />);
+  const sentence = await screen.findByText("Unit theme-toggle is blocked and waits for you.");
+  const banner = sentence.closest("[role=alert]") as HTMLElement;
+  expect(banner).toHaveTextContent("Advances: You: fix the cause, then resume the run; the design and the passed units stay");
+  expect(banner).not.toHaveTextContent(/abort the run/);
+  await user.click(within(banner).getByRole("button", { name: "Resume…" }));
+  expect(screen.getByRole("dialog", { name: /Resume this run/ })).toHaveTextContent(resume.summary);
 });
 
 it("shows an aborted blocked run as aborted: no Inspect, no advice to abort it", async () => {

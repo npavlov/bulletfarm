@@ -73,7 +73,9 @@ func addRunFailure(next *apigen.RunNextAction, run apigen.Run, meta beadFields, 
 	}
 	next.Failure = failure
 	if run.Kind == "feature" {
-		next.Resume = failureResume(meta, failure)
+		if resume := failureResume(meta, failure); resume != nil {
+			next.Resume = resume
+		}
 	}
 	if next.State != "blocked" {
 		applyFailure(next, failure)
@@ -107,6 +109,9 @@ func addPendingGate(next *apigen.RunNextAction, run apigen.Run, meta beadFields,
 	next.PendingGate = gate
 	if next.State == "blocked" {
 		if blockedUnit(run, meta) {
+			if gate.Unit != "" && gate.Unit == meta["bf.blocked_unit"] {
+				next.Resume = nil // The unit's workflow is still open.
+			}
 			next.AdvanceBy = blockedAdvance(next)
 		}
 		return
@@ -157,7 +162,7 @@ func blockedAdvance(next *apigen.RunNextAction) string {
 	case next.PendingGate != nil:
 		return "Operator: inspect the unit and gate evidence, then retry or skip the pending " + gateName(next.PendingGate)
 	default:
-		return "Operator: inspect the unit and gate evidence and resolve the cause; resume and rework cannot continue a blocked unit, so abort the run and dispatch the spec again"
+		return "Operator: inspect the unit and gate evidence and resolve the cause; resume cannot continue this run, so abort the run and dispatch the spec again"
 	}
 }
 
@@ -194,6 +199,10 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		next.State = "blocked"
 		next.CurrentStep = "Blocked unit " + unit
 		next.WaitingFor = "Resolution of the blocked receipt or failed unit"
+		if reason := root.Meta["bf.blocked_reason"]; reason != "" {
+			next.WaitingFor += ": " + reason
+		}
+		next.Resume = unitResume(root.Meta)
 		next.AdvanceBy = blockedAdvance(&next)
 	case phase == "updating" && run.Status != "closed":
 		// bulletfarm update merged the target branch, or an agent finishes the

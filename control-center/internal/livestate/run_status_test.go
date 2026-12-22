@@ -37,6 +37,13 @@ func TestRunNextActionCoversConfirmedStates(t *testing.T) {
 			state:  "blocked", step: "Blocked unit storage", waiting: "blocked receipt", advance: "abort the run and dispatch the spec again",
 		},
 		{
+			name:   "blocked unit with its reason",
+			detail: apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "open"}},
+			root: runBead{ID: "feature", Meta: beadFields{"bf.flow": "full", "bf.crew_policy": "specialists", "bf.phase": "blocked",
+				"bf.blocked_unit": "storage", "bf.blocked_reason": "No test data."}},
+			state: "blocked", step: "Blocked unit storage", waiting: "failed unit: No test data.", advance: "then resume the run",
+		},
+		{
 			name:   "pending gate",
 			detail: apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "open"}, Gates: []apigen.RunGate{{Step: "test", Unit: "storage", Attempt: 2, ControlId: "iteration-2"}}},
 			root:   runBead{ID: "feature", Meta: beadFields{"bf.phase": "implementing"}},
@@ -111,6 +118,7 @@ func contains(text, part string) bool {
 func TestBlockedRunAdvice(t *testing.T) {
 	feature := apigen.Run{Id: "feature", Kind: "feature", Status: "open"}
 	blocked := beadFields{"bf.flow": "full", "bf.phase": "blocked", "bf.blocked_unit": "storage", "bf.build_workflow": "build"}
+	specialists := beadFields{"bf.flow": "full", "bf.crew_policy": "specialists", "bf.phase": "blocked", "bf.blocked_unit": "storage", "bf.build_workflow": "build"}
 	pending := []apigen.RunGate{{Id: "it-2", Step: "test", Unit: "search", Attempt: 2, Status: "closed", ControlId: "it-2"}}
 	tests := []struct {
 		name     string
@@ -123,9 +131,14 @@ func TestBlockedRunAdvice(t *testing.T) {
 	}{
 		{name: "failed unit, nothing to retry", meta: blocked,
 			failure: &apigen.RunFailure{Step: "implement", Unit: "storage", Attempts: 3, Error: "tests failed"},
-			advance: "resume and rework cannot continue a blocked unit, so abort the run and dispatch the spec again"},
+			advance: "resume cannot continue this run, so abort the run and dispatch the spec again"},
 		{name: "blocked receipt, no failure recorded", meta: blocked,
 			advance: "abort the run and dispatch the spec again"},
+		{name: "a specialist unit is resumed, whatever other gate waits", meta: specialists, gates: pending,
+			advance: "resuming keeps the design and the passed units", resume: apigen.RunResumeResumeStepUnit, gateStep: "test"},
+		{name: "its own gate still waits", meta: specialists,
+			gates:   []apigen.RunGate{{Id: "it-3", Step: "implement", Unit: "storage", Attempt: 3, Status: "closed", ControlId: "it-3"}},
+			advance: "retry or skip the pending implement gate for unit storage", gateStep: "implement"},
 		{name: "a gate of the open workflow waits", meta: blocked, gates: pending,
 			advance: "retry or skip the pending test gate for unit search", gateStep: "test"},
 		{name: "a resumable failure is resumed",

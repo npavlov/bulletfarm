@@ -14,6 +14,7 @@ const formulaNames: Record<string, string> = {
   "bulletfarm-crew-tested": "Specialist crew with Tester",
   "bulletfarm-unit": "One unit (Hand)",
   "bulletfarm-unit-tested": "One unit with Tester",
+  "bulletfarm-unit-resume": "One unit, resumed",
   "bulletfarm-integrate": "Integration",
   "bulletfarm-direct": "Direct flow (Solo)",
   "bulletfarm-direct-tested": "Direct flow with Tester",
