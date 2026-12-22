@@ -355,7 +355,8 @@ automation completed.
 `bulletfarm review URL` starts one Code Review and prints its run ID. A change
 that is being reviewed, or whose head was already reviewed, is skipped with
 the existing run named; `--force` reviews a finished one again, never an
-active one. See [Run one review now](orders.md#run-one-review-now).
+active one. After a new head it covers what changed since the earlier review;
+`--full` makes it cover the whole change. See [Run one review now](orders.md#run-one-review-now).
 
 `bulletfarm review --settings JSON --dry-run` previews which changes
 automation settings would match before they are saved, as the panel's wizard

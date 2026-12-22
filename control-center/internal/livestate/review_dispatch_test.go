@@ -52,6 +52,16 @@ func TestDispatchReviewNamesTheExistingRun(t *testing.T) {
 	if err != nil || got.Status != apigen.ReviewDispatchResultStatusStarted || got.Changes[0].RunId != "rv-9" || got.Existing != nil {
 		t.Fatalf("forced: %+v %v", got, err)
 	}
+
+	f.Set("bulletfarm review --order review-widgets --force --full --json 7",
+		`{"order":"review-widgets","status":"started","changes":[{"number":7,"title":"Add export","url":"","headSha":"abc","runId":"rv-10"}]}`)
+	got, err = c.DispatchReview(ctx, apigen.ReviewDispatchRequest{Order: "review-widgets", Change: "7", Force: true, Full: true})
+	if err != nil || got.Changes[0].RunId != "rv-10" {
+		t.Fatalf("full: %+v %v", got, err)
+	}
+	if _, err = c.DispatchReview(ctx, apigen.ReviewDispatchRequest{Order: "review-widgets", DryRun: true, Full: true}); !errors.Is(err, ErrReviewTarget) {
+		t.Fatalf("full without a change: %v", err)
+	}
 }
 
 const reviewIntakeRow = `{"id":"rv-7","title":"Code Review example/widgets #7","status":"in_progress","metadata":{"bf.review_watch":"github/github.com/example/widgets","bf.order_name":"review-widgets","bf.forge":"github","bf.host":"github.com","bf.repository":"example/widgets","bf.change_number":7,"bf.head_sha":"abc"}}`

@@ -148,6 +148,32 @@ func TestReviewFindingsOverTheInlineLimitAreReadInFull(t *testing.T) {
 	}
 }
 
+// A review says what it covers: the changes since an earlier review, or the
+// whole change and why that was needed.
+func TestReviewRunSaysWhatItCovers(t *testing.T) {
+	cover := func(extra beadFields) *apigen.ReviewRun {
+		meta := beadFields{"bf.forge": "github", "bf.head_sha": "abc", "bf.previous_review": "rv-1", "bf.previous_head": "def"}
+		for key, value := range extra {
+			meta[key] = value
+		}
+		var detail apigen.RunDetail
+		if err := (&Client{}).setReviewDetail(&detail, runBead{ID: "rv-2", Meta: meta}); err != nil {
+			t.Fatal(err)
+		}
+		return detail.Review
+	}
+	if got := cover(beadFields{"bf.review_scope": "changes"}); got.Coverage != "changes" || got.PreviousRunId != "rv-1" || got.PreviousHeadSha != "def" {
+		t.Fatalf("changes = %+v", got)
+	}
+	reason := "the branch was rebased and its diff changed"
+	if got := cover(beadFields{"bf.review_scope": "full", "bf.review_scope_reason": reason}); got.Coverage != "full" || got.CoverageReason != reason || got.PreviousRunId != "" {
+		t.Fatalf("full = %+v", got)
+	}
+	if got := cover(nil); got.Coverage != "" || got.PreviousRunId != "" {
+		t.Fatalf("before triage = %+v", got)
+	}
+}
+
 func TestReviewFallbackRejectsUnrelatedBead(t *testing.T) {
 	f := gcexec.NewFake()
 	f.SetResponse("convoy status feature-one --json", gcexec.Response{

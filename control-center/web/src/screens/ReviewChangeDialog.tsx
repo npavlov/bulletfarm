@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { components } from "../api/schema";
 import { json, problem, requestJSON } from "../api/client";
 import { Banner, Button, Checkbox, ConfirmDialog, Dialog, Link, Row, Stack, Text, TextField, useToast } from "../design-system";
+import { reviewAgainWords, wholeChangeLabel } from "./automationWords";
 
 type Result = components["schemas"]["ReviewDispatchResult"];
 type Existing = components["schemas"]["ReviewExistingRun"];
@@ -17,6 +18,7 @@ export function ReviewChangeDialog({ order, repository, onClose }: { order: stri
   const toast = useToast();
   const [change, setChange] = useState("");
   const [force, setForce] = useState(false);
+  const [full, setFull] = useState(false);
   // Set while the confirmation of a forced review is open: the run it repeats, when known.
   const [confirming, setConfirming] = useState<{ existing?: Existing }>();
   const [result, setResult] = useState<Result>();
@@ -31,7 +33,7 @@ export function ReviewChangeDialog({ order, repository, onClose }: { order: stri
     setResult(undefined);
     try {
       const data = await requestJSON<Result>("/api/v1/reviews/dispatch",
-        json("POST", { order, change: target || undefined, dryRun, force: Boolean(target) && again }), "Could not request the review.");
+        json("POST", { order, change: target || undefined, dryRun, force: Boolean(target) && again, ...(target && again && full && { full: true }) }), "Could not request the review.");
       setResult(data);
       if (!dryRun && data.status === "started") toast.show("ok", `Code Review started for ${repository} ${target}.`);
     } catch (e) {
@@ -39,16 +41,20 @@ export function ReviewChangeDialog({ order, repository, onClose }: { order: stri
     } finally {
       setBusy(undefined);
       setConfirming(undefined);
+      setFull(false);
     }
   }
 
   const earlier = confirming?.existing;
   const confirmation = confirming && <ConfirmDialog open title={`Review ${target} again?`} confirmLabel="Start another review" loading={busy === "start"}
-    onConfirm={() => { setForce(true); void submit(false, true); }} onCancel={() => setConfirming(undefined)}>
-    <Text>{earlier
-      ? `Run ${earlier.runId} already reviewed ${earlier.sameHead ? "this revision" : "an earlier revision of this change"}. `
-      : "A change that was already reviewed is reviewed again. "}
-      Another review runs every reviewer again and spends tokens again. An active review is never duplicated.</Text>
+    onConfirm={() => { setForce(true); void submit(false, true); }} onCancel={() => { setConfirming(undefined); setFull(false); }}>
+    <Stack>
+      <Text>{earlier
+        ? `Run ${earlier.runId} already reviewed ${earlier.sameHead ? "this revision" : "an earlier revision of this change"}. `
+        : "A change that was already reviewed is reviewed again. "}
+        {reviewAgainWords(earlier?.sameHead)} An active review is never duplicated.</Text>
+      {!earlier?.sameHead && <Checkbox label={wholeChangeLabel} checked={full} onChange={setFull} />}
+    </Stack>
   </ConfirmDialog>;
 
   const summary = result && (result.reason || (result.status === "started"

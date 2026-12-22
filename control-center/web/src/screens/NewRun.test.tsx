@@ -342,6 +342,31 @@ it("names a finished review of the same change and starts another only after con
   expect(started).toHaveBeenCalledWith("review-again");
 });
 
+it("offers a full review when an earlier revision of the change was reviewed", async () => {
+  const user = userEvent.setup();
+  const started = vi.fn();
+  const request = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method !== "POST") return Response.json({ orders: [{ name: "review-widgets", repository: "example/widgets", forge: "github", enabled: true }] });
+    return JSON.parse(String(init.body)).force
+      ? Response.json({ order: "review-widgets", status: "started", changes: [{ number: 7, title: "Add export", url: "https://example.invalid/pull/7", headSha: "def", runId: "review-again" }] })
+      : Response.json({ order: "review-widgets", status: "skipped", changes: [], reason: "Change #7 was already reviewed at an earlier head.",
+        existing: { runId: "review-done", active: false, headSha: "abc", sameHead: false, outcome: "pass" } });
+  });
+  stubFetch(request);
+  render(<NewRun onClose={() => undefined} onStarted={started} />);
+  await chooseType("Code Review");
+  await user.type(await screen.findByRole("textbox", { name: /Pull or merge request/ }), "https://github.com/example/widgets/pull/7");
+  await user.click(screen.getByRole("button", { name: "Review run" }));
+  await user.click(screen.getByRole("button", { name: "Start review" }));
+  await user.click(await screen.findByRole("button", { name: "Review again…" }));
+  expect(screen.getByText(/reviews what changed since; it spends tokens again/)).toBeVisible();
+  await user.click(screen.getByRole("checkbox", { name: "Review the whole change, not only what changed since" }));
+  await user.click(screen.getByRole("button", { name: "Start another review" }));
+  const posts = request.mock.calls.filter(([, init]) => init?.method === "POST").map(([, init]) => JSON.parse(String(init?.body)));
+  expect(posts.at(-1)).toMatchObject({ force: true, full: true });
+  expect(started).toHaveBeenCalledWith("review-again");
+});
+
 it("never offers to duplicate an active review", async () => {
   const user = userEvent.setup();
   stubFetch(vi.fn(async (_url: string, init?: RequestInit) => init?.method === "POST"

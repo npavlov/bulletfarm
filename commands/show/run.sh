@@ -50,6 +50,8 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       (.qa.criteria[]? | "Result  [\(.result)] \(.criterion)\n  \(.action) — \(.evidence)") else empty end),
     (if .review.orderName then "Code Review: \(.review.orderName)  \(if .review.verdict then (.review.verdict | rw_verdict_word) else (rw_phase(.run; .) | rw_word) end)",
       "Target: \(.review.changeUrl // .run.source)", "Reviewed revision: \(.review.headSha)",
+      (if .review.coverage == "changes" then "Covers: the changes since \(.review.previousHeadSha[0:12]), reviewed by \(.review.previousRunId)"
+        elif .review.coverageReason then "Covers: the whole change (\(.review.coverageReason))" else empty end),
       "Review lanes: \(.review.lanes | join(", "))",
       (.review.failureReason // empty | "Failure: \(.)"),
       (if .review.posted != null then "Posted: \(.review.posted)" else empty end),

@@ -96,6 +96,14 @@ BF_TEST_CAP=0 t_status "a cap of zero reports a summary only" 0 publish report "
 t_status "with every finding on its line" 0 jq -e \
   '(.comments|length)==0 and ([.summary.body|scan("\n- ")]|length)==2 and (.findings|length)==2' "$work/report.json"
 publish report "$sha" >/dev/null || exit 1
+t_not_contains "a full review does not mention an earlier one" 'earlier review' "$(jq -r .summary.body "$work/report.json")"
+chmod u+w "$work/inputs"; chmod u+w "$work/inputs/scope.json"; mkdir "$work/inputs/previous"
+echo '{"scope":"changes","previous_review":"review-0","previous_head":"0123abc"}' > "$work/inputs/scope.json"
+echo '[{},{}]' > "$work/inputs/previous/findings.json"
+t_status "a review of the changes reports" 0 publish report "$sha"
+t_contains "its summary says what it covered" 'It reviewed the changes since the earlier review of 0123abc and checked whether its 2 findings were fixed.' "$(jq -r .summary.body "$work/report.json")"
+rm -rf "$work/inputs/previous"; echo '{"scope":"full"}' > "$work/inputs/scope.json"
+publish report "$sha" >/dev/null || exit 1
 t_contains "report history records lanes" 'bf.review_lanes=["tests","correctness"]' "$(cat "$BF_REVIEW_UPDATES")"
 t_status "post gate sends comments then labels the change" 0 publish post "$sha"
 # What each forge is sent: the most severe finding inline, the rest a line each.

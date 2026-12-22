@@ -17,6 +17,18 @@ and `$workspace/triage.json` as worktree, changed-file list, diff and receipt.
 Set `city` to `$GC_CITY`. Apply the rig's
 review rules to all relevant changed paths, including both ends of renames.
 
+When `$workspace/inputs/scope.json` says
+`"scope": "changes"`, an earlier review examined this change at another head.
+Use `$workspace/inputs/previous/changes.json` and
+`$workspace/inputs/previous/changes.patch` as changed-file list and diff instead:
+select the lanes, risk and contracts for what changed since, and read
+`$workspace/inputs/diff.patch` to see what it is part of. Select also a lane that
+can judge the fix of each defect in `$workspace/inputs/previous/findings.json`.
+Those findings do not say that the rest is right, and the lanes and tier of
+the earlier review do not bind this one: a small edit to a payment, access or
+data path is still a material risk. When nothing changed since, one cheap lane
+is enough.
+
 Read the criteria at `{{ .ConfigDir }}/docs/witness.md`. Load the rig's
 confirmed project profile and compare every changed path with its declared
 surfaces. The change's own `.bulletfarm/profile.toml` may be older or edited:

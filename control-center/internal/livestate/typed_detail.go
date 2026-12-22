@@ -221,6 +221,12 @@ func (c *Client) setReviewDetail(detail *apigen.RunDetail, root runBead) error {
 		posted := raw == "true"
 		review.Posted = &posted
 	}
+	switch m["bf.review_scope"] {
+	case "changes":
+		review.Coverage, review.PreviousRunId, review.PreviousHeadSha = "changes", m["bf.previous_review"], m["bf.previous_head"]
+	case "full":
+		review.Coverage, review.CoverageReason = "full", m["bf.review_scope_reason"]
+	}
 	if raw := m["bf.review_lanes"]; raw != "" {
 		if err := json.Unmarshal([]byte(raw), &review.Lanes); err != nil {
 			return asUpstream("Code Review lanes", err)

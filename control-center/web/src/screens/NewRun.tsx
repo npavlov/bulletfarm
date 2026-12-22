@@ -20,6 +20,7 @@ import {
   TextField,
   type RunTypeCardKind,
 } from "../design-system";
+import { reviewAgainWords, wholeChangeLabel } from "./automationWords";
 import { profilePath } from "./ProjectProfile";
 import { readDefaultRunMode } from "./runPreferences";
 
@@ -135,6 +136,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   // starts another one of a finished review after the operator confirms.
   const [existing, setExisting] = useState<ExistingReview>();
   const [force, setForce] = useState(false);
+  const [full, setFull] = useState(false);
   const [readError, setReadError] = useState("");
   const [readRevision, setReadRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -193,6 +195,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
     setNotice("");
     setExisting(undefined);
     setForce(false);
+    setFull(false);
     setStage("confirm");
   }
 
@@ -241,7 +244,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
       } else if (kind === "review") {
         if (!change.trim() || (!selectedOrder && !pastedUrl)) throw new Error("Paste a pull or merge request URL, or choose an automation and enter a change number.");
         url = "/api/v1/reviews/dispatch";
-        payload = { ...(selectedOrder ? { order: selectedOrder.name } : {}), change: change.trim(), dryRun: false, ...(force && { force: true }) };
+        payload = { ...(selectedOrder ? { order: selectedOrder.name } : {}), change: change.trim(), dryRun: false, ...(force && { force: true, ...(full && { full: true }) }) };
       }
       const response = await fetch(url, kind === "qa" ? { method: "POST" } : {
         method: "POST",
@@ -269,6 +272,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
         if (result.status !== "started" && result.existing) {
           // Stay on the confirmation: name the run, open it, or review again.
           setForce(false);
+          setFull(false);
           setExisting({ ...result.existing, reason: result.reason || `Run ${result.existing.runId} already reviews this change.` });
           return;
         }
@@ -305,7 +309,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
     </>
   ) : (
     <>
-      <Button disabled={busy} onClick={() => { setError(undefined); setNotice(""); setExisting(undefined); setForce(false); setStage("details"); }}>Back</Button>
+      <Button disabled={busy} onClick={() => { setError(undefined); setNotice(""); setExisting(undefined); setForce(false); setFull(false); setStage("details"); }}>Back</Button>
       {existing && !force
         ? !existing.active && <Button tone="primary" onClick={() => setForce(true)}>Review again…</Button>
         : <Button tone="primary" loading={busy} onClick={() => void start()}>{force ? "Start another review" : startLabel}</Button>}
@@ -406,12 +410,13 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
                 ? `Manual QA run ${leftBehind} was recorded but did not start. Retry to start it again, or abort it to discard it.`
                 : `Run ${leftBehind} was recorded with these settings but did not start. Resume it to finish starting it, or abort it to discard it.`
               : existing && force
-                ? `Run ${existing.runId} already reviewed ${existing.sameHead ? "this revision" : "an earlier revision of this change"}. Another review runs every reviewer again and spends tokens again. Confirm to start it.`
+                ? `Run ${existing.runId} already reviewed ${existing.sameHead ? "this revision" : "an earlier revision of this change"}. ${reviewAgainWords(existing.sameHead)} Confirm to start it.`
                 : existing
                   ? existing.active
                     ? "Nothing was dispatched. Open the active review, or abort it before starting another."
                     : "Nothing was dispatched. Open the earlier review, or review the change again."
                   : "Confirm these settings to start the run. Nothing has been dispatched yet."}</Text>
+            {existing && force && !existing.sameHead && <Checkbox label={wholeChangeLabel} checked={full} disabled={busy} onChange={setFull} />}
             <KeyValue items={kind === "feature" ? [
               { label: "Run type", value: typeNames[kind] },
               { label: "Specification", value: spec.trim(), data: true },

@@ -252,6 +252,11 @@ A file that fits none of these needs a new row here in the same change.
 - **At most five inline comments by default**, the most severe first
   (`max_inline_comments`; `0` posts a summary only). The other findings take one
   line each in the summary and are in full in the panel, CLI and MCP.
+- **A review after an earlier one covers what changed since**: it rechecks each
+  confirmed finding and reviews the new changes with their callers. The whole
+  change is reviewed after a rebase that changes its diff, when the target
+  branch changed the same files, or when the operator asks. Reviewers get the
+  earlier findings, never the earlier verdict.
 - An order can run report-only (nothing posted).
 - **A review order is a gc exec order file in the city's `orders/`**, one per
   forge + repository: gc's `[order]` holds `enabled` and `interval`,

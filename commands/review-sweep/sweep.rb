@@ -118,7 +118,7 @@ class ReviewSweep
       id = row.fetch('id')
       meta = row.fetch('metadata')
       number = Integer(meta.fetch('bf.change_number'))
-      run = {id: id, number: number, head: meta['bf.head_sha'].to_s, active: false, index: index}
+      run = {id: id, number: number, head: meta['bf.head_sha'].to_s, handoff: meta['bf.handoff_digest'].to_s, active: false, index: index}
       if row.fetch('status') == 'closed'
         outcome = meta['bf.review_outcome']
         record_outcome(row['id'], outcome, meta['bf.review_finished_at'] || row['closed_at'])
@@ -163,6 +163,15 @@ class ReviewSweep
       runs.find { |run| run[:outcome] == 'pass' }
   end
 
+  # The finished review a new one of HEAD can build on: the latest, when it
+  # reviewed another revision and its verified findings are on record. Another
+  # review of the same revision looks at the whole change again.
+  def earlier_review(number, head)
+    run = @history.select { |row| row[:number] == number && row[:outcome] == 'pass' }.
+      max_by { |row| [row[:finished].to_s, row[:index]] }
+    run unless run.nil? || run[:head] == head || run[:handoff].empty?
+  end
+
   def revision(sha)
     sha.to_s.empty? ? 'an unrecorded head' : "head #{sha[0, 12]}"
   end
@@ -183,7 +192,7 @@ class ReviewSweep
                  "#{run[:finished] ? ' at ' + run[:finished] : ''}. Use force for another review of the same head."
              else
                "Change ##{number} was already reviewed at an earlier head (#{revision(run[:head])}): run #{run[:id]}. " \
-                 "Use force for a new review of #{revision(head)}."
+                 "Use force to review what changed since at #{revision(head)}; add full to review the whole change again."
              end
     existing = {runId: run[:id], active: run[:active], headSha: run[:head], sameHead: same}
     existing[:outcome] = run[:outcome] if run[:outcome]
@@ -267,13 +276,20 @@ class ReviewSweep
     target
   end
 
-  def dispatch(pr, pending)
+  def dispatch(pr, pending, full: false)
     number = pr.fetch('number')
     id = pending[number]
-    unless id
+    if id
+      beads('update', id, '--set-metadata', 'bf.review_full=true') if full
+    else
       metadata = { 'bf.review_watch' => @watch, 'bf.order_name' => @name, 'bf.change_number' => number,
                    'bf.head_sha' => pr.fetch('head_sha'), 'bf.max_inline_comments' => @order.fetch('caps').fetch('max_inline_comments') }
       %w[forge host repository mode reviewed_label].each { |key| metadata["bf.#{key}"] = @order.fetch(key) }
+      metadata['bf.review_full'] = 'true' if full
+      if !full && (earlier = earlier_review(number, pr.fetch('head_sha')))
+        metadata.merge!('bf.previous_review' => earlier[:id], 'bf.previous_head' => earlier[:head],
+                        'bf.previous_handoff' => earlier[:handoff])
+      end
       id = beads('create', "Code Review #{@order.fetch('repository')} ##{number}", '--silent',
                  '--status', 'in_progress', '--description', 'Source of a Code Review workflow.',
                  '--metadata', JSON.generate(metadata)).strip
@@ -334,7 +350,7 @@ class ReviewSweep
         end
       end
       return result('preview', [summary(pr)]) if preview
-      return result('started', [dispatch(pr, pending)])
+      return result('started', [dispatch(pr, pending, full: intent[:full])])
     end
     return result('skipped', [], 'The order has reached its parallel review limit.') if slots <= 0
     begin

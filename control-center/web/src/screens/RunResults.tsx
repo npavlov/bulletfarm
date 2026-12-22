@@ -34,6 +34,8 @@ export function ReviewFindings({ detail }: { detail: Detail }) {
       ...(review.failureReason ? [{ label: "Failure", value: review.failureReason }] : []),
       ...(review.verdict ? [{ label: "Verdict", value: verdictWord(review.verdict) }] : []),
       ...(review.posted != null ? [{ label: "Publication", value: review.posted ? "Posted to the forge" : "Report only" }] : []),
+      ...(review.coverage === "changes" ? [{ label: "Covers", value: `The changes since ${review.previousHeadSha?.slice(0, 12)}, reviewed by run ${review.previousRunId}` }]
+        : review.coverageReason ? [{ label: "Covers", value: `The whole change: ${review.coverageReason}` }] : []),
       ...(review.lanes.length ? [{ label: "Review lanes", value: review.lanes.map(humanize).join(", ") }] : []),
     ]} />
     {rows.length === 0

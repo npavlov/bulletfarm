@@ -631,6 +631,9 @@ earlier head, else the change's reviewed label. `existing.active` and
 `existing.sameHead` tell them apart. Use force to review a finished, canceled
 or labeled change again; the panel confirms it in a dialog first. An active
 review always prevents a duplicate, even with force: wait for it, or abort it.
+When the change has a new head, the forced review checks the earlier findings and
+reviews what changed since; add `--full` to review the whole change again
+([A review after an earlier one](witness.md#a-review-after-an-earlier-one)).
 A failed review does not count: the next request, or the automation's next
 sweep, reviews the change again.
 Previewing an entire order checks its enabled state, filters and caps and

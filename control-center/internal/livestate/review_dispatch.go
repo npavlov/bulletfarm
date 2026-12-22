@@ -93,13 +93,13 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 	var result apigen.ReviewDispatchResult
 	if in.Settings != nil {
 		// Unsaved settings are only ever previewed: nothing is started or saved.
-		if !in.DryRun || in.Change != "" || in.Force {
-			return result, rejected(ErrReviewTarget, "settings can only be previewed, without a change or force")
+		if !in.DryRun || in.Change != "" || in.Force || in.Full {
+			return result, rejected(ErrReviewTarget, "settings can only be previewed, without a change, force or full")
 		}
 		if in.Settings.Repository == "" || !in.Settings.Forge.Valid() {
 			return result, rejected(ErrReviewTarget, "choose a forge and repository")
 		}
-	} else if in.Change == "" && (!in.DryRun || in.Order == "" || in.Force) || strings.HasPrefix(in.Change, "-") {
+	} else if in.Change == "" && (!in.DryRun || in.Order == "" || in.Force || in.Full) || strings.HasPrefix(in.Change, "-") {
 		return result, rejected(ErrReviewTarget, "choose a change, or preview a named automation")
 	}
 	in.Change = strings.TrimSpace(in.Change)
@@ -119,6 +119,9 @@ func (c *Client) DispatchReview(ctx context.Context, in apigen.ReviewDispatchReq
 	}
 	if in.Force {
 		args = append(args, "--force")
+	}
+	if in.Full {
+		args = append(args, "--full")
 	}
 	if in.DryRun {
 		args = append(args, "--dry-run")

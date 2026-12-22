@@ -207,6 +207,56 @@
                     "pattern": "\\S"
                   }
                 }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sources",
+                  "reason",
+                  "decision",
+                  "proof"
+                ],
+                "properties": {
+                  "sources": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^earlier:[1-9][0-9]*$"
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "decision": {
+                    "const": "fixed"
+                  },
+                  "proof": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "source",
+                      "line",
+                      "quote"
+                    ],
+                    "properties": {
+                      "source": {
+                        "const": "changes"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "quote": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      }
+                    }
+                  }
+                }
               }
             ]
           }

@@ -342,6 +342,26 @@ it("names the earlier review of a change and confirms before reviewing it again"
   ]);
 });
 
+it("offers a full review when an earlier revision was reviewed", async () => {
+  const user = userEvent.setup();
+  const { request } = city([widgets]);
+  window.location.hash = "/automations/rules";
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Actions for Code Review for github.com/acme/widgets" }));
+  await user.click(screen.getByRole("menuitem", { name: "Review a change…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Review a change" });
+  await user.type(within(dialog).getByRole("textbox", { name: /Change number/ }), "8");
+  await user.click(within(dialog).getByRole("button", { name: "Start review" }));
+  await user.click(await within(dialog).findByRole("button", { name: "Review again…" }));
+  const confirm = await screen.findByRole("dialog", { name: "Review 8 again?" });
+  expect(confirm).toHaveTextContent("checks whether the earlier findings were fixed and reviews what changed since");
+  await user.click(within(confirm).getByRole("checkbox", { name: "Review the whole change, not only what changed since" }));
+  await user.click(within(confirm).getByRole("button", { name: "Start another review" }));
+  expect(await screen.findByText("Code Review started for github.com/acme/widgets 8.")).toBeVisible();
+  const bodies = request.mock.calls.filter(([url]) => url === "/api/v1/reviews/dispatch").map(([, init]) => JSON.parse(String(init?.body)));
+  expect(bodies.at(-1)).toEqual({ order: "review-widgets", change: "8", dryRun: false, force: true, full: true });
+});
+
 it("shows a paused rule as one banner on the Rules tab and resumes it after confirmation", async () => {
   const user = userEvent.setup();
   const { state, request } = city([{ ...widgets, enabled: false, pauseReason: "3 consecutive review failures" }]);

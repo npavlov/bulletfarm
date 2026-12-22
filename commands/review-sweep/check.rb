@@ -108,8 +108,19 @@ class WitnessCheck
       lane_root = result.fetch('root_id')
     end
     gc('bd', 'update', @id, '--set-metadata', "bf.lane_workflow_id=#{lane_root}", '--set-metadata', "bf.final_step=#{target}",
-       '--set-metadata', "bf.triage_digest=#{digest(decision)}",
+       '--set-metadata', "bf.triage_digest=#{digest(decision)}", *covered,
        '--set-metadata', "bf.review_lanes=#{JSON.generate(decision.fetch('lanes').map { |item| item.fetch('lane') })}")
+  end
+
+  # What the prepared inputs say this review covers, for the operator. Inputs
+  # prepared before scope.json existed say nothing.
+  def covered
+    path = File.join(@workspace, 'inputs', 'scope.json')
+    return [] unless File.file?(path)
+    scope = JSON.parse(File.read(path))
+    fields = {'bf.review_scope' => scope.fetch('scope')}
+    fields['bf.review_scope_reason'] = scope['reason'] if scope['reason']
+    fields.flat_map { |key, value| ['--set-metadata', "#{key}=#{value}"] }
   end
 
   def checked_lanes
@@ -172,7 +183,7 @@ class WitnessCheck
     end
     if @intake.fetch('bf.mode') == 'post'
       current = current_discussions
-      snapshot = WitnessDecisions.inputs(lanes, JSON.parse(current))
+      snapshot = WitnessDecisions.inputs(lanes, JSON.parse(current), WitnessDecisions.earlier(File.join(@workspace, 'inputs')))
       unless snapshot.fetch('input_digest') == record.fetch('input_digest')
         raise 'human discussions changed after final review; request a fresh review before posting'
       end
