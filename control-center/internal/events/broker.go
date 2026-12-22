@@ -34,6 +34,7 @@ type Broker struct {
 	subs    map[*subscription]struct{}
 	closed  bool
 	now     func() time.Time
+	wake    chan struct{}
 }
 
 type subscription struct {
@@ -51,7 +52,24 @@ func NewBroker(history int) *Broker {
 		max:   history,
 		subs:  map[*subscription]struct{}{},
 		now:   time.Now,
+		wake:  make(chan struct{}, 1),
 	}
+}
+
+// Wake asks the poller to read live state now: a client arrived, or someone
+// acted on a run. Calls before the read count as one.
+func (b *Broker) Wake() {
+	select {
+	case b.wake <- struct{}{}:
+	default:
+	}
+}
+
+// watched reports whether any client follows the stream.
+func (b *Broker) watched() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.subs) > 0
 }
 
 func (b *Broker) idFor(seq uint64) string {
@@ -116,6 +134,9 @@ func (b *Broker) Subscribe(lastID string) *Subscription {
 		close(sub.ch)
 		out.cancel = func() {}
 		return out
+	}
+	if len(b.subs) == 0 {
+		b.Wake()
 	}
 	b.subs[sub] = struct{}{}
 	var once sync.Once

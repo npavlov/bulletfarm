@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"syscall"
 
@@ -183,7 +184,8 @@ func serveWith(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 
 	broker := events.NewBroker(0)
 	defer broker.Close()
-	poller := &events.Poller{Source: source, Broker: broker, Interval: cfg.PollInterval, Logger: log}
+	poller := &events.Poller{Source: source, Broker: broker, Interval: cfg.PollInterval, Logger: log,
+		Changes: &events.GCLog{Path: filepath.Join(cfg.CityDir, ".gc", "events.jsonl")}}
 	pollCtx, stopPoll := context.WithCancel(ctx)
 	pollDone := make(chan struct{})
 	go func() { defer close(pollDone); poller.Run(pollCtx) }()

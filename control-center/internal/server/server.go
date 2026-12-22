@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
@@ -89,12 +90,12 @@ func Handler(o Options) http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such API endpoint: "+r.Method+" "+r.URL.Path)
 	})
-	mux.Handle("/mcp", mcpserver.Handler(logRequests(log, mux), log))
+	mux.Handle("/mcp", mcpserver.Handler(logRequests(log, wakeOnAction(o.Broker, mux)), log))
 	if o.UI != nil {
 		mux.Handle("/", o.UI)
 	}
 
-	var h http.Handler = http.NewCrossOriginProtection().Handler(guardTerminal(mux, log))
+	var h http.Handler = http.NewCrossOriginProtection().Handler(guardTerminal(wakeOnAction(o.Broker, mux), log))
 	if o.Pairings != nil {
 		mux.HandleFunc("GET /pair", api.browserPairing)
 		mux.HandleFunc("POST /pair", api.browserPairing)
@@ -106,6 +107,21 @@ func Handler(o Options) http.Handler {
 	h = pairingTransport(h)
 	h = recoverPanics(log, h)
 	return h
+}
+
+// wakeOnAction has live state read as soon as an API call that can change it
+// ends, from the panel or through MCP, instead of at the poller's next turn.
+func wakeOnAction(broker *events.Broker, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			return
+		}
+		if broker != nil && strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			broker.Wake()
+		}
+	})
 }
 
 func writeError(w http.ResponseWriter, status int, code, msg string) {

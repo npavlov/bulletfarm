@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"reflect"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
@@ -25,18 +26,38 @@ type Source interface {
 // is never served: the HTTP API reads gc directly, so the poller cannot
 // become a second authority. The first successful read sets the baseline
 // and publishes nothing; clients load lists over HTTP, then follow changes.
+//
+// A read starts several gc and bd processes, so Run spends them where they
+// tell someone something: every Interval while a run is at work, every
+// quietInterval while every run waits for the operator or none is open, and
+// never while no client follows the stream. A change gc logs, an operator's
+// action and a client that connects are read at once.
 type Poller struct {
 	Source   Source
 	Broker   *Broker
 	Interval time.Duration
 	Logger   *slog.Logger
+	// Changes tells when a quiet city has news. Without it, or without a log
+	// to read, the poller does not slow down.
+	Changes *GCLog
 
 	primed  bool
 	failing bool
 	runs    map[string]apigen.Run
 	units   map[string]apigen.Unit
 	orders  map[string]apigen.Order
+
+	readAt   time.Time
+	ordersAt time.Time
 }
+
+const (
+	// quietInterval is how often runs are read while none is at work.
+	quietInterval = time.Minute
+	// ordersInterval is how often the orders are read: they change only by an
+	// operator's hand, and the panel's own changes wake the poller.
+	ordersInterval = time.Minute
+)
 
 // Run polls until ctx is done.
 func (p *Poller) Run(ctx context.Context) {
@@ -44,17 +65,56 @@ func (p *Poller) Run(ctx context.Context) {
 	if interval <= 0 {
 		interval = 5 * time.Second
 	}
-	p.Poll(ctx)
+	p.step(ctx, time.Now(), true)
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-p.Broker.wake:
+			if p.Broker.watched() {
+				p.step(ctx, time.Now(), true)
+			}
 		case <-t.C:
-			p.Poll(ctx)
+			if p.Broker.watched() {
+				p.step(ctx, time.Now(), false)
+			}
 		}
 	}
+}
+
+// step reads live state if it is due at now, or if asked to.
+func (p *Poller) step(ctx context.Context, now time.Time, asked bool) {
+	news, logged := true, false
+	if p.Changes != nil {
+		news, logged = p.Changes.Changed()
+	}
+	quiet := logged && !news && p.primed && !p.failing && !working(p.runs)
+	if !asked && quiet && now.Sub(p.readAt) < quietInterval {
+		return
+	}
+	p.readAt = now
+	withOrders := asked || p.orders == nil || now.Sub(p.ordersAt) >= ordersInterval
+	if withOrders {
+		p.ordersAt = now
+	}
+	p.poll(ctx, withOrders)
+}
+
+// working reports a run that can advance without the operator. Anything that
+// does not clearly wait for a person counts.
+func working(runs map[string]apigen.Run) bool {
+	for _, run := range runs {
+		next := run.NextAction
+		switch {
+		case run.Kind == "legacy" || run.Status == "closed" || next.State == "completed" || next.State == "blocked":
+		case next.State == "waiting" && strings.HasPrefix(next.AdvanceBy, "Operator"):
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Poller) log() *slog.Logger {
@@ -64,9 +124,11 @@ func (p *Poller) log() *slog.Logger {
 	return slog.Default()
 }
 
-// Poll performs one read and publishes the differences.
-func (p *Poller) Poll(ctx context.Context) {
-	runs, units, orders, err := p.read(ctx)
+// Poll performs one read of everything and publishes the differences.
+func (p *Poller) Poll(ctx context.Context) { p.poll(ctx, true) }
+
+func (p *Poller) poll(ctx context.Context, withOrders bool) {
+	runs, units, orders, err := p.read(ctx, withOrders)
 	if ctx.Err() != nil {
 		return
 	}
@@ -108,7 +170,7 @@ type batchSource interface {
 	RunsAndUnits(context.Context) ([]apigen.Run, []apigen.Unit, error)
 }
 
-func (p *Poller) read(ctx context.Context) (map[string]apigen.Run, map[string]apigen.Unit, map[string]apigen.Order, error) {
+func (p *Poller) read(ctx context.Context, withOrders bool) (map[string]apigen.Run, map[string]apigen.Unit, map[string]apigen.Order, error) {
 	runs := map[string]apigen.Run{}
 	units := map[string]apigen.Unit{}
 	if batch, ok := p.Source.(batchSource); ok {
@@ -140,6 +202,9 @@ func (p *Poller) read(ctx context.Context) (map[string]apigen.Run, map[string]ap
 				units[u.Id] = u
 			}
 		}
+	}
+	if !withOrders {
+		return runs, units, p.orders, nil
 	}
 	orderList, err := p.Source.ListOrders(ctx)
 	if err != nil {
