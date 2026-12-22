@@ -13,6 +13,10 @@ What changes for operators, newest version first. The version is the one
   remote and how to remove it; cities created with 0.1.0 have one.
 - `init`, `rig add` and `preflight` refuse a rig named like its city, for which
   Gas City starts no agent. `init` accepts `--city-name`.
+- Code Review posts at most 5 inline comments by default (was 20), the most
+  severe first, and lists the other findings in the summary, one line each. The
+  panel, `show` and MCP have all of them in full. An order that names its own
+  `max_inline_comments` keeps it.
 
 ## 0.1.0 - 2026-12-17
 

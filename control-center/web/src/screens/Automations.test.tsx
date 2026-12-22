@@ -181,6 +181,8 @@ it("creates a Code Review automation through the type picker and wizard dialogs,
   await user.type(within(wizard).getByLabelText("Changed path globs"), "ui/**{Enter}");
   await user.click(within(wizard).getByRole("button", { name: "Continue" }));
   expect(within(wizard).getByText("Step 3 of 5 · How to review")).toBeVisible();
+  await user.click(within(wizard).getByText("Limits"));
+  expect(within(wizard).getByRole("spinbutton", { name: /^Inline comments per review/ })).toHaveAccessibleDescription(/one line each.*Leave empty for 5\./);
   await user.click(within(wizard).getByRole("button", { name: "Continue" }));
   // Verify: a free dry run of the unsaved settings, before anything is saved.
   expect(within(wizard).getByText("Step 4 of 5 · Verify")).toBeVisible();

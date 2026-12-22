@@ -3195,7 +3195,7 @@ components:
         failureReason: { type: string, description: "Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed." }
         posted: { type: boolean, x-go-type-skip-optional-pointer: false }
         lanes: { type: array, items: { type: string } }
-        findings: { type: array, items: { $ref: "#/components/schemas/ReviewFinding" } }
+        findings: { type: array, description: "Every verified finding in full, the most severe first, also those the forge got as one line of the summary.", items: { $ref: "#/components/schemas/ReviewFinding" } }
     ReviewFinding:
       type: object
       required: [claim, severity, confidence, evidence, suggestedFix]
@@ -3204,6 +3204,7 @@ components:
         line: { type: integer }
         side: { type: string, enum: [old, new] }
         claim: { type: string }
+        impact: { type: string, description: Who or what the defect affects and how. }
         severity: { type: string }
         confidence: { type: string }
         evidence: { type: string }
@@ -3258,7 +3259,7 @@ components:
       properties:
         max_reviews_per_sweep: { type: integer, x-go-type-skip-optional-pointer: false }
         max_parallel_reviews: { type: integer, x-go-type-skip-optional-pointer: false }
-        max_inline_comments: { type: integer, x-go-type-skip-optional-pointer: false }
+        max_inline_comments: { type: integer, x-go-type-skip-optional-pointer: false, description: "The most inline comments posted on one change, the most severe first; 5 when left out. The rest go into the summary, one line each. 0 posts a summary only." }
         pause_after_failures: { type: integer, x-go-type-skip-optional-pointer: false }
     ReviewDispatchRequest:
       type: object

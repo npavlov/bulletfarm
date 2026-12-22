@@ -36,7 +36,7 @@ t_eq "billing: defaults filled in" \
  "mode":"report","rig":"","reviewed_label":"ai-reviewed",
  "filters":{"authors":["dana-dev","erik-dev"],"labels_include":["ready-for-review"],"labels_exclude":[],
             "target_branches":["develop"],"paths":[],"skip_drafts":true,"max_changed_lines":0},
- "caps":{"max_reviews_per_sweep":3,"max_parallel_reviews":1,"max_inline_comments":20,"pause_after_failures":3}}
+ "caps":{"max_reviews_per_sweep":3,"max_parallel_reviews":1,"max_inline_comments":5,"pause_after_failures":3}}
 EOF
 )" "$(json "$BL")"
 
@@ -72,8 +72,11 @@ repository = "example-org/widgets"
 EOF
 t_status "minimal order" 0 bf_order_validate "$MIN"
 t_eq "minimal: defaults" \
-  '{"caps":{"max_inline_comments":20,"max_parallel_reviews":2,"max_reviews_per_sweep":5,"pause_after_failures":3},"description":"","enabled":true,"filters":{"authors":[],"labels_exclude":[],"labels_include":[],"max_changed_lines":0,"paths":[],"skip_drafts":true,"target_branches":[]},"mode":"report","reviewed_label":"ai-reviewed","rig":"","timeout":""}' \
+  '{"caps":{"max_inline_comments":5,"max_parallel_reviews":2,"max_reviews_per_sweep":5,"pause_after_failures":3},"description":"","enabled":true,"filters":{"authors":[],"labels_exclude":[],"labels_include":[],"max_changed_lines":0,"paths":[],"skip_drafts":true,"target_branches":[]},"mode":"report","reviewed_label":"ai-reviewed","rig":"","timeout":""}' \
   "$(json "$MIN" 'del(.name, .file, .forge, .repository, .host, .interval, .interval_seconds)')"
+mkdir -p "$S/own"
+printf '%s\n' '[review.caps]' 'max_inline_comments = 20' | cat "$MIN" - > "$S/own/${MIN##*/}"
+t_eq "an order that sets its own inline limit keeps it" 20 "$(json "$S/own/${MIN##*/}" .caps.max_inline_comments)"
 t_eq "exec line helper" "gc bulletfarm review-sweep review-x" "$(bf_order_exec review-x)"
 t_eq "order name from the file" "review-github-acme-storefront" "$(bf_order_name "$SF")"
 

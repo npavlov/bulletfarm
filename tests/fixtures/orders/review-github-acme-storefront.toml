@@ -25,5 +25,5 @@ max_changed_lines = 1500
 [review.caps]
 max_reviews_per_sweep = 5
 max_parallel_reviews = 2
-max_inline_comments = 20
+max_inline_comments = 5
 pause_after_failures = 3

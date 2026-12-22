@@ -13,6 +13,13 @@ it("does not report a clean revision while the reviewers are still working", () 
   expect(screen.getByText("No verified findings on this revision.")).toBeVisible();
 });
 
+it("shows a finding's impact with its evidence and fix", () => {
+  const finding = { path: "store.go", line: 3, side: "old" as const, severity: "medium", confidence: "high", claim: "The guard is gone.",
+    impact: "A row repeats.", evidence: "Line 3 was removed.", suggestedFix: "Restore it." };
+  render(<ReviewFindings detail={{ run: { ...run, status: "closed" }, units: [], review: { ...review, verdict: "changes_requested", findings: [finding] } }} />);
+  expect(screen.getByText(/Impact: A row repeats\./)).toBeVisible();
+});
+
 it("says why a failed review has no findings, before any sweep closes its bead", () => {
   const nextAction = { state: "blocked", currentStep: "Code Review Fail", waitingFor: "Nothing; the review failed.", advanceBy: "Operator" } as const;
   render(<ReviewFindings detail={{ run: { ...run, status: "in_progress", nextAction }, units: [], nextAction, review: { ...review, failureReason: "Triage is blocked: no confirmed profile" } }} />);

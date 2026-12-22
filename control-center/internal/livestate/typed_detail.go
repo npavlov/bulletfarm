@@ -252,7 +252,20 @@ func (c *Client) verifiedReviewFindings(root runBead) ([]apigen.ReviewFinding, e
 		return findings, nil
 	}
 	var report struct {
-		HeadSHA  string `json:"head_sha"`
+		HeadSHA string `json:"head_sha"`
+		// Every finding in full. Comments holds only those within the inline
+		// limit; a report written before findings was added has just comments.
+		Findings []struct {
+			Path         string `json:"path"`
+			Side         string `json:"side"`
+			Line         int    `json:"line"`
+			Severity     string `json:"severity"`
+			Confidence   string `json:"confidence"`
+			Claim        string `json:"claim"`
+			Impact       string `json:"impact"`
+			Evidence     string `json:"evidence"`
+			SuggestedFix string `json:"suggested_fix"`
+		} `json:"findings"`
 		Comments []struct {
 			Path string `json:"path"`
 			Side string `json:"side"`
@@ -265,6 +278,17 @@ func (c *Client) verifiedReviewFindings(root runBead) ([]apigen.ReviewFinding, e
 	}
 	if report.HeadSHA == "" || report.HeadSHA != root.Meta["bf.head_sha"] {
 		return nil, asUpstream("Code Review report", errors.New("published report revision differs from the intake"))
+	}
+	if report.Findings != nil {
+		for _, f := range report.Findings {
+			finding := apigen.ReviewFinding{Path: f.Path, Side: apigen.ReviewFindingSide(f.Side), Line: f.Line, Severity: f.Severity,
+				Confidence: f.Confidence, Claim: f.Claim, Impact: f.Impact, Evidence: f.Evidence, SuggestedFix: f.SuggestedFix}
+			if finding.Path == "" || finding.Line < 1 || !finding.Side.Valid() || finding.Severity == "" || finding.Claim == "" || finding.Evidence == "" {
+				return nil, asUpstream("Code Review finding", errors.New("the report has an incomplete finding"))
+			}
+			findings = append(findings, finding)
+		}
+		return findings, nil
 	}
 	for _, comment := range report.Comments {
 		finding, err := parsePublishedFinding(comment.Path, comment.Side, comment.Line, comment.Body)
@@ -289,7 +313,7 @@ func parsePublishedFinding(path, side string, line int, body string) (apigen.Rev
 	if !ok || suggested == "" {
 		return finding, errors.New("published finding has no suggested fix")
 	}
-	claimBlock, _, ok := strings.Cut(claimAndImpact, "\n\nImpact: ")
+	claimBlock, impact, ok := strings.Cut(claimAndImpact, "\n\nImpact: ")
 	if !ok {
 		return finding, errors.New("published finding has no impact section")
 	}
@@ -300,6 +324,7 @@ func parsePublishedFinding(path, side string, line int, body string) (apigen.Rev
 	}
 	finding.Severity = severity
 	finding.Claim = claim
+	finding.Impact = impact
 	finding.Evidence = impactAndClaim
 	finding.SuggestedFix = suggested
 	return finding, nil

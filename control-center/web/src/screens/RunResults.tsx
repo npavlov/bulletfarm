@@ -49,6 +49,6 @@ export function ReviewFindings({ detail }: { detail: Detail }) {
         { key: "details", label: "Evidence", render: f => f.id === selected ? "Shown below"
           : <Button size="sm" tone="ghost" onClick={() => setSelected(f.id)}>Show evidence</Button> },
       ]} />}
-    {shown && <LogView label={shown.claim} wrap maxLines={12} lines={["Evidence: " + shown.evidence, "Suggested fix: " + shown.suggestedFix]} />}
+    {shown && <LogView label={shown.claim} wrap maxLines={12} lines={[...(shown.impact ? ["Impact: " + shown.impact] : []), "Evidence: " + shown.evidence, "Suggested fix: " + shown.suggestedFix]} />}
   </Stack></Panel>;
 }

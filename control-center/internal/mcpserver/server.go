@@ -260,8 +260,8 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_review_history", "Read review history, newest first. Limit defaults to 50 (1–100); offset defaults to 0; order keeps one Code Review automation's reviews.", "GET", reviewHistory)
 	named := func(name string) string { return "/api/v1/review-orders/" + url.PathEscape(name) }
 	withSettings := func(in orderSettings) (string, any) { return named(in.Name), in.Settings }
-	bind(server, api, "create_review_order", "Create a disabled Code Review order.", "POST", withSettings)
-	bind(server, api, "edit_review_order", "Replace a review order's settings, preserving its enabled state.", "PUT", withSettings)
+	bind(server, api, "create_review_order", "Create a disabled Code Review order. caps.max_inline_comments defaults to 5: the most severe findings are posted inline, the rest are listed in the summary, one line each; 0 posts a summary only.", "POST", withSettings)
+	bind(server, api, "edit_review_order", "Replace a review order's settings, preserving its enabled state. A setting left out returns to its default (caps.max_inline_comments: 5).", "PUT", withSettings)
 	bind(server, api, "set_review_order_enabled", "Enable or disable a Code Review order.", "PUT", func(in orderToggle) (string, any) {
 		return named(in.Name) + "/enabled", map[string]bool{"enabled": in.Enabled}
 	})

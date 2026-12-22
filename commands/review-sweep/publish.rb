@@ -45,6 +45,11 @@ class WitnessPublication
     "#{item.fetch('severity').capitalize}: #{item.fetch('claim')}\n\nImpact: #{item.fetch('impact')}\n\nEvidence: #{item.fetch('evidence')}\n\nSuggested fix: #{item.fetch('suggested_fix')}".gsub('<!--', '&lt;!--')
   end
 
+  # A finding over the inline limit takes one line of the author's attention.
+  def line(item)
+    "- #{item.fetch('severity').capitalize}: #{item.fetch('file')}:#{item.fetch('line')} #{item.fetch('claim').split.join(' ')}".gsub('<!--', '&lt;!--')
+  end
+
   def review_payload(findings)
     limit = Integer(@meta.fetch('bf.max_inline_comments'))
     comments = findings.take(limit).map do |key, item|
@@ -54,10 +59,12 @@ class WitnessPublication
     end
     noun = findings.size == 1 ? 'finding' : 'findings'
     summary = ["Code Review verified #{@head}. #{findings.size} actionable #{noun} with high confidence at medium severity or higher."]
-    findings.drop(limit).each do |_key, item|
-      summary << "#{item.fetch('file')}:#{item.fetch('line')}\n#{body(item)}"
-    end
-    {head_sha: @head, summary: {key: "summary-#{@head}", body: summary.join("\n\n")}, comments: comments}
+    rest = findings.drop(limit).map { |_key, item| line(item) }
+    summary << "#{comments.empty? ? 'Findings' : 'Further findings'}:\n\n#{rest.join("\n")}" unless rest.empty?
+    # The forge adapter reads summary and comments. Every surface of Bullet
+    # Farm reads findings: all of them, in full, whatever the comment limit.
+    {head_sha: @head, summary: {key: "summary-#{@head}", body: summary.join("\n\n")}, comments: comments,
+     findings: findings.map { |_key, item| item }}
   end
 
   def run(approved, lanes)

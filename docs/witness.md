@@ -112,8 +112,11 @@ remain available in `final.json` for audit, not in that handoff or operator
 summary. The publication check verifies the specialist receipts, the
 digest of the approved final receipt, the derived handoff and the cited evidence
 again. It sorts approved groups by severity and location, posts up to the inline
-comment cap and includes overflow in the summary. `report.json` remains
-in the review workspace in both modes.
+comment cap (5 unless the order sets `max_inline_comments`) and lists the rest in
+the summary, one line each: severity, `file:line` and claim. `report.json`
+remains in the review workspace in both modes. Its `findings` list has every
+posted or listed finding in full, which is what the panel, `bulletfarm show` and
+MCP `get_run` show.
 
 In post mode the gate refreshes the human discussion snapshot and stops
 if it changed since verification. It then passes the expected head to the

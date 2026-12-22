@@ -24,8 +24,9 @@ const tags = [
   ["target_branches", "Target branch globs"], ["paths", "Changed path globs"],
 ] as const;
 const limits = [
-  ["max_reviews_per_sweep", "Reviews per check", "5"], ["max_parallel_reviews", "Parallel reviews", "2"],
-  ["max_inline_comments", "Inline comments per review", "20"], ["pause_after_failures", "Failures before pausing", "3"],
+  ["max_reviews_per_sweep", "Reviews per check", "Leave empty for 5."], ["max_parallel_reviews", "Parallel reviews", "Leave empty for 2."],
+  ["max_inline_comments", "Inline comments per review", "The most severe first; the rest go into the summary, one line each. 0 posts a summary only. Leave empty for 5."],
+  ["pause_after_failures", "Failures before pausing", "Leave empty for 3."],
 ] as const;
 const steps = ["Repository", "What to review", "How to review", "Verify", "Review and save"] as const;
 const verifyStep = steps.indexOf("Verify");
@@ -138,7 +139,7 @@ export function CodeReviewWizard({ order, onClose, onSaved }: Props) {
         <TextField label="Reviewed label" value={draft.reviewed_label ?? ""} onChange={reviewed_label => set({ reviewed_label })} data
           hint="Changes carrying this label are skipped; in Post findings mode it is added after posting. Leave empty for ai-reviewed." />
         <Disclosure variant="inline" summary="Limits">
-          {limits.map(([key, label, fallback]) => <TextField key={key} label={label} type="number" hint={`Leave empty for ${fallback}.`}
+          {limits.map(([key, label, hint]) => <TextField key={key} label={label} type="number" hint={hint}
             value={String(draft.caps?.[key] ?? "")}
             onChange={v => setDraft(old => ({ ...old, caps: { ...old.caps, [key]: v === "" ? undefined : Number(v) } }))} />)}
           <TextField label="Check timeout" value={draft.timeout ?? ""} onChange={timeout => set({ timeout })} data

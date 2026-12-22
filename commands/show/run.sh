@@ -53,7 +53,7 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       "Review lanes: \(.review.lanes | join(", "))",
       (.review.failureReason // empty | "Failure: \(.)"),
       (if .review.posted != null then "Posted: \(.review.posted)" else empty end),
-      (.review.findings[]? | "Finding  \(.severity)/\(.confidence)  \(.path):\(.line)  \(.claim)\n  Evidence: \(.evidence)\n  Suggested fix: \(.suggestedFix)") else empty end),
+      (.review.findings[]? | "Finding  \(.severity)/\(.confidence)  \(.path):\(.line)  \(.claim)\(if .impact then "\n  Impact: \(.impact)" else "" end)\n  Evidence: \(.evidence)\n  Suggested fix: \(.suggestedFix)") else empty end),
     (.verification // empty | "Verification on \(.head[0:12]):",
       (.commands[] | "Check  \(.checkResult)  \(.name)\(if .advisory then " (advisory)" else "" end)  \(.command)\(if .checkResult == "failed" and .exitCode != null then "  (exit \(.exitCode))" else "" end)",
         (if .verifies then "  Verifies: \(.verifies)" else empty end), (if .reason then "  \(.reason)" else empty end)),
