@@ -214,6 +214,30 @@ contract() {
   t_eq "$F post_inline bad side: failed" '"failed"' "$(j '.comments[0].status')"
   op "$F post_review bad file" 2 bf_forge_post_review 7 "$S/absent.json"
 
+  # ---- our own review threads. A push outdates a thread on both forges; only
+  # GitLab can also resolve it. A later copy of a marker does not count.
+  scenario threads
+  op "$F review_threads" 0 bf_forge_review_threads 7
+  t_eq "$F review_threads: the head they belong to" "{\"head_sha\":\"$SHA7\",\"number\":7}" "$(j '{number, head_sha}')"
+  t_eq "$F review_threads: an outdated thread stays open" '[true,false,null]' \
+    "$(j '.threads[] | select(.key == "finding-open") | [.outdated, .resolved, .resolved_by]')"
+  t_eq "$F review_threads: one a person resolved" '[true,"person"]' \
+    "$(j '.threads[] | select(.key == "finding-closed") | [.resolved, .resolved_by]')"
+  op "$F review_threads bad number" 2 bf_forge_review_threads x
+  if [ "$forge" = github ]; then
+    t_eq "$F review_threads: only ours, over two pages" '["PRRT_closed","PRRT_open"]' "$(j '[.threads[].thread]')"
+    op "$F reopen_thread: nothing to open again" 2 bf_forge_reopen_thread 7 PRRT_closed
+  else
+    t_eq "$F review_threads: only ours" '["c105ed","4a11bac","a0pen","9a5ed"]' "$(j '[.threads[].thread]')"
+    t_eq "$F review_threads: one a push resolved" '[true,"push"]' \
+      "$(j '.threads[] | select(.key == "finding-pushed") | [.resolved, .resolved_by]')"
+    t_eq "$F review_threads: a plain note cannot be resolved" '[false,null]' \
+      "$(j '.threads[] | select(.key == "finding-note") | [.resolved, .resolved_by]')"
+    op "$F reopen_thread" 0 bf_forge_reopen_thread 7 9a5ed
+    t_eq "$F reopen_thread: request" '{"resolved":false}' "$(jq -cS . "$(body_n PUT "$E/merge_requests/7/discussions/9a5ed" 1)")"
+    op "$F reopen_thread: a thread ID is no path" 2 bf_forge_reopen_thread 7 ../notes/1
+  fi
+
   # ---- issues: rate limit with reset, rate limit too long, a 5xx, missing.
   scenario
   op "$F read_issue after a rate limit" 0 bf_forge_read_issue 12

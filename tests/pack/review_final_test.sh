@@ -97,6 +97,12 @@ t_contains 'the check names it' 'earlier:1' "$T_OUT"
 update ".groups+=[$fixed]"
 t_status 'a fix is proved by a line that changed since' 0 check
 t_eq 'a fixed finding is not published' 1 "$(published | jq length)"
+follow() { ruby -r "$checker" -rjson -e 'puts JSON.generate(WitnessDecisions.follow(JSON.parse(File.read(ARGV[0]))))' "$w/final.json"; }
+t_eq 'the gate learns what is new and what is fixed' '{"continues":[[]],"fixed":[0]}' "$(follow)"
+update '.groups[0].sources+=["earlier:1"]'
+t_eq 'and which finding continues an earlier one' '{"continues":[[0]],"fixed":[]}' "$(follow)"
+update '.groups[0].sources+=["earlier:1"]|.groups[0].confidence="medium"'
+t_eq 'counting published ones only' '{"continues":[],"fixed":[]}' "$(follow)"
 update ".groups+=[$fixed|del(.proof)]"
 t_status 'a fix needs a proof' 1 check
 update ".groups+=[$fixed|.proof.line=7|.proof.quote=\" commit()\"]"

@@ -3,13 +3,16 @@
 # What a review after an earlier one of the same change covers. checkout.sh
 # runs this on inputs it has not published yet:
 #
-#   previous.rb STAGE EARLIER_WORKSPACE EARLIER_REVIEW EARLIER_HEAD HANDOFF_DIGEST HEAD URL REF
+#   previous.rb STAGE EARLIER_WORKSPACE EARLIER_REVIEW EARLIER_HEAD HANDOFF_DIGEST HEAD URL REF [true]
 #
+# The last argument says that the operator asked for a full review.
 # STAGE/scope.json says "changes" or "full", and why a review is full. For
 # "changes", STAGE/previous/ has the earlier review's confirmed findings
 # (findings.json), the diff between the two heads (changes.patch) and its paths
 # (changes.json). Whatever cannot be established makes the review a full one;
-# it never fails it.
+# it never fails it. STAGE/followed.json is for the publication gate, whatever
+# the review covers: which forge thread each earlier finding has and where its
+# line is now.
 require 'digest'
 require 'fileutils'
 require 'json'
@@ -23,8 +26,10 @@ class PreviousReview
   # How far back the branch is searched for the earlier head. A head further
   # back counts as rebased away.
   HISTORY = 200
+  ASKED = 'the operator asked for a full review'
 
-  def initialize(stage, workspace, review, previous, digest, head, url, ref)
+  def initialize(stage, workspace, review, previous, digest, head, url, ref, asked = '')
+    @asked = asked == 'true'
     @stage, @workspace, @review, @previous, @digest, @head, @url, @ref = stage, workspace, review, previous, digest, head, url, ref
     @inputs = File.join(workspace, 'inputs')
   end
@@ -34,6 +39,8 @@ class PreviousReview
     Dir.mktmpdir('bf-review-') do |scratch|
       @scratch = scratch
       open_store
+      File.write(File.join(@stage, 'followed.json'), JSON.generate(followed(findings)))
+      raise Full, ASKED if @asked
       trees = [@previous, @head].zip([@inputs, @stage]).map { |head, dir| target_tree(head, File.join(dir, 'diff.patch')) }
       # The paths the target branch changed between the two reviews.
       moved = differing(*trees)
@@ -52,11 +59,11 @@ class PreviousReview
     end
     scope('changes', previous_review: @review, previous_head: @previous)
   rescue Full => e
-    scope('full', reason: e.message)
+    scope('full', reason: @asked ? ASKED : e.message)
   rescue StandardError => e
     warn "previous.rb: #{e.message}"
     FileUtils.rm_rf(File.join(@stage, 'previous'))
-    scope('full', reason: 'the changes since the earlier review could not be worked out')
+    scope('full', reason: @asked ? ASKED : 'the changes since the earlier review could not be worked out')
   end
 
   def scope(kind, fields)
@@ -73,6 +80,46 @@ class PreviousReview
       raise Full, "the findings of the earlier review #{@review} do not match its record"
     end
     handoff.fetch('findings')
+  end
+
+  # For each earlier finding, in its order: the key its forge thread was posted
+  # with, if it has one, and the position of its line in the new head.
+  def followed(findings)
+    path = File.join(@workspace, 'report.json')
+    report = File.file?(path) ? JSON.parse(File.read(path)) : {}
+    renames = touched(compare('--name-status', '-z', '--', *(changed_paths(@inputs) | changed_paths(@stage))))
+    findings.map { |finding| {key: thread_key(report, finding), at: position(finding, renames)} }
+  end
+
+  # A report written before findings had a key names it on the comment.
+  def thread_key(report, finding)
+    row = Array(report['findings']).find { |item| finding.all? { |key, value| item[key] == value } }
+    return row['key'] if row && row['key']
+    comment = Array(report['comments']).find do |item|
+      item.values_at('side', 'line') == finding.values_at('side', 'line') && item['body'].to_s.include?(finding['claim'])
+    end
+    comment && comment['key']
+  end
+
+  # Nil when the line changed or went, or was a removed one.
+  def position(finding, renames)
+    file, line, side = finding.values_at('file', 'line', 'side')
+    return unless side == 'new'
+    row = renames.find { |item| item[:old_path] == file }
+    return {file: file, line: line, side: side} unless row
+    hunks = git('--git-dir', @store, 'diff', '--text', '--no-ext-diff', '--no-textconv', '--no-color', '--unified=0',
+                "#{@previous}:#{file}", "#{@head}:#{row[:path]}")
+    offset = 0
+    hunks.scan(/^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/n) do |from, removed, added|
+      from, removed, added = from.to_i, (removed || 1).to_i, (added || 1).to_i
+      # A hunk that only adds stands after its line.
+      break if removed.zero? ? from >= line : from > line
+      return if line < from + removed
+      offset += added - removed
+    end
+    {file: row[:path], line: line + offset, side: side}
+  rescue RuntimeError
+    nil # The file is gone.
   end
 
   def git(*args, env: {}, input: nil)

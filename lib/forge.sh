@@ -594,6 +594,91 @@ bf_forge_discussions() { _bf_forge_run _bf_forge_discussions_impl "$@"; }
 
 bf_forge_feedback() { _bf_forge_run _bf_forge_discussions_impl "${1:-}" feedback; }
 
+# ------------------------------------------------ Bullet Farm's own threads
+
+_BF_GH_THREADS_Q='query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      headRefOid
+      reviewThreads(first: 100, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { id isResolved isOutdated comments(first: 1) { nodes { createdAt url body } } }
+      }
+    }
+  }
+}'
+
+# The key a comment was posted with. Only the start of a thread counts, and of
+# several with one key the oldest: nobody can copy a marker before it is there.
+_BF_OWN_JQ='def own_key: ((.body // "") | capture("<!-- bulletfarm-review key=(?<k>[A-Za-z0-9._:-]+) -->\\s*\\z") | .k) // empty;
+def threads: group_by(.key) | map(min_by(.at) | del(.at));'
+
+# The threads of our review pages, one compact JSON object a line in OUT.
+_bf_gh_threads() {
+  local cursor="" page=0 max="${BF_FORGE_MAX_PAGES:-50}"
+  : > "$2"
+  while :; do
+    jq -n --arg q "$_BF_GH_THREADS_Q" --arg o "$_BF_GH_OWNER" --arg n "$_BF_GH_NAME" --argjson number "$1" --arg c "$cursor" \
+      '{query: $q, variables: {owner: $o, name: $n, number: $number, cursor: (if $c == "" then null else $c end)}}' > "$_BF_T/req.json"
+    _bf_forge_req POST graphql "$_BF_T/req.json" || return
+    _bf_gh_graphql_errors || return
+    _BF_HEAD="$(jq -r '.data.repository.pullRequest.headRefOid // ""' "$_BF_T/body")"
+    jq -c "$_BF_OWN_JQ"' .data.repository.pullRequest.reviewThreads.nodes[] | . as $t | .comments.nodes[0] // {}
+      | own_key as $key | {key: $key, thread: $t.id, url, at: .createdAt, outdated: $t.isOutdated,
+          resolved: $t.isResolved, resolved_by: (if $t.isResolved then "person" else null end)}' "$_BF_T/body" >> "$2" || return
+    [ "$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage' "$_BF_T/body")" = true ] || break
+    cursor="$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.endCursor' "$_BF_T/body")"
+    page=$((page + 1))
+    if [ "$page" -ge "$max" ]; then
+      _bf_forge_fail 1 "more than $max pages of review threads (raise BF_FORGE_MAX_PAGES)"
+      return
+    fi
+  done
+}
+
+# GitHub never resolves a thread by itself: a push only marks it outdated.
+# GitLab does when the project resolves outdated threads. The API does not say
+# so, but GitLab then adds a system note to the thread ("changed this line in
+# version 2 of the diff") at the moment it resolves it, in the pusher's name.
+_bf_forge_review_threads_impl() {
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "review-threads: expected change number"; return; }
+  if [ "$_BF_FORGE" = github ]; then
+    _bf_gh_threads "$1" "$_BF_T/threads" || return
+    _bf_forge_all "$_BF_REPO_EP/issues/$1/comments" "$_BF_T/issues.json" || return
+    jq -c "$_BF_OWN_JQ"' .[] | own_key as $key
+      | {key: $key, thread: (.id | tostring), url: .html_url, at: .created_at, outdated: false,
+         resolved: false, resolved_by: null}' \
+      "$_BF_T/issues.json" >> "$_BF_T/threads" || return
+  else
+    _bf_gl_pr_context "$1" || return
+    _bf_forge_all "$_BF_REPO_EP/merge_requests/$1/discussions" "$_BF_T/discussions.json" || return
+    jq -c --arg web "$_BF_GL_WEB" --arg head "$_BF_HEAD" "$_BF_OWN_JQ"' def seconds: .[0:19] + "Z" | fromdateiso8601;
+      .[] | . as $t | .notes[0] // {} | . as $first | select(.system != true) | own_key as $key
+      | [$t.notes[] | select(.resolvable == true)] as $open
+      | (($open | length) > 0 and all($open[]; .resolved == true)) as $resolved
+      | any($t.notes[]; .system == true and ((.body // "") | startswith("changed this ")) and $first.resolved_at != null
+          and .author.username == $first.resolved_by.username
+          and ((.created_at | seconds) - ($first.resolved_at | seconds) | . >= -1 and . <= 10)) as $push
+      | {key: $key, thread: $t.id, url: ($web + "#note_" + (.id | tostring)), at: .id,
+         outdated: (.position != null and .position.head_sha != $head), resolved: $resolved,
+         resolved_by: (if $resolved then (if $push then "push" else "person" end) else null end)}' \
+      "$_BF_T/discussions.json" > "$_BF_T/threads" || return
+  fi
+  jq -s --argjson n "$1" --arg h "$_BF_HEAD" "$_BF_OWN_JQ"' {number: $n, head_sha: $h, threads: threads}' "$_BF_T/threads"
+}
+bf_forge_review_threads() { _bf_forge_run _bf_forge_review_threads_impl "$@"; }
+
+# Open again a thread GitLab resolved by itself. Safe to repeat.
+_bf_forge_reopen_thread_impl() {
+  _bf_forge_is_num "${1:-}" || { _bf_forge_usage "reopen-thread: expected change number"; return; }
+  [[ "${2:-}" =~ ^[A-Za-z0-9_-]+$ ]] || { _bf_forge_usage "reopen-thread: expected a thread ID"; return; }
+  [ "$_BF_FORGE" = gitlab ] || { _bf_forge_usage "reopen-thread: only GitLab resolves threads by itself"; return; }
+  echo '{"resolved":false}' > "$_BF_T/req.json"
+  _bf_forge_req PUT "$_BF_REPO_EP/merge_requests/$1/discussions/$2" "$_BF_T/req.json" || return
+  jq -n --argjson n "$1" --arg t "$2" '{number: $n, thread: $t, resolved: false}'
+}
+bf_forge_reopen_thread() { _bf_forge_run _bf_forge_reopen_thread_impl "$@"; }
+
 # _bf_forge_keys_from FILE — markers found in a JSON list of comments/notes.
 _bf_forge_keys_from() {
   jq -r --arg m "$BF_FORGE_MARKER" '.[] | (.body // "")
@@ -1363,6 +1448,8 @@ _bf_forge_main() {
     diff) bf_forge_diff "$@" ;;
     discussions) bf_forge_discussions "$@" ;;
     feedback) bf_forge_feedback "$@" ;;
+    review-threads) bf_forge_review_threads "$@" ;;
+    reopen-thread) bf_forge_reopen_thread "$@" ;;
     post-review) bf_forge_post_review "$@" ;;
     post-inline) bf_forge_post_inline "$@" ;;
     post-summary) bf_forge_post_summary "$@" ;;
@@ -1377,7 +1464,8 @@ _bf_forge_main() {
     check-excerpt) bf_forge_check_excerpt "$@" ;;
     *)
       bf_err "usage: forge.sh [--forge github|gitlab] [--repo R] [--host H] OP ARGS"
-      bf_err "  OP: config | get-repo | list-prs | get-pr N | changed-paths N | diff N [--raw] | discussions N | feedback N | post-review N FILE"
+      bf_err "  OP: config | get-repo | list-prs | get-pr N | changed-paths N | diff N [--raw] | discussions N | feedback N | review-threads N"
+      bf_err "      post-review N FILE | reopen-thread N THREAD"
       bf_err "      post-inline N PATH LINE SIDE BODY_FILE [KEY] | post-summary N BODY_FILE [KEY]"
       bf_err "      add-label N LABEL | remove-label N LABEL | open-draft SRC TITLE BODY_FILE [TARGET]"
       bf_err "      read-body N | update-body N BODY_FILE | read-issue N"

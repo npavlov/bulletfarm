@@ -2854,6 +2854,8 @@ export interface components {
             lanes: string[];
             /** @description Every verified finding in full, the most severe first, also those the forge got as one line of the summary. */
             findings: components["schemas"]["ReviewFinding"][];
+            /** @description The earlier review's findings that this one found fixed, at their lines of the earlier head. */
+            fixedFindings?: components["schemas"]["ReviewFinding"][];
         };
         ReviewFinding: {
             path?: string;
@@ -2867,6 +2869,11 @@ export interface components {
             confidence: string;
             evidence: string;
             suggestedFix: string;
+            /**
+             * @description After an earlier review: new since it, still open from it, or still there although a person resolved its thread on the forge, so it was not raised again. Left out of a review that has nothing to compare with.
+             * @enum {string}
+             */
+            followUp?: "new" | "open" | "resolved";
         };
         GateActionResult: {
             runId: string;

@@ -288,7 +288,8 @@ class ReviewSweep
                    'bf.head_sha' => pr.fetch('head_sha'), 'bf.max_inline_comments' => @order.fetch('caps').fetch('max_inline_comments') }
       %w[forge host repository mode reviewed_label].each { |key| metadata["bf.#{key}"] = @order.fetch(key) }
       metadata['bf.review_full'] = 'true' if full
-      if !full && (earlier = earlier_review(number, pr.fetch('head_sha')))
+      # A full review needs the earlier one too: its findings have threads.
+      if (earlier = earlier_review(number, pr.fetch('head_sha')))
         metadata.merge!('bf.previous_review' => earlier[:id], 'bf.previous_head' => earlier[:head],
                         'bf.previous_handoff' => earlier[:handoff])
       end

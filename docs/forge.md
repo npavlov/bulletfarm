@@ -6,7 +6,7 @@ through it. GitHub goes through the `gh` CLI and GitLab through `glab`; every
 call is `<cli> api -i`, so status codes, pagination and rate-limit headers are
 handled the same way on both.
 
-In Code Review, only the gate calls the writing operations (`post_*`, labels).
+In Code Review, only the gate calls the writing operations (`post_*`, `reopen_thread`, labels).
 Reviewers record findings; they never call this library to write.
 
 ## Selecting a forge
@@ -189,6 +189,8 @@ files, so text with quotes, backticks or newlines needs no escaping.
 | `bf_forge_get_pr N` | `get-pr N` | **PR** |
 | `bf_forge_changed_paths N` | `changed-paths N` | array of **File** |
 | `bf_forge_diff N [--raw]` | `diff N [--raw]` | `{number, diff}`; with `--raw` the plain unified diff |
+| `bf_forge_review_threads N` | `review-threads N` | `{number, head_sha, threads}`: Bullet Farm's own review threads, see [below](#bullet-farms-own-threads) |
+| `bf_forge_reopen_thread N THREAD` | `reopen-thread N THREAD` | `{number, thread, resolved: false}`; GitLab only |
 | `bf_forge_post_review N REVIEW_FILE` | `post-review N FILE` | **ReviewResult** |
 | `bf_forge_post_inline N PATH LINE SIDE BODY_FILE [KEY]` | `post-inline ...` | **ReviewResult** with one comment |
 | `bf_forge_post_summary N BODY_FILE [KEY]` | `post-summary ...` | **ReviewResult** with only a summary |
@@ -304,6 +306,26 @@ accounts and Bullet Farm's marked posts are excluded.
 `bf_forge_feedback NUMBER` (CLI `feedback NUMBER`) also includes authored
 automation comments and existing Code Review posts for explicit operator selection.
 System events and pending reviews are excluded.
+
+### Bullet Farm's own threads
+
+`bf_forge_review_threads` finds what Code Review posted earlier by the key in
+its [marker](#idempotency). The marker has to end the first comment of a thread,
+and of several threads with one key the oldest counts: a key is unknown until it
+is posted, so a copy is always younger. Each entry is
+`{key, thread, url, outdated, resolved, resolved_by}`, with `resolved_by`
+`person`, `push` or `null`. The forges differ when a push changes the commented
+line:
+
+| | GitHub | GitLab |
+|---|---|---|
+| the thread becomes outdated | yes (`isOutdated`) | yes: its position keeps the older head |
+| and resolved | never | when the project resolves outdated threads automatically |
+| `resolved_by` | always `person` | `push` when GitLab's note "changed this line in version …" stands in the thread, by the same user and at most 10 seconds after `resolved_at`; else `person` |
+
+GitHub tells what is resolved only through GraphQL. A comment that is not in a
+thread (a [fallback](#shapes)) cannot be resolved. `bf_forge_reopen_thread`
+opens a GitLab thread again that a push resolved; on GitHub it is a usage error.
 
 ### Check results
 
@@ -474,6 +496,8 @@ On failure stdout carries one error object and stderr one readable line:
 | changed paths | `GET repos/:r/pulls/:n/files` | `GET …/merge_requests/:iid/diffs` |
 | diff | `GET repos/:r/pulls/:n` with `Accept: application/vnd.github.diff`; on 406 (too large) assembled from `…/files` | assembled from `…/diffs` |
 | existing comments | `GET …/pulls/:n/comments` and `GET …/issues/:n/comments` | `GET …/merge_requests/:iid/notes` |
+| own threads | GraphQL `pullRequest.reviewThreads`, `GET …/issues/:n/comments` | `GET …/merge_requests/:iid` and `…/discussions` |
+| open a thread again | | `PUT …/merge_requests/:iid/discussions/:id` with `resolved: false` |
 | inline comment | `POST …/pulls/:n/comments` | `POST …/merge_requests/:iid/discussions` |
 | summary, fallback | `POST …/issues/:n/comments` | `POST …/merge_requests/:iid/notes` |
 | add label | `GET labels/:name`, `POST labels` if missing, `POST issues/:n/labels` | `GET labels/:name`, `POST labels` if missing, `PUT merge_requests/:iid` `add_labels` |

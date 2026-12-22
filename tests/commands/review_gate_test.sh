@@ -69,7 +69,8 @@ meta['bf.max_inline_comments']=ENV['BF_TEST_CAP'] if ENV['BF_TEST_CAP']
 f={'file'=>'src/client/fetch.js','side'=>'new','line'=>Integer(ENV.fetch('BF_TEST_LINE', '15')),'severity'=>'medium','claim'=>'Empty result is discarded.',
    'impact'=>'The caller receives no result.','evidence'=>'The updated return at line 15 drops the observable result.','suggested_fix'=>'Preserve the result.'}
 approved = [f.merge('severity'=>'high', 'confidence'=>'high'), f.merge('line'=>16, 'claim'=>'Retry limit is ignored.', 'confidence'=>'high')]
-WitnessPublication.new(city,'demo','review-1',workspace,meta).run(approved, %w[tests correctness])
+WitnessPublication.new(city,'demo','review-1',workspace,meta).
+  run(approved, %w[tests correctness], JSON.parse(ENV.fetch('BF_TEST_DECIDED', '{}')))
 RUBY
 publish() { ruby "$T_SCRATCH/run.rb" "$T_ROOT/commands/review-sweep/publish.rb" "$city" "$work" "$BF_REVIEW_META" "$1" "$2"; }
 t_status "GitLab snapshots human threads before final review" 0 "$T_ROOT/commands/review-sweep/discussions.sh" "$city" demo review-1 "$work"
@@ -124,6 +125,75 @@ github_note="$(cat "$T_SCRATCH"/gh-post/body.*.json | jq -rs 'map(select(.path =
 t_contains "GitHub gets one inline comment, the most severe finding" '1 High: Empty result is discarded.' "$github_inline"
 t_contains "GitHub's summary comment lists the other finding on one line" '- Medium: src/client/fetch.js:16 Retry limit is ignored.' "$github_note"
 t_not_contains "GitHub's summary comment leaves out its evidence" 'Evidence:' "$github_note"
+# A review after an earlier one: the most severe finding continues an earlier
+# one, whose thread the forge has under KEY. One comment is allowed.
+again() { # FORGE KEY [MODE]
+  local calls="$T_SCRATCH/again"
+  rm -rf "$calls"; mkdir -p "$calls"; : > "$calls/calls"; rm -f "$T_SCRATCH/again-updates"
+  jq -n --arg key "$2" '[{key: $key, at: null}, {key: null, at: null}]' > "$work/inputs/followed.json"
+  local -x BF_REVIEW_UPDATES="$T_SCRATCH/again-updates"
+  if [ "$1" = github ]; then
+    BF_FAKE_DIR="$T_ROOT/tests/fixtures/forge/github" BF_REVIEW_META="$T_SCRATCH/gh-intake" BF_FAKE_STATE="$calls" BF_FAKE_SCENARIO=threads \
+      BF_TEST_DECIDED='{"continues":[[0],[]],"fixed":[1]}' publish "${3:-post}" 3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d
+  else
+    BF_FAKE_STATE="$calls" BF_FAKE_SCENARIO=threads BF_TEST_DECIDED='{"continues":[[0],[]],"fixed":[1]}' publish "${3:-post}" "$sha"
+  fi
+}
+inline_bodies() { cat "$T_SCRATCH"/again/body.*.json | jq -rs 'map(select(.path != null or .position != null) | .body | split("\n")[0]) | join("|")'; }
+summary_body() { jq -r .summary.body "$work/report.json"; }
+states() { jq -r '[.findings[].state // "-"] | join(" ")' "$work/report.json"; }
+mkdir "$work/inputs/previous"
+echo '{"scope":"changes","previous_review":"review-0","previous_head":"0123abc"}' > "$work/inputs/scope.json"
+echo '[{"claim":"The result is dropped."},{"claim":"The guard is gone."}]' > "$work/inputs/previous/findings.json"
+for forge in github gitlab; do
+  t_status "$forge: a finding with an open thread, though outdated" 0 again "$forge" finding-open
+  t_eq "$forge: gets no second comment and leaves the place to a new finding" 'Medium: Retry limit is ignored.' "$(inline_bodies)"
+  t_contains "$forge: the summary says how many are still open" 'Still open from the earlier review: 1 (1 in existing threads).' "$(summary_body)"
+  t_not_contains "$forge: and does not list it again" 'Empty result is discarded.' "$(summary_body)"
+  t_eq "$forge: the report tells them apart" 'open new' "$(states)"
+  t_eq "$forge: and names what is fixed" 'The guard is gone.' "$(jq -r '.fixed[].claim' "$work/report.json")"
+  t_eq "$forge: the next review finds the same thread" finding-open "$(jq -r '.findings[0].key' "$work/report.json")"
+  t_contains "$forge: both count" 'bf.findings_count=2' "$(cat "$T_SCRATCH/again-updates")"
+  t_eq "$forge: no thread is touched" '' "$(grep -E ' (PUT|PATCH) .*/discussions/|/replies' "$T_SCRATCH/again/calls")"
+
+  t_status "$forge: a finding whose thread a person resolved" 0 again "$forge" finding-closed
+  t_eq "$forge: is not posted again" 'Medium: Retry limit is ignored.' "$(inline_bodies)"
+  t_contains "$forge: the summary only counts it" 'Not raised again because a person resolved the thread: 1.' "$(summary_body)"
+  t_eq "$forge: the report still has it" 'resolved new' "$(states)"
+  t_contains "$forge: it is not an open finding" 'bf.findings_count=1' "$(cat "$T_SCRATCH/again-updates")"
+  t_eq "$forge: its thread stays resolved" '' "$(grep ' PUT .*/discussions/' "$T_SCRATCH/again/calls")"
+
+  t_status "$forge: a finding without a thread on the forge" 0 again "$forge" finding-gone
+  t_eq "$forge: is posted as any other" 'High: Empty result is discarded.' "$(inline_bodies)"
+  t_eq "$forge: and is still an old one" 'open new' "$(states)"
+
+  t_status "$forge: a report-only review" 0 again "$forge" finding-open report
+  t_eq "$forge: asks the forge nothing" '' "$(cat "$T_SCRATCH/again/calls")"
+  t_eq "$forge: says what is still open" 'open new' "$(states)"
+  t_eq "$forge: and keeps the thread for a later review" finding-open "$(jq -r '.findings[0].key' "$work/report.json")"
+
+  # A full review does not decide on the earlier findings; the line does.
+  echo '{"scope":"full","reason":"the operator asked for a full review"}' > "$work/inputs/scope.json"
+  full() {
+    local calls="$T_SCRATCH/again"
+    rm -rf "$calls"; mkdir -p "$calls"; : > "$calls/calls"
+    echo '[{"key":"finding-open","at":{"file":"src/client/fetch.js","line":15,"side":"new"}}]' > "$work/inputs/followed.json"
+    if [ "$forge" = github ]; then
+      BF_FAKE_DIR="$T_ROOT/tests/fixtures/forge/github" BF_REVIEW_META="$T_SCRATCH/gh-intake" BF_FAKE_STATE="$calls" BF_FAKE_SCENARIO=threads \
+        publish post 3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d
+    else BF_FAKE_STATE="$calls" BF_FAKE_SCENARIO=threads publish post "$sha"; fi
+  }
+  t_status "$forge: a full review that finds something on the line of an open thread" 0 full
+  t_eq "$forge: does not comment there twice" 'Medium: Retry limit is ignored.' "$(inline_bodies)"
+  t_contains "$forge: but lists it, as it may be another defect" '- High: src/client/fetch.js:15 Empty result is discarded.' "$(summary_body)"
+  echo '{"scope":"changes","previous_review":"review-0","previous_head":"0123abc"}' > "$work/inputs/scope.json"
+done
+# Only GitLab resolves a thread by itself, when a push changes its line.
+t_status "a finding whose thread GitLab resolved" 0 again gitlab finding-pushed
+t_eq "gets no second comment" 'Medium: Retry limit is ignored.' "$(inline_bodies)"
+t_eq "its thread is opened again" 1 "$(grep -c ' PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7/discussions/9a5ed$' "$T_SCRATCH/again/calls")"
+t_eq "and it is still open" 'open new' "$(states)"
+rm -rf "$work/inputs/previous" "$work/inputs/followed.json"; echo '{"scope":"full"}' > "$work/inputs/scope.json"
 publish report "$sha" >/dev/null || exit 1
 t_contains "records posted status" 'bf.posted=true' "$(cat "$BF_REVIEW_UPDATES")"
 t_contains "reviewed label on the request" 'PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7' "$(cat "$BF_FAKE_STATE/calls")"

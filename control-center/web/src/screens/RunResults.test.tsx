@@ -20,6 +20,16 @@ it("shows a finding's impact with its evidence and fix", () => {
   expect(screen.getByText(/Impact: A row repeats\./)).toBeVisible();
 });
 
+it("says which findings are new, still open or fixed after an earlier review", () => {
+  const finding = (claim: string, line: number) => ({ path: "store.go", line, side: "new" as const, severity: "medium", confidence: "high", claim, evidence: "It is reachable.", suggestedFix: "Restore it." });
+  const { rerender } = render(<ReviewFindings detail={{ run: { ...run, status: "closed" }, units: [], review: { ...review, verdict: "changes_requested",
+    findings: [{ ...finding("The guard is gone.", 3), followUp: "open" }, { ...finding("The total is wrong.", 8), followUp: "new" }, { ...finding("The name is unclear.", 9), followUp: "resolved" }],
+    fixedFindings: [finding("The limit is ignored.", 5)] } }} />);
+  for (const word of ["Still open", "New", "Resolved by a person", "Fixed"]) expect(screen.getByText(word)).toBeVisible();
+  rerender(<ReviewFindings detail={{ run: { ...run, status: "closed" }, units: [], review: { ...review, verdict: "changes_requested", findings: [finding("The guard is gone.", 3)] } }} />);
+  expect(screen.queryByText("State")).toBeNull();
+});
+
 it("says what a review after an earlier one covers", () => {
   const detail = { run: { ...run, status: "closed" }, units: [] } as const;
   const { rerender } = render(<ReviewFindings detail={{ ...detail, units: [], review: { ...review, verdict: "pass", coverage: "changes", previousRunId: "demo-one", previousHeadSha: "0123456789abcdef" } }} />);
