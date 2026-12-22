@@ -2465,6 +2465,15 @@ type ProfileLeftOut struct {
 	Source string `json:"source"`
 }
 
+// ProfileLocalPath defines model for ProfileLocalPath.
+type ProfileLocalPath struct {
+	Command string `json:"command"`
+
+	// Name The operation, e.g. test or final_checks.integration (its command or a prerequisite).
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
 // ProfileVerification defines model for ProfileVerification.
 type ProfileVerification struct {
 	Commands []ProfileCommandResult `json:"commands"`
@@ -2505,6 +2514,9 @@ type ProjectProfile struct {
 
 	// Invalid Why the displayed profile is invalid.
 	Invalid string `json:"invalid,omitempty"`
+
+	// LocalPaths The commands that name a path of this machine: a warning, never a refusal. The committed profile publishes such a path, and it fails on any other machine.
+	LocalPaths []ProfileLocalPath `json:"local_paths,omitempty"`
 
 	// Message What the action did.
 	Message string         `json:"message,omitempty"`
