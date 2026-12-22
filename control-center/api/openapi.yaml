@@ -200,7 +200,9 @@ paths:
         current workflow ended with a failed step gets a new workflow with
         only that step's remaining work: publication alone when the step's
         agent work was already verified (no tokens), otherwise the step's
-        agent again. `nextAction.resume` says which applies.
+        agent again. A full run with a blocked or failed unit keeps its
+        design and passed units and starts only that unit again.
+        `nextAction.resume` says which applies.
       parameters:
         - { name: runId, in: path, required: true, schema: { type: string } }
       responses:
@@ -2752,7 +2754,7 @@ components:
         design_review_verdict: { type: string, nullable: true, description: Independent design review verdict for the current planning generation. }
         design_review_reason: { type: string, nullable: true, description: Material findings or operator feedback returned to the Architect. }
         design_review_summary: { type: string, nullable: true, description: Independent reviewer and plan-checker result summary. }
-        resumed: { type: string, description: "After resumeRun: what was resumed (start, publish, integrate, solo, test, merge, replan or review)." }
+        resumed: { type: string, description: "After resumeRun: what was resumed (start, publish, integrate, unit, solo, test, merge, replan or review)." }
         resumed_step: { type: string, description: After resumeRun, the workflow step that was resumed. }
         spends_tokens: { type: boolean, x-go-type-skip-optional-pointer: false, description: After resumeRun, whether the resumed work starts an agent. }
         summary: { type: string, description: After resumeRun, what happens next, in a sentence fragment. }
@@ -3164,8 +3166,8 @@ components:
       properties:
         resumeStep:
           type: string
-          enum: [start, publish, integrate, solo, test, merge, replan, review]
-          description: "start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; the others run that step's agent again."
+          enum: [start, publish, integrate, unit, solo, test, merge, replan, review]
+          description: "start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; unit: start the blocked or failed units again, each with its gate alone when its work is committed; the others run that step's agent again."
         spendsTokens: { type: boolean, description: Whether resuming starts agent work. }
         summary: { type: string, description: "What resuming does, as a sentence." }
     RunFailure:

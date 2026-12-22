@@ -16,7 +16,9 @@ After the design has been committed on the run branch, call
 `bf_worktree_unit RIG BASE RUN UNIT` for each unit. Each Hand starts on
 `bulletfarm/unit-RUN/UNIT` at the current run commit, in its own
 `BASE/RUN/units/UNIT`. Repeating creation returns the existing assignment
-without resetting its edits or commits. Existing paths must belong to the
+without resetting its edits or commits. A unit that needs others gets their
+verified heads merged by the last of their gates, before its agent starts
+([design.md](design.md#dependencies-and-verification)). Existing paths must belong to the
 expected repository and branch. Run and unit IDs use lowercase letters,
 digits and hyphens and start with a letter or digit.
 

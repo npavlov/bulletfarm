@@ -112,6 +112,39 @@ bf_worktree_unit() {
 # not; 1 with the reason on stdout when cleanup must keep it (local files, a
 # tip with no remote copy); 2 when git cannot tell. Read-only: stale cleanup
 # lists the same reason before anything is removed.
+# bf_worktree_unit_needs RIG BASE RUN UNIT RESTART HEAD... — bring the verified
+# heads of the units UNIT needs into its branch before its agent starts. Prints
+# `ready TIP`, or `conflict` and the paths two needed units disagree on, one per
+# line. A conflicting merge stays open in the checkout for a person, who commits
+# the resolution there; RESTART=1 drops a merge an interrupted call left open.
+bf_worktree_unit_needs() {
+  [ "$#" -ge 6 ] || { bf_err 'usage: bf_worktree_unit_needs RIG BASE RUN UNIT RESTART HEAD...'; return 2; }
+  local rig="$1" base="$2" run="$3" unit="$4" restart="$5" dir head dirty
+  shift 5
+  dir="$(bf_worktree_unit "$rig" "$base" "$run" "$unit")" || return 1
+  if git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    if [ "$restart" != 1 ]; then _bf_worktree_conflict "$dir"; return; fi
+    git -C "$dir" merge --abort || return 1
+  fi
+  dirty="$(git -C "$dir" status --porcelain --untracked-files=all)" || return 1
+  [ -z "$dirty" ] || { bf_err "worktree: commit or remove the local changes in $dir"; return 1; }
+  for head in "$@"; do
+    git -C "$dir" merge-base --is-ancestor "$head" HEAD && continue
+    git -C "$dir" -c user.name='Bullet Farm' -c user.email=noreply@users.noreply.github.com \
+      merge --ff --no-verify -m "Merge verified units $unit needs into bulletfarm/unit-$run/$unit" "$head" >&2 && continue
+    git -C "$dir" rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
+    _bf_worktree_conflict "$dir"
+    return
+  done
+  head="$(git -C "$dir" rev-parse --verify 'HEAD^{commit}')" || return 1
+  printf 'ready %s\n' "$head"
+}
+
+_bf_worktree_conflict() {
+  printf 'conflict\n'
+  git -C "$1" -c core.quotePath=false diff --name-only --diff-filter=U
+}
+
 bf_worktree_kept_reason() {
   local rig="$1" target="$2" branch="$3" changes tip saved
   changes="$(git -C "$target" status --porcelain --untracked-files=all --ignored=matching --ignore-submodules=none)" || return 2

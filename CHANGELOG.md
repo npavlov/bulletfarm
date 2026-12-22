@@ -8,6 +8,9 @@ What changes for operators, newest version first. The version is the one
 - **Agents run on Opus 5.6, the cheap tier on Sonnet 5.6.** An existing city
   keeps its `providers.toml`: change the models there, see
   `docs/decisions/providers.md`.
+- `resume` continues a full run whose unit was blocked or failed: the design and
+  the passed units stay. A unit now starts from the verified code of the units
+  it needs. Applies to runs whose units start after the upgrade.
 - Setup keeps the rig's bead store apart from a Beads database the project
   shares through its Git origin. `preflight` reports a rig store that has a Dolt
   remote and how to remove it; cities created with 0.1.0 have one.

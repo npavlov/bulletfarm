@@ -1,12 +1,15 @@
 require 'open3'
 require 'optparse'
 require_relative '../../lib/run-workflow'
+require_relative 'units'
 
 # Continue a feature run from where it stopped, keeping its provenance and the
-# work already done. Two cases:
+# work already done. Three cases:
 #
 #   - dispatch recorded the run but did not start it: finish starting it
 #     (`bulletfarm dispatch --resume`);
+#   - a unit of the design was blocked or failed: start that unit again
+#     (units.rb), while the workflows that wait for it stay as they are;
 #   - a step of the run's current workflow finished failed: re-create that
 #     step's work.
 #
@@ -19,6 +22,7 @@ require_relative '../../lib/run-workflow'
 # Gas City runs the publication gate on that revision and no agent works.
 class RunResume < DesignFlow
   include RunWorkflow
+  include UnitResume
 
   # The workflow the run is in, by its recorded phase. The control center
   # reads failures the same way (run_failure.go).
@@ -136,11 +140,7 @@ class RunResume < DesignFlow
       end
     when 'integrate'
       raise 'this run predates specialist crews; abort it and dispatch the spec again' unless crew_policy == 'specialists'
-      JSON.parse(field('crew_workflows')).each do |lane|
-        unless record(lane).fetch('metadata')['gc.outcome'] == 'pass'
-          raise 'not every unit passed, so integration cannot run again; abort the run and dispatch the spec again'
-        end
-      end
+      raise 'not every unit passed, so integration cannot run again' unless unit_members.all? { |row| passed?(row) }
     when 'test'
       raise 'Solo has not passed, so there is nothing to test' if @meta['bf.solo_head'].to_s.empty?
     end
@@ -172,6 +172,8 @@ class RunResume < DesignFlow
   end
 
   def resume
+    units = resume_units
+    return units if units
     key, root, step, reason = failed_step
     action = choose(key, step)
     check(action)

@@ -183,11 +183,21 @@ this second dependency onto every step of the downstream unit. Only a
 passing upstream gate closes the marker. An exhausted attempt or blocked
 receipt leaves dependents waiting and marks the affected units as skipped,
 with the failed unit recorded on each. Independent Hands can finish.
+`bulletfarm resume` then starts only the failed units again; the passed ones
+stay, and the dependents and the integration follow.
+
+A unit starts from the code it needs. A unit with `needs` also waits for its
+own ready marker. The gate of the last needed unit to pass merges the verified
+heads of all of them into the dependent’s branch, records the result as its
+`bf.base_commit` and closes the marker, so no agent merges them and only later
+commits count as the unit’s own work. When two needed units conflict, the
+dependent stops for a person with the paths named: resolve and commit the merge
+in its worktree, then resume the run.
 
 Full runs verify each specialist in its own checkout. For a unit assigned a Tester,
 the unit passes after the Tester checks that branch and records every unit
 criterion as observed or reserved for on-demand Manual QA. The Integrator
-waits for the entire drain, merges the verified unit tips and prepares the
+waits for every unit, merges the verified unit tips and prepares the
 draft description. Its gate checks each merged tip, reruns the full profile,
 pushes the verified Git object and records the draft URL on the run.
 

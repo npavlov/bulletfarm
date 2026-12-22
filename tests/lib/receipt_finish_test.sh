@@ -47,6 +47,7 @@ t_status 'a blocked Tester of a unit finishes' 0 finish
 writes="$(cat "$T_SCRATCH/writes")"
 t_contains 'the unit is recorded as failed' 'update unit --set-metadata bf.phase=failed' "$writes"
 t_contains 'the run names the blocked unit' 'bf.blocked_unit=export' "$writes"
+t_contains 'and the reason' 'bf.blocked_reason=The export drops a row.' "$writes"
 t_contains 'the unit attempt is a hard failure' 'gc.failure_class=hard' "$writes"
 
 receipt 'done'

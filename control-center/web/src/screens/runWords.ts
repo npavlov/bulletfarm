@@ -287,10 +287,11 @@ export function pendingGate(detail?: Detail, run?: Run): Gate | undefined {
  * reopens only a finished, published feature, so it is never offered here.
  */
 export function blockedAdvice(resume: Resume | undefined, gate: Gate | undefined): string {
+  if (resume?.resumeStep === "unit") return "You: fix the cause, then resume the run; the design and the passed units stay";
   if (resume) return resume.spendsTokens ? "You: fix the cause, then resume the run; its agent works again"
     : "You: fix the cause, then resume the run to publish the verified work";
   if (gate) return `You: inspect the evidence, then retry or skip the ${gate.step} gate${gate.unit ? ` for unit ${gate.unit}` : ""}`;
-  return "You: fix the cause, then abort the run and dispatch the spec again; resume and rework cannot continue a blocked unit";
+  return "You: fix the cause, then abort the run and dispatch the spec again";
 }
 
 /** A server sentence with bead ids and bookkeeping left out. */

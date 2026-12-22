@@ -11,7 +11,8 @@ show() { gc --city "$T_SCRATCH/city" --rig demo formula show "$@" --json 2>/dev/
 for formula in "$T_ROOT"/formulas/*.toml; do
   name="$(basename "$formula" .toml)"
   vars=(); [ "$name" != bulletfarm-review-lanes ] || vars=(--var select_docs=true --var select_tests=true)
-  case "$name" in bulletfarm-plan|bulletfarm-direct*) vars=(--var questions=ask) ;; esac
+  case "$name" in bulletfarm-plan|bulletfarm-direct*) vars=(--var questions=ask) ;;
+    bulletfarm-unit-resume) vars=(--var start=implement --var tested=yes) ;; esac
   show "$name" ${vars[@]+"${vars[@]}"} > "$T_SCRATCH/compiled" || { t_status "$name compiles" 0 false; continue; }
   # The old drain formulas hold their integrator by the drain's own outcome.
   case "$name" in bulletfarm-build*) ;; *)

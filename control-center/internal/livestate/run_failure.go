@@ -245,6 +245,7 @@ var resumeOffers = map[apigen.RunResumeResumeStep]apigen.RunResume{
 	apigen.RunResumeResumeStepStart:     {SpendsTokens: true, Summary: "Resume finishes starting the run from its recorded spec, flow and starting commit; its agents then start work."},
 	apigen.RunResumeResumeStepPublish:   {SpendsTokens: false, Summary: "Resume runs the publication gate again on the verified run branch. No agent works."},
 	apigen.RunResumeResumeStepIntegrate: {SpendsTokens: true, Summary: "Resume has the Integrator merge the passed units again."},
+	apigen.RunResumeResumeStepUnit:      {SpendsTokens: true, Summary: "Resume continues only the units that stopped and keeps the design and the passed units. A gate checks committed work again before any agent works; the units that wait and the integration follow."},
 	apigen.RunResumeResumeStepSolo:      {SpendsTokens: true, Summary: "Resume has Solo implement the spec again, without asking questions."},
 	apigen.RunResumeResumeStepTest:      {SpendsTokens: true, Summary: "Resume has the Tester check the passing Solo revision again."},
 	apigen.RunResumeResumeStepMerge:     {SpendsTokens: true, Summary: "Resume has the Integrator, or Solo in a direct run, finish merging the target branch. When you already committed the merge or its repair in the run's worktree, the publication gate checks it and no agent works."},
@@ -298,18 +299,30 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 	return nil
 }
 
-// applyFailure reports a failed step as the run's next action. The step is
-// over: gc schedules no further attempt and a finished workflow cannot be
-// reopened, so the operator fixes the cause and resumes the run, which starts
-// a new workflow with the remaining work, or aborts it when resume cannot.
+// unitResume is what resumeRun does for a full run stopped by a blocked or
+// failed unit (lib/unit-failure.rb), or nil.
+func unitResume(meta beadFields) *apigen.RunResume {
+	if meta["bf.flow"] != "full" || meta["bf.crew_policy"] != "specialists" || meta["bf.phase"] != "blocked" || meta["bf.blocked_unit"] == "" {
+		return nil
+	}
+	return resumeOffer(apigen.RunResumeResumeStepUnit)
+}
+
 // resumeAdvance is the advice for a run `bulletfarm resume` can continue.
 func resumeAdvance(resume *apigen.RunResume) string {
+	if resume.ResumeStep == apigen.RunResumeResumeStepUnit {
+		return "Operator: resolve the cause, then resume the run; resuming keeps the design and the passed units"
+	}
 	if resume.SpendsTokens {
 		return "Operator: read the gate error and fix its cause, then resume the run; resuming runs the step's agent again"
 	}
 	return "Operator: read the gate error and fix its cause, then resume the run; resuming publishes the verified work with no agent"
 }
 
+// applyFailure reports a failed step as the run's next action. The step is
+// over: gc schedules no further attempt and a finished workflow cannot be
+// reopened, so the operator fixes the cause and resumes the run, which starts
+// a new workflow with the remaining work, or aborts it when resume cannot.
 func applyFailure(next *apigen.RunNextAction, f *apigen.RunFailure) {
 	next.State = "blocked"
 	next.CurrentStep = humanPhase(f.Step) + " failed"

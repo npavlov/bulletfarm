@@ -45,7 +45,7 @@ tree="$(_bf_worktree_path "$rig" "$base" "$run/units/$unit")" &&
 [[ "$GC_BEAD_ID" =~ ^[[:alnum:]][[:alnum:]_.-]*$ ]] || { bf_err 'invalid iteration id'; exit 75; }
 attempt="$(jq -er '(.["gc.attempt"] // "1") | tostring | select(test("^[1-9][0-9]*$"))' <<< "$iteration")" || exit 75
 unit_exit() {
-  local rc=$? logical cap
+  local rc=$? logical cap reason
   trap - EXIT
   # An outage the gate could not wait out uses the attempt like a refusal. An
   # operator's retry of the gate is no attempt of its own.
@@ -53,7 +53,10 @@ unit_exit() {
     logical="$(field gc.logical_bead_id <<< "$iteration")" || exit 75
     cap="$(metadata "$logical" | field gc.max_attempts)" || exit 75
     if [ "$attempt" -ge "$cap" ]; then
-      ruby --disable-gems "$dir/unit-failure.rb" "$city" "$name" "$run" "$member" || exit 75
+      # A gate that halted its step for a person says why (lib/gate-halt.rb).
+      reason="$(metadata "$GC_BEAD_ID" | jq -r 'select(.["bf.gate_halted"]=="true") | .["gc.failure_reason"] // empty')"
+      ruby --disable-gems "$dir/unit-failure.rb" "$city" "$name" "$run" "$member" \
+        "${reason:-The $role gate did not pass attempt $attempt of $cap}" || exit 75
     fi
   fi
   exit "$rc"
@@ -89,17 +92,21 @@ if [ "$role" = tester ]; then
       (($wanted-$covered)|length)==0)' "$receipt" >/dev/null ||
     { bf_err 'tester receipt must cover unit criteria at the actual head'; exit 1; }
 fi
-ruby --disable-gems "$dir/unit-gate.rb" "$city" "$name" "$tree" <<< "$assignment" || exit "$?"
+ruby --disable-gems "$dir/unit-gate.rb" "$city" "$name" "$tree" "$receipt" <<< "$assignment" || exit "$?"
 testing="$(jq -r 'if has("bf.tester") then .["bf.tester"]|tostring else "" end' <<< "$assignment")"
 if [ -n "$testing" ]; then
   head_key=bf.hand_head; [ "$role" != tester ] || head_key=bf.tested_head
   beads update "$member" --set-metadata "$head_key=$tip" --set-metadata "bf.${role}_receipt=$receipt" >/dev/null || exit 75
 fi
 if [ "$role" = implementer ] && [ "$testing" = true ]; then exit 0; fi
-beads close "$member" --reason "Unit $unit passed the profile checks" >/dev/null || exit 75
-
 latch="$(jq -r '.["bf.success_gate"] // empty' <<< "$assignment")"
 if [ -n "$latch" ]; then
   owns="$(metadata "$latch" | field bf.success_for)" && [ "$owns" = "$member" ] || exit 75
+  # The units that need this one start from its verified head. They wait for
+  # the markers closed below, so none has started yet.
+  ruby --disable-gems "$dir/unit-needs.rb" release "$city" "$name" "$rig" "$base" "$run" "$member" || exit 75
+fi
+beads close "$member" --reason "Unit $unit passed the profile checks" >/dev/null || exit 75
+if [ -n "$latch" ]; then
   beads close "$latch" --reason "Verified unit $unit at $tip" >/dev/null || exit 75
 fi
