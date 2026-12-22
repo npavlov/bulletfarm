@@ -479,6 +479,7 @@ branch, worktree, starting commit and finished work.
 | `test` (direct) | The Tester, on the passing Solo revision | yes |
 | `plan` or `clarify` (full) | A new Architect design revision | yes |
 | `review` | An independent review of the same design | yes |
+| None: the design was returned and the next revision was never queued (the run stays in `replanning`) | The Architect, on that revision; the revision number stays, and repeating resume queues nothing more | yes |
 | `publish` or `resolve` of an update (`bulletfarm update`), merge refused | The publication gate when the worktree holds a committed merge the gate has not refused; otherwise the Integrator or Solo finishes the merge | none, or yes |
 
 Publication resume refuses when the run branch moved from the verified

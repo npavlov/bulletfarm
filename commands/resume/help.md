@@ -27,6 +27,8 @@ it the run's current workflow:
   conflict: resolve and commit the merge in the named worktree first.
 - Planning failed: the Architect writes a new design revision. Design review
   failed: an independent reviewer reviews the same design again.
+- The design was returned, by its review or by you, and the Architect's next
+  revision was never queued: resume queues that revision, once.
 
 - Updating from the target branch failed (`bulletfarm update`): when the run
   worktree holds a committed merge the gate has not refused, such as one you

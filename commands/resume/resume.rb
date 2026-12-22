@@ -4,10 +4,12 @@ require_relative '../../lib/run-workflow'
 require_relative 'units'
 
 # Continue a feature run from where it stopped, keeping its provenance and the
-# work already done. Three cases:
+# work already done. Four cases:
 #
 #   - dispatch recorded the run but did not start it: finish starting it
 #     (`bulletfarm dispatch --resume`);
+#   - a design revision was decided, by the review or by a person, and the
+#     Architect's work was never queued: queue it;
 #   - a unit of the design was blocked or failed: start that unit again
 #     (units.rb), while the workflows that wait for it stay as they are;
 #   - a step of the run's current workflow finished failed: re-create that
@@ -26,7 +28,7 @@ class RunResume < DesignFlow
 
   # The workflow the run is in, by its recorded phase. The control center
   # reads failures the same way (run_failure.go).
-  CURRENT = [['plan_workflow', %w[preparing queuing planning replanning awaiting_answers]],
+  CURRENT = [['plan_workflow', %w[preparing queuing planning awaiting_answers]],
              ['review_workflow', %w[reviewing]],
              ['build_workflow', %w[approved implementing testing integrating updating]]].freeze
   # What each resume does, and whether it starts agent work.
@@ -37,6 +39,7 @@ class RunResume < DesignFlow
     'test' => [true, 'the Tester checks the passing Solo revision again'],
     'merge' => [true, 'the Integrator, or Solo in a direct run, finishes merging the target branch'],
     'replan' => [true, 'the Architect writes a new design revision'],
+    'queue_plan' => [true, 'the Architect starts the design revision that was decided and never queued'],
     'review' => [true, 'an independent reviewer reviews the design again'],
   }.freeze
 
@@ -119,6 +122,17 @@ class RunResume < DesignFlow
     id
   end
 
+  # The round to record. A round whose workflow failed in its turn is history,
+  # even when its number was never written on the run: a new one follows it.
+  def next_round(from)
+    round = @meta.fetch('bf.resume_generation', '0').to_i + 1
+    loop do
+      old = rows('--id', "#{@run}-resume-#{round}").first or return round
+      return round if (old.fetch('metadata', {}) || {})['bf.resume_from'] == from
+      round += 1
+    end
+  end
+
   # Refuse before anything is written, naming what must be redone.
   def check(action)
     case action
@@ -171,13 +185,29 @@ class RunResume < DesignFlow
     update('build_workflow' => root, 'phase' => 'testing')
   end
 
+  # The run is between two designs: its revision number, note and phase say
+  # that the Architect works next, and whoever wrote them holds the run's lock
+  # until that work is queued. Reading this under the lock means it was cut off.
+  # The number stays, so repeating this queues the same round (queue_architect).
+  def resume_replanning
+    return unless field('flow') == 'full' && field('phase') == 'replanning'
+    queue_architect
+    resumed('queue_plan', 'plan')
+  end
+
+  def resumed(action, step)
+    tokens, summary = ACTIONS.fetch(action)
+    state.merge('resumed' => action == 'queue_plan' ? 'replan' : action, 'resumed_step' => step,
+                'spends_tokens' => tokens, 'summary' => summary)
+  end
+
   def resume
-    units = resume_units
-    return units if units
+    continued = resume_units || resume_replanning
+    return continued if continued
     key, root, step, reason = failed_step
     action = choose(key, step)
     check(action)
-    round = @meta.fetch('bf.resume_generation', '0').to_i + 1
+    round = next_round(root)
     source = resume_record(round, action, step, root)
     case action
     when 'publish' then resume_publish(source)
@@ -194,8 +224,7 @@ class RunResume < DesignFlow
       queue_architect
     end
     update('resume_generation' => round)
-    tokens, summary = ACTIONS.fetch(action)
-    state.merge('resumed' => action, 'resumed_step' => step, 'spends_tokens' => tokens, 'summary' => summary)
+    resumed(action, step)
   end
 end
 

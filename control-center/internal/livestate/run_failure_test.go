@@ -88,8 +88,8 @@ func TestFailedIntegrateStepIsReportedAsFailed(t *testing.T) {
 }
 
 func TestFailuresOutsideTheCurrentWorkflowAreIgnored(t *testing.T) {
-	// The design review that returned the design fails its own step and the
-	// run moves to replanning; the build workflow is not current there either.
+	// An earlier design review returned the design and failed its own step on
+	// purpose; the build workflow is not current while the run is replanning.
 	d, err := (&Client{Runner: failedIntegrateFake("replanning")}).GetRunProgress(context.Background(), "demo-run")
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func TestCurrentWorkflowRoots(t *testing.T) {
 	}{
 		{"planning", "feature", "open", with("bf.phase", "planning"), "plan"},
 		{"design review", "feature", "open", with("bf.phase", "reviewing"), "review"},
-		{"returned design", "feature", "open", with("bf.phase", "replanning"), "plan"},
+		{"returned design", "feature", "open", with("bf.phase", "replanning"), "review"},
 		{"implementing", "feature", "open", with("bf.phase", "implementing"), "build"},
 		{"testing", "feature", "open", with("bf.phase", "testing"), "build"},
 		{"awaiting approval", "feature", "open", with("bf.phase", "awaiting_approval"), ""},
@@ -250,6 +250,9 @@ func TestFailedStepOffersResume(t *testing.T) {
 		{"design review runs again", feature,
 			beadFields{"bf.flow": "full", "bf.phase": "reviewing", "bf.review_workflow": "r"},
 			fail("review"), apigen.RunResumeResumeStepReview, true, "resume the run"},
+		{"a returned design whose revision was not queued", feature,
+			beadFields{"bf.flow": "full", "bf.phase": "replanning", "bf.plan_workflow": "p", "bf.review_workflow": "r"},
+			fail("review"), apigen.RunResumeResumeStepReplan, true, "queues the revision once"},
 		{"a crew-cap run cannot integrate again", feature,
 			beadFields{"bf.flow": "full", "bf.phase": "implementing", "bf.build_workflow": "b", "bf.max_hands": "2"},
 			fail("integrate"), "", false, "abort the run"},
@@ -299,6 +302,27 @@ func TestNotStartedRunOffersResume(t *testing.T) {
 		if next.Resume != nil {
 			t.Fatalf("unexpected resume: %+v", next)
 		}
+	}
+}
+
+// A run between two designs offers to queue the next one: the gate or the
+// send-back that decided it may have stopped before it did.
+func TestReplanningRunOffersToQueueTheRevision(t *testing.T) {
+	feature := apigen.Run{Id: "r", Kind: "feature", Status: "open"}
+	meta := beadFields{"bf.flow": "full", "bf.phase": "replanning", "bf.plan_workflow": "p"}
+	next := recordedNextAction(feature, runBead{ID: "r", Meta: meta})
+	if next.State != "waiting" || next.Resume == nil || next.Resume.ResumeStep != apigen.RunResumeResumeStepReplan ||
+		!strings.Contains(next.Resume.Summary, "never reached the Architect") || !strings.Contains(next.AdvanceBy, "resume the run to queue it") {
+		t.Fatalf("next action = %+v", next)
+	}
+	addRunFailure(&next, feature, meta, &apigen.RunFailure{Step: "review", Attempts: 1, MaxAttempts: 1, Error: "Design revision requested: tighten the query"})
+	if next.State != "blocked" || next.CurrentStep != "Design revision not queued" || !strings.Contains(next.WaitingFor, "before it queued the Architect") ||
+		!strings.Contains(next.Failure.Error, "was not queued") || next.Resume == nil {
+		t.Fatalf("next action after the failed hand-over = %+v", next)
+	}
+	aborted := recordedNextAction(feature, runBead{ID: "r", Meta: beadFields{"bf.flow": "full", "bf.phase": "replanning", "bf.abort_requested": "true"}})
+	if aborted.Resume != nil || aborted.State != "blocked" {
+		t.Fatalf("aborted run = %+v", aborted)
 	}
 }
 

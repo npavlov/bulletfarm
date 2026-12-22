@@ -361,9 +361,10 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
     const waiting = cleanServerText(next.waitingFor);
     if (waiting && waiting !== "Gas City to advance the recorded workflow") {
       const object = waiting.startsWith("Gas City") ? waiting : waiting.charAt(0).toLowerCase() + waiting.slice(1);
-      return auto(cleanServerText(next.advanceBy) || "Gas City", next.state === "waiting"
+      // A hand-over that may have been cut off can be completed by resuming.
+      return { ...auto(cleanServerText(next.advanceBy) || "Gas City", next.state === "waiting"
         ? `${where}: ${waiting}.`
-        : `${where} waits for ${object}.`);
+        : `${where} waits for ${object}.`), ...(next.resume ? { resume: next.resume } : {}) };
     }
   }
   const work = gate ? "" : workSentence(next, phase);

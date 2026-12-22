@@ -30,12 +30,19 @@ var currentWorkflows = []struct {
 }
 
 // The phases in which a feature run is in its plan, design review and build
-// workflow. commands/resume/resume.rb reads them the same way.
+// workflow. commands/resume/resume.rb reads them the same way. A run that is
+// replanning has no workflow of its own yet: the gate that returned the design
+// queues the Architect before its review step closes, so a review that closed
+// failed in this phase left the revision unqueued.
 var (
-	planPhases   = []string{"", "preparing", "queuing", "planning", "replanning", "awaiting_answers"}
-	reviewPhases = []string{"reviewing"}
+	planPhases   = []string{"", "preparing", "queuing", "planning", "awaiting_answers"}
+	reviewPhases = []string{"reviewing", replanningPhase}
 	buildPhases  = []string{"approved", "implementing", "testing", "integrating", "updating"}
 )
+
+// replanningPhase is a run whose next design revision was decided and not
+// queued yet (queue_architect in lib/pipeline-plan.rb).
+const replanningPhase = "replanning"
 
 // currentWorkflowRoots returns the workflows whose failure stops the run now.
 func currentWorkflowRoots(kind string, root runBead) map[string]bool {
@@ -266,6 +273,8 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 		if flow == "full" {
 			return resumeOffer(apigen.RunResumeResumeStepReplan)
 		}
+	case phase == replanningPhase:
+		return unqueuedRevision(meta)
 	case slices.Contains(reviewPhases, phase):
 		return resumeOffer(apigen.RunResumeResumeStepReview)
 	case slices.Contains(buildPhases, phase):
@@ -285,6 +294,26 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 		}
 	}
 	return nil
+}
+
+// unqueuedRevision is the resume that queues the Architect's next revision.
+func unqueuedRevision(meta beadFields) *apigen.RunResume {
+	if meta["bf.flow"] != "full" {
+		return nil
+	}
+	offer := resumeOffer(apigen.RunResumeResumeStepReplan)
+	offer.Summary = "Resume queues the design revision that was decided and never reached the Architect, who then writes it."
+	return offer
+}
+
+// revisionNotQueued reports the hand-over a returned design never got. The
+// review itself did its work, so its failed step is not the cause to fix.
+func revisionNotQueued(next *apigen.RunNextAction, f *apigen.RunFailure) {
+	f.Error = "the review returned the design, but the Architect's next revision was not queued"
+	applyFailure(next, f)
+	next.CurrentStep = "Design revision not queued"
+	next.WaitingFor = "The Architect's next design revision: the review returned the design, and its gate stopped before it queued the Architect"
+	next.AdvanceBy = "Operator: read the gate error and fix its cause, then resume the run; resuming queues the revision once"
 }
 
 // unitResume is what resumeRun does for a full run stopped by a blocked or

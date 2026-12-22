@@ -89,7 +89,9 @@ func addRunFailure(next *apigen.RunNextAction, run apigen.Run, meta beadFields, 
 			next.Resume = resume
 		}
 	}
-	if next.State != "blocked" {
+	if next.State != "blocked" && run.Kind == "feature" && meta["bf.phase"] == replanningPhase {
+		revisionNotQueued(next, failure)
+	} else if next.State != "blocked" {
 		applyFailure(next, failure)
 	} else if blockedUnit(run, meta) {
 		next.AdvanceBy = blockedAdvance(next)
@@ -227,6 +229,14 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 			next.WaitingFor = "An agent to resolve the target branch merge"
 			next.AdvanceBy = updateAgent(root.Meta)
 		}
+	case phase == replanningPhase && run.Kind == "feature" && run.Status != "closed":
+		// The gate or the send-back queues the Architect right after it wrote
+		// this phase, or it stopped on the way. Resume is safe in both: it
+		// waits for the run's lock and queues the revision once.
+		next.State = "waiting"
+		next.WaitingFor = "The Architect's next design revision to be queued"
+		next.AdvanceBy = "The design gate or the send-back that decided it; if it stopped, resume the run to queue it"
+		next.Resume = unqueuedRevision(root.Meta)
 	case notStarted(run, root.Meta):
 		// Dispatch recorded the run and has not cooked its first workflow:
 		// either it is still starting it or it stopped. Resume is safe in both.
