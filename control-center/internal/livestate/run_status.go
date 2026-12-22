@@ -1,9 +1,8 @@
 package livestate
 
 import (
-	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
@@ -51,14 +50,15 @@ func humanPhase(phase string) string {
 
 // setRunNextAction derives what the run waits for. failure is a failed step
 // of one of the run's current workflows, nil when none failed.
-func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead, failure *apigen.RunFailure) {
+// held are the drained units' steps an agent session holds.
+func setRunNextAction(detail *apigen.RunDetail, root runBead, related []runBead, held []heldStep, failure *apigen.RunFailure) {
 	run := detail.Run
 	next := recordedNextAction(run, root)
 	addRunFailure(&next, run, root.Meta, failure)
 	addPendingGate(&next, run, root.Meta, firstPendingGate(detail.Gates))
 	addUnsettledGate(&next, run, firstUnsettledGate(detail.Gates))
 	if run.Status != "closed" && next.State == "active" {
-		setActiveOrDependencyAction(&next, related)
+		addActivity(&next, run, related, held)
 	}
 	detail.NextAction = next
 	run.NextAction = next
@@ -295,81 +295,53 @@ func setReviewNextAction(next *apigen.RunNextAction, meta beadFields) {
 	next.AdvanceBy = "Gas City, assigned reviewers, and the publication gate"
 }
 
-// setActiveOrDependencyAction names the assignment an agent session holds,
-// or what the run waits for when none does. A step is held only by a claimed
-// bead with a session assignee; nothing claims agents are working otherwise.
-func setActiveOrDependencyAction(next *apigen.RunNextAction, related []runBead) {
-	units := map[string]runBead{}
-	var held, claimed *runBead
-	for i, row := range related {
-		if id := row.Meta["bf.unit_id"]; id != "" {
-			units[id] = row
-		}
-		if row.Status != "in_progress" {
-			continue
-		}
-		if row.Assignee != "" && held == nil {
-			held = &related[i]
-		}
-		if claimed == nil {
-			claimed = &related[i]
-		}
-	}
-	if row := firstRow(held, claimed); row != nil {
-		step := firstNonempty(row.Meta["gc.step_id"], row.Meta["bf.review_phase"], row.Meta["bf.role"], row.Title)
-		next.CurrentStep = humanPhase(step)
-		if row.Assignee != "" {
-			next.Holder = row.Assignee
-			next.WaitingFor = "The active assignment's receipt and verification"
-			next.AdvanceBy = row.Assignee + "; Gas City confirms the transition"
-		} else {
-			next.WaitingFor = "An agent session to take the step; none holds it yet"
-			next.AdvanceBy = "Gas City routes it to " + firstNonempty(row.Meta["gc.run_target"], "the assigned agent")
-		}
-		return
-	}
-	var waiting []string
-	for _, row := range related {
-		if row.Status == "closed" {
-			continue
-		}
-		if blocked := row.Meta["bf.blocked_by"]; blocked != "" {
-			waiting = append(waiting, row.Meta["bf.unit_id"]+" waits for "+blocked)
-			continue
-		}
-		raw := row.Meta["bf.unit_needs"]
-		if raw == "" {
-			continue
-		}
-		var needs []string
-		if json.Unmarshal([]byte(raw), &needs) != nil {
-			continue
-		}
-		for _, need := range needs {
-			if unit, ok := units[need]; ok && unit.Status != "closed" && unit.Meta["bf.phase"] != "passed" {
-				waiting = append(waiting, row.Meta["bf.unit_id"]+" waits for "+need)
-			}
-		}
-	}
-	if len(waiting) > 0 {
-		sort.Strings(waiting)
-		next.State = "waiting"
-		next.CurrentStep = unitDependencies
-		next.WaitingFor = strings.Join(waiting, "; ")
-		next.AdvanceBy = "Gas City advances each unit after its recorded dependencies settle"
-		return
-	}
-	if len(related) > 0 && next.WaitingFor == baseWaitingFor {
-		next.WaitingFor = "Gas City to start the next step; no agent session holds one"
-		next.AdvanceBy = "Gas City"
+// addActivity adds who works on what to a run at work. A review or QA run keeps
+// its recorded step: the panel and the CLI read how it stands from that name.
+func addActivity(next *apigen.RunNextAction, run apigen.Run, related []runBead, held []heldStep) {
+	step := next.CurrentStep
+	setActiveOrDependencyAction(next, related, held)
+	if run.Kind != "feature" {
+		next.CurrentStep = step
 	}
 }
 
-func firstRow(rows ...*runBead) *runBead {
-	for _, row := range rows {
-		if row != nil {
-			return row
+// setActiveOrDependencyAction names who works on what, or what the run waits
+// for when no session holds a step. A step is held only by a claimed bead with
+// a session assignee; nothing claims agents are working otherwise. held are
+// the held steps related does not carry: those of drained units.
+func setActiveOrDependencyAction(next *apigen.RunNextAction, related []runBead, held []heldStep) {
+	var claimed *runBead
+	held = slices.Clone(held)
+	for i, row := range related {
+		if isHeld(row) {
+			held = append(held, heldStep{row: row, unit: row.Meta["bf.unit_id"]})
+		} else if row.Status == "in_progress" && claimed == nil {
+			claimed = &related[i]
 		}
 	}
-	return nil
+	if held = sortHeld(held); len(held) > 0 {
+		describeHeld(next, held)
+		return
+	}
+	if claimed != nil {
+		m := claimed.Meta
+		next.CurrentStep = humanPhase(firstNonempty(m["gc.step_id"], m["bf.review_phase"], m["bf.role"], claimed.Title))
+		next.WaitingFor = "An agent session to take the step; none holds it yet"
+		next.AdvanceBy = "Gas City routes it to " + firstNonempty(m["gc.run_target"], "the assigned agent")
+		return
+	}
+	if next.WaitingFor != baseWaitingFor {
+		return // a gate at work on one unit says more than the units behind it
+	}
+	if waiting, needed := unitWaits(related); len(waiting) > 0 {
+		next.State = "waiting"
+		next.CurrentStep = unitDependencies
+		next.WaitingFor = strings.Join(waiting, "; ")
+		next.AdvanceBy = "Gas City, when " + strings.Join(needed, ", ") + " is finished"
+		return
+	}
+	if len(related) > 0 {
+		next.WaitingFor = "Gas City to start the next step; no agent session holds one"
+		next.AdvanceBy = "Gas City"
+	}
 }

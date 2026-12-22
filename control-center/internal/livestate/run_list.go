@@ -146,15 +146,15 @@ func addListStages(runs []apigen.Run, shown []featureConvoy, related map[string]
 	}
 }
 
-// addListActivity names the step an agent session holds, or what each listed
-// run waits for when none does, from the run's records (related, by run id):
+// addListActivity names who works on what, or what each listed run waits for
+// when no session holds a step, from the run's records and held steps (by run id):
 // the run detail's own derivation (setRunNextAction), so the list, the detail
 // and the CLI say the same.
-func addListActivity(runs []apigen.Run, related map[string][]runBead) {
+func addListActivity(runs []apigen.Run, related map[string][]runBead, held map[string][]heldStep) {
 	for i := range runs {
 		run := &runs[i]
-		if run.Status != "closed" && run.Kind != "legacy" && run.NextAction.State == "active" {
-			setActiveOrDependencyAction(&run.NextAction, related[run.Id])
+		if awaitsAgent(*run) {
+			addActivity(&run.NextAction, *run, related[run.Id], held[run.Id])
 		}
 	}
 }

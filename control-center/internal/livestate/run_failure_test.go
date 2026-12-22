@@ -192,7 +192,7 @@ func TestFailedStepNextActionAndStages(t *testing.T) {
 			detail := apigen.RunDetail{Run: test.run}
 			root := runBead{ID: "r", Status: string(test.run.Status), Meta: test.meta}
 			related := []runBead{{ID: "step", Status: "closed", Meta: beadFields{"gc.step_id": "solo"}}}
-			setRunNextAction(&detail, root, related, test.failure)
+			setRunNextAction(&detail, root, related, nil, test.failure)
 			next := detail.NextAction
 			if next.State != test.state || next.CurrentStep != test.step || !strings.Contains(next.WaitingFor, test.waiting) {
 				t.Fatalf("next action = %+v", next)
@@ -262,7 +262,7 @@ func TestFailedStepOffersResume(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			detail := apigen.RunDetail{Run: test.run}
-			setRunNextAction(&detail, runBead{ID: "r", Status: "open", Meta: test.meta}, nil, test.failure)
+			setRunNextAction(&detail, runBead{ID: "r", Status: "open", Meta: test.meta}, nil, nil, test.failure)
 			next := detail.NextAction
 			if test.want == "" {
 				if next.Resume != nil {
@@ -330,16 +330,16 @@ func TestListAndDetailAgreeOnResume(t *testing.T) {
 
 func TestActiveStepNamesOnlyAHoldingSession(t *testing.T) {
 	next := apigen.RunNextAction{State: "active", WaitingFor: baseWaitingFor}
-	setActiveOrDependencyAction(&next, []runBead{{ID: "control", Status: "in_progress", Meta: beadFields{"gc.step_id": "integrate", "gc.run_target": "demo/integrator"}}})
+	setActiveOrDependencyAction(&next, []runBead{{ID: "control", Status: "in_progress", Meta: beadFields{"gc.step_id": "integrate", "gc.run_target": "demo/integrator"}}}, nil)
 	if next.Holder != "" || !strings.Contains(next.WaitingFor, "none holds it") || !strings.Contains(next.AdvanceBy, "demo/integrator") {
 		t.Fatalf("unclaimed step = %+v", next)
 	}
 	next = apigen.RunNextAction{State: "active", WaitingFor: baseWaitingFor}
 	setActiveOrDependencyAction(&next, []runBead{
 		{ID: "control", Status: "in_progress", Meta: beadFields{"gc.step_id": "integrate"}},
-		{ID: "work", Status: "in_progress", Assignee: "session-7", Meta: beadFields{"gc.step_id": "integrate"}},
-	})
-	if next.Holder != "session-7" || next.CurrentStep != "Integrate" || !strings.HasPrefix(next.AdvanceBy, "session-7") {
+		{ID: "work", Status: "in_progress", Assignee: "session-7", Meta: beadFields{"gc.step_id": "integrate", "gc.run_target": "demo/bulletfarm.integrator"}},
+	}, nil)
+	if next.Holder != "session-7" || next.CurrentStep != "Integrate" || next.WaitingFor != "Integrator is merging the units" || !strings.HasPrefix(next.AdvanceBy, "Integrator, session session-7") {
 		t.Fatalf("held step = %+v", next)
 	}
 }

@@ -178,8 +178,8 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 			return nil, err
 		}
 		runs = finishRuns(runs)
-		// One more query, whatever the number of runs: the records the run
-		// detail derives stages and the held step from (bf.run_id), for
+		// At most three more queries, whatever the number of runs: the records
+		// the run detail derives stages from and the steps sessions hold, for
 		// every listed run at once.
 		listed := make(map[string]bool, len(runs))
 		for _, run := range runs {
@@ -191,12 +191,12 @@ func (c *Client) ListRuns(ctx context.Context) ([]apigen.Run, error) {
 				rows = append(rows, row)
 			}
 		}
-		related, err := c.unitRecords(ctx, rows, "bf.run_id")
+		related, held, err := c.listRecords(ctx, runs, rows)
 		if err != nil {
 			return nil, err
 		}
 		addListStages(runs, shown, related)
-		addListActivity(runs, related)
+		addListActivity(runs, related, held)
 		c.applyGateOutages(runs)
 		c.applyListHalt(ctx, runs)
 		return runs, nil

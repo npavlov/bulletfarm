@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import type { components } from "../api/schema";
-import { nextStep, phaseWord, runPhase, waitingOwner } from "./runWords";
+import { nextStep, phaseWord, runPhase, sourceNote, waitingOwner } from "./runWords";
 
 interface Case { name: string; run: components["schemas"]["Run"]; state: string; waitingFor: string }
 
@@ -21,4 +21,23 @@ it("says which gate waits out an outage, and until when", () => {
     nextAction: { state: "active", currentStep: "Integrating", waitingFor, advanceBy: "The forge",
       outage: { outageOf: "forge", gate: "integrate gate", reason: "HTTP 502", since: "2026-01-02T13:00:00Z", retriesUntil: "2026-01-02T13:10:00Z" } } } as const;
   expect(nextStep(run, undefined)).toMatchObject({ sentence: `${waitingFor}.`, advancedBy: "The forge", yours: false });
+});
+
+it("says who works on what in the Next line, and who that is without the session", () => {
+  const run = { id: "demo-1", title: "Feature: checkout", status: "open", kind: "feature", flow: "full", phase: "implementing", owned: true, progress: { closed: 1, total: 3 },
+    nextAction: { state: "active", currentStep: "Implement", holder: "hq-2a", waitingFor: "Backend is writing api; Security is writing login",
+      advanceBy: "Backend, session hq-2a; Security, session hq-2b; Gas City confirms the transition" } } as const;
+  expect(nextStep(run, undefined)).toMatchObject({
+    sentence: "Backend is writing api; Security is writing login (1 of 3 units done).", advancedBy: "Backend; Security", yours: false });
+});
+
+it.each([
+  ["Feature: checkout-recovery", "feature", "specs/checkout-recovery", undefined],
+  ["Feature: checkout recovery", "feature", "specs/checkout-recovery/", undefined],
+  ["Feature: checkout-recovery", "feature", "https://issues.example.com/browse/SHOP-218", "https://issues.example.com/browse/SHOP-218"],
+  ["Review example/widgets #9", "review", "example/widgets #9", undefined],
+  ["Manual QA: Feature: csv-export", "qa", "Feature csv-export", undefined],
+  ["Feature: csv-export", "feature", "", "Source not recorded"],
+] as const)("shows a run's source only when it adds to the title: %s", (title, kind, source, want) => {
+  expect(sourceNote({ id: "demo-1", title, kind, source })).toBe(want);
 });

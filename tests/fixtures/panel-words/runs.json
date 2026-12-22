@@ -37,8 +37,8 @@
    "flow": "full",
    "nextAction": {
     "lastTransition": "Recorded",
-    "waitingFor": "The active assignment's receipt and verification",
-    "advanceBy": "demo--solo-1; Gas City confirms the transition",
+    "waitingFor": "Architect is writing the design",
+    "advanceBy": "Architect, session demo--solo-1; Gas City confirms the transition",
     "holder": "demo--solo-1",
     "state": "active",
     "currentStep": "Plan"
@@ -46,7 +46,7 @@
    "phase": "planning"
   },
   "state": "Planning",
-  "waitingFor": "Architect"
+  "waitingFor": "Architect is writing the design"
  },
  {
   "name": "an implementation no session holds",
@@ -86,8 +86,8 @@
    "flow": "full",
    "nextAction": {
     "lastTransition": "Recorded",
-    "waitingFor": "The active assignment's receipt and verification",
-    "advanceBy": "demo--solo-1; Gas City confirms the transition",
+    "waitingFor": "Security is writing checkout-recovery",
+    "advanceBy": "Security, session demo--solo-1; Gas City confirms the transition",
     "holder": "demo--solo-1",
     "state": "active",
     "currentStep": "Implement"
@@ -95,7 +95,7 @@
    "phase": "implementing"
   },
   "state": "Implementing",
-  "waitingFor": "Hands"
+  "waitingFor": "Security is writing checkout-recovery"
  },
  {
   "name": "Solo at work",
@@ -111,8 +111,8 @@
    "flow": "direct",
    "nextAction": {
     "lastTransition": "Recorded",
-    "waitingFor": "The active assignment's receipt and verification",
-    "advanceBy": "demo--solo-1; Gas City confirms the transition",
+    "waitingFor": "Solo is implementing the spec",
+    "advanceBy": "Solo, session demo--solo-1; Gas City confirms the transition",
     "holder": "demo--solo-1",
     "state": "active",
     "currentStep": "Solo"
@@ -120,7 +120,7 @@
    "phase": "implementing"
   },
   "state": "Implementing",
-  "waitingFor": "Solo"
+  "waitingFor": "Solo is implementing the spec"
  },
  {
   "name": "a direct run still clarifying",
@@ -201,12 +201,12 @@
     "state": "waiting",
     "currentStep": "Unit dependencies",
     "waitingFor": "view waits for io",
-    "advanceBy": "Gas City advances each unit after its recorded dependencies settle"
+    "advanceBy": "Gas City, when io is finished"
    },
    "phase": "implementing"
   },
   "state": "Implementing",
-  "waitingFor": "Gas City advances each unit after its recorded dependencies settle"
+  "waitingFor": "view waits for io"
  },
  {
   "name": "a suspended rig",
@@ -500,8 +500,8 @@
    "flow": "full",
    "nextAction": {
     "lastTransition": "Recorded",
-    "waitingFor": "The active assignment's receipt and verification",
-    "advanceBy": "demo--integrator-1; Gas City confirms the transition",
+    "waitingFor": "Integrator is merging the target branch",
+    "advanceBy": "Integrator, session demo--integrator-1; Gas City confirms the transition",
     "state": "active",
     "currentStep": "Resolve",
     "holder": "demo--integrator-1"
@@ -509,7 +509,55 @@
    "phase": "updating"
   },
   "state": "Updating",
-  "waitingFor": "Integrator"
+  "waitingFor": "Integrator is merging the target branch"
+ },
+ {
+  "name": "two agents at work",
+  "run": {
+   "id": "work-b",
+   "title": "work-b",
+   "kind": "feature",
+   "flow": "full",
+   "phase": "implementing",
+   "status": "open",
+   "progress": {
+    "closed": 0,
+    "total": 2
+   },
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "active",
+    "currentStep": "Implement",
+    "holder": "hq-2a",
+    "waitingFor": "Backend is writing api; Security is writing login",
+    "advanceBy": "Backend, session hq-2a; Security, session hq-2b; Gas City confirms the transition"
+   }
+  },
+  "state": "Implementing",
+  "waitingFor": "Backend is writing api; Security is writing login"
+ },
+ {
+  "name": "a reviewer at work",
+  "run": {
+   "id": "review-b",
+   "title": "review-b",
+   "kind": "review",
+   "status": "open",
+   "progress": {
+    "closed": 0,
+    "total": 2
+   },
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "state": "active",
+    "currentStep": "Code Review workflow",
+    "holder": "hq-4b",
+    "waitingFor": "Security reviewer is checking security",
+    "advanceBy": "Security reviewer, session hq-4b; Gas City confirms the transition"
+   }
+  },
+  "state": "Reviewing",
+  "waitingFor": "Security reviewer is checking security"
  },
  {
   "name": "a gate still checking the design",

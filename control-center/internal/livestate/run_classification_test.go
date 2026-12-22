@@ -68,6 +68,7 @@ func listFake(convoys, shown []string, show, reviews, failed string) *gcexec.Fak
 	f.Set("--rig app "+pendingChecksQuery, "[]")
 	f.Set("--rig app "+endedReviewsQuery, "[]")
 	f.Set("--rig app "+undatedUnitsQuery, "[]")
+	f.Set("--rig app "+heldStepsQuery, "[]")
 	return f
 }
 
@@ -78,6 +79,10 @@ const endedReviewsQuery = "bd list --all --include-ephemeral --status closed --h
 // undatedUnitsQuery reads the listed runs' unit records, for their stages,
 // when a listed run has no creation time to bound the query.
 const undatedUnitsQuery = "bd list --all --include-ephemeral --include-gates --limit 0 --json --has-metadata-key bf.run_id --brief --skip-labels"
+
+// heldStepsQuery lists the rig's steps agent sessions hold, one read for every
+// listed run that is at work.
+const heldStepsQuery = "bd list --include-ephemeral --status in_progress --has-metadata-key gc.session_id --brief --skip-labels --limit 0 --json"
 
 // pendingChecksQuery lists the rig's open exec checks, the runs list's one
 // read for gates that wait for the operator.

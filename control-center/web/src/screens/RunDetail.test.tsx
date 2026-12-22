@@ -227,9 +227,12 @@ it("does not say an agent is working when no session holds the step", async () =
 it("names the role at work when an agent session holds the step", async () => {
   window.history.replaceState(null, "", "/#/runs/expens-a91");
   stub({ ...approval, phase: "implementing", nextAction: { state: "active", currentStep: "Implement", holder: "session-4",
-    waitingFor: "The active assignment's receipt and verification", advanceBy: "session-4; Gas City confirms the transition" } });
+    waitingFor: "Security is writing checkout-recovery", advanceBy: "Security, session session-4; Gas City confirms the transition" } });
   renderWithToasts(<Harness />);
-  expect(await screen.findByText("The hands are implementing the design's units.")).toBeVisible();
+  const line = await screen.findByText("Security is writing checkout-recovery.");
+  const banner = line.closest("[role=status]") as HTMLElement;
+  expect(banner).toHaveTextContent("Advances: Security");
+  expect(banner).not.toHaveTextContent("session-4");
 });
 
 it("shows only the tabs whose data exists for a feature, in a fixed order", async () => {
