@@ -292,6 +292,7 @@ command, the full check uses the available surface commands of that kind.
 Identical command strings run once. Both commands require the confirmed
 profile from the worktree. The check set includes install, when the profile has
 it, and build, lint, typecheck and test. Formatting and environment start/stop remain separate operations.
+`run-install CITY RIG_NAME WORKTREE` runs the install command alone.
 
 ### How the unit gate reports a result
 

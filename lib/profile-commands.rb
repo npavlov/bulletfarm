@@ -1,6 +1,7 @@
 require 'json'
 require_relative 'path-glob'
 require_relative 'project-command'
+require_relative 'produced-files'
 
 PROFILE_CHECKS = %w[build lint typecheck test].freeze
 
@@ -65,15 +66,18 @@ if $PROGRAM_NAME == __FILE__
   begin
     mode, tree, *paths = ARGV
     checks = profile_checks(JSON.parse(STDIN.read), paths)
-    if mode == 'run-checks'
-      checks.each do |entry|
-        result = ProjectCommand.run(entry[:command], tree, out: STDERR)
-        entry[:exit_code] = result.code
-        entry[:missing] = result.missing if result.missing
-        unless result.code.zero?
-          warn "profile: #{entry[:name]} failed (exit #{entry[:exit_code]})"
-          puts JSON.generate(checks.select { |c| c.key?(:exit_code) })
-          exit 1
+    checks = checks.select { |entry| entry[:name] == 'install' } if mode == 'run-install'
+    if %w[run-checks run-install].include?(mode)
+      ProducedFiles.record(tree) do
+        checks.each do |entry|
+          result = ProjectCommand.run(entry[:command], tree, out: STDERR)
+          entry[:exit_code] = result.code
+          entry[:missing] = result.missing if result.missing
+          unless result.code.zero?
+            warn "profile: #{entry[:name]} failed (exit #{entry[:exit_code]})"
+            puts JSON.generate(checks.select { |c| c.key?(:exit_code) })
+            exit 1
+          end
         end
       end
     end

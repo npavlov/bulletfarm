@@ -5,6 +5,7 @@ require_relative 'gate-halt'
 require_relative 'project-command'
 require_relative 'local-paths'
 require_relative 'verification'
+require_relative 'run-round'
 
 class GateRejected < StandardError; end
 
@@ -107,7 +108,8 @@ class RunGate < DesignFlow
 
   # The planned acceptance criteria and the receipts that say what verified
   # them: Solo's and the Tester's of a direct run, or each design unit's from
-  # the latest round that built it (a rework may have built only some units).
+  # the latest round that built it (a rework may have built only some units;
+  # an aborted one left nothing in the run).
   def acceptance_receipts
     @acceptance_receipts ||= if field('flow') == 'direct'
       files = [['solo', @meta['bf.solo_receipt']]]
@@ -116,7 +118,7 @@ class RunGate < DesignFlow
     else
       units = accepted_plan.fetch('units')
       rows = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json'))
-      built = rows.map { |row| row.fetch('metadata', {}) || {} }.select { |m| m['bf.unit_id'] && m['bf.unit_paths'] }.group_by { |m| m['bf.unit_id'] }
+      built = rows.map { |row| row.fetch('metadata', {}) || {} }.select { |m| m['bf.unit_id'] && m['bf.unit_paths'] && !RunRound.discarded?(m, @meta) }.group_by { |m| m['bf.unit_id'] }
       planned = units.flat_map do |u|
         (u.fetch('acceptance') + u.fetch('security_acceptance', [])).map { |criterion| {unit: u.fetch('id'), criterion: criterion} }
       end

@@ -145,6 +145,21 @@ t_eq 'main was not pushed' "$target" "$(origin main)"
 change open
 t_status 'nothing is left to update' 1 bf update "$run" --json
 
+# --- Aborting an update leaves the published revision and allows another one.
+finished direct
+t_status 'an update to abort' 0 bf update "$run" --json
+root="$(meta demo-run bf.build_workflow)"
+t_status 'abort it' 0 bf abort "$run" --json
+t_eq 'names the round' 'update 1' "$(jq -r .abortedRound <<< "$T_OUT")"
+t_eq 'the run is finished at its published revision' "closed/draft/$head/demo-old" \
+  "$(status demo-run)/$(meta demo-run bf.phase)/$(meta demo-run bf.published_head)/$(meta demo-run bf.build_workflow)"
+t_eq 'with the profile that revision has' "$pin" "$(meta demo-run bf.profile_sha256)"
+t_eq 'its workflow is canceled' closed/canceled "$(status "$root")/$(meta "$root" gc.outcome)"
+t_eq 'the checkout is back' "$head/" "$(in_tree rev-parse HEAD)/$(in_tree status --porcelain)"
+t_status 'another update starts' 0 bf update "$run" --json
+t_eq 'as a new round' 2 "$(meta demo-run bf.update_generation)"
+t_eq 'without the old note' '' "$(meta demo-run bf.round_aborted)"
+
 # --- An interrupted start continues instead of merging twice.
 finished direct
 cat > "$S/broken-gc" <<STUB

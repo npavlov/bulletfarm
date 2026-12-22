@@ -1313,6 +1313,14 @@ export interface components {
             retainedWorktrees: string[];
             /** @description Run and unit branches kept because their checkout was already gone and their commits are not on origin. Absent from an older pack. */
             keptBranches?: string[];
+            /** @description Why each retained worktree was kept, in the order of retainedWorktrees, naming the files that hold it. Absent from an older pack. */
+            retainedReasons?: string[];
+            /** @description The rework or update this abort ended, such as "rework 1". Present only for a run with a published change: the run is finished again at publishedHead, and another rework may start. */
+            abortedRound?: string;
+            /** @description The published revision the run returned to, with abortedRound. */
+            publishedHead?: string;
+            /** @description Local branches holding the unfinished work of abortedRound. */
+            savedBranches?: string[];
         };
         BudgetChange: {
             /** @enum {string} */

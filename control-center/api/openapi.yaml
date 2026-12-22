@@ -1960,6 +1960,10 @@ components:
         stoppedSessions: { type: array, items: { type: string } }
         retainedWorktrees: { type: array, items: { type: string } }
         keptBranches: { type: array, items: { type: string }, description: "Run and unit branches kept because their checkout was already gone and their commits are not on origin. Absent from an older pack." }
+        retainedReasons: { type: array, items: { type: string }, description: "Why each retained worktree was kept, in the order of retainedWorktrees, naming the files that hold it. Absent from an older pack." }
+        abortedRound: { type: string, description: "The rework or update this abort ended, such as \"rework 1\". Present only for a run with a published change: the run is finished again at publishedHead, and another rework may start." }
+        publishedHead: { type: string, description: "The published revision the run returned to, with abortedRound." }
+        savedBranches: { type: array, items: { type: string }, description: "Local branches holding the unfinished work of abortedRound." }
     BudgetChange:
       type: object
       required: [scope]

@@ -3,6 +3,7 @@ package livestate
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
 )
@@ -129,6 +130,9 @@ func draftStage(meta beadFields, finished bool, closed string) apigen.RunStage {
 	}
 	if finished {
 		stage.FinishedAt = closed
+		if round := abortedRound(meta); round != "" {
+			stage.Detail = joinDetail(stage.Detail, strings.ToLower(round[:1])+round[1:])
+		}
 	}
 	return stage
 }

@@ -13,5 +13,6 @@ with the reason. Explicit abort is the separate retirement path for abandoned
 changes.
 
 list-stale marks each checkout that cleanup would keep with its reason
-(`kept_reason` with --json): local files, a tip with no remote copy, or a
-kept unit, which keeps its run checkout too.
+(`kept_reason` with --json): local files, ignored files that no profile command
+produced, a tip with no remote copy, or a kept unit, which keeps its run
+checkout too.

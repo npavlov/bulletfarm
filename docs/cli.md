@@ -506,6 +506,16 @@ checkouts available. Code Review keeps its audit files and skips the canceled
 revision on scheduled sweeps. To request that revision again, use
 `bulletfarm review --order ORDER --force CHANGE`.
 
+Aborting a rework or an update of a published run ends only that round. The run
+is Harvested again with its published revision and its verification, `show` and
+the panel note the aborted round, and another rework can start. The checkouts
+stay until the change is merged, back at the published revision. What the round
+had committed or left uncommitted is kept on local branches,
+`bulletfarm/aborted/RUN/rework-N/...`, which abort names (`savedBranches`);
+delete them when you no longer need them. A run aborted during a rework by an
+older version reads as Aborted: run `bulletfarm abort RUN` once more to finish
+it.
+
 ### Retry or skip a gate
 
 `bulletfarm show RUN` prints a gate control ID when a feature's gate refused

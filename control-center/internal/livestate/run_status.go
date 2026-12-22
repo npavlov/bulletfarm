@@ -34,12 +34,24 @@ func baseNextAction(run apigen.Run, meta beadFields, bead runBead) apigen.RunNex
 		next.AdvanceBy = "Operator can inspect the recorded result"
 	}
 	next.LastTransition = "Recorded state: " + humanPhase(phase)
+	if round := abortedRound(meta); round != "" && run.Status == "closed" {
+		next.LastTransition = round + "; the run is finished at its published revision"
+	}
 	next.LastTransitionAt = firstNonempty(bead.Updated, bead.Closed)
 	if run.Status == "closed" {
 		// A finished run's last transition is when it finished.
 		next.LastTransitionAt = firstNonempty(meta["bf.review_finished_at"], bead.Closed, bead.Updated)
 	}
 	return next
+}
+
+// abortedRound names the rework or update that was aborted last on a run that
+// is finished again at its published revision (lib/run-round.rb), or "".
+func abortedRound(meta beadFields) string {
+	if meta["bf.phase"] != "draft" || meta["bf.round_aborted"] == "" {
+		return ""
+	}
+	return humanPhase(meta["bf.round_aborted"]) + " aborted"
 }
 
 func humanPhase(phase string) string {

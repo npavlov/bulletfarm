@@ -22,10 +22,14 @@ export function AbortRunDialog({ id, title, onClose, onAborted }: {
     setError(undefined);
     try {
       const result = await runRequest<AbortResult>(runPath(id, "abort"), { method: "POST" });
-      const kept = result.retainedWorktrees?.length ? ` Retained worktrees: ${result.retainedWorktrees.join(", ")}.` : "";
+      const reasons = result.retainedReasons?.length ? ` Reasons: ${result.retainedReasons.join("; ")}.` : "";
+      const kept = result.retainedWorktrees?.length ? ` Retained worktrees: ${result.retainedWorktrees.join(", ")}.${reasons}` : "";
+      const saved = result.savedBranches?.length ? ` Unfinished work kept on branches: ${result.savedBranches.join(", ")}.` : "";
       const branches = result.keptBranches?.length
         ? ` Kept branches whose checkout is gone and whose commits are not on origin: ${result.keptBranches.join(", ")}.` : "";
-      toast.show("ok", `Aborted ${title}.${kept}${branches}`);
+      const ended = result.abortedRound
+        ? `Aborted ${result.abortedRound} of ${title}. The run is finished again at its published revision.` : `Aborted ${title}.`;
+      toast.show("ok", `${ended}${saved}${kept}${branches}`);
       onAborted?.(result);
       onClose();
     } catch (err) {
@@ -38,7 +42,8 @@ export function AbortRunDialog({ id, title, onClose, onAborted }: {
     onCancel={() => { if (!busy) onClose(); }} onConfirm={() => void abort()}>
     <Stack>
       <Text>Abort {title}? Its assigned agents and its preview stop now.</Text>
-      <Text variant="muted">Checkouts with local changes or unarchived commits are kept, so the work can be inspected later.</Text>
+      <Text variant="muted">Checkouts with local changes or unarchived commits are kept, so the work can be inspected later.
+        If the run has a published change, only its current rework or update ends: the run is finished again at the published revision.</Text>
       {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
     </Stack>
   </ConfirmDialog>;

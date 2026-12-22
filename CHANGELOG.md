@@ -38,6 +38,12 @@ What changes for operators, newest version first. The version is the one
 - A finished run shows where its time went, per step: agent work, gates, waiting
   for Gas City and waiting for a person. Guzzoline offers the published model
   prices for you to confirm, and new tokens are shown apart from cache reads.
+- Cleanup removes a worktree whose only leftovers are git-ignored files the
+  project profile's commands produced. Any other ignored file still keeps it
+  and is named.
+- Aborting a rework or an update returns the run to its published revision and
+  keeps the unfinished work on a local branch. For a run already aborted that
+  way, run `bulletfarm abort RUN` once more.
 
 ## 0.1.0 - 2026-12-17
 

@@ -82,7 +82,7 @@ class RunUpdate < Rework
   # It is also the attach point of the workflow the update cooks.
   def record_request(source, existing, round, published, target)
     attrs = {'bf.kind' => 'update_request', 'bf.run_id' => @run, 'bf.update_base' => published, 'bf.update_target' => target,
-             'bf.previous_profile_sha256' => @meta['bf.profile_sha256'].to_s}
+             'bf.previous_profile_sha256' => @meta['bf.profile_sha256'].to_s}.merge(RunRound.evidence(@meta))
     if existing
       command(*@bd, 'update', source, '--metadata', JSON.generate(attrs))
     else
@@ -130,6 +130,7 @@ class RunUpdate < Rework
     attrs = {'bf.phase' => 'updating', 'bf.update_generation' => round, 'bf.update_base' => published, 'bf.update_target' => target,
              'bf.rework_base' => published, 'bf.build_workflow' => root, 'bf.update_rejected_head' => '',
              'bf.verified_head' => clean ? command('git', '-C', @tree, 'rev-parse', 'HEAD').strip : ''}
+    attrs[RunRound::NOTE] = nil if @meta.key?(RunRound::NOTE)
     attrs['bf.profile_sha256'] = @profile || Digest::SHA256.file(File.join(@tree, RunBranch::PROFILE)).hexdigest
     command(*@bd, 'update', @run, '--status', 'open', '--metadata', JSON.generate(attrs))
     @meta.merge!(attrs)
