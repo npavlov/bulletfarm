@@ -3207,8 +3207,12 @@ components:
         verdict: { type: string }
         failureReason: { type: string, description: "Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed." }
         posted: { type: boolean, x-go-type-skip-optional-pointer: false }
+        coverage: { type: string, description: "What the review covers: \"full\", or \"changes\" since the earlier review previousRunId. Left out until triage finished." }
+        coverageReason: { type: string, description: Why a review after an earlier one covers the whole change. }
+        previousRunId: { type: string, description: "The earlier review whose findings this one checks, when coverage is changes." }
+        previousHeadSha: { type: string }
         lanes: { type: array, items: { type: string } }
-        findings: { type: array, items: { $ref: "#/components/schemas/ReviewFinding" } }
+        findings: { type: array, description: "Every verified finding in full, the most severe first, also those the forge got as one line of the summary.", items: { $ref: "#/components/schemas/ReviewFinding" } }
     ReviewFinding:
       type: object
       required: [claim, severity, confidence, evidence, suggestedFix]
@@ -3217,6 +3221,7 @@ components:
         line: { type: integer }
         side: { type: string, enum: [old, new] }
         claim: { type: string }
+        impact: { type: string, description: Who or what the defect affects and how. }
         severity: { type: string }
         confidence: { type: string }
         evidence: { type: string }
@@ -3271,19 +3276,20 @@ components:
       properties:
         max_reviews_per_sweep: { type: integer, x-go-type-skip-optional-pointer: false }
         max_parallel_reviews: { type: integer, x-go-type-skip-optional-pointer: false }
-        max_inline_comments: { type: integer, x-go-type-skip-optional-pointer: false }
+        max_inline_comments: { type: integer, x-go-type-skip-optional-pointer: false, description: "The most inline comments posted on one change, the most severe first; 5 when left out. The rest go into the summary, one line each. 0 posts a summary only." }
         pause_after_failures: { type: integer, x-go-type-skip-optional-pointer: false }
     ReviewDispatchRequest:
       type: object
       properties:
         order: { type: string, description: "Automation (order) name. Required for a change number or a whole-order preview." }
         change: { type: string, description: "Pull/merge request URL or a positive change number." }
-        force: { type: boolean, default: false }
+        force: { type: boolean, default: false, description: "Review a change again that was already reviewed. When its head moved, the new review checks the earlier findings and reviews what changed since." }
+        full: { type: boolean, default: false, description: "Review the whole change, not only what changed since its earlier review. Repeating a finished review still needs force." }
         dryRun: { type: boolean, default: false }
         settings:
           allOf: [{ $ref: "#/components/schemas/ReviewOrderSettings" }]
           x-go-type-skip-optional-pointer: false
-          description: "Unsaved automation settings to preview with dryRun, before the automation is saved. Not with a change or force; order, when given, names the preview."
+          description: "Unsaved automation settings to preview with dryRun, before the automation is saved. Not with a change, force or full; order, when given, names the preview."
     ReviewDispatchResult:
       type: object
       required: [order, status, changes]

@@ -112,8 +112,11 @@ remain available in `final.json` for audit, not in that handoff or operator
 summary. The publication check verifies the specialist receipts, the
 digest of the approved final receipt, the derived handoff and the cited evidence
 again. It sorts approved groups by severity and location, posts up to the inline
-comment cap and includes overflow in the summary. `report.json` remains
-in the review workspace in both modes.
+comment cap (5 unless the order sets `max_inline_comments`) and lists the rest in
+the summary, one line each: severity, `file:line` and claim. `report.json`
+remains in the review workspace in both modes. Its `findings` list has every
+posted or listed finding in full, which is what the panel, `bulletfarm show` and
+MCP `get_run` show.
 
 In post mode the gate refreshes the human discussion snapshot and stops
 if it changed since verification. It then passes the expected head to the
@@ -123,6 +126,36 @@ the order's reviewed label. The gate's forge CLI needs a login available
 to the check process. Gas City runs exec checks with the city directory
 as HOME. Configure that city's CLI login for the repository's forge when
 post mode is enabled. Report mode records the result locally.
+
+## A review after an earlier one
+
+When the operator reviews a change again after its head moved (`--force`,
+**Review again…**), the new review builds on the latest finished one instead of
+starting over. `checkout.sh` compares the two heads (`previous.rb`) and records
+what the review covers in `inputs/scope.json`:
+
+- **The changes since.** `inputs/previous/changes.patch` is the diff between the
+  two heads without what the target branch brought in, `changes.json` its
+  paths, and `findings.json` the findings the earlier review's gate verified.
+  Triage selects lanes for what changed. Reviewers examine those changes with
+  their callers and recheck the earlier findings. `inputs/diff.patch` still has
+  the whole diff, and findings are placed on its lines.
+- **The whole change**, as a first review, when the target branch changed a file
+  of the change in between, when the branch was rebased and its diff changed,
+  when a file that changed has no text diff at the forge (a binary file), or
+  when the earlier review's files are gone or do not match its record. The
+  reason is recorded. `--full` (**Review the whole change**, MCP `full`) asks for
+  it. Another review of the same head is always a full one.
+
+The earlier findings are candidates of the final review (`earlier:1`, …), so
+its check refuses a receipt that leaves one undecided. Each is `confirmed` again
+when it remains, at its current line; `dismissed` when it never was a defect;
+or `fixed`, which has to cite an added or removed line of `changes.patch`. Only
+those findings are handed over: not the earlier verdict, nor candidates that
+review dismissed, so nothing tells a reviewer that the rest is right.
+
+The panel, `bulletfarm show` and MCP `get_run` say what a review covers, and
+its summary names the earlier head.
 
 ## Address selected review comments
 

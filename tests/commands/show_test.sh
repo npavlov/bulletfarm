@@ -81,11 +81,13 @@ t_contains 'implementing header' '[Implementing]' "$T_OUT"
 # A passed Code Review whose bead is still open reads as the panel's verdict.
 cat > "$BULLETFARM_CC_BIN" <<'FAKE'
 #!/bin/bash
-printf '%s\n' '{"run":{"id":"demo-rv","title":"example/widgets #8","status":"open","kind":"review","source":"https://example.test/pull/8"},"units":[],"nextAction":{"state":"done","currentStep":"Code Review Pass"},"review":{"orderName":"review-widgets","verdict":"pass","headSha":"abc","lanes":["general"],"findings":[]}}'
+printf '%s\n' '{"run":{"id":"demo-rv","title":"example/widgets #8","status":"open","kind":"review","source":"https://example.test/pull/8"},"units":[],"nextAction":{"state":"done","currentStep":"Code Review Pass"},"review":{"orderName":"review-widgets","verdict":"pass","headSha":"abc","coverage":"changes","previousRunId":"demo-r1","previousHeadSha":"0123456789abcdef","lanes":["general"],"findings":[{"path":"store","line":3,"side":"new","severity":"medium","confidence":"high","claim":"The guard is gone.","impact":"A row repeats.","evidence":"Line 3.","suggestedFix":"Restore it."}]}}'
 FAKE
 t_status 'show a passed review' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-rv
 t_contains 'finished header' 'demo-rv  example/widgets #8  [Finished]' "$T_OUT"
 t_contains 'verdict word' 'Code Review: review-widgets  Approved' "$T_OUT"
+t_contains 'what the review covers' 'Covers: the changes since 0123456789ab, reviewed by demo-r1' "$T_OUT"
+t_contains 'a finding with its impact' '  Impact: A row repeats.' "$T_OUT"
 
 # A failed one, as the control center derives it from the ended workflow.
 cat > "$BULLETFARM_CC_BIN" <<'FAKE'

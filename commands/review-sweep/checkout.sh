@@ -11,6 +11,7 @@ rig="$2"; intake="$3"; workspace="$(cd "$4" && pwd -P)"
 [ "$workspace" = "$city/.gc/bulletfarm/reviews/$rig/$intake" ] || { echo 'checkout: unexpected workspace' >&2; exit 2; }
 meta="$("${GC_BIN:-gc}" --city "$city" --rig "$rig" bd show "$intake" --json | jq -ce --arg id "$intake" 'if type=="array" then .[0] else . end | select(.id==$id) | .metadata')"
 field() { jq -er --arg key "bf.$1" '.[$key] | select(. != null) | tostring' <<< "$meta"; }
+optional() { jq -r --arg key "bf.$1" '.[$key] // "" | tostring' <<< "$meta"; }
 forge="$(field forge)"; host="$(field host)"; repo="$(field repository)"; number="$(field change_number)"; head_sha="$(field head_sha)"
 [[ "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ && "$repo" =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$ && "$number" =~ ^[1-9][0-9]*$ ]] || exit 2
 case "/$repo/" in */../*|*/./*) exit 2 ;; esac
@@ -64,6 +65,17 @@ jq -e --arg sha "$head_sha" '.head_sha == $sha' <<< "$checks" >/dev/null 2>&1 ||
   checks="$(jq -nc --arg sha "$head_sha" --arg why "$(jq -r '.error.message // empty' <<< "$checks" 2>/dev/null || :)" \
     '{head_sha: $sha, state: "unknown", checks: [], reason: (if $why == "" then "the forge did not answer" else $why end)}')"
 jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.read_at = $at' <<< "$checks" > "$stage/checks.json"
+# A review after an earlier one of this change covers what changed since, when
+# that can be told apart from what the target branch changed (previous.rb).
+previous="$(optional previous_review)"; previous_head="$(optional previous_head)"
+if [ "$(optional review_full)" = true ]; then
+  echo '{"scope":"full","reason":"the operator asked for a full review"}' > "$stage/scope.json"
+elif [[ "$previous" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$previous_head" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+  ruby --disable-gems "$dir/commands/review-sweep/previous.rb" "$stage" "$city/.gc/bulletfarm/reviews/$rig/$previous" \
+    "$previous" "$previous_head" "$(optional previous_handoff)" "$head_sha" "https://$host/$repo.git" "$ref"
+else
+  echo '{"scope":"full"}' > "$stage/scope.json"
+fi
 find "$stage" \( -type f -o -type d \) -exec chmod a-w {} +
 # rename(2), unlike mv into an existing directory, never nests the stage.
 ruby --disable-gems -e 'begin; File.rename(*ARGV); rescue Errno::EEXIST, Errno::ENOTEMPTY; end' "$stage" "$inputs"

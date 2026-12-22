@@ -37,11 +37,12 @@ end
 begin
   city, rigs, json = ARGV.shift(3)
   order = change = settings = nil
-  force = dry_run = false
+  force = full = dry_run = false
   until ARGV.empty?
     arg = ARGV.shift
     case arg
     when '--force' then force = true
+    when '--full' then full = true
     when '--dry-run' then dry_run = true
     when '--order'
       order = ARGV.shift
@@ -55,9 +56,9 @@ begin
     end
   end
   if settings
-    raise UsageError, '--settings previews only: use --dry-run without a change or --force' if change || force || !dry_run
+    raise UsageError, '--settings previews only: use --dry-run without a change, --force or --full' if change || force || full || !dry_run
   else
-    raise UsageError, 'specify a change, or use --order NAME --dry-run' unless change || (order && dry_run && !force)
+    raise UsageError, 'specify a change, or use --order NAME --dry-run' unless change || (order && dry_run && !force && !full)
   end
   watch = number = nil
   if change
@@ -83,7 +84,7 @@ begin
       order = found.fetch('name')
     end
     raise UsageError, "unknown order #{order}" unless File.file?(File.join(dir, order + '.toml'))
-    result = ReviewSweep.new(city, dir, order, rigs).run(number: number, watch: watch, force: force, dry_run: dry_run)
+    result = ReviewSweep.new(city, dir, order, rigs).run(number: number, watch: watch, force: force, full: full, dry_run: dry_run)
   end
   if json == '1'
     puts JSON.generate(result)

@@ -136,7 +136,24 @@ t_eq 'earlier-head refusal names its run' 'skipped/demo-1/false' \
   "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.existing.runId)/\(.existing.sameHead)"')"
 t_contains 'earlier-head refusal says which head' 'already reviewed at an earlier head (head 000000000000): run demo-1' "$(printf '%s' "$T_OUT" | jq -r '.reason')"
 mv -f "$T_SCRATCH/same-head" "$BF_SWEEP_STATE"
+# A review of an earlier head hands its verified findings to the next one.
+cp -f "$BF_SWEEP_STATE" "$T_SCRATCH/reviewed"
+rewind() { jq '.sources[0].metadata += {"bf.head_sha":"0000000000000000000000000000000000000001","bf.handoff_digest":"d1"}' "$T_SCRATCH/reviewed" > "$BF_SWEEP_STATE"; }
+rewind
+t_status 'force reviews a new head' 0 manual --order review-demo --force 7
+t_eq 'the review names the earlier one, its head and its findings' 'demo-1/0000000000000000000000000000000000000001/d1' \
+  "$(jq -r '.sources[1].metadata | "\(.["bf.previous_review"])/\(.["bf.previous_head"])/\(.["bf.previous_handoff"])"' "$BF_SWEEP_STATE")"
+rewind
+t_status 'the operator can ask for a full review' 0 manual --order review-demo --force --full 7
+t_eq 'it builds on no earlier one' 'true/null' \
+  "$(jq -r '.sources[1].metadata | "\(.["bf.review_full"])/\(.["bf.previous_review"])"' "$BF_SWEEP_STATE")"
+rewind
+t_status 'full alone does not repeat a review' 0 manual --order review-demo --full 7
+t_eq 'the refusal names the run' skipped/demo-1 "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.existing.runId)"')"
+t_status 'full needs a change' 2 manual --order review-demo --full --dry-run
+cp -f "$T_SCRATCH/reviewed" "$BF_SWEEP_STATE"
 t_status 'force starts a fresh review' 0 manual --order review-demo --force 7
+t_eq 'another review of the same head builds on no earlier one' null "$(jq -r '.sources[1].metadata["bf.previous_review"]' "$BF_SWEEP_STATE")"
 t_eq 'second intake' 2 "$(jq '.sources|length' "$BF_SWEEP_STATE")"
 t_eq 'forced start returns its own run id' started/demo-2 "$(printf '%s' "$T_OUT" | jq -r '"\(.status)/\(.changes[0].runId)"')"
 t_status 'numeric change requires watch' 2 manual 7

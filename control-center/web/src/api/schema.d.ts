@@ -2559,7 +2559,15 @@ export interface components {
             /** @description Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed. */
             failureReason?: string;
             posted?: boolean;
+            /** @description What the review covers: "full", or "changes" since the earlier review previousRunId. Left out until triage finished. */
+            coverage?: string;
+            /** @description Why a review after an earlier one covers the whole change. */
+            coverageReason?: string;
+            /** @description The earlier review whose findings this one checks, when coverage is changes. */
+            previousRunId?: string;
+            previousHeadSha?: string;
             lanes: string[];
+            /** @description Every verified finding in full, the most severe first, also those the forge got as one line of the summary. */
             findings: components["schemas"]["ReviewFinding"][];
         };
         ReviewFinding: {
@@ -2568,6 +2576,8 @@ export interface components {
             /** @enum {string} */
             side?: "old" | "new";
             claim: string;
+            /** @description Who or what the defect affects and how. */
+            impact?: string;
             severity: string;
             confidence: string;
             evidence: string;
@@ -2621,6 +2631,7 @@ export interface components {
         ReviewOrderCaps: {
             max_reviews_per_sweep?: number;
             max_parallel_reviews?: number;
+            /** @description The most inline comments posted on one change, the most severe first; 5 when left out. The rest go into the summary, one line each. 0 posts a summary only. */
             max_inline_comments?: number;
             pause_after_failures?: number;
         };
@@ -2629,11 +2640,19 @@ export interface components {
             order?: string;
             /** @description Pull/merge request URL or a positive change number. */
             change?: string;
-            /** @default false */
+            /**
+             * @description Review a change again that was already reviewed. When its head moved, the new review checks the earlier findings and reviews what changed since.
+             * @default false
+             */
             force: boolean;
+            /**
+             * @description Review the whole change, not only what changed since its earlier review. Repeating a finished review still needs force.
+             * @default false
+             */
+            full: boolean;
             /** @default false */
             dryRun: boolean;
-            /** @description Unsaved automation settings to preview with dryRun, before the automation is saved. Not with a change or force; order, when given, names the preview. */
+            /** @description Unsaved automation settings to preview with dryRun, before the automation is saved. Not with a change, force or full; order, when given, names the preview. */
             settings?: components["schemas"]["ReviewOrderSettings"];
         };
         ReviewDispatchResult: {

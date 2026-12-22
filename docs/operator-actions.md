@@ -98,7 +98,9 @@ and never creates or changes one. The dialog opens the returned review run
 (`runId`). A change that is being reviewed, or was already reviewed, starts
 nothing: the dialog names that run with a link to it and, for a finished
 review, offers **Review again…**, which confirms before it sends `force`
-(`review --force`, `dispatch_review` with `force`). An active review is never
+(`review --force`, `dispatch_review` with `force`) and, when the change has a new
+revision, offers a review of the whole change (`--full`, `full`) instead of one of
+what changed since. An active review is never
 duplicated. **Review a change…** in a Code Review rule's menu does the same,
 and confirms its "Review again" option in a dialog. Going Back preserves the entered settings;
 closing the dialog discards them.

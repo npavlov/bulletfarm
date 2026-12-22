@@ -75,12 +75,16 @@ module ReviewAnchors
     raise ArgumentError, 'proof must cite an added or removed diff line'
   end
 
+  def proof_position(proof, patch)
+    if proof['source'] == 'file'
+      {'file' => proof.fetch('path'), 'side' => 'new', 'line' => proof.fetch('line')}
+    else
+      diff_position(patch, proof.fetch('line'))
+    end
+  end
+
   def bind_proof(proof, anchor, patch)
-    position = if proof['source'] == 'file'
-                 {'file' => proof.fetch('path'), 'side' => 'new', 'line' => proof.fetch('line')}
-               else
-                 diff_position(patch, proof.fetch('line'))
-               end
+    position = proof_position(proof, patch)
     claimed = {'file' => anchor.fetch('file'), 'side' => anchor.fetch('side'), 'line' => anchor.fetch('line')}
     unless position == claimed
       raise ArgumentError, 'proof does not match the claimed file, line and side'

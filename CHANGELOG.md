@@ -27,6 +27,14 @@ What changes for operators, newest version first. The version is the one
 - A finished run says when its target branch has moved: how many commits, which
   files both change, and that its verification belongs to the older base. The
   panel, `show`, `update --check` and MCP `get_run_update` point to `update`.
+- Code Review posts at most 5 inline comments by default (was 20), the most
+  severe first, and lists the other findings in the summary, one line each. The
+  panel, `show` and MCP have all of them in full. An order that names its own
+  `max_inline_comments` keeps it.
+- Reviewing a change again after new commits checks the earlier findings and
+  reviews what changed since, instead of everything. The whole change is still
+  reviewed after a rebase that changes its diff, when the target branch changed
+  the same files, and with `review --force --full`.
 
 ## 0.1.0 - 2026-12-17
 

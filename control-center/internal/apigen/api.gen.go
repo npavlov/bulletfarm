@@ -2612,12 +2612,17 @@ type ReviewDispatchRequest struct {
 	// Change Pull/merge request URL or a positive change number.
 	Change string `json:"change,omitempty"`
 	DryRun bool   `json:"dryRun,omitempty"`
-	Force  bool   `json:"force,omitempty"`
+
+	// Force Review a change again that was already reviewed. When its head moved, the new review checks the earlier findings and reviews what changed since.
+	Force bool `json:"force,omitempty"`
+
+	// Full Review the whole change, not only what changed since its earlier review. Repeating a finished review still needs force.
+	Full bool `json:"full,omitempty"`
 
 	// Order Automation (order) name. Required for a change number or a whole-order preview.
 	Order string `json:"order,omitempty"`
 
-	// Settings Unsaved automation settings to preview with dryRun, before the automation is saved. Not with a change or force; order, when given, names the preview.
+	// Settings Unsaved automation settings to preview with dryRun, before the automation is saved. Not with a change, force or full; order, when given, names the preview.
 	Settings *ReviewOrderSettings `json:"settings,omitempty"`
 }
 
@@ -2696,9 +2701,12 @@ type ReviewFeedbackSelection struct {
 
 // ReviewFinding defines model for ReviewFinding.
 type ReviewFinding struct {
-	Claim        string            `json:"claim"`
-	Confidence   string            `json:"confidence"`
-	Evidence     string            `json:"evidence"`
+	Claim      string `json:"claim"`
+	Confidence string `json:"confidence"`
+	Evidence   string `json:"evidence"`
+
+	// Impact Who or what the defect affects and how.
+	Impact       string            `json:"impact,omitempty"`
 	Line         int               `json:"line,omitempty"`
 	Path         string            `json:"path,omitempty"`
 	Severity     string            `json:"severity"`
@@ -2771,6 +2779,7 @@ type ReviewOrderMode string
 
 // ReviewOrderCaps defines model for ReviewOrderCaps.
 type ReviewOrderCaps struct {
+	// MaxInlineComments The most inline comments posted on one change, the most severe first; 5 when left out. The rest go into the summary, one line each. 0 posts a summary only.
 	MaxInlineComments  *int `json:"max_inline_comments,omitempty"`
 	MaxParallelReviews *int `json:"max_parallel_reviews,omitempty"`
 	MaxReviewsPerSweep *int `json:"max_reviews_per_sweep,omitempty"`
@@ -2814,17 +2823,29 @@ type ReviewRun struct {
 	ChangeNumber int    `json:"changeNumber"`
 	ChangeUrl    string `json:"changeUrl,omitempty"`
 
+	// Coverage What the review covers: "full", or "changes" since the earlier review previousRunId. Left out until triage finished.
+	Coverage string `json:"coverage,omitempty"`
+
+	// CoverageReason Why a review after an earlier one covers the whole change.
+	CoverageReason string `json:"coverageReason,omitempty"`
+
 	// FailureReason Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed.
-	FailureReason string          `json:"failureReason,omitempty"`
-	Findings      []ReviewFinding `json:"findings"`
-	Forge         ReviewRunForge  `json:"forge"`
-	HeadSha       string          `json:"headSha"`
-	Host          string          `json:"host,omitempty"`
-	Lanes         []string        `json:"lanes"`
-	OrderName     string          `json:"orderName"`
-	Posted        *bool           `json:"posted,omitempty"`
-	Repository    string          `json:"repository"`
-	Verdict       string          `json:"verdict,omitempty"`
+	FailureReason string `json:"failureReason,omitempty"`
+
+	// Findings Every verified finding in full, the most severe first, also those the forge got as one line of the summary.
+	Findings        []ReviewFinding `json:"findings"`
+	Forge           ReviewRunForge  `json:"forge"`
+	HeadSha         string          `json:"headSha"`
+	Host            string          `json:"host,omitempty"`
+	Lanes           []string        `json:"lanes"`
+	OrderName       string          `json:"orderName"`
+	Posted          *bool           `json:"posted,omitempty"`
+	PreviousHeadSha string          `json:"previousHeadSha,omitempty"`
+
+	// PreviousRunId The earlier review whose findings this one checks, when coverage is changes.
+	PreviousRunId string `json:"previousRunId,omitempty"`
+	Repository    string `json:"repository"`
+	Verdict       string `json:"verdict,omitempty"`
 }
 
 // ReviewRunForge defines model for ReviewRun.Forge.

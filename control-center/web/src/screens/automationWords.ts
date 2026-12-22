@@ -20,6 +20,17 @@ export const automationKindWords: Record<AutomationKind, string> = {
 export const defaultInterval = "5m";
 export const defaultReviewsPerCheck = 5;
 
+export const wholeChangeLabel = "Review the whole change, not only what changed since";
+
+/** What reviewing a change again does, by whether its revision was reviewed before; undefined when that is not known. */
+export function reviewAgainWords(sameHead: boolean | undefined): string {
+  if (sameHead) return "Another review runs every reviewer again and spends tokens again.";
+  const since = "checks whether the earlier findings were fixed and reviews what changed since";
+  return sameHead === false
+    ? `Another review ${since}; it spends tokens again.`
+    : `Another review spends tokens again. When the change has a new revision, it ${since}.`;
+}
+
 export function forgeWord(forge: string | undefined): string {
   return forge === "gitlab" ? "GitLab" : "GitHub";
 }

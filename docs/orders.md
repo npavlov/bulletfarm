@@ -343,7 +343,7 @@ The table and each key are optional.
 |---|---|---|---|---|
 | `max_reviews_per_sweep` | integer | `5` | 1 – 50 | The most reviews one sweep starts. Qualifying PRs/MRs beyond the cap wait for the next sweep. |
 | `max_parallel_reviews` | integer | `2` | 1 – 10 | The most reviews of this order in flight at once. A sweep starts none while the order is at the limit. |
-| `max_inline_comments` | integer | `20` | 0 – 100 | The most inline comments the gate posts on one PR/MR. The rest go into the summary. `0` means a summary only. |
+| `max_inline_comments` | integer | `5` | 0 – 100 | The most inline comments the gate posts on one PR/MR, the most severe first. The rest go into the summary, one line each (severity, `file:line`, claim). `0` means a summary only. The panel, `bulletfarm show` and MCP `get_run` have every finding in full. |
 | `pause_after_failures` | integer | `3` | 0 – 20 | After this many failures in a row, the order pauses and the panel shows a banner. `0` means it never pauses. See [Review failures and resuming an order](#review-failures-and-resuming-an-order). |
 
 ## Examples
@@ -381,7 +381,7 @@ max_changed_lines = 1500
 [review.caps]
 max_reviews_per_sweep = 5
 max_parallel_reviews = 2
-max_inline_comments = 20
+max_inline_comments = 5
 pause_after_failures = 3
 ```
 
@@ -468,7 +468,7 @@ defaults:
              "labels_exclude": [], "target_branches": ["develop"], "paths": [],
              "skip_drafts": true, "max_changed_lines": 0},
  "caps": {"max_reviews_per_sweep": 3, "max_parallel_reviews": 1,
-          "max_inline_comments": 20, "pause_after_failures": 3}}
+          "max_inline_comments": 5, "pause_after_failures": 3}}
 ```
 
 `host` is always filled in, so it can be passed straight to
@@ -631,6 +631,9 @@ earlier head, else the change's reviewed label. `existing.active` and
 `existing.sameHead` tell them apart. Use force to review a finished, canceled
 or labeled change again; the panel confirms it in a dialog first. An active
 review always prevents a duplicate, even with force: wait for it, or abort it.
+When the change has a new head, the forced review checks the earlier findings and
+reviews what changed since; add `--full` to review the whole change again
+([A review after an earlier one](witness.md#a-review-after-an-earlier-one)).
 A failed review does not count: the next request, or the automation's next
 sweep, reviews the change again.
 Previewing an entire order checks its enabled state, filters and caps and

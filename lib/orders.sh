@@ -80,7 +80,7 @@ def schema: {
   "review.caps": {
     "max_reviews_per_sweep": {type: "integer", default: 5,  min: 1, max: 50},
     "max_parallel_reviews":  {type: "integer", default: 2,  min: 1, max: 10},
-    "max_inline_comments":   {type: "integer", default: 20, min: 0, max: 100},
+    "max_inline_comments":   {type: "integer", default: 5, min: 0, max: 100},
     "pause_after_failures":  {type: "integer", default: 3,  min: 0, max: 20}
   }
 };

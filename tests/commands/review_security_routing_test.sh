@@ -3,7 +3,8 @@
 t_scratch
 city="$T_SCRATCH/city"
 work="$city/.gc/bulletfarm/reviews/demo/review-1"
-mkdir -p "$work" "$T_SCRATCH/bin"
+mkdir -p "$work/inputs" "$T_SCRATCH/bin"
+echo '{"scope":"full","reason":"the branch was rebased and its diff changed"}' > "$work/inputs/scope.json"
 head='0123456789abcdef0123456789abcdef01234567'
 cat > "$work/triage.json" <<JSON
 {"receipt":"bulletfarm/review-triage/v2","review_id":"review-1","head_sha":"$head","status":"done","risk":"high","tier":"strong","lanes":[{"lane":"security","reason":"The authorization guard on an untrusted request changed."}],"contracts":[]}
@@ -59,6 +60,8 @@ t_status 'other lanes retain the independent general reviewer pool' 0 jq -e \
   'index("reviewer=demo/bulletfarm.reviewer-strong")' "$BF_GATE_COOK"
 t_status 'selected lane and immutable revision are retained for audit' 0 jq -e \
   '(."review-1".metadata["bf.review_lanes"]=="[\"security\"]") and ((."review-1".metadata["bf.triage_digest"]|length)==64)' "$BF_GATE_STORE"
+t_eq 'the run records what the review covers and why' 'full/the branch was rebased and its diff changed' \
+  "$(jq -r '."review-1".metadata | "\(.["bf.review_scope"])/\(.["bf.review_scope_reason"])"' "$BF_GATE_STORE")"
 
 # A known-bad external change exercises the same security receipt and pinned-head checks.
 known="$T_SCRATCH/known-bad"

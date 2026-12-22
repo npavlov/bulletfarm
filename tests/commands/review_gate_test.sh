@@ -65,6 +65,7 @@ cat > "$T_SCRATCH/run.rb" <<'RUBY'
 require ARGV.shift
 city,workspace,source,mode,head=ARGV
 meta=JSON.parse(File.read(source)).fetch(0).fetch('metadata').merge('bf.mode'=>mode,'bf.head_sha'=>head)
+meta['bf.max_inline_comments']=ENV['BF_TEST_CAP'] if ENV['BF_TEST_CAP']
 f={'file'=>'src/client/fetch.js','side'=>'new','line'=>Integer(ENV.fetch('BF_TEST_LINE', '15')),'severity'=>'medium','claim'=>'Empty result is discarded.',
    'impact'=>'The caller receives no result.','evidence'=>'The updated return at line 15 drops the observable result.','suggested_fix'=>'Preserve the result.'}
 approved = [f.merge('severity'=>'high', 'confidence'=>'high'), f.merge('line'=>16, 'claim'=>'Retry limit is ignored.', 'confidence'=>'high')]
@@ -86,8 +87,44 @@ t_status "report gate records independently verified findings" 0 publish report 
 t_eq "report gate makes zero forge calls" "$before" "$(wc -l < "$BF_FAKE_STATE/calls")"
 t_status "highest verified severity first, inline cap spills to summary" 0 jq -e \
   '(.comments|length)==1 and (.comments[0].body|startswith("High:")) and (.summary.body|contains("2 actionable findings") and contains("Retry limit is ignored."))' "$work/report.json"
+t_eq "a finding over the cap takes one line in the summary" '- Medium: src/client/fetch.js:16 Retry limit is ignored.' \
+  "$(jq -r .summary.body "$work/report.json" | grep 'Retry limit')"
+t_not_contains "its evidence and fix stay out of the summary" 'Evidence:' "$(jq -r .summary.body "$work/report.json")"
+t_status "the report keeps every finding in full, most severe first" 0 jq -e \
+  '[.findings[].severity]==["high","medium"] and .findings[1].suggested_fix=="Preserve the result." and (.findings[1].evidence|length)>0' "$work/report.json"
+BF_TEST_CAP=0 t_status "a cap of zero reports a summary only" 0 publish report "$sha"
+t_status "with every finding on its line" 0 jq -e \
+  '(.comments|length)==0 and ([.summary.body|scan("\n- ")]|length)==2 and (.findings|length)==2' "$work/report.json"
+publish report "$sha" >/dev/null || exit 1
+t_not_contains "a full review does not mention an earlier one" 'earlier review' "$(jq -r .summary.body "$work/report.json")"
+chmod u+w "$work/inputs"; chmod u+w "$work/inputs/scope.json"; mkdir "$work/inputs/previous"
+echo '{"scope":"changes","previous_review":"review-0","previous_head":"0123abc"}' > "$work/inputs/scope.json"
+echo '[{},{}]' > "$work/inputs/previous/findings.json"
+t_status "a review of the changes reports" 0 publish report "$sha"
+t_contains "its summary says what it covered" 'It reviewed the changes since the earlier review of 0123abc and checked whether its 2 findings were fixed.' "$(jq -r .summary.body "$work/report.json")"
+rm -rf "$work/inputs/previous"; echo '{"scope":"full"}' > "$work/inputs/scope.json"
+publish report "$sha" >/dev/null || exit 1
 t_contains "report history records lanes" 'bf.review_lanes=["tests","correctness"]' "$(cat "$BF_REVIEW_UPDATES")"
 t_status "post gate sends comments then labels the change" 0 publish post "$sha"
+# What each forge is sent: the most severe finding inline, the rest a line each.
+gitlab_inline="$(cat "$BF_FAKE_STATE"/body.*.json | jq -rs 'map(select(.position != null)) | "\(length) \(.[0].body)"')"
+gitlab_note="$(cat "$BF_FAKE_STATE"/body.*.json | jq -rs 'map(select(.position == null and .body != null)) | .[-1].body')"
+t_contains "GitLab gets one inline comment, the most severe finding" '1 High: Empty result is discarded.' "$gitlab_inline"
+t_contains "GitLab's summary note lists the other finding on one line" '- Medium: src/client/fetch.js:16 Retry limit is ignored.' "$gitlab_note"
+t_not_contains "GitLab's summary note leaves out its evidence" 'Evidence:' "$gitlab_note"
+mkdir -p "$T_SCRATCH/gh-post"; : > "$T_SCRATCH/gh-post/calls"
+jq '.[0].metadata += {"bf.forge":"github","bf.host":"github.com","bf.repository":"example-org/widgets"}' "$BF_REVIEW_META" > "$T_SCRATCH/gh-intake"
+publish_github() {
+  BF_FAKE_DIR="$T_ROOT/tests/fixtures/forge/github" BF_FAKE_STATE="$T_SCRATCH/gh-post" BF_FAKE_SCENARIO='' BF_REVIEW_META="$T_SCRATCH/gh-intake" \
+    publish post 3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d
+}
+t_status "the same review posts to GitHub" 0 publish_github
+github_inline="$(cat "$T_SCRATCH"/gh-post/body.*.json | jq -rs 'map(select(.path != null)) | "\(length) \(.[0].body)"')"
+github_note="$(cat "$T_SCRATCH"/gh-post/body.*.json | jq -rs 'map(select(.path == null and .body != null)) | .[-1].body')"
+t_contains "GitHub gets one inline comment, the most severe finding" '1 High: Empty result is discarded.' "$github_inline"
+t_contains "GitHub's summary comment lists the other finding on one line" '- Medium: src/client/fetch.js:16 Retry limit is ignored.' "$github_note"
+t_not_contains "GitHub's summary comment leaves out its evidence" 'Evidence:' "$github_note"
+publish report "$sha" >/dev/null || exit 1
 t_contains "records posted status" 'bf.posted=true' "$(cat "$BF_REVIEW_UPDATES")"
 t_contains "reviewed label on the request" 'PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7' "$(cat "$BF_FAKE_STATE/calls")"
 writes="$(grep -Ec ' (POST|PUT) ' "$BF_FAKE_STATE/calls")"

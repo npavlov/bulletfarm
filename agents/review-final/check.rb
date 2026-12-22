@@ -25,7 +25,16 @@ module WitnessDecisions
     end
   end
 
-  def inputs(receipts, discussions)
+  EARLIER = 'earlier'
+
+  # The confirmed findings of the earlier review this one builds on. Each is a
+  # candidate like a specialist's, so none can be left without a decision.
+  def earlier(inputs_dir)
+    path = File.join(inputs_dir, 'previous', 'findings.json')
+    File.file?(path) ? JSON.parse(File.binread(path)) : []
+  end
+
+  def inputs(receipts, discussions, earlier = [])
     raise ArgumentError, 'expected a list of discussions' unless discussions.is_a?(Array)
     ids = discussions.map { |d| text!(d.fetch('id'), 'discussion ID') }
     raise ArgumentError, 'duplicate discussion ID' unless ids.uniq == ids
@@ -37,8 +46,11 @@ module WitnessDecisions
         candidates["#{r.fetch('lane')}:#{i + 1}"] = f
       end
     end
+    earlier.each_with_index { |f, i| candidates["#{EARLIER}:#{i + 1}"] = f }
     ordered = discussions.sort_by { |d| d.fetch('id') }
-    digest = Digest::SHA256.hexdigest(JSON.generate(canonical([receipts.sort_by { |r| r.fetch('lane') }, ordered])))
+    bound = [receipts.sort_by { |r| r.fetch('lane') }, ordered]
+    bound << earlier unless earlier.empty?
+    digest = Digest::SHA256.hexdigest(JSON.generate(canonical(bound)))
     {'input_digest' => digest, 'candidates' => candidates, 'discussions' => ordered}
   end
 
@@ -58,9 +70,28 @@ module WitnessDecisions
       source = blob.each_line.with_index(1).find { |_s, n| n == line }
     else
       raise ArgumentError, 'unknown proof source' unless proof['source'] == 'diff'
-      source = File.open(File.join(dir, 'diff.patch'), 'rb') { |f| f.each_line.with_index(1).find { |_s, n| n == line } }
+      source = numbered_line(File.join(dir, 'diff.patch'), line)
     end
     raise ArgumentError, 'excerpt differs from the reviewed source' unless source && source.first.include?(quote.b)
+  end
+
+  def numbered_line(path, line)
+    File.open(path, 'rb') { |f| f.each_line.with_index(1).find { |_s, n| n == line } }
+  end
+
+  # An earlier finding is fixed by something that changed since: the proof is
+  # an added or removed line of the diff between the two heads.
+  def fix_proof!(proof, dir)
+    object!(proof, %w[source line quote])
+    raise ArgumentError, 'a fix is proved by a line of the changes since the earlier review' unless proof['source'] == 'changes'
+    line = proof.fetch('line')
+    quote = text!(proof.fetch('quote'), 'source excerpt')
+    raise ArgumentError, 'expected an excerpt from one numbered line' unless
+      line.is_a?(Integer) && line.positive? && !quote.match?(/[\r\n]/)
+    path = File.join(dir, 'previous', 'changes.patch')
+    ReviewAnchors.diff_position(File.binread(path), line)
+    raise ArgumentError, 'excerpt differs from the changes since the earlier review' unless
+      numbered_line(path, line).first.include?(quote.b)
   end
 
   def verify(record, review_id, head, receipts, discussions, inputs_dir:)
@@ -77,7 +108,7 @@ module WitnessDecisions
     raise ArgumentError, 'specialist receipt differs from assignment' unless receipts.all? { |r|
       r['review_id'] == review_id && r['head_sha'] == head && r['status'] == 'done'
     }
-    bundle = inputs(receipts, discussions)
+    bundle = inputs(receipts, discussions, earlier(inputs_dir))
     raise ArgumentError, 'final review inputs changed' unless record['input_digest'] == bundle['input_digest']
     pending = bundle.fetch('candidates').dup
     groups = record.fetch('groups')
@@ -93,6 +124,11 @@ module WitnessDecisions
       case g['decision']
       when 'dismissed'
         object!(g, keys)
+      when 'fixed'
+        object!(g, keys + %w[proof])
+        raise ArgumentError, 'only a finding of the earlier review can be fixed' unless
+          refs.all? { |ref| ref.start_with?("#{EARLIER}:") }
+        fix_proof!(g['proof'], inputs_dir)
       when 'already_discussed'
         object!(g, keys + %w[discussion_id])
         raise ArgumentError, 'unknown discussion' unless discussions.any? { |d| d['id'] == g['discussion_id'] }
@@ -105,8 +141,11 @@ module WitnessDecisions
         impact = text!(g['impact'], 'concrete impact')
         fix = text!(g['suggested_fix'], 'suggested fix')
         proof!(g['proof'], head, inputs_dir)
-        anchor = sources.first
-        ReviewAnchors.bind_proof(g['proof'], anchor, File.binread(File.join(inputs_dir, 'diff.patch')))
+        patch = File.binread(File.join(inputs_dir, 'diff.patch'))
+        # The lines of an earlier finding may have moved: its proof says where
+        # the defect is now.
+        anchor = refs.first.start_with?("#{EARLIER}:") ? ReviewAnchors.proof_position(g['proof'], patch) : sources.first
+        ReviewAnchors.bind_proof(g['proof'], anchor, patch)
         next unless confidence == 'high' && severity != 'low'
         approved << {'file' => anchor.fetch('file'), 'line' => anchor.fetch('line'), 'side' => anchor.fetch('side'),
                      'severity' => severity, 'claim' => claim, 'impact' => impact, 'confidence' => confidence,
@@ -141,7 +180,7 @@ if $PROGRAM_NAME == __FILE__
     end
     discussions = read.call('discussions.json')
     if mode == 'inputs'
-      puts JSON.generate(WitnessDecisions.inputs(receipts, discussions))
+      puts JSON.generate(WitnessDecisions.inputs(receipts, discussions, WitnessDecisions.earlier(File.join(dir, 'inputs'))))
     else
       WitnessDecisions.verify(read.call('final.json'), review, head, receipts, discussions, inputs_dir: File.join(dir, 'inputs'))
     end

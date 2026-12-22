@@ -13,6 +13,21 @@ it("does not report a clean revision while the reviewers are still working", () 
   expect(screen.getByText("No verified findings on this revision.")).toBeVisible();
 });
 
+it("shows a finding's impact with its evidence and fix", () => {
+  const finding = { path: "store.go", line: 3, side: "old" as const, severity: "medium", confidence: "high", claim: "The guard is gone.",
+    impact: "A row repeats.", evidence: "Line 3 was removed.", suggestedFix: "Restore it." };
+  render(<ReviewFindings detail={{ run: { ...run, status: "closed" }, units: [], review: { ...review, verdict: "changes_requested", findings: [finding] } }} />);
+  expect(screen.getByText(/Impact: A row repeats\./)).toBeVisible();
+});
+
+it("says what a review after an earlier one covers", () => {
+  const detail = { run: { ...run, status: "closed" }, units: [] } as const;
+  const { rerender } = render(<ReviewFindings detail={{ ...detail, units: [], review: { ...review, verdict: "pass", coverage: "changes", previousRunId: "demo-one", previousHeadSha: "0123456789abcdef" } }} />);
+  expect(screen.getByText("The changes since 0123456789ab, reviewed by run demo-one")).toBeVisible();
+  rerender(<ReviewFindings detail={{ ...detail, units: [], review: { ...review, verdict: "pass", coverage: "full", coverageReason: "the branch was rebased and its diff changed" } }} />);
+  expect(screen.getByText("The whole change: the branch was rebased and its diff changed")).toBeVisible();
+});
+
 it("says why a failed review has no findings, before any sweep closes its bead", () => {
   const nextAction = { state: "blocked", currentStep: "Code Review Fail", waitingFor: "Nothing; the review failed.", advanceBy: "Operator" } as const;
   render(<ReviewFindings detail={{ run: { ...run, status: "in_progress", nextAction }, units: [], nextAction, review: { ...review, failureReason: "Triage is blocked: no confirmed profile" } }} />);

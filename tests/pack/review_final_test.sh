@@ -80,6 +80,41 @@ anchor_side new
 update '.'
 printf '%s\n' 'local modification' > "$w/inputs/checkout/store"
 t_status 'proof is read from the commit object' 0 check
+# A review after an earlier one decides each of that review's findings.
+git -C "$w/inputs/checkout" checkout -q -- store
+mkdir -p "$w/inputs/previous"
+printf '%s\n' 'diff --git a/store b/store' '--- a/store' '+++ b/store' '@@ -1,2 +1,2 @@' '-insert(row)' '+write(row)' ' commit()' > "$w/inputs/previous/changes.patch"
+echo '[{"file":"store","line":9,"side":"new","severity":"high","confidence":"high","claim":"The insert has no guard."}]' > "$w/inputs/previous/findings.json"
+t_eq 'an earlier finding is a candidate' 'The insert has no guard.' "$(ruby "$checker" inputs "$w" | jq -r '.candidates["earlier:1"].claim')"
+update '.'
+t_status 'inputs without the earlier finding are refused' 1 check
+digest="$(ruby "$checker" inputs "$w" | jq -er .input_digest)" || exit 1
+jq --arg digest "$digest" '.input_digest=$digest' "$w/baseline" > "$w/baseline.changed" && mv -f "$w/baseline.changed" "$w/baseline"
+fixed='{sources:["earlier:1"],decision:"fixed",reason:"The insert is gone.",proof:{source:"changes",line:5,quote:"-insert(row)"}}'
+update '.'
+t_status 'an earlier finding cannot be left out' 1 check
+t_contains 'the check names it' 'earlier:1' "$T_OUT"
+update ".groups+=[$fixed]"
+t_status 'a fix is proved by a line that changed since' 0 check
+t_eq 'a fixed finding is not published' 1 "$(published | jq length)"
+update ".groups+=[$fixed|del(.proof)]"
+t_status 'a fix needs a proof' 1 check
+update ".groups+=[$fixed|.proof.line=7|.proof.quote=\" commit()\"]"
+t_status 'an unchanged line proves no fix' 1 check
+update ".groups+=[$fixed|.proof.quote=\"-delete(row)\"]"
+t_status 'neither does an invented one' 1 check
+update ".groups+=[$fixed|.proof={source:\"diff\",line:6,quote:\"+write(row)\"}]"
+t_status 'nor a line of the whole diff' 1 check
+update ".groups=[.groups[0]|.sources=[\"correctness:1\"]]+[$fixed|.sources=[\"tests:1\",\"earlier:1\"]]"
+t_status 'a new finding cannot be declared fixed' 1 check
+update '.groups=[(.groups[0]|.sources=["correctness:1","tests:1"]|{sources,decision:"dismissed",reason:"The caller serializes writes."}),(.groups[0]|.sources=["earlier:1"]|.claim="The row can still repeat.")]'
+t_status 'an earlier finding that remains is confirmed again' 0 check
+t_eq 'at its current line, not the earlier one' 'store/1/The row can still repeat.' "$(published | jq -r '.[0]|"\(.file)/\(.line)/\(.claim)"')"
+printf '%s' '' > "$w/inputs/previous/changes.patch"
+update ".groups+=[$fixed]"
+t_status 'nothing is fixed when nothing changed' 1 check
+rm -rf "$w/inputs/previous"
+update '.'
 echo '[]' > "$w/discussions.json"
 t_status 'stale snapshot requires new assessment' 1 check
 t_done

@@ -54,10 +54,12 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       (.qa.criteria[]? | "Result  [\(.result)] \(.criterion)\n  \(.action) — \(.evidence)") else empty end),
     (if .review.orderName then "Code Review: \(.review.orderName)  \(if .review.verdict then (.review.verdict | rw_verdict_word) else (rw_phase(.run; .) | rw_word) end)",
       "Target: \(.review.changeUrl // .run.source)", "Reviewed revision: \(.review.headSha)",
+      (if .review.coverage == "changes" then "Covers: the changes since \(.review.previousHeadSha[0:12]), reviewed by \(.review.previousRunId)"
+        elif .review.coverageReason then "Covers: the whole change (\(.review.coverageReason))" else empty end),
       "Review lanes: \(.review.lanes | join(", "))",
       (.review.failureReason // empty | "Failure: \(.)"),
       (if .review.posted != null then "Posted: \(.review.posted)" else empty end),
-      (.review.findings[]? | "Finding  \(.severity)/\(.confidence)  \(.path):\(.line)  \(.claim)\n  Evidence: \(.evidence)\n  Suggested fix: \(.suggestedFix)") else empty end),
+      (.review.findings[]? | "Finding  \(.severity)/\(.confidence)  \(.path):\(.line)  \(.claim)\(if .impact then "\n  Impact: \(.impact)" else "" end)\n  Evidence: \(.evidence)\n  Suggested fix: \(.suggestedFix)") else empty end),
     (.verification // empty | "Verification on \(.head[0:12]):",
       (.commands[] | "Check  \(.checkResult)  \(.name)\(if .advisory then " (advisory)" else "" end)  \(.command)\(if .checkResult == "failed" and .exitCode != null then "  (exit \(.exitCode))" else "" end)",
         (if .verifies then "  Verifies: \(.verifies)" else empty end), (if .reason then "  \(.reason)" else empty end)),

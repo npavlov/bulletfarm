@@ -104,11 +104,73 @@ func TestReviewRunFallbackExposesOnlyVerifiedPublication(t *testing.T) {
 		t.Fatalf("review progress or findings = %+v", detail)
 	}
 	finding := detail.Review.Findings[0]
-	if finding.Claim != "Retry limit is ignored." || finding.Severity != "high" || finding.Confidence != "high" || finding.Evidence != "The retry branch returns without checking the counter." || finding.SuggestedFix != "Check the counter before retrying." {
+	if finding.Claim != "Retry limit is ignored." || finding.Severity != "high" || finding.Confidence != "high" || finding.Impact != "Requests can loop." || finding.Evidence != "The retry branch returns without checking the counter." || finding.SuggestedFix != "Check the counter before retrying." {
 		t.Fatalf("finding = %+v", finding)
 	}
 	if detail.Review.Posted == nil || *detail.Review.Posted || detail.NextAction.State != "completed" {
 		t.Fatalf("review result = %+v next = %+v", detail.Review, detail.NextAction)
+	}
+}
+
+// The forge gets the findings over the inline limit as one line each; the
+// report's findings list keeps every one in full.
+func TestReviewFindingsOverTheInlineLimitAreReadInFull(t *testing.T) {
+	const head = "abcdefabcdefabcdefabcdefabcdefabcdefabcd"
+	city := t.TempDir()
+	dir := filepath.Join(city, ".gc", "bulletfarm", "reviews", "demo", "review-one")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	client := &Client{Rig: "demo", CityDir: city}
+	root := runBead{ID: "review-one", Meta: beadFields{"bf.head_sha": head}}
+	read := func(findings string) ([]apigen.ReviewFinding, error) {
+		report := `{"head_sha":"` + head + `","summary":{"body":"Findings:"},"comments":[],"findings":` + findings + `}`
+		if err := os.WriteFile(filepath.Join(dir, "report.json"), []byte(report), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return client.verifiedReviewFindings(root)
+	}
+	got, err := read(`[{"file":"service.go","path":"service.go","side":"new","line":12,"severity":"high","confidence":"high","claim":"Retry limit is ignored.","impact":"Requests can loop.","evidence":"No counter is read.","suggested_fix":"Check it."},
+		{"file":"store.go","path":"store.go","side":"old","line":3,"severity":"medium","confidence":"high","claim":"The guard is gone.","impact":"A row repeats.","evidence":"Line 3 was removed.","suggested_fix":"Restore it."}]`)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("findings = %+v, %v", got, err)
+	}
+	want := apigen.ReviewFinding{Path: "store.go", Side: "old", Line: 3, Severity: "medium", Confidence: "high",
+		Claim: "The guard is gone.", Impact: "A row repeats.", Evidence: "Line 3 was removed.", SuggestedFix: "Restore it."}
+	if got[1] != want {
+		t.Fatalf("finding = %+v, want %+v", got[1], want)
+	}
+	if got, err := read(`[]`); err != nil || len(got) != 0 {
+		t.Fatalf("a clean review = %+v, %v", got, err)
+	}
+	if _, err := read(`[{"path":"service.go","side":"new","line":0,"severity":"high","claim":"x","evidence":"y"}]`); err == nil {
+		t.Fatal("a finding without a location was accepted")
+	}
+}
+
+// A review says what it covers: the changes since an earlier review, or the
+// whole change and why that was needed.
+func TestReviewRunSaysWhatItCovers(t *testing.T) {
+	cover := func(extra beadFields) *apigen.ReviewRun {
+		meta := beadFields{"bf.forge": "github", "bf.head_sha": "abc", "bf.previous_review": "rv-1", "bf.previous_head": "def"}
+		for key, value := range extra {
+			meta[key] = value
+		}
+		var detail apigen.RunDetail
+		if err := (&Client{}).setReviewDetail(&detail, runBead{ID: "rv-2", Meta: meta}); err != nil {
+			t.Fatal(err)
+		}
+		return detail.Review
+	}
+	if got := cover(beadFields{"bf.review_scope": "changes"}); got.Coverage != "changes" || got.PreviousRunId != "rv-1" || got.PreviousHeadSha != "def" {
+		t.Fatalf("changes = %+v", got)
+	}
+	reason := "the branch was rebased and its diff changed"
+	if got := cover(beadFields{"bf.review_scope": "full", "bf.review_scope_reason": reason}); got.Coverage != "full" || got.CoverageReason != reason || got.PreviousRunId != "" {
+		t.Fatalf("full = %+v", got)
+	}
+	if got := cover(nil); got.Coverage != "" || got.PreviousRunId != "" {
+		t.Fatalf("before triage = %+v", got)
 	}
 }
 

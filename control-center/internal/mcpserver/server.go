@@ -254,7 +254,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	})
 	bind(server, api, "list_run_checks", "Read one CI state (checksState) for each of the 40 most recently finished feature runs, to find published drafts whose checks fail.", "GET", noArgs("/api/v1/run-checks"))
 	bind(server, api, "list_orders", "List orders known to Gas City.", "GET", noArgs("/api/v1/orders"))
-	bind(server, api, "dispatch_review", "Start a manual Code Review run or preview matching changes with dryRun. A started review returns its run as changes[].runId, the ID get_run opens. A change already being reviewed, or already reviewed, is skipped and existing names that run: force starts another review of a finished one and spends tokens again; an active one is never duplicated. With dryRun, settings previews an automation that is not saved yet.", "POST",
+	bind(server, api, "dispatch_review", "Start a manual Code Review run or preview matching changes with dryRun. A started review returns its run as changes[].runId, the ID get_run opens. A change already being reviewed, or already reviewed, is skipped and existing names that run: force starts another review of a finished one and spends tokens again; an active one is never duplicated. When the change has a new head since, that review checks the earlier findings and reviews what changed since; full reviews the whole change again. With dryRun, settings previews an automation that is not saved yet.", "POST",
 		func(in apigen.DispatchReviewJSONRequestBody) (string, any) { return "/api/v1/reviews/dispatch", in })
 	bind(server, api, "list_review_orders", "List configured Code Review automations with each one's last activity (time, outcome, run) and last check (lastCheck: when it last looked, by interval or Run now, and what came of it, including a check that started nothing or failed).", "GET", func(in apigen.ListReviewOrdersParams) (string, any) {
 		if in.PausedOnly {
@@ -265,8 +265,8 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	bind(server, api, "list_review_history", "Read review history, newest first. Limit defaults to 50 (1–100); offset defaults to 0; order keeps one Code Review automation's reviews.", "GET", reviewHistory)
 	named := func(name string) string { return "/api/v1/review-orders/" + url.PathEscape(name) }
 	withSettings := func(in orderSettings) (string, any) { return named(in.Name), in.Settings }
-	bind(server, api, "create_review_order", "Create a disabled Code Review order.", "POST", withSettings)
-	bind(server, api, "edit_review_order", "Replace a review order's settings, preserving its enabled state.", "PUT", withSettings)
+	bind(server, api, "create_review_order", "Create a disabled Code Review order. caps.max_inline_comments defaults to 5: the most severe findings are posted inline, the rest are listed in the summary, one line each; 0 posts a summary only.", "POST", withSettings)
+	bind(server, api, "edit_review_order", "Replace a review order's settings, preserving its enabled state. A setting left out returns to its default (caps.max_inline_comments: 5).", "PUT", withSettings)
 	bind(server, api, "set_review_order_enabled", "Enable or disable a Code Review order.", "PUT", func(in orderToggle) (string, any) {
 		return named(in.Name) + "/enabled", map[string]bool{"enabled": in.Enabled}
 	})
