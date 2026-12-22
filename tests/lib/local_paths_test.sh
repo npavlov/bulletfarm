@@ -40,7 +40,7 @@ t_eq 'a gate runs with HOME set to the city' '{city}/a' "$(unset GC_CITY_PATH; H
 t_eq 'the account that runs the gate, whatever HOME is' '~/x' "$(HOME="$city" hide "$(ruby --disable-gems -retc -e 'puts Etc.getpwuid.dir')/x")"
 
 # --- A warning names the paths instead, whole and once (lib/profile-paths.rb).
-paths() { ruby --disable-gems -r "$T_ROOT/lib/local-paths.rb" -e 'puts LocalPaths.find(ARGV[0], city: ARGV[1])' "$1" "$city"; }
+paths() { ruby --disable-gems -r "$T_ROOT/lib/local-paths.rb" -e 'puts LocalPaths.find(ARGV[0], LocalPaths.places(ARGV[1], nil, nil))' "$1" "$city"; }
 named() { t_eq "$1" "$3" "$(paths "$2" | paste -s -d '|' -)"; }
 named 'a program' '/Users/sam.doe/tools/gen --all' '/Users/sam.doe/tools/gen'
 named 'in a list, a flag and quotes' 'PATH=/Users/sam.doe/bin:/usr/bin gen --in="/srv/code/api/a" && /Users/sam.doe/bin/x; /Users/sam.doe/bin/x' \

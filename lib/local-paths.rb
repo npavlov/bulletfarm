@@ -48,12 +48,12 @@ module LocalPaths
   # The rest of a path in a shell command, after the place it starts with.
   REST = %q((?:\\\\.|[^\s'"`;|&()<>:,\\\\])*).freeze
 
-  # The paths of this machine that TEXT names, each as it stands there. What
-  # lies in the shared /tmp is not one: every machine has that directory.
-  def find(text, city: nil, rig: nil, base: nil)
+  # The paths of this machine (KNOWN, from `places`) that TEXT names, each as it
+  # stands there. What lies in the shared /tmp is not one: every machine has that directory.
+  def find(text, known)
     text = text.dup.force_encoding(Encoding::UTF_8).scrub
     found = []
-    (places(city, rig, base).map(&:first) + [USER_TMP]).each do |place|
+    (known.map(&:first) + [USER_TMP]).each do |place|
       text = text.gsub(/(?:#{place.source})#{REST}/) do |path|
         found << path
         ' ' # A shorter place does not find it again.

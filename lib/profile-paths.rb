@@ -21,8 +21,9 @@ module ProfilePaths
   def find(profile, city:, rig:, base: nil)
     commands = profile_commands(profile).to_a
     final_checks(profile).each { |check| check[:requires].each { |command| commands << [check[:name], command] } }
+    known = LocalPaths.places(city, rig, base)
     commands.flat_map do |name, command|
-      LocalPaths.find(command, city: city, rig: rig, base: base).map { |path| {name: name, command: command, path: path} }
+      LocalPaths.find(command, known).map { |path| {name: name, command: command, path: path} }
     end
   end
 
