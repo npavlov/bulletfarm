@@ -2452,6 +2452,9 @@ type ProfileFinalCheck struct {
 	// Requires Prerequisite commands; the check can run on a host where each exits 0.
 	Requires []string `json:"requires,omitempty"`
 
+	// Reuse The result depends on nothing but the tree, so the pass of an earlier gate of the same run may stand for it.
+	Reuse bool `json:"reuse,omitempty"`
+
 	// Verifies What the check verifies
 	Verifies string `json:"verifies,omitempty"`
 }
@@ -3722,7 +3725,7 @@ type RunVerifiedCommand struct {
 	// Name The profile key, e.g. test, surface_commands.api.lint or final_checks.integration.
 	Name string `json:"name"`
 
-	// Reason Why a final check was skipped.
+	// Reason Why a final check was skipped, or, for a command that passed, that it was not run again: the time it passed on the same files and the attempt whose gate ran it.
 	Reason string `json:"reason,omitempty"`
 
 	// Verifies What a final check verifies
