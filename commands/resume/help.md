@@ -19,6 +19,12 @@ it the run's current workflow:
   passed units again. Solo or clarify failed (direct): Solo implements the
   spec again without asking questions. Test failed (direct): the Tester
   checks the passing Solo revision again.
+- A unit was blocked or failed (full): the design and the passed units stay and
+  only that unit starts again. When its last attempt left finished, committed
+  work, the gate checks it first and an agent works only if the gate refuses.
+  When a test showed a defect, the Hand works again, then the Tester. The units
+  that need it and the integration follow. Units it needs that left a merge
+  conflict: resolve and commit the merge in the named worktree first.
 - Planning failed: the Architect writes a new design revision. Design review
   failed: an independent reviewer reviews the same design again.
 
@@ -32,5 +38,5 @@ Except where no agent works, these start agent work and spend tokens. A draft is
 publication gate, and never a second one for the same branch. Abort the run
 instead to discard it.
 
-With --json: `run_id`, `phase`, `resumed` (start, publish, integrate, solo,
-test, merge, replan or review), `resumed_step`, `spends_tokens` and `summary`.
+With --json: `run_id`, `phase`, `resumed` (start, publish, integrate, unit,
+solo, test, merge, replan or review), `resumed_step`, `spends_tokens` and `summary`.

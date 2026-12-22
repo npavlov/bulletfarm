@@ -169,12 +169,14 @@ t_eq 'a retest workflow is current' bulletfarm-retest "$(meta "$(meta demo-run b
 # --- A full run whose integrate step failed before its work was verified.
 patch '.["demo-run"].metadata += {"bf.flow": "full", "bf.phase": "implementing", "bf.crew_policy": "specialists",
     "bf.crew_workflows": "[\"demo-lane\"]", "bf.unit_convoy": "demo-units", "bf.build_workflow": "demo-build", "bf.plan_generation": "1"} |
-  .["demo-lane"] = {id: "demo-lane", status: "closed", metadata: {"gc.outcome": "fail"}} |
+  .["demo-units"] = {id: "demo-units", issue_type: "convoy", status: "open", metadata: {}, dependencies: [{id: "demo-unit", dependency_type: "tracks"}]} |
+  .["demo-unit"] = {id: "demo-unit", status: "open", metadata: {"bf.run_id": "demo-run", "bf.unit_id": "api", "bf.unit_paths": "[]", "bf.success_gate": "demo-pass"}} |
+  .["demo-pass"] = {id: "demo-pass", status: "open", metadata: {"bf.run_id": "demo-run", "bf.success_for": "demo-unit"}} |
   .["demo-build"] = {id: "demo-build", metadata: {"gc.formula_name": "bulletfarm-integrate"}}'
 fail_step demo-build integrate
 t_status 'integration does not run again over a failed unit' 1 bf resume "$run" --json
 t_contains 'says which work is missing' 'not every unit passed' "$T_OUT"
-patch '.["demo-lane"].metadata["gc.outcome"] = "pass"'
+patch '.["demo-unit"].status = "closed" | .["demo-pass"].status = "closed"'
 t_status 'resume a failed integration' 0 bf resume "$run" --json
 t_eq 'the Integrator again' integrate/true "$(jq -r '"\(.resumed)/\(.spends_tokens)"' <<< "$T_OUT")"
 reintegrate="$(meta demo-run bf.build_workflow)"

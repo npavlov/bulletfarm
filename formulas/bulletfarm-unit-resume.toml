@@ -1,0 +1,76 @@
+formula = "bulletfarm-unit-resume"
+description = "Continue one unit that was blocked or failed, from the step that stopped."
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[vars.parking]
+description = "A suspended agent that never starts; it holds the handoff step for the verb."
+required = true
+[vars.start]
+description = "implement or test: the step the unit starts with."
+required = true
+[vars.tested]
+description = "yes when the design gives the unit a Tester, else no."
+required = true
+[vars.work_dir]
+description = "The unit's worktree."
+required = true
+[vars.implementer]
+required = true
+[vars.unit_gate]
+required = true
+[vars.tester]
+required = true
+[vars.tester_gate]
+required = true
+
+# `bulletfarm resume` cooks this for one unit, outside its crew's drain. The
+# verb names the unit's assignment on the workflow root (gc.drain_member_id,
+# as a drain does) and closes the handoff; until then no session can claim a
+# step. When the last attempt only needs its gate, the verb also closes the
+# first attempt with that attempt's receipt: gc runs the gate, and an agent
+# gets the next attempt if it refuses.
+[[steps]]
+id = "handoff"
+title = "Hand the unit over to its resumed workflow"
+metadata = { "gc.run_target" = "{{parking}}" }
+
+# As in bulletfarm-unit, the agents' steps are one gc scope: gc skips the test
+# of an implementation that failed.
+[[steps]]
+id = "implement"
+title = "Implement the unit again"
+condition = "{{start}} == implement"
+needs = ["handoff"]
+description = "Read the unit assignment named by gc.drain_member_id on this workflow's root, with its bf.resume_note. Continue in the assigned unit checkout and follow the Hand receipt contract."
+metadata = { "gc.scope_ref" = "unit", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.tier" = "standard", "gc.run_target" = "{{implementer}}", "gc.work_dir" = "{{work_dir}}", "work_dir" = "{{work_dir}}" }
+
+[steps.check]
+max_attempts = 3
+[steps.check.check]
+mode = "exec"
+path = "{{unit_gate}}"
+timeout = "30m"
+
+[[steps]]
+id = "test"
+title = "Test the implementation of the resumed unit"
+condition = "{{tested}} == yes"
+needs = ["handoff", "implement"]
+description = "Read the unit assignment named by gc.drain_member_id on this workflow's root, with its bf.resume_note. Test the assigned implementation at its recorded Hand head in the unit worktree. Record integration and end-to-end criteria for on-demand Manual QA."
+metadata = { "gc.scope_ref" = "unit", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "bf.tier" = "standard", "gc.run_target" = "{{tester}}", "bf.role" = "tester", "gc.work_dir" = "{{work_dir}}", "work_dir" = "{{work_dir}}" }
+
+[steps.check]
+max_attempts = 3
+[steps.check.check]
+mode = "exec"
+path = "{{tester_gate}}"
+timeout = "30m"
+
+# The scope's body: gc closes it with the scope's outcome; no agent claims it.
+[[steps]]
+id = "unit"
+title = "Settle the resumed unit"
+needs = ["implement", "test"]
+metadata = { "gc.kind" = "scope", "gc.scope_name" = "unit", "gc.scope_role" = "body" }

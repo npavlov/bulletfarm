@@ -92,7 +92,10 @@ A file that fits none of these needs a new row here in the same change.
   worktrees; the rig's own checkout is never modified by a run. Each unit
   works on its own branch in its own worktree, so a unit's gate sees only that
   unit's changes; the integrator merges the unit branches into the run branch,
-  where the full checks run.
+  where the full checks run. A unit starts from the verified code of the units
+  it needs, merged by their gates before its agent starts (`lib/unit-needs.rb`);
+  a conflict there stops for a person. `resume` starts only the units that
+  stopped and keeps the design and the passed units.
 - **gc's files in the rig are gitignored.** gc writes `.gc/`, `.claude/` and
   `.agents/` into the rig root; setup adds them to the rig's `.gitignore`. That
   is expected, not a violation of the rule above.

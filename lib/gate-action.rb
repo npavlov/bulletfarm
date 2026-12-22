@@ -36,7 +36,7 @@ class GateAction < DesignFlow
     @step = @m.fetch('gc.step_id')
     if root['gc.drain_member_id']
       unit = record(root.fetch('gc.drain_member_id')).fetch('metadata')
-      raise 'unit belongs to another run' unless unit['bf.run_id'] == @run && %w[bulletfarm-unit bulletfarm-unit-tested].include?(root['gc.formula_name'])
+      raise 'unit belongs to another run' unless unit['bf.run_id'] == @run && %w[bulletfarm-unit bulletfarm-unit-tested bulletfarm-unit-resume].include?(root['gc.formula_name'])
       @unit = unit.fetch('bf.unit_id')
       @role = {'implement'=>'implementer','test'=>'tester'}.fetch(@step)
       return ['/bin/bash', File.join(__dir__, 'unit-gate.sh'), "verify-#{@role}", @city, @name, @rig, @base]

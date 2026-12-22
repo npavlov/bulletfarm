@@ -450,6 +450,7 @@ branch, worktree, starting commit and finished work.
 | Failed step | What resume runs | Tokens |
 |---|---|---|
 | Any role gate whose agent work passed, then publication failed (forge setting, full checks, push) | The publication gate on the verified revision (`bf.verified_head`) | none |
+| A unit (full), blocked or failed | Only that unit, from the step that stopped. Finished, committed work goes to its gate first, and an agent works only if the gate refuses; a defect a test showed goes back to the Hand, then the Tester. The passed units stay; the units that need it and the integration follow | yes |
 | `integrate`, work not verified | The Integrator, over the passed units | yes |
 | `solo` or `clarify` (direct) | Solo, without asking questions again | yes |
 | `test` (direct) | The Tester, on the passing Solo revision | yes |
@@ -462,8 +463,12 @@ revision and names the revision to restore: anything else would reach the
 forge unverified. An update is the exception: its gate checks the whole merged
 revision, so a repair you committed by hand is published from there. Only the publication gate pushes or opens the draft, and
 it reuses an open draft for the run branch instead of opening a second one.
-A failed unit is not resumed; neither is a run that predates specialist
-crews. `bulletfarm show RUN`, MCP `get_run` and the panel say whether
+A unit's round has its own record (`UNIT-resume-N`) and workflow; the run's
+workflows stay as they are and go on once the unit passes. Repeating an
+interrupted resume continues the same round. When units it needs conflict, a
+unit stops before its agent starts: resolve and commit the merge in the
+worktree the message names, then resume.
+A run that predates specialist crews is not resumed. `bulletfarm show RUN`, MCP `get_run` and the panel say whether
 Resume applies (`nextAction.resume`) and whether it spends tokens; the
 panel's Next line offers **Resume…** with a confirmation.
 

@@ -91,6 +91,8 @@ class RunGate < DesignFlow
       entry.fetch('commits').each do |sha|
         verify_head(sha, "reported unit commit #{sha} is missing")
         reject("reported commit is outside unit #{unit}") unless system('git', '-C', @tree, 'merge-base', '--is-ancestor', sha, head)
+        reject("reported commit #{sha} is not #{unit}'s own: the branch held it before the unit started") if
+          system('git', '-C', @tree, 'merge-base', '--is-ancestor', sha, m.fetch('bf.base_commit'))
       end
     end
     reject('unit convoy does not match the accepted design') unless planned.sort == members.sort
@@ -349,9 +351,12 @@ class RunGate < DesignFlow
         lanes = JSON.parse(field('crew_workflows'))
         reject('missing specialist workflows') unless lanes.is_a?(Array) && !lanes.empty?
         lanes.each do |id|
-          lane = record(id).fetch('metadata')
-          reject('a specialist workflow did not pass') unless
-            lane['gc.var.run_id'] == @run && lane['gc.outcome'] == 'pass' &&
+          row = record(id)
+          lane = row.fetch('metadata')
+          # A unit that passed after `bulletfarm resume` leaves the workflow it
+          # failed in failed; verify_units checks every unit itself.
+          reject('a specialist workflow is not finished') unless
+            lane['gc.var.run_id'] == @run && row['status'] == 'closed' &&
             %w[bulletfarm-crew bulletfarm-crew-tested].include?(lane['gc.formula_name'])
         end
       else
