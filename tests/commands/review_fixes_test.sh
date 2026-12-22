@@ -25,12 +25,12 @@ for review in rv-0 rv-1 rv-2; do
 done
 act() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo review-fixes demo-run --json "$@"; }
 t_status 'list feedback on the published change' 0 act
-snapshot="$(jq -r .snapshot <<< "$T_OUT")"
+listing="$T_OUT"; snapshot="$(jq -r .snapshot <<< "$listing")"
 t_eq 'matched published revision' "$sha" "$(jq -r .headSha <<< "$T_OUT")"
 t_status 'human and marked Code Review feedback available without marker text' 0 jq -e 'any(.comments[];.id=="github-inline:7007") and any(.comments[];.id|startswith("github-conversation:")) and all(.comments[];.body|contains("<!-- bulletfarm-review")|not)' <<< "$T_OUT"
 t_eq 'a summary brings the findings it lists, in full, from its own review' 'The limit is ignored./Read by rv-1./Check the limit.' \
-  "$(jq -r '.comments[] | select(.id == "github-conversation:7008") | .findings | map("\(.claim)/\(.evidence)/\(.suggested_fix)") | join("|")' <<< "$T_OUT")"
-t_eq 'no other comment does' 1 "$(jq '[.comments[] | select(.findings)] | length' <<< "$T_OUT")"
+  "$(jq -r '.comments[] | select(.id == "github-conversation:7008") | .findings | map("\(.claim)/\(.evidence)/\(.suggested_fix)") | join("|")' <<< "$listing")"
+t_eq 'no other comment does' 1 "$(jq '[.comments[] | select(.findings)] | length' <<< "$listing")"
 t_status 'selection requires the revision and comment snapshot from listing' 1 act --comment github-inline:7007
 t_status 'unknown comment cannot start work' 1 act --snapshot "$snapshot" --comment github-inline:9
 cp -f "$BF_FAKE_DIR/human-thread.http" "$T_SCRATCH/original"

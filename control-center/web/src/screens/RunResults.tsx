@@ -33,7 +33,7 @@ export function ReviewFindings({ detail }: { detail: Detail }) {
   // What became of the earlier review's findings: the fixed ones come last.
   const findings: (Omit<Finding, "followUp"> & { followUp?: string })[] = [...(review?.findings ?? []),
     ...(review?.fixedFindings ?? []).map(finding => ({ ...finding, followUp: "fixed" }))];
-  const [selected, setSelected] = useState(() => (findings.length ? findingId(findings[0]!, 0) : ""));
+  const [selected, setSelected] = useState(() => findings.slice(0, 1).map(findingId).join(""));
   if (!review) return <EmptyState title="No review yet">Verified findings appear here once the reviewers and the final verification finish.</EmptyState>;
   const phase = phaseWord(runPhase(detail.run, detail));
   const rows = findings.map((finding, index) => ({ ...finding, id: findingId(finding, index), location: `${finding.path || "Summary"}:${finding.line || "—"}` }));

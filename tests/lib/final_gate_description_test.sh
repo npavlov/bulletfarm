@@ -193,7 +193,10 @@ suite() {
   t_status "$F a failed write is temporary" 75 gate
   t_status "$F the next try writes it" 0 gate
   sent "$S/again"
-  t_status "$F the whole description again" 0 cmp "$S/sent" "$S/again"
+  # The failed try ran the check on the same files, and the text says so.
+  t_contains "$F naming the gate that ran the check" '(not run again: it passed on the same files at ' "$(cat "$S/again")"
+  sed 's/ (not run again: [^)]*)$//' "$S/again" > "$S/again-plain"
+  t_status "$F the whole description again" 0 cmp "$S/sent" "$S/again-plain"
 
   # Merged: before the push the gate refuses it; after the push it keeps the
   # verification it was merged with.

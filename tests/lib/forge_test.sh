@@ -217,13 +217,13 @@ contract() {
   # ---- our own review threads. A push outdates a thread on both forges; only
   # GitLab can also resolve it. A later copy of a marker does not count.
   scenario threads
+  op "$F review_threads bad number" 2 bf_forge_review_threads x
   op "$F review_threads" 0 bf_forge_review_threads 7
   t_eq "$F review_threads: the head they belong to" "{\"head_sha\":\"$SHA7\",\"number\":7}" "$(j '{number, head_sha}')"
   t_eq "$F review_threads: an outdated thread stays open" '[true,false,null]' \
     "$(j '.threads[] | select(.key == "finding-open") | [.outdated, .resolved, .resolved_by]')"
   t_eq "$F review_threads: one a person resolved" '[true,"person"]' \
     "$(j '.threads[] | select(.key == "finding-closed") | [.resolved, .resolved_by]')"
-  op "$F review_threads bad number" 2 bf_forge_review_threads x
   if [ "$forge" = github ]; then
     t_eq "$F review_threads: only ours, over two pages" '["PRRT_closed","PRRT_open"]' "$(j '[.threads[].thread]')"
     op "$F reopen_thread: nothing to open again" 2 bf_forge_reopen_thread 7 PRRT_closed
