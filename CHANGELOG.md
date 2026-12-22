@@ -17,6 +17,8 @@ What changes for operators, newest version first. The version is the one
   runs the commands in the environment of a gate. A missing program stops the
   step for you instead of using an attempt. For an existing city run
   `bulletfarm upgrade-city` from a shell that finds the tools.
+- A returned design review no longer runs a second time when its check times out
+  on a busy machine, and a repeated design review starts from what changed.
 
 ## 0.1.0 - 2026-12-17
 

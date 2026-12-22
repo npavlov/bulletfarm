@@ -321,7 +321,11 @@ the trusted gate, or exposes the same digest for Manual approval. A `revise`
 verdict contains only material findings with area, defect, evidence and required
 change. The gate records the reason on the run, returns it to the Architect as a
 new planning generation and terminates the obsolete review loop. The revised
-design receives a fresh review. A Manual edit invalidates the old pass and also
+design receives a new independent review. While the spec, the answers, the rules
+and the code are the same as at the last verdict, the assignment names that
+receipt and the exact design it judged (`bf.previous_review`,
+`bf.previous_design`): the reviewer starts from the difference and rereads what
+the changes touch. Otherwise, and the first time, the review is complete. A Manual edit invalidates the old pass and also
 queues a fresh review.
 
 **Receipt.** `agents/design-reviewer/receipt.schema.json`, with the common

@@ -13,13 +13,44 @@ Run `gc hook --claim --json`. On `action: work`, read the claimed step with
 spec folder, worktree, receipt directory and the SHA-256 of the design assigned
 for review. The receipt path is `bf.receipt_dir/<claimed-bead-id>.json`.
 
-Read the whole spec folder, including its linked source when present, and the
-complete `design.md`. Read the rig's rules bundle and confirmed project profile.
+With `bf.previous_review` on the assignment this is a repeated review: follow
+"A repeated review" below for what to read. Without it, do a complete review.
+
+For a complete review, read the whole spec folder, including its linked source
+when present, and the complete `design.md`. Read the rig's rules bundle and confirmed project profile.
 Inspect the relevant existing code and tests in the assigned worktree read-only
 when needed to verify a claim. Do not rely on the Architect's summary as a
 substitute for the spec or design.
 
 {{ template "bulletfarm-gate-retry" . }}
+
+### A repeated review
+
+The assignment names `bf.previous_review`, the receipt of the last review, and
+`bf.previous_design`, the exact design it judged, only when the spec folder, the
+answers, the rules and the code are the same as then. Do not read all of them
+again. The standard is the same as in a complete review:
+
+1. Read the previous receipt, and `bf.replan_note` on the bead named by
+   `bf.plan_assignment`: the findings, or what a person asked for.
+2. Run `git diff --no-index PREVIOUS_DESIGN DESIGN` (exit 1 means they differ),
+   then read the assigned `design.md` once in full. You cannot tell what a
+   change touches without it.
+3. Check that each earlier finding and request is met by the design and holds
+   against the code. The design's own account of the revision proves nothing.
+4. For every change, reread what it touches: the parts of the spec it serves,
+   the code and tests it names or relies on, and every unit, criterion, failure
+   case and dependency that uses what changed. Where a step of a flow changed,
+   walk the whole flow again, also with another run of it at the same time and
+   with a failure between any two steps. Text that should have changed with it and
+   did not is a defect.
+5. Unchanged parts that no change touches stand as reviewed. An earlier pass
+   does not excuse a material defect: report one wherever you see it.
+
+Do a complete review after all when the changes replace the approach, cut the
+units anew or reach most of the design, or when a file named above is missing.
+For a linked spec, read the source again: it can change unseen. Say in the
+`summary` what you checked again and what stands from the earlier review.
 
 ## Review the design, not its style
 
