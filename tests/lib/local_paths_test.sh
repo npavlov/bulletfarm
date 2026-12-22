@@ -39,6 +39,15 @@ t_eq 'a home of one component' '~/a /var/root/a' "$(HOME=/root hide '/root/a /va
 t_eq 'a gate runs with HOME set to the city' '{city}/a' "$(unset GC_CITY_PATH; HOME="$city" hide "$city/a")"
 t_eq 'the account that runs the gate, whatever HOME is' '~/x' "$(HOME="$city" hide "$(ruby --disable-gems -retc -e 'puts Etc.getpwuid.dir')/x")"
 
+# --- A warning names the paths instead, whole and once (lib/profile-paths.rb).
+paths() { ruby --disable-gems -r "$T_ROOT/lib/local-paths.rb" -e 'puts LocalPaths.find(ARGV[0], city: ARGV[1])' "$1" "$city"; }
+named() { t_eq "$1" "$3" "$(paths "$2" | paste -s -d '|' -)"; }
+named 'a program' '/Users/sam.doe/tools/gen --all' '/Users/sam.doe/tools/gen'
+named 'in a list, a flag and quotes' 'PATH=/Users/sam.doe/bin:/usr/bin gen --in="/srv/code/api/a" && /Users/sam.doe/bin/x; /Users/sam.doe/bin/x' \
+  '/Users/sam.doe/bin|/Users/sam.doe/bin/x|/srv/code/api/a'
+named 'the checkout, shell-escaped' 'cat /Volumes/Work\ Disk/widgets/a\ b' '/Volumes/Work\ Disk/widgets/a\ b'
+named 'nothing of the project or the system' './scripts/check src/a.py > /dev/null && /usr/bin/env tool --out /tmp/x' ''
+
 # --- Everything the interface writes, on both forges.
 . "$T_ROOT/lib/forge.sh"
 export TMPDIR="$S" BF_FAKE_DIR BF_FAKE_STATE="$S/state" BF_FAKE_SCENARIO=

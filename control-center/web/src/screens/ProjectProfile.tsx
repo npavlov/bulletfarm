@@ -16,6 +16,7 @@ import { profileOutcomeWord, profileStateWord } from "./vocabulary";
 
 type Profile = components["schemas"]["ProjectProfile"];
 type CommandResult = components["schemas"]["ProfileCommandResult"];
+type LocalPath = components["schemas"]["ProfileLocalPath"];
 
 export const profilePath = "/api/v1/profile";
 /** While a verification runs, its log is read this often. */
@@ -217,7 +218,11 @@ function VerificationPanel({ profile, running }: { profile: Profile; running: bo
   </Panel>;
 }
 
-function ProfileContents({ parsed }: { parsed: ParsedProfile }) {
+/** What a path of this machine in a command means, and what to write instead. */
+const localPathAdvice = "The profile is committed: such a path is published with it and fails on any other machine. "
+  + "Name the program alone and run bulletfarm profile verify from a shell that finds it, or use a path inside the repository.";
+
+function ProfileContents({ parsed, localPaths }: { parsed: ParsedProfile; localPaths: LocalPath[] }) {
   const areas = Object.entries(parsed.surfaces).map(([name, paths]) => ({ id: name, name, paths }));
   return <>
     <Panel title="Languages and areas">
@@ -230,13 +235,20 @@ function ProfileContents({ parsed }: { parsed: ParsedProfile }) {
       </Stack>
     </Panel>
     <Panel title="Commands">
-      <DataTable label="Profile commands" density="compact" rows={commandRows(parsed)}
-        empty="No commands. Gates have nothing to run until the profile names at least one."
-        columns={[
-          { key: "operation", label: "Operation" },
-          { key: "scope", label: "Applies to", render: row => row.scope || "Whole project" },
-          { key: "command", label: "Command", render: row => <Mono>{row.command}</Mono> },
-        ]} />
+      <Stack>
+        {localPaths.length > 0 && <Text>Some commands name a path of this machine. {localPathAdvice}</Text>}
+        <DataTable label="Profile commands" density="compact" rows={commandRows(parsed)}
+          empty="No commands. Gates have nothing to run until the profile names at least one."
+          columns={[
+            { key: "operation", label: "Operation" },
+            { key: "scope", label: "Applies to", render: row => row.scope || "Whole project" },
+            { key: "command", label: "Command", render: row => <Stack gap={1}>
+              <Mono>{row.command}</Mono>
+              {localPaths.filter(entry => entry.name === row.name).map(entry =>
+                <Text key={entry.path} as="span" variant="small">Path of this machine: {entry.path}</Text>)}
+            </Stack> },
+          ]} />
+      </Stack>
     </Panel>
   </>;
 }
@@ -295,6 +307,7 @@ export function ProjectProfile() {
       : <Skeleton variant="line" lines={6} label="Reading the project profile" />;
   }
   const report = data.verification;
+  const localPaths = data.local_paths ?? [];
   const approvable = data.state !== "confirmed" && !running && Boolean(report?.passed) && report?.revision === data.rig_revision;
   const state = profileStateWord(data.state);
   const step = nextStep(data, running);
@@ -327,7 +340,7 @@ export function ProjectProfile() {
         </Disclosure>
       </Stack>
     </Panel>
-    {data.parsed && <ProfileContents parsed={data.parsed} />}
+    {data.parsed && <ProfileContents parsed={data.parsed} localPaths={localPaths} />}
     {data.discovery?.left_out && <Panel title="CI commands left out">
       <Stack>
         <Text variant="muted">Checks the project's CI runs that the setup scout did not propose. They are not run before the draft is published: add one to the profile to know its result earlier.</Text>
@@ -355,6 +368,7 @@ export function ProjectProfile() {
       <Stack>
         <Text>This changes what gates run. Each feature run started on this rig from now on builds and checks with these {plural(report.commands.length, "command")}, verified on commit {short(report.revision)}.</Text>
         <Text>Runs already in progress keep the profile they started with until they finish.</Text>
+        {localPaths.length > 0 && <Text>{localPaths.map(entry => `${entry.name} names ${entry.path}`).join(", ")}, a path of this machine. {localPathAdvice}</Text>}
         <Text variant="muted">Approval installs the profile in the rig as .bulletfarm/profile.toml. Commit that file so run worktrees check out the same instructions.</Text>
         {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
       </Stack>

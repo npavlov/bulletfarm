@@ -14,6 +14,8 @@ the environment of a gate: HOME is the city, and programs come from the PATH the
 city records for its gates, to which verify adds the PATH of your shell. Approve installs
 those exact verified bytes in the rig's .bulletfarm/profile.toml. Commit
 that file in the project to make it available to future run worktrees.
+Show, verify and approve warn when a command names a path of this machine: it is
+published with that file and fails elsewhere. They refuse nothing for it.
 Approval applies to runs dispatched afterwards: a run in progress keeps
 the profile it started with, recorded on the run at dispatch.
 Discover queues the setup scout on the city's selected rig; the scout

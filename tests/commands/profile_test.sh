@@ -84,6 +84,27 @@ slow="$(jq -r .profile_sha256 <<< "$T_OUT")"
 t_status "approval of other bytes refused" 1 cli approve --if-sha256 "$shown"
 t_status "approval of the displayed bytes" 0 cli_json approve --if-sha256 "$slow" --json
 t_eq "approved state" "confirmed $slow" "$(jq -r '.state + " " + .confirmed.profile_sha256' <<< "$T_OUT")"
+
+# A path of this machine in a command works here, and is published with the
+# committed file: every surface says so, and nothing is refused.
+home="$T_SCRATCH/home"; tool="$home/tools/widget-gen"
+mkdir -p "$home/tools"; printf '#!/bin/sh\n' > "$tool"; chmod +x "$tool"
+own() { env HOME="$home" "$T_ROOT/bin/bulletfarm" --city "$c" --rig widget profile "$@"; }
+t_eq "no such path, no warning" '[]' "$(cli_json show --json | jq -c .local_paths)"
+sed "s|test -f seed|$tool --check|" "$p" > "$T_SCRATCH/local"
+t_status "a draft with such a path is saved" 0 own edit --file "$T_SCRATCH/local"
+t_status "and passes verification" 0 own verify
+warning="profile: warning: test names $tool, a path of this machine."
+t_contains "which warns of it" "$warning" "$T_OUT"
+t_contains "and says what to write instead" "Name the program alone and run bulletfarm profile verify" "$T_OUT"
+t_status "show" 0 own show
+t_contains "warns" "$warning" "$T_OUT"
+t_status "the panel and MCP read it" 0 own show --json
+t_eq "with the command" "[{\"name\":\"test\",\"command\":\"$tool --check\",\"path\":\"$tool\"}]" "$(jq -c .local_paths <<< "$T_OUT")"
+t_status "approval" 0 own approve
+t_contains "warns and confirms" "$warning" "$T_OUT"
+t_eq "the profile" confirmed "$(cli_json show --json | jq -r .state)"
+
 cat > "$T_SCRATCH/gc" <<'FAKE'
 #!/bin/bash
 case " $* " in

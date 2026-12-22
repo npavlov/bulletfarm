@@ -261,6 +261,24 @@ it("keeps the editor open with the pack's reason when a draft is refused", async
   expect(await within(dialog).findByText("Invalid profile: line 2: unknown key foo.")).toBeVisible();
 });
 
+it("warns of a command that names a path of this machine, and still lets the operator approve", async () => {
+  const user = userEvent.setup();
+  const path = "/Users/sam.doe/tools/widget-gen";
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(profile({
+    parsed: { ...parsed, commands: { ...parsed.commands, test: `${path} --check` } }, verification: passedReport,
+    local_paths: [{ name: "test", command: `${path} --check`, path }],
+  }))));
+  const { container } = render(<ProjectProfile />);
+  const commands = await screen.findByRole("table", { name: "Profile commands" });
+  expect(within(commands).getAllByText(`Path of this machine: ${path}`)).toHaveLength(1);
+  expect(screen.getByText(/Some commands name a path of this machine/)).toBeVisible();
+  await expectNoA11yViolations(container);
+  await user.click(screen.getByRole("button", { name: "Approve…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Approve project profile?" });
+  expect(dialog).toHaveTextContent(`test names ${path}, a path of this machine`);
+  expect(within(dialog).getByRole("button", { name: "Approve profile" })).toBeEnabled();
+});
+
 it("names the CI commands the scout left out, and claims nothing when its receipt does not say", async () => {
   const discovery = { bead_id: "wd-scout", routed: true, candidate: true };
   vi.stubGlobal("fetch", vi.fn(async () => Response.json(profile({ source: "scout",

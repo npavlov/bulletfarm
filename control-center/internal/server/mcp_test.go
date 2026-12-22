@@ -264,8 +264,8 @@ func TestMCPOperatorActions(t *testing.T) {
 	profileJSON, _ := json.Marshal(profile.StructuredContent)
 	var profileRead apigen.ProjectProfile
 	if err := json.Unmarshal(profileJSON, &profileRead); err != nil || profileRead.Verification == nil ||
-		profileRead.Verification.Commands[0].Dirty[0] != "out/tool" || profileRead.Confirmed == nil {
-		t.Fatalf("get_project_profile omitted the report or confirmed profile: %s, %v", profileJSON, err)
+		profileRead.Verification.Commands[0].Dirty[0] != "out/tool" || profileRead.Confirmed == nil || len(profileRead.LocalPaths) != 1 {
+		t.Fatalf("get_project_profile omitted the report, the confirmed profile or the path of this machine: %s, %v", profileJSON, err)
 	}
 	call("edit_project_profile", map[string]any{"content": profileDraft, "sha256": profileDigest})
 	call("verify_project_profile", map[string]any{})

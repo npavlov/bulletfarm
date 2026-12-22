@@ -13,7 +13,8 @@
 # then the effort check); .beads/ not tracked by the rig's git; reachable,
 # durability-pinned bead stores; a confirmed project profile, also on the
 # target branch, which is fetched (profile-branch), and the programs its
-# checks need, on the PATH of gates (gate-programs); a writable worktree base;
+# checks need, on the PATH of gates (gate-programs), and no path of this machine
+# in its commands (profile-paths, a warning only); a writable worktree base;
 # for Claude Code, the operator's trust in the rig's folder (claude-trust) and
 # that no instruction file, plugin or MCP server from outside the rig reaches
 # agents (agent-rules);
@@ -46,7 +47,7 @@ PACK_DIR="${GC_PACK_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
 bf_cli_parse "$@" || exit 2
 if [ "$BF_HELP" -eq 1 ]; then
-  sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 SETUP=0
@@ -401,6 +402,16 @@ EOF
     pass gate-programs "gates find the programs the project's checks start${noted:+; they do not find $noted, which the scout listed for an earlier version of that command}"
   fi
 }
+# A path of this machine in the committed file works here, so this passes with
+# a warning (lib/profile-paths.rb).
+check_profile_paths() {
+  local warning
+  warning="$(bf_profile_json "$BF_RIG_DIR/.bulletfarm/profile.toml" 2>/dev/null |
+    ruby --disable-gems "$PACK_DIR/lib/profile-paths.rb" "$CITY_DIR" "$BF_RIG_DIR" "$BF_WORKTREE_BASE" 2>/dev/null)" ||
+    warning="cannot check the project's commands for paths of this machine"
+  [ -n "$warning" ] || warning="the project's commands name no path of this machine"
+  pass profile-paths "$warning"
+}
 # A run reads the profile committed at its starting commit, so dispatch
 # refuses a target branch that does not carry the confirmed one. The branch
 # is the rig's default, fetched the way dispatch fetches it.
@@ -435,6 +446,7 @@ if [ "$RIG_OK" -eq 1 ] && [ "$SETUP" -eq 0 ]; then
     pass profile "the confirmed project profile is installed"
     check_profile_branch
     check_gate_programs
+    check_profile_paths
     check_final_checks
   else
     fail profile "$(printf '%s' "$msg" | sed 's/^bulletfarm: //' | tr '\n' ';')" "review it with bulletfarm profile show, verify and approve"

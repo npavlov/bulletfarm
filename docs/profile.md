@@ -149,7 +149,18 @@ find it too.
 `HOME` stays the city. A tool that keeps its state in the operator's home (a
 version manager's selected version, a language's user library) does not find it
 in a gate, and verification says so. Name the location in the command, with the
-variable the tool has for it.
+variable the tool has for it. That ties the profile to this machine, so the
+warning below appears.
+
+#### Paths of this machine
+
+The profile is committed. A command that names your home, the city, the rig's
+checkout or another place of this machine publishes that path with the file, and
+fails for everyone else. `profile show`, `verify` and `approve`, preflight's
+`profile-paths` line, the panel and MCP (`local_paths`) name the command and the
+path. It is a warning: nothing is refused. Name the program alone and run
+`bulletfarm profile verify` from a shell that finds it, which adds its folder to
+the `PATH` of gates, or use a path inside the repository.
 
 Preflight's `gate-programs` check fails, and dispatch refuses, when gates do not
 find a program an install, build, lint, typecheck or test command starts, or one
@@ -205,6 +216,7 @@ Commit `.bulletfarm/profile.toml` so runs check out those instructions.
 | `confirmed` | The profile and digest gates run, or null. |
 | `rig_revision` | The rig's current commit. |
 | `verification_run` | The latest verification: `running`, the digest it checks, `started_at` and the end of its `log`. |
+| `local_paths` | The commands that name a [path of this machine](#paths-of-this-machine), each with its `name`, `command` and `path`. |
 | `discovery` | The scout's assignment, whether its proposal is ready, and `left_out`: the CI verification commands it did not propose, each with its source and reason. Absent when the receipt does not say. |
 
 `edit` and `approve` accept `--if-sha256 DIGEST` and refuse when the

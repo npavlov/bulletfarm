@@ -6,6 +6,7 @@ require 'securerandom'
 require 'shellwords'
 require 'tempfile'
 require 'time'
+require_relative '../../lib/profile-paths'
 
 # The tail of the verification log returned by show --json.
 LOG_LIMIT = 64 * 1024
@@ -143,8 +144,9 @@ end
 class Profile
   attr_reader :bytes, :digest, :report, :source
 
-  def initialize(pack, rig, area)
+  def initialize(pack, city, rig, area)
     @pack = pack
+    @city = city
     @rig = rig
     @area = area
     load
@@ -228,6 +230,16 @@ class Profile
     status.success? ? out.strip : nil
   end
 
+  # The commands that name a place of this machine: a warning, never a refusal.
+  def local_paths(parsed = parse(checker, @area, @bytes).first)
+    parsed ? ProfilePaths.find(parsed, city: @city, rig: @rig) : []
+  end
+
+  def warn_local_paths
+    warning = ProfilePaths.warning(local_paths)
+    warn "profile: warning: #{warning}" if warning
+  end
+
   def to_h(message = nil)
     parsed, invalid = parse(checker, @area, @bytes)
     discovery = if @job
@@ -236,7 +248,7 @@ class Profile
     confirmed = ({profile: text(File.binread(installed)), profile_sha256: @confirmed_hash} if @confirmed)
     out = {state: state, source: @source, profile: text(@bytes), profile_sha256: @digest, parsed: parsed,
            invalid: invalid, verification: @report, confirmed: confirmed, rig_revision: revision,
-           verification_run: run, discovery: discovery}
+           verification_run: run, discovery: discovery, local_paths: local_paths(parsed)}
     out[:message] = message if message
     out
   end
@@ -259,7 +271,7 @@ begin
   FileUtils.mkdir_p(area)
   lock = File.open(File.join(area, 'lock'), File::RDWR | File::CREAT, 0600)
   lock.flock(File::LOCK_EX)
-  profile = Profile.new(pack, rig, area)
+  profile = Profile.new(pack, city, rig, area)
   bytes = profile.bytes
   hash = profile.digest
   draft = profile.path('draft.toml')
@@ -282,6 +294,7 @@ begin
       (left_out || []).each { |r| puts "Left out: #{r['command']} (#{r['source']}): #{r['reason']}" }
       run = profile.run
       puts "Verification of #{run[:profile_sha256][0, 12]} is running." if run && run[:running]
+      profile.warn_local_paths
     end
   when 'discover'
     respond(json, profile, queue_scout(city, name, rig, area))
@@ -346,6 +359,7 @@ begin
       checked_report = JSON.parse(File.read(report_path))
       puts JSON.pretty_generate(checked_report) if checked_report['profile_sha256'] == hash
     end
+    profile.warn_local_paths
     exit code
   when 'approve'
     raise 'the profile changed since it was displayed' if opts[:expect] && opts[:expect] != hash
@@ -367,6 +381,7 @@ begin
     end
     respond(json, profile, 'Profile confirmed for new runs; runs in progress keep the profile they started with. ' \
             'Commit .bulletfarm/profile.toml in the rig.')
+    profile.warn_local_paths unless json == '1'
   end
 rescue SystemCallError, JSON::ParserError, RuntimeError, ArgumentError, KeyError => e
   warn "profile: #{e.message}"
