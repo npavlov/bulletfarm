@@ -19,25 +19,7 @@ import (
 // A review whose gate recorded why it stopped the review (bf.review_failure)
 // has failed already: no step of it runs again, whatever gc still has to close.
 func (c *Client) settleReviews(ctx context.Context, rows []*runBead) error {
-	pending := map[string]*runBead{}
-	var oldest time.Time
-	dated := true
-	for _, row := range rows {
-		meta := row.Meta
-		if row.Status == "closed" || meta["bf.review_watch"] == "" || meta["bf.review_outcome"] != "" || meta["bf.abort_requested"] == "true" {
-			continue
-		}
-		if meta["bf.review_failure"] != "" {
-			meta["bf.review_outcome"] = "fail"
-		}
-		pending[row.ID] = row
-		created, err := time.Parse(time.RFC3339, row.Created)
-		if err != nil {
-			dated = false
-		} else if oldest.IsZero() || created.Before(oldest) {
-			oldest = created
-		}
-	}
+	pending := unsettledReviews(rows)
 	if len(pending) == 0 {
 		return nil
 	}
@@ -45,7 +27,11 @@ func (c *Client) settleReviews(ctx context.Context, rows []*runBead) error {
 	// on the workflow root it cooks.
 	args := append(c.rigArgs(), "bd", "list", "--all", "--include-ephemeral", "--status", "closed",
 		"--has-metadata-key", "gc.var.review_bead", "--brief", "--skip-labels", "--limit", "0", "--json")
-	if dated {
+	intakes := make([]runBead, 0, len(pending))
+	for _, row := range pending {
+		intakes = append(intakes, *row)
+	}
+	if oldest, dated := oldestCreated(intakes); dated {
 		args = append(args, "--created-after", oldest.Add(-unitWindow).UTC().Format(time.RFC3339))
 	}
 	out, err := c.run(ctx, "gc bd list", args...)
@@ -56,7 +42,31 @@ func (c *Client) settleReviews(ctx context.Context, rows []*runBead) error {
 	if err != nil {
 		return asUpstream("gc bd list", err)
 	}
-	for _, root := range roots {
+	settleFrom(pending, roots)
+	return nil
+}
+
+// unsettledReviews are the open review intakes among rows whose outcome is not
+// recorded, by id. One whose gate recorded why it stopped has failed.
+func unsettledReviews(rows []*runBead) map[string]*runBead {
+	pending := map[string]*runBead{}
+	for _, row := range rows {
+		meta := row.Meta
+		if row.Status == "closed" || meta["bf.review_watch"] == "" || meta["bf.review_outcome"] != "" || meta["bf.abort_requested"] == "true" {
+			continue
+		}
+		if meta["bf.review_failure"] != "" {
+			meta["bf.review_outcome"] = "fail"
+		}
+		pending[row.ID] = row
+	}
+	return pending
+}
+
+// settleFrom records on the pending intakes how their closed workflow roots
+// among records ended.
+func settleFrom(pending map[string]*runBead, records []runBead) {
+	for _, root := range records {
 		row := pending[root.Meta["gc.var.review_bead"]]
 		if row == nil || root.Status != "closed" || root.Meta["gc.kind"] != "workflow" {
 			continue
@@ -69,7 +79,6 @@ func (c *Client) settleReviews(ctx context.Context, rows []*runBead) error {
 		row.Meta["bf.review_finished_at"] = root.Closed
 		row.Meta["bf.workflow_id"] = root.ID
 	}
-	return nil
 }
 
 // reviewFailed reports a review that ended without a result.

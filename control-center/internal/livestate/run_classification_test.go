@@ -65,23 +65,18 @@ func listFake(convoys, shown []string, show, reviews, failed string) *gcexec.Fak
 	}
 	f.Set("--rig app bd show --include-dependents --json "+strings.Join(ids, " "), show)
 	f.Set("--rig app bd list --all --include-ephemeral --status closed --metadata-field gc.outcome=fail --brief --limit 0 --json", firstNonempty(failed, "[]"))
-	f.Set("--rig app "+pendingChecksQuery, "[]")
 	f.Set("--rig app "+endedReviewsQuery, "[]")
-	f.Set("--rig app "+undatedUnitsQuery, "[]")
 	return f
 }
 
-// endedReviewsQuery reads the closed review workflows, read only when an open
-// review records no outcome; its intakes have no creation time here.
+// endedReviewsQuery reads the closed review workflows, for an automation's
+// activity when an open review records no outcome; its intakes have no
+// creation time here.
 const endedReviewsQuery = "bd list --all --include-ephemeral --status closed --has-metadata-key gc.var.review_bead --brief --skip-labels --limit 0 --json"
 
-// undatedUnitsQuery reads the listed runs' unit records, for their stages,
-// when a listed run has no creation time to bound the query.
-const undatedUnitsQuery = "bd list --all --include-ephemeral --include-gates --limit 0 --json --has-metadata-key bf.run_id --brief --skip-labels"
-
-// pendingChecksQuery lists the rig's open exec checks, the runs list's one
-// read for gates that wait for the operator.
-const pendingChecksQuery = "bd list --include-ephemeral --status open,in_progress,blocked --metadata-field gc.kind=ralph --metadata-field gc.check_mode=exec --limit 0 --json"
+// undatedRecordsQuery reads the listed runs' records when a listed run has no
+// creation time to bound the read.
+const undatedRecordsQuery = "bd list --all --include-ephemeral --include-gates --limit 0 --json --brief --skip-labels"
 
 // The pipeline's unit and crew convoys and gc's formula input convoys are
 // bookkeeping for a run. The runs list, and the Budgets run selector that
@@ -184,16 +179,6 @@ func TestListRunsReportsFailedWorkflowStep(t *testing.T) {
 			}
 		})
 	}
-	// No failed-step read when no listed run has a current workflow.
-	f := listFake([]string{`{"id":"demo-run","status":"open"}`}, []string{"demo-run"}, `[{"id":"demo-run","title":"Feature","status":"open","metadata":{"bf.flow":"full"}}]`, "", "")
-	if _, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	for _, call := range f.Calls() {
-		if strings.Contains(call, "gc.outcome=fail") {
-			t.Fatalf("read failed steps without a current workflow: %v", f.Calls())
-		}
-	}
 }
 
 // The list and the run detail name the same failed step.
@@ -208,9 +193,8 @@ func TestListAndDetailAgreeOnAFailedStep(t *testing.T) {
 		"bf.flow":"full","bf.mode":"manual","bf.phase":"implementing","bf.plan_workflow":"plan-2","bf.review_workflow":"review-2","bf.build_workflow":"build"}}]`)
 	f.Set("bd list --all --include-ephemeral --status closed --metadata-field gc.outcome=fail --brief --limit 0 --json",
 		`[{"id":"integrate-step","status":"closed","closed_at":"2026-01-02T14:31:40Z","metadata":{"gc.kind":"ralph","gc.root_bead_id":"build","gc.step_id":"integrate","gc.outcome":"fail","gc.failed_attempt":"3","gc.max_attempts":"3"}}]`)
-	f.Set(pendingChecksQuery, "[]")
 	client := &Client{Runner: f}
-	runs, _, err := client.addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}}, []byte("[]"))
+	runs, _, _, err := client.addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}}, []byte("[]"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,8 +15,9 @@ import (
 // intake beads (reviewList, the `bd list` output rigRuns reads), which are
 // runs even though they are not native convoys. The batch show supplies both
 // metadata and live membership for progress counts; its rows are returned
-// with the runs.
-func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewList []byte) ([]apigen.Run, []featureConvoy, error) {
+// with the runs, and so are the runs' records: one more read, which failed
+// steps, open gates, ended reviews, stages and held steps all come from.
+func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewList []byte) ([]apigen.Run, []featureConvoy, []runBead, error) {
 	var reviews []struct {
 		runBead
 		Dependencies []struct {
@@ -25,7 +26,7 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewLi
 		}
 	}
 	if err := json.Unmarshal(reviewList, &reviews); err != nil {
-		return nil, nil, asUpstream("gc bd list", err)
+		return nil, nil, nil, asUpstream("gc bd list", err)
 	}
 
 	tracked := map[string][]string{}
@@ -52,12 +53,24 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewLi
 	found := map[string]bool{}
 	shown, err := c.showRuns(ctx, ids)
 	if err != nil {
-		return nil, nil, err
-	}
-	if err := c.settleShown(ctx, shown); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	internal := internalConvoys(shown)
+	var roots []runBead
+	intakes := make([]*runBead, 0, len(shown))
+	for i := range shown {
+		row := &shown[i].runBead
+		if row.Status == "closed" || internal[row.ID] || runKind(row.Meta) == "legacy" {
+			continue
+		}
+		roots = append(roots, *row)
+		intakes = append(intakes, row)
+	}
+	records, err := c.readRecords(ctx, roots)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	settleFrom(unsettledReviews(intakes), records)
 	for _, row := range shown {
 		if row.Status == "closed" || internal[row.ID] {
 			delete(byID, row.ID)
@@ -69,13 +82,8 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewLi
 		byID[row.ID] = run
 		found[row.ID] = true
 	}
-	if err := c.addListFailures(ctx, shown, byID); err != nil {
-		return nil, nil, err
-	}
-	gates, err := c.listOpenGates(ctx, shown, byID)
-	if err != nil {
-		return nil, nil, err
-	}
+	addListFailures(shown, byID, records)
+	gates := listOpenGates(shown, byID, records)
 	for _, row := range shown {
 		if found := gates[row.ID]; len(found) > 0 {
 			run := byID[row.ID]
@@ -91,16 +99,7 @@ func (c *Client) addRunMetadata(ctx context.Context, runs []apigen.Run, reviewLi
 		}
 		outRuns = append(outRuns, run)
 	}
-	return outRuns, shown, nil
-}
-
-// settleShown settles the review intakes among the shown beads.
-func (c *Client) settleShown(ctx context.Context, shown []featureConvoy) error {
-	rows := make([]*runBead, 0, len(shown))
-	for i := range shown {
-		rows = append(rows, &shown[i].runBead)
-	}
-	return c.settleReviews(ctx, rows)
+	return outRuns, shown, records, nil
 }
 
 // listStages derives a listed run's stages with the run detail's own

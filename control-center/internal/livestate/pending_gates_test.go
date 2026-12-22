@@ -33,13 +33,7 @@ func pendingGateFake(iteration, verdict, runMeta string) *gcexec.Fake {
 	f.Set(prefix+"--metadata-field gc.root_bead_id=plan", "[]")
 	f.Set(prefix+"--metadata-field gc.root_bead_id=build", "[]")
 	f.Set(prefix+"--metadata-field gc.root_bead_id=unit-wf", "["+check+","+iteration+"]")
-	// The runs list reads the same facts from the rig's open exec checks.
 	f.Set("bd show --include-dependents --json --id=demo-run", "["+run+"]")
-	f.Set("bd list --all --include-ephemeral --status closed --metadata-field gc.outcome=fail --brief --limit 0 --json", "[]")
-	f.Set(pendingChecksQuery, "["+check+"]")
-	f.Set("bd show --json --id=unit-wf", "["+workflow+"]")
-	f.Set("bd show --json --id=unit-a", "["+unit+"]")
-	f.Set("bd list --all --id it-1-gate --limit 0 --json", "["+evidence+"]")
 	return f
 }
 
@@ -84,7 +78,7 @@ func TestListAndDetailAgreeOnAPendingGate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			runs, _, err := (&Client{Runner: f}).addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}}, []byte("[]"))
+			runs, _, _, err := (&Client{Runner: f}).addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}}, []byte("[]"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,20 +118,18 @@ func TestListAndDetailAgreeOnAPendingGate(t *testing.T) {
 	}
 }
 
-// With no open exec check in the rig, the list reads no workflow.
-func TestListPendingGatesReadsNoWorkflowWithoutOpenChecks(t *testing.T) {
+// The gates that wait for the operator come from the runs' one record read:
+// a unit's nested workflow and its verdicts cost no gc call of their own.
+func TestListPendingGatesCostNoFurtherReads(t *testing.T) {
 	f := pendingGateFake(testIteration("closed", "3", ""), "1", "")
-	f.Set(pendingChecksQuery, "[]")
-	runs, _, err := (&Client{Runner: f}).addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}}, []byte("[]"))
+	runs, _, _, err := (&Client{Runner: f}).addRunMetadata(context.Background(), []apigen.Run{{Id: "demo-run"}}, []byte("[]"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if runs[0].NextAction.PendingGate != nil {
-		t.Fatalf("pending gate without an open check: %+v", runs[0].NextAction)
+	if runs[0].NextAction.PendingGate == nil {
+		t.Fatalf("no pending gate: %+v", runs[0].NextAction)
 	}
-	for _, call := range f.Calls() {
-		if strings.Contains(call, "gc.root_bead_id=") || strings.Contains(call, "bd show --json") {
-			t.Fatalf("read a workflow without an open check: %v", f.Calls())
-		}
+	if calls := f.Calls(); len(calls) != 2 {
+		t.Fatalf("want one show and one record read, got %v", calls)
 	}
 }

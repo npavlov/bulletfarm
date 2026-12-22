@@ -26,7 +26,7 @@ func TestListRunsIdentifiesTypesSourcesAndLegacyMetadata(t *testing.T) {
 		{"id":"bf-legacy","title":"Older run","status":"open","metadata":{}},
 		{"id":"bf-synth","title":"input convoy for bf-feature-plan-1","status":"open","metadata":{"gc.synthetic":"true"}}
 	]`)
-	f.Set("--rig app "+undatedUnitsQuery, "[]")
+	f.Set("--rig app "+undatedRecordsQuery, "[]")
 	f.Set("--rig app "+endedReviewsQuery, "[]")
 	runs, err := (&Client{Runner: f, Rig: "app"}).ListRuns(context.Background())
 	if err != nil {
@@ -62,7 +62,7 @@ func TestListRunsCarriesStages(t *testing.T) {
 	legacy := `{"id":"demo-l","title":"Older run","status":"open","issue_type":"convoy","metadata":{}}`
 	f := listFake([]string{`{"id":"demo-f","status":"open"}`, `{"id":"demo-l","status":"open"}`, `{"id":"demo-q","status":"open"}`},
 		[]string{"demo-f", "demo-l", "demo-q"}, "["+feature+","+legacy+","+qa+"]", "", "")
-	f.Set("--rig app "+undatedUnitsQuery, `{"issues":[
+	f.Set("--rig app "+undatedRecordsQuery, `{"issues":[
 		{"id":"u-api","status":"closed","metadata":{"bf.run_id":"demo-f","bf.unit_id":"api","bf.unit_paths":"[\"api\"]","bf.implementation_role":"backend","bf.tester":"false"}},
 		{"id":"u-ui","status":"open","metadata":{"bf.run_id":"demo-f","bf.unit_id":"ui","bf.unit_paths":"[\"ui\"]","bf.implementation_role":"frontend","bf.tester":"true","bf.hand_head":"abc"}},
 		{"id":"q-plan","status":"closed","metadata":{"bf.run_id":"demo-q","bf.unit_id":"qa-plan","bf.role":"qa-planner"}}

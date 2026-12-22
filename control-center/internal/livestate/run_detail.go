@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -116,7 +115,7 @@ func (c *Client) enrichRun(ctx context.Context, detail *apigen.RunDetail, projec
 	if len(rows) > 0 && rows[0].ID == id {
 		root = &rows[0]
 	}
-	return c.enrichFromRoot(ctx, detail, projection, root)
+	return c.enrichFromRoot(ctx, detail, projection, root, nil)
 }
 
 // prepareDetail sets what the run's root bead says by itself. It reports
@@ -150,19 +149,17 @@ func (c *Client) prepareDetail(detail *apigen.RunDetail, root *runBead) (bool, e
 	return false, c.setTypeSpecificDetail(detail, *root)
 }
 
-// readParallelism bounds the gc processes one request starts at a time.
-const readParallelism = 6
-
-// enrichFromRoot reads what the run detail needs beyond its root bead. Reads
-// that do not depend on each other run concurrently, a few at a time.
-func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, projection runProjection, rootBead *runBead) error {
+// enrichFromRoot reads what the run detail needs beyond its root bead: the
+// run's records in one read, unless the caller has them, and next to it the
+// design document.
+func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, projection runProjection, rootBead *runBead, records []runBead) error {
 	done, err := c.prepareDetail(detail, rootBead)
 	if done || err != nil {
 		return err
 	}
 	id, meta := detail.Run.Id, rootBead.Meta
-	filters := []string{"--metadata-field", "bf.run_id=" + id}
 	if projection == runUnitsOnly {
+		filters := []string{"--metadata-field", "bf.run_id=" + id}
 		if detail.Run.Kind == "feature" {
 			filters = append(filters, "--has-metadata-key", "bf.unit_paths", "--brief", "--skip-labels")
 		}
@@ -176,7 +173,6 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 	}
 
 	reads, readCtx := errgroup.WithContext(ctx)
-	reads.SetLimit(readParallelism)
 	if projection == runWithDesign && meta["bf.flow"] == "full" {
 		reads.Go(func() error {
 			design, err := c.RunDesign(readCtx, "read", id, "", "", nil)
@@ -186,79 +182,49 @@ func (c *Client) enrichFromRoot(ctx context.Context, detail *apigen.RunDetail, p
 			return err
 		})
 	}
-	var mu sync.Mutex
-	stepsOf := map[string][]runBead{}
-	readSteps := func(workflow string) {
-		mu.Lock()
-		_, started := stepsOf[workflow]
-		if !started {
-			// Marks the read as started; a finished read keeps its rows.
-			stepsOf[workflow] = nil
-		}
-		mu.Unlock()
-		if started {
-			return
-		}
+	if records == nil {
 		reads.Go(func() error {
-			rows, err := c.runBeads(readCtx, "--metadata-field", "gc.root_bead_id="+workflow)
-			mu.Lock()
-			stepsOf[workflow] = rows
-			mu.Unlock()
+			var err error
+			records, err = c.readRecords(readCtx, []runBead{*rootBead})
 			return err
 		})
 	}
-	roots := map[string]string{}
-	for _, key := range []string{"bf.plan_workflow", "bf.review_workflow", "bf.build_workflow", "bf.qa_workflow", "bf.workflow_id", "bf.lane_workflow_id"} {
+	if err := reads.Wait(); err != nil {
+		return err
+	}
+	related := groupBy(records, "bf.run_id")[id]
+	nested := groupBy(records, "gc.drain_member_id")
+	roots := map[string]string{} // workflow root -> its unit
+	for _, key := range workflowKeys {
 		if root := meta[key]; root != "" {
 			roots[root] = ""
-			readSteps(root)
 		}
-	}
-	related, err := c.runBeads(readCtx, filters...)
-	if err != nil {
-		_ = reads.Wait()
-		return err
 	}
 	setPlannedUnits(detail, related, meta["bf.rework_generation"])
-	// Each drained unit nests its own workflow; find them together.
-	nested := make([][]runBead, len(related))
-	drains, drainCtx := errgroup.WithContext(readCtx)
-	drains.SetLimit(readParallelism)
-	for i, row := range related {
-		if row.Meta["bf.unit_paths"] != "" && row.Meta["bf.unit_id"] != "" {
-			drains.Go(func() error {
-				rows, err := c.runBeads(drainCtx, "--metadata-field", "gc.drain_member_id="+row.ID)
-				nested[i] = rows
-				return err
-			})
-		}
-	}
-	if err := drains.Wait(); err != nil {
-		_ = reads.Wait()
-		return err
-	}
 	gates := map[string]apigen.RunGate{}
 	verdicts := gateVerdicts(related)
 	current := currentWorkflowRoots(string(detail.Run.Kind), *rootBead)
 	var failed *failedStep
-	for i, row := range related {
+	for _, row := range related {
 		m := row.Meta
 		if root := m["gc.root_bead_id"]; root != "" {
 			if _, known := roots[root]; !known {
 				roots[root] = m["bf.unit_id"]
 			}
 		}
-		for _, workflow := range nested[i] {
-			if workflow.Meta["gc.kind"] == "workflow" {
-				roots[workflow.ID] = m["bf.unit_id"]
+		// Each drained unit nests its own workflow.
+		if m["bf.unit_paths"] != "" && m["bf.unit_id"] != "" {
+			for _, workflow := range nested[row.ID] {
+				if workflow.Meta["gc.kind"] == "workflow" {
+					roots[workflow.ID] = m["bf.unit_id"]
+				}
 			}
 		}
 	}
+	byRoot := groupBy(records, "gc.root_bead_id")
+	stepsOf := make(map[string][]runBead, len(roots))
 	for root := range roots {
-		readSteps(root)
-	}
-	if err := reads.Wait(); err != nil {
-		return err
+		stepsOf[root] = byRoot[root]
 	}
 	for root, unit := range roots {
 		steps := stepsOf[root]

@@ -127,7 +127,7 @@ func agreementCity(status string) *gcexec.Fake {
 	f.Set(convoyQuery, `{"issues":[`+strings.Join(list, ",")+`]}`)
 	f.Set(reviewQuery, "[]")
 	f.Set("--rig app bd show --include-dependents --json "+strings.Join(ids, " "), "["+strings.Join(roots, ",")+"]")
-	f.Set(beadQuery+"--has-metadata-key bf.run_id --brief --skip-labels --created-after 2026-01-02T02:04:05Z", `{"issues":[`+strings.Join(all, ",")+`]}`)
+	f.Set(recordQuery, `{"issues":[`+strings.Join(all, ",")+`]}`)
 	f.Set(statusQuery, status)
 	return f
 }
