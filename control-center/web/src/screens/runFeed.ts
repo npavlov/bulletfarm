@@ -12,7 +12,7 @@ export const openRunsUrl = "/api/v1/runs";
 
 /** How many open runs wait on the operator; undefined until known, so the count is left out rather than shown as 0. */
 export function useNeedsYouCount(enabled: boolean): number | undefined {
-  const runs = useResource<components["schemas"]["RunList"]>(enabled ? openRunsUrl : "", { failure: "Could not read the runs.", events: runEvents });
+  const runs = useResource<components["schemas"]["RunList"]>(enabled ? openRunsUrl : "", { failure: "Could not read the runs.", events: runEvents, remember: true });
   const list = runs.data?.runs;
   return Array.isArray(list) ? list.filter(run => needsYou(run)).length : undefined;
 }

@@ -163,6 +163,8 @@ describe("Freshness", () => {
     expect(refresh).toHaveBeenCalledOnce();
     rerender(<Freshness state="stale" at={at} reason="gc unreachable" onRefresh={refresh} />);
     expect(screen.getByText("Stale since 14:02:31 (gc unreachable)")).toBeVisible();
+    rerender(<Freshness state="refreshing" at={at} onRefresh={refresh} />);
+    expect(screen.getByText(/^Refreshing · updated /)).toBeInTheDocument();
     rerender(<Freshness state="refreshing" onRefresh={refresh} />);
     expect(screen.getByRole("button", { name: "Refresh now" })).toBeDisabled();
     rerender(<Freshness state="offline" reason="runs could not be read" />);
