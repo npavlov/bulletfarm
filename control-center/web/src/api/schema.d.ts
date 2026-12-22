@@ -219,6 +219,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/prices/published": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Offer the vendor's published prices of the models this city configures or has used. */
+        get: operations["listPublishedPrices"];
+        put?: never;
+        /** Save the published prices of the named models, including for historical observations. */
+        post: operations["confirmPublishedPrices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/maintenance/backups": {
         parameters: {
             query?: never;
@@ -1455,7 +1473,14 @@ export interface components {
             finishedAt: string;
             /** Format: int64 */
             elapsedSeconds: number | null;
-            /** Format: int64 */
+            /** @description Where the time of a finished run went; null with a timingReason otherwise. */
+            timing?: components["schemas"]["RunTiming"] | null;
+            /** @description Why there is no timing; empty when there is one. */
+            timingReason: string;
+            /**
+             * Format: int64
+             * @description Sum of the known claim-to-first-response intervals. It is a small part of the waiting between agents; timing has all of it.
+             */
             handoffWaitSeconds: number;
             /** Format: int64 */
             unmeasuredHandoffs: number;
@@ -1466,6 +1491,71 @@ export interface components {
             usage: components["schemas"]["UsageSummary"];
             /** @description One row per participating attempt */
             agents: components["schemas"]["AgentUsage"][];
+        };
+        /** @description The run's wall-clock time split by what it was spent on. The five parts add up to elapsedSeconds. Steps of parallel units overlap: a moment counts as agent work when any agent worked, else as gate time, waiting for a person, unknown, or waiting for gc, in that order. The steps' own times therefore add up to more than the run's. */
+        RunTiming: {
+            /** Format: int64 */
+            elapsedSeconds: number;
+            /**
+             * Format: int64
+             * @description From an agent's claim to the close of its attempt.
+             */
+            agentSeconds: number;
+            /**
+             * Format: int64
+             * @description Gates checking finished attempts.
+             */
+            gateSeconds: number;
+            /**
+             * Format: int64
+             * @description No agent, gate or person was at work: Gas City had yet to start the next session, gate or step.
+             */
+            gcSeconds: number;
+            /**
+             * Format: int64
+             * @description Waiting for answers, for approval of a design, or for the next command on a stopped or published run.
+             */
+            personSeconds: number;
+            /**
+             * Format: int64
+             * @description Time the recorded facts do not explain.
+             */
+            unknownSeconds: number;
+            /** @description Which facts are missing. */
+            unknownReasons: string[];
+            /** @description In the order they started. */
+            steps: components["schemas"]["StepTiming"][];
+        };
+        /** @description One step from the moment nothing held it any more until it closed, or one wait for a person between steps (answers, approval, resume, rework, update). The five parts add up to elapsedSeconds. */
+        StepTiming: {
+            step: string;
+            unit: string;
+            /**
+             * Format: int64
+             * @description Counts the times the run went through this step of this unit, such as design revisions.
+             */
+            round: number;
+            /**
+             * Format: int64
+             * @description Zero for a wait between steps.
+             */
+            attempts: number;
+            outcome: string;
+            startedAt: string;
+            finishedAt: string;
+            /** Format: int64 */
+            elapsedSeconds: number;
+            /** Format: int64 */
+            agentSeconds: number;
+            /** Format: int64 */
+            gateSeconds: number;
+            /** Format: int64 */
+            gcSeconds: number;
+            /** Format: int64 */
+            personSeconds: number;
+            /** Format: int64 */
+            unknownSeconds: number;
+            unknownReason: string;
         };
         UsageReport: {
             formulas: components["schemas"]["FormulaUsage"][];
@@ -1484,6 +1574,32 @@ export interface components {
             output: string;
             cacheRead: string;
             cacheWrite: string;
+            /** @description Rate for tokens written to a one-hour cache, for a vendor that charges them differently; cacheWrite then prices five-minute writes. Left out, cacheWrite prices every write. */
+            cacheWrite1h?: string;
+            /** @description Address the rates were confirmed from; empty when they were typed in. */
+            source?: string;
+            /** @description Day (YYYY-MM-DD) the source showed these rates. */
+            asOf?: string;
+        };
+        PublishedPrices: {
+            models: components["schemas"]["PublishedPrice"][];
+            /** @description Models with recorded usage that have neither a saved nor a published price. */
+            withoutPrice: components["schemas"]["ModelWithoutPrice"][];
+        };
+        PublishedPrice: {
+            price: components["schemas"]["ModelPrice"];
+            /**
+             * @description How the city's own price compares: none yet, other rates, or these.
+             * @enum {string}
+             */
+            priceState: "missing" | "different" | "saved";
+        };
+        ModelWithoutPrice: {
+            model: string;
+            reason: string;
+        };
+        PublishedPriceConfirmation: {
+            models: string[];
         };
         ReviewFeedback: {
             runId: string;
@@ -2261,6 +2377,11 @@ export interface components {
              * @description Recorded tokens including cache reads and writes.
              */
             tokens?: number;
+            /**
+             * Format: int64
+             * @description The part of tokens read from the prompt cache: context sent again, at a fraction of the price. The rest is new.
+             */
+            cacheReadTokens?: number;
             gates?: components["schemas"]["RunGate"][];
             /** @description The target branch commit the run's change is based on; the dispatch commit until an update merges a newer one. */
             baseCommit?: string;
@@ -3370,6 +3491,59 @@ export interface operations {
                 };
             };
             /** @description Invalid model or rates. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPublishedPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prices to confirm, with their source and date. Nothing is saved by reading them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedPrices"];
+                };
+            };
+        };
+    };
+    confirmPublishedPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishedPriceConfirmation"];
+            };
+        };
+        responses: {
+            /** @description The saved prices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelPrice"][];
+                };
+            };
+            /** @description No model was named, or one has no published price. Nothing was saved. */
             400: {
                 headers: {
                     [name: string]: unknown;

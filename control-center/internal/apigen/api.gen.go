@@ -606,6 +606,27 @@ func (e ProjectProfileState) Valid() bool {
 	}
 }
 
+// Defines values for PublishedPricePriceState.
+const (
+	PriceDifferent PublishedPricePriceState = "different"
+	PriceMissing   PublishedPricePriceState = "missing"
+	PriceSaved     PublishedPricePriceState = "saved"
+)
+
+// Valid indicates whether the value is a known member of the PublishedPricePriceState enum.
+func (e PublishedPricePriceState) Valid() bool {
+	switch e {
+	case PriceDifferent:
+		return true
+	case PriceMissing:
+		return true
+	case PriceSaved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for QaOrderForge.
 const (
 	QaOrderForgeGithub QaOrderForge = "github"
@@ -2020,10 +2041,18 @@ type ExecutionUsage struct {
 	FinishedAt string `json:"finishedAt"`
 
 	// Formula The run's formula, or the one formula its attempts ran in; empty when they ran several (each agent names its own) or none is known.
-	Formula              string       `json:"formula"`
-	HandoffWaitSeconds   int64        `json:"handoffWaitSeconds"`
-	RunId                string       `json:"runId"`
-	StartedAt            string       `json:"startedAt"`
+	Formula string `json:"formula"`
+
+	// HandoffWaitSeconds Sum of the known claim-to-first-response intervals. It is a small part of the waiting between agents; timing has all of it.
+	HandoffWaitSeconds int64  `json:"handoffWaitSeconds"`
+	RunId              string `json:"runId"`
+	StartedAt          string `json:"startedAt"`
+
+	// Timing Where the time of a finished run went; null with a timingReason otherwise.
+	Timing *RunTiming `json:"timing,omitempty"`
+
+	// TimingReason Why there is no timing; empty when there is one.
+	TimingReason         string       `json:"timingReason"`
 	Title                string       `json:"title"`
 	UnmeasuredExecutions int64        `json:"unmeasuredExecutions"`
 	UnmeasuredHandoffs   int64        `json:"unmeasuredHandoffs"`
@@ -2188,11 +2217,25 @@ type ManualQAReportState string
 
 // ModelPrice USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places.
 type ModelPrice struct {
+	// AsOf Day (YYYY-MM-DD) the source showed these rates.
+	AsOf       string `json:"asOf,omitempty"`
 	CacheRead  string `json:"cacheRead"`
 	CacheWrite string `json:"cacheWrite"`
-	Input      string `json:"input"`
-	Model      string `json:"model"`
-	Output     string `json:"output"`
+
+	// CacheWrite1h Rate for tokens written to a one-hour cache, for a vendor that charges them differently; cacheWrite then prices five-minute writes. Left out, cacheWrite prices every write.
+	CacheWrite1h string `json:"cacheWrite1h,omitempty"`
+	Input        string `json:"input"`
+	Model        string `json:"model"`
+	Output       string `json:"output"`
+
+	// Source Address the rates were confirmed from; empty when they were typed in.
+	Source string `json:"source,omitempty"`
+}
+
+// ModelWithoutPrice defines model for ModelWithoutPrice.
+type ModelWithoutPrice struct {
+	Model  string `json:"model"`
+	Reason string `json:"reason"`
 }
 
 // NetworkSettings defines model for NetworkSettings.
@@ -2426,6 +2469,31 @@ type ProjectProfileSource string
 
 // ProjectProfileState confirmed when the displayed bytes are the ones gates run; awaiting scout while discovery has not proposed a profile.
 type ProjectProfileState string
+
+// PublishedPrice defines model for PublishedPrice.
+type PublishedPrice struct {
+	// Price USD per million tokens for each token category, as nonnegative decimal strings with up to six decimal places.
+	Price ModelPrice `json:"price"`
+
+	// PriceState How the city's own price compares: none yet, other rates, or these.
+	PriceState PublishedPricePriceState `json:"priceState"`
+}
+
+// PublishedPricePriceState How the city's own price compares: none yet, other rates, or these.
+type PublishedPricePriceState string
+
+// PublishedPriceConfirmation defines model for PublishedPriceConfirmation.
+type PublishedPriceConfirmation struct {
+	Models []string `json:"models"`
+}
+
+// PublishedPrices defines model for PublishedPrices.
+type PublishedPrices struct {
+	Models []PublishedPrice `json:"models"`
+
+	// WithoutPrice Models with recorded usage that have neither a saved nor a published price.
+	WithoutPrice []ModelWithoutPrice `json:"withoutPrice"`
+}
 
 // QaOrder defines model for QaOrder.
 type QaOrder struct {
@@ -3103,6 +3171,9 @@ type RunDetail struct {
 	// BaseCommit The target branch commit the run's change is based on; the dispatch commit until an update merges a newer one.
 	BaseCommit string `json:"baseCommit,omitempty"`
 
+	// CacheReadTokens The part of tokens read from the prompt cache: context sent again, at a fraction of the price. The rest is new.
+	CacheReadTokens *int64 `json:"cacheReadTokens,omitempty"`
+
 	// Design Current design.md content when the run has one.
 	Design string `json:"design,omitempty"`
 
@@ -3388,6 +3459,31 @@ type RunTerminalSession struct {
 	Worktree string `json:"worktree"`
 }
 
+// RunTiming The run's wall-clock time split by what it was spent on. The five parts add up to elapsedSeconds. Steps of parallel units overlap: a moment counts as agent work when any agent worked, else as gate time, waiting for a person, unknown, or waiting for gc, in that order. The steps' own times therefore add up to more than the run's.
+type RunTiming struct {
+	// AgentSeconds From an agent's claim to the close of its attempt.
+	AgentSeconds   int64 `json:"agentSeconds"`
+	ElapsedSeconds int64 `json:"elapsedSeconds"`
+
+	// GateSeconds Gates checking finished attempts.
+	GateSeconds int64 `json:"gateSeconds"`
+
+	// GcSeconds No agent, gate or person was at work: Gas City had yet to start the next session, gate or step.
+	GcSeconds int64 `json:"gcSeconds"`
+
+	// PersonSeconds Waiting for answers, for approval of a design, or for the next command on a stopped or published run.
+	PersonSeconds int64 `json:"personSeconds"`
+
+	// Steps In the order they started.
+	Steps []StepTiming `json:"steps"`
+
+	// UnknownReasons Which facts are missing.
+	UnknownReasons []string `json:"unknownReasons"`
+
+	// UnknownSeconds Time the recorded facts do not explain.
+	UnknownSeconds int64 `json:"unknownSeconds"`
+}
+
 // RunUpdateResult defines model for RunUpdateResult.
 type RunUpdateResult struct {
 	// Behind Commits the update brings in.
@@ -3542,6 +3638,28 @@ type StateEvent struct {
 
 // StateEventType defines model for StateEvent.Type.
 type StateEventType string
+
+// StepTiming One step from the moment nothing held it any more until it closed, or one wait for a person between steps (answers, approval, resume, rework, update). The five parts add up to elapsedSeconds.
+type StepTiming struct {
+	AgentSeconds int64 `json:"agentSeconds"`
+
+	// Attempts Zero for a wait between steps.
+	Attempts       int64  `json:"attempts"`
+	ElapsedSeconds int64  `json:"elapsedSeconds"`
+	FinishedAt     string `json:"finishedAt"`
+	GateSeconds    int64  `json:"gateSeconds"`
+	GcSeconds      int64  `json:"gcSeconds"`
+	Outcome        string `json:"outcome"`
+	PersonSeconds  int64  `json:"personSeconds"`
+
+	// Round Counts the times the run went through this step of this unit, such as design revisions.
+	Round          int64  `json:"round"`
+	StartedAt      string `json:"startedAt"`
+	Step           string `json:"step"`
+	Unit           string `json:"unit"`
+	UnknownReason  string `json:"unknownReason"`
+	UnknownSeconds int64  `json:"unknownSeconds"`
+}
 
 // StorageGrowth defines model for StorageGrowth.
 type StorageGrowth struct {
@@ -3802,6 +3920,9 @@ type ExchangePairingJSONRequestBody ExchangePairingJSONBody
 // SetModelPriceJSONRequestBody defines body for SetModelPrice for application/json ContentType.
 type SetModelPriceJSONRequestBody = ModelPrice
 
+// ConfirmPublishedPricesJSONRequestBody defines body for ConfirmPublishedPrices for application/json ContentType.
+type ConfirmPublishedPricesJSONRequestBody = PublishedPriceConfirmation
+
 // EditProjectProfileJSONRequestBody defines body for EditProjectProfile for application/json ContentType.
 type EditProjectProfileJSONRequestBody = ProfileEdit
 
@@ -3930,6 +4051,12 @@ type ServerInterface interface {
 	// Set rates for one model, including historical observations.
 	// (PUT /api/v1/prices)
 	SetModelPrice(w http.ResponseWriter, r *http.Request)
+	// Offer the vendor's published prices of the models this city configures or has used.
+	// (GET /api/v1/prices/published)
+	ListPublishedPrices(w http.ResponseWriter, r *http.Request)
+	// Save the published prices of the named models, including for historical observations.
+	// (POST /api/v1/prices/published)
+	ConfirmPublishedPrices(w http.ResponseWriter, r *http.Request)
 	// Read the rig's project profile with its confirmed version, matching verification report and last verification log.
 	// (GET /api/v1/profile)
 	GetProjectProfile(w http.ResponseWriter, r *http.Request)
@@ -4671,6 +4798,50 @@ func (siw *ServerInterfaceWrapper) SetModelPrice(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetModelPrice(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPublishedPrices operation middleware
+func (siw *ServerInterfaceWrapper) ListPublishedPrices(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPublishedPrices(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmPublishedPrices operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmPublishedPrices(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmPublishedPrices(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6762,6 +6933,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/pairings/exchange", wrapper.ExchangePairing)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/prices", wrapper.ListModelPrices)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/prices", wrapper.SetModelPrice)
+	m.HandleFunc("GET "+options.BaseURL+"/api/v1/prices/published", wrapper.ListPublishedPrices)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/prices/published", wrapper.ConfirmPublishedPrices)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/profile", wrapper.GetProjectProfile)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/profile", wrapper.EditProjectProfile)
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/profile/approve", wrapper.ApproveProjectProfile)
@@ -7455,6 +7628,48 @@ func (response SetModelPrice200JSONResponse) VisitSetModelPriceResponse(w http.R
 type SetModelPrice400JSONResponse Error
 
 func (response SetModelPrice400JSONResponse) VisitSetModelPriceResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListPublishedPricesRequestObject struct {
+}
+
+type ListPublishedPricesResponseObject interface {
+	VisitListPublishedPricesResponse(w http.ResponseWriter) error
+}
+
+type ListPublishedPrices200JSONResponse PublishedPrices
+
+func (response ListPublishedPrices200JSONResponse) VisitListPublishedPricesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ConfirmPublishedPricesRequestObject struct {
+	Body *ConfirmPublishedPricesJSONRequestBody
+}
+
+type ConfirmPublishedPricesResponseObject interface {
+	VisitConfirmPublishedPricesResponse(w http.ResponseWriter) error
+}
+
+type ConfirmPublishedPrices200JSONResponse []ModelPrice
+
+func (response ConfirmPublishedPrices200JSONResponse) VisitConfirmPublishedPricesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ConfirmPublishedPrices400JSONResponse Error
+
+func (response ConfirmPublishedPrices400JSONResponse) VisitConfirmPublishedPricesResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(400)
 
@@ -9498,6 +9713,12 @@ type StrictServerInterface interface {
 	// Set rates for one model, including historical observations.
 	// (PUT /api/v1/prices)
 	SetModelPrice(ctx context.Context, request SetModelPriceRequestObject) (SetModelPriceResponseObject, error)
+	// Offer the vendor's published prices of the models this city configures or has used.
+	// (GET /api/v1/prices/published)
+	ListPublishedPrices(ctx context.Context, request ListPublishedPricesRequestObject) (ListPublishedPricesResponseObject, error)
+	// Save the published prices of the named models, including for historical observations.
+	// (POST /api/v1/prices/published)
+	ConfirmPublishedPrices(ctx context.Context, request ConfirmPublishedPricesRequestObject) (ConfirmPublishedPricesResponseObject, error)
 	// Read the rig's project profile with its confirmed version, matching verification report and last verification log.
 	// (GET /api/v1/profile)
 	GetProjectProfile(ctx context.Context, request GetProjectProfileRequestObject) (GetProjectProfileResponseObject, error)
@@ -10292,6 +10513,61 @@ func (sh *strictHandler) SetModelPrice(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetModelPriceResponseObject); ok {
 		if err := validResponse.VisitSetModelPriceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPublishedPrices operation middleware
+func (sh *strictHandler) ListPublishedPrices(w http.ResponseWriter, r *http.Request) {
+	var request ListPublishedPricesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPublishedPrices(ctx, request.(ListPublishedPricesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPublishedPrices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPublishedPricesResponseObject); ok {
+		if err := validResponse.VisitListPublishedPricesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmPublishedPrices operation middleware
+func (sh *strictHandler) ConfirmPublishedPrices(w http.ResponseWriter, r *http.Request) {
+	var request ConfirmPublishedPricesRequestObject
+
+	var body ConfirmPublishedPricesJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ConfirmPublishedPrices(ctx, request.(ConfirmPublishedPricesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmPublishedPrices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmPublishedPricesResponseObject); ok {
+		if err := validResponse.VisitConfirmPublishedPricesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
