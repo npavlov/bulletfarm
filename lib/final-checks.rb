@@ -111,7 +111,7 @@ def final_checks_main(argv)
     puts JSON.generate(probed)
     return 0
   end
-  results = run_final_checks(tree, probed)
+  results = ProducedFiles.record(tree) { run_final_checks(tree, probed) }
   puts JSON.generate(results)
   return 3 if probed.any? { |c| !c[:available] && !c[:advisory] }
   results.any? { |r| r[:result] == 'failed' && !r[:advisory] } ? 1 : 0

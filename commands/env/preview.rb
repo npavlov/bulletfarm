@@ -1,4 +1,5 @@
 require_relative '../../lib/env-isolation'
+require_relative '../../lib/produced-files'
 require 'json'
 require 'tempfile'
 
@@ -210,7 +211,7 @@ class Preview
         address = env.fetch('BF_ENV_URL')
         if commands.key?('install')
           save('starting', 'Installing dependencies.', address)
-          install(commands['install'], tree, env, stop_requested)
+          ProducedFiles.record(tree) { install(commands['install'], tree, env, stop_requested) }
         end
         unless stop_requested.call
           save('starting', 'Waiting for the build to become healthy.', address)

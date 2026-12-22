@@ -164,7 +164,7 @@ bf_profile_confirmed_at() (
 
 # Whole-rig checks when no paths are given, or the checks for changed paths.
 bf_profile_checks() {
-  [ "$#" -ge 4 ] || { bf_err "expected checks|run-checks CITY RIG_NAME WORKTREE [PATH ...]"; return 2; }
+  [ "$#" -ge 4 ] || { bf_err "expected checks|run-checks|run-install CITY RIG_NAME WORKTREE [PATH ...]"; return 2; }
   local mode="$1" city="$2" name="$3" tree="$4" profile
   shift 4
   profile="$(bf_profile_confirmed_json "$city" "$name" "$tree")" || return
@@ -192,7 +192,7 @@ bf_profile_check_tools() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  case "${1:-}" in checks|run-checks) bf_profile_checks "$@"; exit $? ;; esac
+  case "${1:-}" in checks|run-checks|run-install) bf_profile_checks "$@"; exit $? ;; esac
   if [ "${1:-}" = final-checks ]; then shift; bf_profile_final_checks "$@"; exit $?; fi
   if [ "${1:-}" = confirmed ]; then shift; bf_profile_confirmed_json "$@"; exit $?; fi
   if [ "${1:-}" = installed ]; then shift; bf_profile_installed_json "$@"; exit $?; fi

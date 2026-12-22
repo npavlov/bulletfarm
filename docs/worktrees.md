@@ -83,8 +83,20 @@ same cleanup safeguards. Active runs, unmerged changes and unrelated checkouts
 are left alone: cleanup prints `Retained run ID: reason` for each closed run
 whose change is not merged, and succeeds. Only a listed checkout that cannot be
 removed (local files, a tip with no remote copy) fails it with exit 1 and the
-reason. A run without a checkout is skipped. Other closed convoy types without feature metadata keep the legacy
-stale-cleanup behavior.
+reason. A run without a checkout is skipped. Other closed convoy types without
+feature metadata keep the legacy stale-cleanup behavior.
+
+Git-ignored files hold a checkout too, unless the project profile's own
+commands produced them. Bullet Farm knows that from watching the checkout while
+it runs `install`, the checks and the final checks (for a gate or for an
+agent) and the local build's `install`: a file that appeared then, or that
+filled a directory those commands had emptied, is build output, for as long as
+nobody changes it. No list of folder names is involved. Any other ignored file,
+such as a local settings file, a database, a note, or output of a command
+somebody ran by hand, keeps the checkout, and the reason names it. While the
+run's terminal is open, new files are not counted as build output, because they
+may be yours. A checkout made before this record existed has none, so its
+ignored files count as unknown.
 
 ### Local terminal
 

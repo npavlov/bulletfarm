@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Pipeline helpers. Each success prints the absolute assigned worktree path.
-. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+_bf_worktree_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$_bf_worktree_lib/common.sh"
 
 _bf_worktree_id() {
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { bf_err "worktree: invalid id: $1"; return 2; }
@@ -107,16 +108,28 @@ bf_worktree_unit() {
   _bf_worktree_restore "$rig" "$target" "$branch" "$commit"
 }
 
+# The first paths of git's short status on stdin, for a message.
+_bf_worktree_names() {
+  awk 'NR <= 5 { printf "%s%s", (NR > 1 ? ", " : ""), substr($0, 4) } END { if (NR > 5) printf " and %d more", NR - 5 }'
+}
+
 # bf_worktree_kept_reason RIG TARGET BRANCH
 # Whether removing an owned checkout would lose work. Returns 0 when it would
-# not; 1 with the reason on stdout when cleanup must keep it (local files, a
-# tip with no remote copy); 2 when git cannot tell. Read-only: stale cleanup
-# lists the same reason before anything is removed.
+# not; 1 with the reason on stdout when cleanup must keep it (local files,
+# ignored files of unknown origin, a tip with no remote copy); 2 when git
+# cannot tell. Read-only: stale cleanup lists the same reason before anything
+# is removed.
 bf_worktree_kept_reason() {
   local rig="$1" target="$2" branch="$3" changes tip saved
-  changes="$(git -C "$target" status --porcelain --untracked-files=all --ignored=matching --ignore-submodules=none)" || return 2
+  changes="$(git -C "$target" status --porcelain --untracked-files=all --ignore-submodules=none)" || return 2
   if [ -n "$changes" ]; then
-    printf 'local files remain at %s; archive or commit them and retry\n' "$target"
+    printf 'local files remain at %s: %s; archive or commit them and retry\n' "$target" "$(_bf_worktree_names <<< "$changes")"
+    return 1
+  fi
+  # Ignored files the profile's own commands produced can be produced again.
+  changes="$(ruby --disable-gems "$_bf_worktree_lib/produced-files.rb" unknown "$target")" || return 2
+  if [ -n "$changes" ]; then
+    printf 'ignored files that no recorded profile command produced remain at %s: %s; archive or delete them and retry\n' "$target" "$changes"
     return 1
   fi
   tip="$(git -C "$target" rev-parse HEAD)" || return 2
