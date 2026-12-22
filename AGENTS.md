@@ -511,9 +511,11 @@ make generate   # regenerate internal/apigen from api/openapi.yaml
 - **Decisions here are the owner's.** When a new one is made, add it to this
   file in the same change.
 - **Parallel agents work in separate worktrees** with a narrow file scope;
-  shared design-system files are append-only. Merge one branch at a time,
-  run the full suites after each merge, resolve conflicts hunk by hunk, and
-  remove merged worktrees.
+  shared design-system files are append-only. They write tests but run none,
+  only syntax, type and build checks: test runs of several agents at once
+  overload the machine. Merge the branches one at a time into a common branch,
+  resolve conflicts hunk by hunk, run the suites once there and fix what fails,
+  then merge it into `main` and remove merged worktrees.
 - **Anything a person must act on comes first** in a document, in a fixed
   section the panel can show (a design's `## Open questions`).
 

@@ -11,7 +11,7 @@ if [ "${BF_TEST_PIPELINE_LIVE:-0}" != 1 ]; then
   t_done
 fi
 t_scratch
-s="$T_SCRATCH"; city="$s/city"; rig="$s/rig"; remote="$s/remote.git"; run=fixture-run
+s="$T_SCRATCH"; city="$s/city"; rig="$s/rig"; remote="$s/remote.git"; run=report-run
 export GC_HOME="$s/gc-home" BULLETFARM_WORKTREE_BASE="$s/worktrees"
 unset BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST
 mkdir -p "$GC_HOME" "$s/bin" "$s/forge" "$s/responses"
@@ -55,7 +55,7 @@ ln -s "$BULLETFARM_CC_BIN" "$s/bin/bulletfarm-cc"
 # gc puts bd's directory first on a gate's PATH: it must be the fakes'.
 ln -s "$(command -v bd)" "$s/bin/bd"
 export PATH="$s/bin:$PATH" BULLETFARM_FORGE=github BULLETFARM_FORGE_REPO=example-org/widgets BULLETFARM_FORGE_HOST=fixture.invalid
-"$T_ROOT/city/create.sh" --city "$city" --rig-name fixture --rig-path "$rig" --default-branch main > "$s/create.log" 2>&1 || { cat "$s/create.log"; exit 1; }
+"$T_ROOT/city/create.sh" --city "$city" --rig-name fixture --rig-prefix report --rig-path "$rig" --default-branch main > "$s/create.log" 2>&1 || { cat "$s/create.log"; exit 1; }
 trap 'if [ "${BASH_SUBSHELL:-0}" = 0 ]; then t_stop_city "$city" "$rig"; t_cleanup; fi' EXIT
 mkdir -p "$city/.gc/bulletfarm/profiles/fixture"
 pin="$(shasum -a 256 "$rig/.bulletfarm/profile.toml" | cut -d' ' -f1)"
