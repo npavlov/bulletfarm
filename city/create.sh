@@ -185,7 +185,8 @@ PACK_SOURCE="$(bf_pack_installed "$PACK_DIR")"
 # settings init wrote (.gc/bulletfarm.conf) stay.
 if bf_setup_unfinished "$CITY_DIR"; then
   say "starting over the unfinished setup of $CITY_DIR"
-  [ "$RENDER_ONLY" -eq 1 ] || bf_store_servers_stop "$CITY_DIR" || true
+  [ "$RENDER_ONLY" -eq 1 ] || bf_store_servers_stop "$CITY_DIR" ||
+    { bf_err "store servers of the unfinished city still run: pid $(bf_store_servers "$CITY_DIR" | tr '\n' ' ')"; exit 1; }
   find "$CITY_DIR/.gc" -mindepth 1 -maxdepth 1 ! -name bulletfarm ! -name 'bulletfarm.conf*' -exec rm -rf {} +
   rm -rf "$CITY_DIR/.beads"
 fi
@@ -242,8 +243,10 @@ fi
 # The store servers start on demand (gc 1.5.1 runs one bd proxy and Dolt
 # server per store). Whatever happens next, do not leave them running.
 stop_city() {
-  # Nothing but the stores ran yet, so gc stop has nothing else to stop.
-  bf_store_servers_stop "$CITY_DIR" "$RIG_PATH" || gc stop "$CITY_DIR" >/dev/null 2>&1 || true
+  # Nothing but the stores ran yet, so there is nothing else to stop.
+  trap '' HUP INT TERM   # a second Ctrl-C must not leave a server behind
+  bf_store_servers_stop "$CITY_DIR" "$RIG_PATH" ||
+    bf_err "store servers of the new city still run: pid $(bf_store_servers "$CITY_DIR" "$RIG_PATH" | tr '\n' ' ')"
   [ ! -f "$CITY_DIR/$BF_SETUP_MARKER" ] ||
     bf_err "the setup of $CITY_DIR stopped half-way; fix what is reported above, then run the same command again"
 }

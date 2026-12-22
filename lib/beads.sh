@@ -12,7 +12,8 @@
 #   bf_rig_tracked_beads DIR   list files under DIR/.beads/ that git tracks
 #   bf_store_sync_remote DIR   print the remote DIR's store shares its issues with
 #   bf_store_drop_sync_remote DIR   remove that setting
-#   bf_store_servers_stop DIR...   stop the servers of these stores
+#   bf_store_servers DIR...        the pids of the servers of these stores
+#   bf_store_servers_stop DIR...   stop them
 #   bf_dolt_identity       true when Dolt has the author identity gc requires
 #
 # A rig's store lives in <rig>/.beads, where gc 1.5.1 rewrites config.yaml and
@@ -88,16 +89,47 @@ bf_store_drop_sync_remote() {
   [ -z "$(bf_store_sync_remote "$1")" ]
 }
 
+# bf_store_servers DIR... — the pids of the bd proxy and Dolt server of each
+# directory's store. gc and bd detach them, so what ties one to its store is the
+# data directory on its command line. The store itself need not exist any more.
+bf_store_servers() {
+  local dir real
+  for dir in "$@"; do
+    real="$(cd "$dir" 2>/dev/null && pwd -P)" || real="$dir"
+    # /tmp and /var are links into /private on macOS; a server names either.
+    # shellcheck disable=SC2009 # pgrep prints no command line on macOS
+    ps axwwo pid=,command= | BF_STORE="${dir%/}/.beads/" BF_STORE_REAL="$real/.beads/" awk '
+      function bare(path) { sub(/^\/private\//, "/", path); return path }
+      BEGIN { a = bare(ENVIRON["BF_STORE"]); b = bare(ENVIRON["BF_STORE_REAL"]) }
+      { n = split($2, exe, "/"); server = exe[n] " " $3 }
+      server == "dolt sql-server" || server == "bd db-proxy-child" {
+        line = $0; gsub(/ \/private\//, " /", line)
+        if (index(line, " --config " a) || index(line, " --root " a) || index(line, " --config " b) || index(line, " --root " b)) print $1
+      }'
+  done | sort -u
+}
+
 # bf_store_servers_stop DIR... — stop the bd proxy and Dolt server of each
-# directory's store. For a city no agent ever ran in: gc stop (1.5.3) first asks
-# the store about every session each agent could have, which takes minutes.
+# directory's store; 1 when one still runs. For a city no agent ever ran in, not
+# gc stop: on a city that is not running it starts the server first, to look up
+# every session each agent could have, and cut short it leaves it running.
+# bd stops them itself, but not those of a store it cannot open, such as one
+# whose creation was interrupted: they get a signal, and after 5 seconds a kill.
 bf_store_servers_stop() {
-  local dir rc=0
+  local dir i pids signal=TERM
   for dir in "$@"; do
     [ -d "$dir/.beads" ] || continue
-    BEADS_DIR="$dir/.beads" bd -C "$dir" dolt stop >/dev/null 2>&1 </dev/null || rc=1
+    BEADS_DIR="$dir/.beads" bd -C "$dir" dolt stop >/dev/null 2>&1 </dev/null || true
   done
-  return "$rc"
+  for ((i=0; i<100; i++)); do
+    pids="$(bf_store_servers "$@")"
+    [ -n "$pids" ] || return 0
+    [ "$i" -lt 50 ] || signal=KILL
+    # shellcheck disable=SC2086 # one pid per word
+    kill "-$signal" $pids 2>/dev/null || true
+    sleep 0.1
+  done
+  return 1
 }
 
 # bf_dolt_identity — gc creates a store only when Dolt's global configuration
