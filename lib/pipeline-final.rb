@@ -2,6 +2,7 @@ require 'tempfile'
 require 'time'
 require_relative 'design-flow'
 require_relative 'gate-halt'
+require_relative 'local-paths'
 require_relative 'verification'
 
 class GateRejected < StandardError; end
@@ -228,7 +229,7 @@ class RunGate < DesignFlow
   end
 
   def verification_section
-    Verification.section(JSON.parse(field('verification')))
+    LocalPaths.hide(Verification.section(JSON.parse(field('verification'))), city: @city, rig: @rig, base: @base)
   end
 
   def write_text(path, text)

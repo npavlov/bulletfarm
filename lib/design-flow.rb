@@ -69,7 +69,7 @@ class DesignFlow
                   'BULLETFARM_FORGE_HOST' => @meta['bf.forge_host']}.reject { |_, v| v.to_s.empty? }
     Open3.capture3(target_env.merge(env), '/bin/bash', '-c', '
         . "$1/rig-dir.sh"; . "$1/forge.sh"
-        export BULLETFARM_RIG="$3" BULLETFARM_RIG_DIR="$4"
+        export BULLETFARM_CITY_DIR="$2" BULLETFARM_RIG="$3" BULLETFARM_RIG_DIR="$4"
         bf_resolve_rig "$2" || exit 2
         bf_rig_forge
         problem="$(bf_rig_forge_check)" || { printf "%s\n" "$problem" >&2; exit 2; }

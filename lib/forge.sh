@@ -678,6 +678,14 @@ _bf_gl_post_inline() {
   fi
 }
 
+# _bf_forge_public text|review FILE OUT — FILE without this machine's paths
+# (lib/local-paths.rb). Everything Bullet Farm writes passes here; without it
+# nothing is written.
+_bf_forge_public() {
+  ruby --disable-gems "$(dirname "${BASH_SOURCE[0]}")/local-paths.rb" "$1" < "$2" > "$3" ||
+    _bf_forge_fail 1 "could not remove local paths from the text to publish"
+}
+
 # _bf_forge_marked BODY_FILE KEY OUT [PREFIX] — the body as posted, marker last.
 _bf_forge_marked() {
   { [ -n "${4:-}" ] && printf '%s\n\n' "$4"
@@ -714,6 +722,8 @@ _bf_forge_post_review_impl() {
     bf_err "post_review: change head differs from the reviewed commit"
     return 1
   fi
+  _bf_forge_public review "$file" "$_BF_T/review.json" || return
+  file="$_BF_T/review.json"
   "_bf_${f}_files" "$n" "$_BF_T/files.json" || return
   "_bf_${f}_existing_keys" "$n" || return
   : > "$_BF_T/results"
@@ -975,7 +985,9 @@ _bf_forge_open_draft_impl() {
   [ -n "${1:-}" ] || { _bf_forge_usage "open_draft: SOURCE branch is required"; return; }
   [ -n "${2:-}" ] || { _bf_forge_usage "open_draft: TITLE is required"; return; }
   [ -f "${3:-}" ] || { _bf_forge_usage "open_draft: body file not found: '${3:-}'"; return; }
-  "_bf_$(_bf_forge_short)_open_draft" "$1" "$2" "$3" "${4:-}"
+  printf '%s' "$2" > "$_BF_T/title"
+  _bf_forge_public text "$_BF_T/title" "$_BF_T/public-title" && _bf_forge_public text "$3" "$_BF_T/public.md" || return
+  "_bf_$(_bf_forge_short)_open_draft" "$1" "$(cat "$_BF_T/public-title")" "$_BF_T/public.md" "${4:-}"
 }
 bf_forge_open_draft() { _bf_forge_run _bf_forge_open_draft_impl "$@"; }
 
@@ -1000,7 +1012,8 @@ _bf_forge_read_body_impl() {
 bf_forge_read_body() { _bf_forge_run _bf_forge_read_body_impl "$@"; }
 
 # One request carries the whole description and no other field, so title,
-# labels and draft state stay as they are.
+# labels and draft state stay as they are. It is sent as given: most of it is
+# what people wrote, and the caller took the local paths out of its own part.
 _bf_forge_update_body_impl() {
   _bf_forge_is_num "${1:-}" || { _bf_forge_usage "update_body: NUMBER must be a positive integer, got '${1:-}'"; return; }
   [ -f "${2:-}" ] || { _bf_forge_usage "update_body: body file not found: '${2:-}'"; return; }
