@@ -801,18 +801,39 @@ func (e ReviewDispatchResultStatus) Valid() bool {
 	}
 }
 
+// Defines values for ReviewFindingFollowUp.
+const (
+	ReviewFindingFollowUpNew      ReviewFindingFollowUp = "new"
+	ReviewFindingFollowUpOpen     ReviewFindingFollowUp = "open"
+	ReviewFindingFollowUpResolved ReviewFindingFollowUp = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the ReviewFindingFollowUp enum.
+func (e ReviewFindingFollowUp) Valid() bool {
+	switch e {
+	case ReviewFindingFollowUpNew:
+		return true
+	case ReviewFindingFollowUpOpen:
+		return true
+	case ReviewFindingFollowUpResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewFindingSide.
 const (
-	New ReviewFindingSide = "new"
-	Old ReviewFindingSide = "old"
+	ReviewFindingSideNew ReviewFindingSide = "new"
+	ReviewFindingSideOld ReviewFindingSide = "old"
 )
 
 // Valid indicates whether the value is a known member of the ReviewFindingSide enum.
 func (e ReviewFindingSide) Valid() bool {
 	switch e {
-	case New:
+	case ReviewFindingSideNew:
 		return true
-	case Old:
+	case ReviewFindingSideOld:
 		return true
 	default:
 		return false
@@ -2834,6 +2855,9 @@ type ReviewFinding struct {
 	Confidence string `json:"confidence"`
 	Evidence   string `json:"evidence"`
 
+	// FollowUp After an earlier review: new since it, still open from it, or still there although a person resolved its thread on the forge, so it was not raised again. Left out of a review that has nothing to compare with.
+	FollowUp ReviewFindingFollowUp `json:"followUp,omitempty"`
+
 	// Impact Who or what the defect affects and how.
 	Impact       string            `json:"impact,omitempty"`
 	Line         int               `json:"line,omitempty"`
@@ -2842,6 +2866,9 @@ type ReviewFinding struct {
 	Side         ReviewFindingSide `json:"side,omitempty"`
 	SuggestedFix string            `json:"suggestedFix"`
 }
+
+// ReviewFindingFollowUp After an earlier review: new since it, still open from it, or still there although a person resolved its thread on the forge, so it was not raised again. Left out of a review that has nothing to compare with.
+type ReviewFindingFollowUp string
 
 // ReviewFindingSide defines model for ReviewFinding.Side.
 type ReviewFindingSide string
@@ -2962,7 +2989,10 @@ type ReviewRun struct {
 	FailureReason string `json:"failureReason,omitempty"`
 
 	// Findings Every verified finding in full, the most severe first, also those the forge got as one line of the summary.
-	Findings        []ReviewFinding `json:"findings"`
+	Findings []ReviewFinding `json:"findings"`
+
+	// FixedFindings The earlier review's findings that this one found fixed, at their lines of the earlier head.
+	FixedFindings   []ReviewFinding `json:"fixedFindings,omitempty"`
 	Forge           ReviewRunForge  `json:"forge"`
 	HeadSha         string          `json:"headSha"`
 	Host            string          `json:"host,omitempty"`
