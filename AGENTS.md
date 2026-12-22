@@ -511,6 +511,9 @@ make generate   # regenerate internal/apigen from api/openapi.yaml
   clean-history migration for public release was cancelled.
 - **Tasks live in `bd`.** No markdown TODO lists, no other tracker. When the
   owner makes a decision, record it on the affected task.
+- **The Beads database syncs through a private repository**, never through this
+  public one: tasks describe the owner's other projects. `bd sync` uses the
+  remote configured in the local database.
 - **Commit and push to `origin` (github.com/npavlov/bulletfarm) as work is
   finished.** The owner has asked for everything to be published there. While
   developing Bullet Farm itself, push straight to `main`; pull requests are
