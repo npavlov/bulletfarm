@@ -32,9 +32,10 @@ verifies = "Database migrations and constraints"
 [final_checks.contract]
 command = "./scripts/contract"
 advisory = true
+reuse = true
 EOF
 t_status "final checks parse" 0 bf_profile_json "$f"
-t_eq "normalized" '{"integration":{"command":"./scripts/integration","requires":["./scripts/runtime-ready","./scripts/database-ready"],"verifies":"Database migrations and constraints"},"contract":{"command":"./scripts/contract","advisory":true}}' \
+t_eq "normalized" '{"integration":{"command":"./scripts/integration","requires":["./scripts/runtime-ready","./scripts/database-ready"],"verifies":"Database migrations and constraints"},"contract":{"command":"./scripts/contract","advisory":true,"reuse":true}}' \
   "$(jq -c .final_checks <<< "$T_OUT")"
 bad() {
   printf '%s\n' "$2" > "$f.bad"
@@ -53,6 +54,10 @@ bad "advisory is a boolean" "$head
 [final_checks.x]
 command = \"true\"
 advisory = \"yes\"" 'final_checks.x.advisory needs true or false'
+bad "reuse is a boolean" "$head
+[final_checks.x]
+command = \"true\"
+reuse = \"yes\"" 'final_checks.x.reuse needs true or false'
 bad "prerequisites are a list of commands" "$head
 [final_checks.x]
 command = \"true\"
@@ -250,7 +255,10 @@ touch "$S/contract-ready"
 git --git-dir "$remote" update-ref -d "refs/heads/bulletfarm/run-$run"
 reset_run
 t_status "all final checks available" 0 gate
-t_eq "both ran" yes/yes "$(ran integration)/$(ran contract)"
+t_eq "both ran, though the integration check passed on these files before" yes/yes "$(ran integration)/$(ran contract)"
+t_eq "the project check that did is not run again" no "$(ran checks)"
+t_contains "the run says so" 'not run again: it passed on the same files at' "$(recorded '.commands[0].reason')"
 body="$(cat "$S"/forge/body.*.json 2>/dev/null | jq -r '.body // empty')"
 t_not_contains "nothing left to Manual QA" 'Left to Manual QA' "$body"
+t_contains "the draft says which result is an earlier gate's" ' (not run again: it passed on the same files at ' "$(grep '^- Passed: `test`' <<< "$body")"
 t_done

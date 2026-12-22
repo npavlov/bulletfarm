@@ -1,5 +1,6 @@
 require 'json'
 require_relative 'path-glob'
+require_relative 'check-results'
 require_relative 'project-command'
 require_relative 'produced-files'
 
@@ -26,7 +27,7 @@ end
 def final_checks(profile)
   profile.fetch('final_checks', {}).map do |key, check|
     {name: "final_checks.#{key}", command: check.fetch('command'), requires: check.fetch('requires', []),
-     verifies: check['verifies'], advisory: check['advisory'] == true}
+     verifies: check['verifies'], advisory: check['advisory'] == true, reuse: check['reuse'] == true}
   end
 end
 
@@ -62,23 +63,54 @@ def profile_checks(profile, paths)
   checks.uniq { |entry| entry[:command] }
 end
 
+# Runs CHECKS in order until one fails, and notes on each that has a result its
+# exit_code, the programs it did not find (missing), and as reason that an
+# earlier gate's result stands for it (lib/check-results.rb). Yields each check
+# before it runs.
+#
+# The checks after install are reused together or not at all: one may work with
+# what another left in the checkout, which no commit holds. For the same reason
+# install always runs, for the next agent in this checkout too, and with
+# BUILD_AGAIN the build, for the commands that follow these checks.
+def run_profile_checks(checks, tree, results, build_again: false, out: STDOUT)
+  known = checks.map { |entry| results.reason(entry[:command]) unless entry[:name] == 'install' }
+  known.clear unless checks.zip(known).all? { |entry, reason| reason || entry[:name] == 'install' }
+  ran = []
+  ProducedFiles.record(tree) do
+    checks.zip(known).each do |entry, reason|
+      if reason && !(build_again && entry[:name].split('.').last == 'build')
+        out.puts "Checking #{entry[:name]}: #{reason}"
+        entry.merge!(exit_code: 0, reason: reason)
+        next
+      end
+      yield entry if block_given?
+      result = ProjectCommand.run(entry[:command], tree, env: GateRetry::PROJECT, out: out)
+      entry[:exit_code] = result.code
+      entry[:missing] = result.missing if result.missing
+      ran << entry unless entry[:name] == 'install'
+      break unless result.code.zero?
+    end
+  end
+  passed, failed = ran.partition { |entry| entry[:exit_code].zero? }.map { |list| list.map { |entry| entry[:command] } }
+  results.record(passed: failed.empty? ? passed : [], failed: failed)
+  checks.select { |entry| entry.key?(:exit_code) }
+end
+
 if $PROGRAM_NAME == __FILE__
   begin
     mode, tree, *paths = ARGV
-    checks = profile_checks(JSON.parse(STDIN.read), paths)
+    profile = JSON.parse(STDIN.read)
+    checks = profile_checks(profile, paths)
     checks = checks.select { |entry| entry[:name] == 'install' } if mode == 'run-install'
     if %w[run-checks run-install].include?(mode)
-      ProducedFiles.record(tree) do
-        checks.each do |entry|
-          result = ProjectCommand.run(entry[:command], tree, out: STDERR)
-          entry[:exit_code] = result.code
-          entry[:missing] = result.missing if result.missing
-          unless result.code.zero?
-            warn "profile: #{entry[:name]} failed (exit #{entry[:exit_code]})"
-            puts JSON.generate(checks.select { |c| c.key?(:exit_code) })
-            exit 1
-          end
-        end
+      # The final checks may need what the build makes.
+      checks = run_profile_checks(checks, tree, CheckResults.received(tree, profile),
+                                  build_again: final_checks(profile).any?, out: STDERR)
+      failed = checks.find { |entry| !entry[:exit_code].zero? }
+      if failed
+        warn "profile: #{failed[:name]} failed (exit #{failed[:exit_code]})"
+        puts JSON.generate(checks)
+        exit 1
       end
     end
     puts JSON.generate(checks)

@@ -62,6 +62,7 @@ reset_run() {
       "bf.target": "main", "bf.start_commit": $start, "bf.implementation_base": $start, "bf.tester": "false"}},
     "demo-solo": {id: "demo-solo", status: "closed", metadata: {"bf.run_id": "demo-run", "bf.role": "solo", "gc.attempt": "1"}}}' > "$BF_FIXTURE_DB"
   rm -f "$S/checks" "$S/forge/calls"
+  rm -rf "$city/.gc/bulletfarm/check-results" # each case is a run of its own
 }
 gate() { ruby --disable-gems "$T_ROOT/lib/pipeline-final.rb" "$city" demo "$rig" "$base" "$run" solo "$receipt"; }
 pushed() { git -C "$remote" rev-parse -q --verify "refs/heads/bulletfarm/run-$run" >/dev/null && echo yes || echo no; }

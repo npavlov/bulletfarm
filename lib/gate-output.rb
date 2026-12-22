@@ -1,9 +1,17 @@
-# Retain both ends of each stream without buffering a project's full check log.
+# Run a gate's verifier and record what it said. Retain both ends of each stream
+# without buffering a project's full check log.
+#
+# gc ends a check at the step's timeout, counts it as one that did not pass and
+# starts the next attempt, although nothing was wrong with the agent's work. A
+# gate whose time runs out therefore stops its verifier shortly before that and
+# halts the step for a person (lib/gate-halt.rb).
 require 'json'
 require 'open3'
 require 'fileutils'
 require 'tempfile'
 require_relative 'gate-retry'
+require_relative 'gate-halt'
+require_relative 'unit-failure'
 
 class GateStream
   HALF = 4096
@@ -11,12 +19,15 @@ class GateStream
     @start = ''.b
     @tail = ''.b
     @total = 0
-    while (chunk = io.read(16_384))
+    loop do
+      chunk = io.readpartial(16_384)
       @total += chunk.bytesize
       @start << chunk.byteslice(0, HALF - @start.bytesize)
       @tail << chunk
       @tail = @tail.byteslice(-HALF, HALF) if @tail.bytesize > HALF
     end
+  rescue IOError
+    # Its end, or closed by a gate whose time ran out: what came before counts.
   end
 
   def truncated?
@@ -38,6 +49,7 @@ class GateOutput
   # beads: the ones the caller has read already, by id. detach: run COMMAND in a
   # session of its own, without this terminal, as gc's supervisor runs a gate.
   def initialize(city, rig, role, run, command, beads: {}, detach: false)
+    @city, @rig = city, rig
     @bd = [ENV.fetch('GC_BIN', 'gc'), '--city', city, '--rig', rig, 'bd']
     @iteration = ENV.fetch('GC_BEAD_ID')
     raise 'invalid gate iteration' unless /\A[A-Za-z0-9][A-Za-z0-9_.-]*\z/.match?(@iteration)
@@ -47,7 +59,10 @@ class GateOutput
     root = fields.fetch('gc.root_bead_id')
     unit = nil
     if run == '--unit'
-      assignment = known.call(known.call(root).fetch('gc.drain_member_id'))
+      @member = known.call(root).fetch('gc.drain_member_id')
+      assignment = known.call(@member)
+      # As lib/unit-gate.sh: a unit of a run without this records no failure.
+      @member = nil unless assignment.key?('bf.unit_needs')
       run = assignment.fetch('bf.run_id')
       unit = assignment.fetch('bf.unit_id')
     end
@@ -61,7 +76,8 @@ class GateOutput
     if GateRetry.active?
       GateRetry.name(run: run, step: @identity.fetch('bf.gate_step'), unit: unit)
       control = fields['gc.logical_bead_id'].to_s
-      GateRetry.timeout = record(control)['gc.check_timeout'] unless control.empty?
+      @limit = record(control)['gc.check_timeout'] unless control.empty?
+      GateRetry.timeout = @limit
     end
     @dir = File.join(city, '.gc', 'bulletfarm', 'receipts', run, 'gate-logs')
     @detach = detach
@@ -84,13 +100,22 @@ class GateOutput
     row.fetch('metadata')
   end
 
+  # An operator's retry has no limit, and stays in the terminal's process group.
   def capture
-    Open3.popen3(*@command) do |stdin, stdout, stderr, child|
+    Open3.popen3(*@command, @limit ? {pgroup: true} : {}) do |stdin, stdout, stderr, child|
       stdin.close
-      streams = [stdout, stderr].map { |io| Thread.new { GateStream.new(io) } }.map(&:value)
+      readers = [stdout, stderr].map { |io| Thread.new { GateStream.new(io) } }
+      left = -> { @limit && [GateRetry.deadline - Time.now, 0].max }
+      expired = child.join(left.call).nil?
+      end_group(child) if expired
+      # Something the verifier left behind may hold its output open.
+      readers.each { |reader| reader.join(expired ? 5 : left.call) }
+      [stdout, stderr].each(&:close)
+      streams = readers.map(&:value)
       result = child.value
-      @identity.merge('bf.gate_exit'=>result.exitstatus || 128 + result.termsig,
-        'bf.gate_stdout'=>streams[0].text, 'bf.gate_stderr'=>streams[1].text,
+      reason = give_up if expired
+      @identity.merge('bf.gate_exit'=>expired ? 1 : result.exitstatus || 128 + result.termsig,
+        'bf.gate_stdout'=>streams[0].text, 'bf.gate_stderr'=>[streams[1].text, *("gate: #{reason}" if reason)].join("\n"),
         'bf.gate_truncated'=>streams.any?(&:truncated?))
     rescue SignalException
       # The terminal's Ctrl-C does not reach another session.
@@ -103,6 +128,26 @@ class GateOutput
     Process.kill('TERM', -pid)
   rescue Errno::ESRCH, Errno::EPERM
     nil # It ended already, or has not started its session yet.
+  end
+
+  def end_group(child)
+    Process.kill('TERM', -child.pid)
+    child.join(5)
+    Process.kill('KILL', -child.pid)
+  rescue SystemCallError
+    nil # Nothing of it is left.
+  end
+
+  # Before anything else: gc starts no attempt once this is recorded. A unit's
+  # failure is what the units that need it and the run show (lib/unit-gate.sh
+  # records it when the verifier itself refuses the last attempt).
+  def give_up
+    run = @identity.fetch('bf.run_id')
+    reason = "The gate was not done in the #{@limit} Gas City gives it, so it was stopped. Nothing was refused. " \
+      "Continue the run with bulletfarm resume #{run} once this machine is less busy, or make the profile's checks faster"
+    GateHalt.stop(@bd, @iteration, reason)
+    UnitFailure.with_lock(@city, @rig, run) { UnitFailure.record(@bd, run, @member, reason) } if @member
+    reason
   end
 
   def with_attempt

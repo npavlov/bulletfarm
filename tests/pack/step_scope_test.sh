@@ -24,8 +24,9 @@ for formula in "$T_ROOT"/formulas/*.toml; do
   esac
   # A step without an outcome, as `bulletfarm answer` closes it, aborts nothing.
   t_status "$name: the answers step cannot abort" 0 jq -e 'all(.steps[] | select(.metadata["bf.action"]=="answers"); .metadata["gc.on_fail"]==null)' "$T_SCRATCH/compiled"
-  # lib/gate-retry.rb waits inside the timeout, five minutes until it knows it.
-  t_status "$name: every check has at least five minutes" 0 jq -e '
-    all(.steps[] | select(.metadata["gc.kind"]=="ralph"); .metadata["gc.check_timeout"] | test("^([5-9]|[1-9][0-9]+)m$"))' "$T_SCRATCH/compiled"
+  # Five minutes were too few for the shortest check on a loaded machine.
+  # lib/gate-retry.rb assumes these fifteen until it knows the step's own.
+  t_status "$name: every check has at least fifteen minutes" 0 jq -e '
+    all(.steps[] | select(.metadata["gc.kind"]=="ralph"); .metadata["gc.check_timeout"] | test("^(1[5-9]|[2-9][0-9])m$"))' "$T_SCRATCH/compiled"
 done
 t_done

@@ -27,7 +27,7 @@ max_attempts = 1
 [steps.check.check]
 mode = "exec"
 path = "{{gate}}"
-timeout = "5m"
+timeout = "15m"
 
 [[steps]]
 id = "final"
@@ -41,7 +41,7 @@ max_attempts = 1
 [steps.check.check]
 mode = "exec"
 path = "{{gate}}"
-timeout = "5m"
+timeout = "15m"
 
 [[steps]]
 id = "publish"
@@ -55,7 +55,9 @@ max_attempts = 1
 [steps.check.check]
 mode = "exec"
 path = "{{gate}}"
-timeout = "10m"
+# Longer than the other checks: it also reads the discussions again and posts
+# the review, one request for each comment.
+timeout = "20m"
 
 # The scope's body: gc closes it with the scope's outcome; no agent claims it.
 [[steps]]

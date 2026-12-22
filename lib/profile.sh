@@ -55,7 +55,7 @@ bf_profile_json() {
           elif ($key | test("^final_checks\\.[a-zA-Z0-9_-]+\\.requires$")) then
             if ($v | strings) then setpath($key | split("."); $v)
             else fail($line; "\($key) needs a list of distinct prerequisite check commands") end
-          elif ($key | test("^final_checks\\.[a-zA-Z0-9_-]+\\.advisory$")) then
+          elif ($key | test("^final_checks\\.[a-zA-Z0-9_-]+\\.(advisory|reuse)$")) then
             if ($v | type == "boolean") then setpath($key | split("."); $v)
             else fail($line; "\($key) needs true or false") end
           else fail($line; "unknown key \($key)") end

@@ -1975,6 +1975,8 @@ export interface components {
             verifies?: string;
             /** @description When its prerequisites do not hold, the final gate records the check as skipped instead of stopping. */
             advisory?: boolean;
+            /** @description The result depends on nothing but the tree, so the pass of an earlier gate of the same run may stand for it. */
+            reuse?: boolean;
         };
         ConfirmedProfile: {
             /** @description The profile.toml that gates run. */
@@ -2662,7 +2664,7 @@ export interface components {
              */
             checkResult: "passed" | "failed" | "skipped";
             exitCode?: number;
-            /** @description Why a final check was skipped. */
+            /** @description Why a final check was skipped, or, for a command that passed, that it was not run again: the time it passed on the same files and the attempt whose gate ran it. */
             reason?: string;
         };
         RunCriterion: {

@@ -68,6 +68,11 @@ What changes for operators, newest version first. The version is the one
 - `profile verify`, `profile approve`, `preflight`, the panel and MCP warn when a
   profile command names a path of your machine, which the committed file publishes.
 - A setup that fails or is interrupted leaves no store server of the new city running.
+- A gate no longer repeats build, lint, typecheck and test on files an earlier
+  gate of the run saw pass; the run and the draft say so. Final checks still run
+  every time, unless the profile sets `reuse = true` for one.
+- A gate that runs out of time stops the step for you instead of using an
+  attempt; `resume` continues it. The checks that had 5 minutes now have 15.
 
 ## 0.1.0 - 2026-12-17
 

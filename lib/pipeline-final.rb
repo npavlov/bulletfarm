@@ -1,6 +1,7 @@
 require 'tempfile'
 require 'time'
 require_relative 'design-flow'
+require_relative 'check-results'
 require_relative 'gate-halt'
 require_relative 'project-command'
 require_relative 'local-paths'
@@ -154,9 +155,15 @@ class RunGate < DesignFlow
     nil
   end
 
+  # The environment of the project's checks: not the gate's own state, but the
+  # results of earlier gates of this run (lib/check-results.rb).
+  def checks_env
+    GateRetry::PROJECT.merge(CheckResults::VARIABLE => CheckResults.handover(@city, @run))
+  end
+
   # lib/profile.sh final-checks MODE on the run checkout: [results, status].
   def final_checks_json(mode)
-    output, status = Open3.capture2(GateRetry::PROJECT, '/bin/bash', File.join(__dir__, 'profile.sh'), 'final-checks', mode, @city, @name, @tree)
+    output, status = Open3.capture2(checks_env, '/bin/bash', File.join(__dir__, 'profile.sh'), 'final-checks', mode, @city, @name, @tree)
     raise "final checks could not run (#{status.exitstatus})" unless (mode == 'probe' ? [0] : [0, 1, 3]).include?(status.exitstatus)
     [JSON.parse(output), status.exitstatus]
   end
@@ -181,13 +188,13 @@ class RunGate < DesignFlow
     end.join('; ')
   end
 
-  # What the final gate verified, on the run: every command it ran with its
-  # result, the final checks it skipped, each acceptance criterion with what
-  # verified it, and the scenarios left to Manual QA.
+  # What the final gate verified, on the run: every command with its result,
+  # also one an earlier gate ran, the final checks it skipped, each acceptance
+  # criterion with what verified it, and the scenarios left to Manual QA.
   def record_verification(head, checks, finals)
     commands = checks.map do |c|
       {name: c['name'], command: c['command'], final: false, advisory: false, result: c['exit_code'] == 0 ? 'passed' : 'failed',
-       exit_code: c['exit_code']}
+       exit_code: c['exit_code'], reason: c['reason']}.compact
     end
     commands += finals.map do |c|
       {name: c['name'], command: c['command'], final: true, advisory: c['advisory'] == true, verifies: c['verifies'],
@@ -211,7 +218,7 @@ class RunGate < DesignFlow
   def full_checks(head, final: false)
     reject('run branch must be clean') unless command('git', '-C', @tree, 'status', '--porcelain', '--untracked-files=all').empty?
     final_prerequisites(head) if final
-    output, status = Open3.capture2(GateRetry::PROJECT, '/bin/bash', File.join(__dir__, 'profile.sh'), 'run-checks', @city, @name, @tree)
+    output, status = Open3.capture2(checks_env, '/bin/bash', File.join(__dir__, 'profile.sh'), 'run-checks', @city, @name, @tree)
     STDOUT.write(output)
     unless status.success?
       raise 'profile checks could not run' if [2, 75, 126, 127].include?(status.exitstatus)

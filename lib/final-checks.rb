@@ -21,6 +21,10 @@
 # being passed, failed or skipped, with the programs a failed one did not find
 # in missing, and exits 1 when a required check failed,
 # else 0.
+#
+# A final check looks at more than the tree, so it runs every time. Only one
+# the profile marks reuse = true may stand on an earlier gate's pass
+# (lib/check-results.rb); reason then says so.
 require 'json'
 require 'tempfile'
 require_relative 'profile-commands'
@@ -81,21 +85,26 @@ def probe(tree, checks, timeout)
   checks.map do |check|
     reason = unavailable_reason(tree, check[:requires], timeout)
     {name: check[:name], command: check[:command], verifies: check[:verifies], advisory: check[:advisory],
-     available: reason.nil?, reason: reason}
+     reuse: check[:reuse], available: reason.nil?, reason: reason}
   end
 end
 
 # Run every available check on TREE; see the header for the result.
-def run_final_checks(tree, probed)
+def run_final_checks(tree, probed, results)
   missing = probed.reject { |c| c[:available] || c[:advisory] }
   probed.map do |check|
     entry = {name: check[:name], command: check[:command], verifies: check[:verifies], advisory: check[:advisory],
              result: 'skipped', exit_code: nil, reason: check[:reason]}
     next entry unless check[:available]
     next entry.merge(reason: "not run: #{missing.map { |c| c[:name] }.join(', ')} cannot run on this host") unless missing.empty?
+    if check[:reuse] && (known = results.reason(check[:command]))
+      warn "final check: #{check[:name]} #{known}"
+      next entry.merge(result: 'passed', exit_code: 0, reason: known)
+    end
     warn "final check: running #{check[:name]}: #{check[:command]}"
-    result = ProjectCommand.run(check[:command], tree, out: STDERR)
+    result = ProjectCommand.run(check[:command], tree, env: GateRetry::PROJECT, out: STDERR)
     code = result.code
+    results.record((code.zero? ? :passed : :failed) => [check[:command]]) if check[:reuse]
     warn "final check: #{check[:name]} #{code.zero? ? 'passed' : "failed (exit #{code})"}"
     entry.merge(result: code.zero? ? 'passed' : 'failed', exit_code: code).merge(result.missing ? {missing: result.missing} : {})
   end
@@ -106,12 +115,13 @@ def final_checks_main(argv)
   raise ArgumentError, 'expected probe|run TREE PROFILE_JSON' unless %w[probe run].include?(mode) && tree && source
   raise ArgumentError, "not a directory: #{tree}" unless File.directory?(tree)
   profile = JSON.parse(source == '-' ? STDIN.read : File.read(source))
+  earlier = CheckResults.received(tree, profile)
   probed = probe(tree, final_checks(profile), prerequisite_timeout)
   if mode == 'probe'
     puts JSON.generate(probed)
     return 0
   end
-  results = ProducedFiles.record(tree) { run_final_checks(tree, probed) }
+  results = ProducedFiles.record(tree) { run_final_checks(tree, probed, earlier) }
   puts JSON.generate(results)
   return 3 if probed.any? { |c| !c[:available] && !c[:advisory] }
   results.any? { |r| r[:result] == 'failed' && !r[:advisory] } ? 1 : 0

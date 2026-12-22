@@ -323,11 +323,44 @@ The gate closes the unit bead after a pass.
 | `fail` | A project check failed or the Hand left uncommitted changes. | The same Hand pool gets the failing output, up to three attempts. |
 | halted | A command needs a [program gates do not find](#the-environment-of-a-gate). | The step stops for a person; no attempt follows. |
 | `error` (exit 75) | The gate could not read its inputs, or an outage outlasted the gate's waiting. | Like `fail`: the attempt is used. |
-| no result | The gate exceeded the formula's 30-minute deadline and gc stopped it. | Like `fail`: the attempt is used. |
+| halted | The gate was not done shortly before the formula's 30-minute deadline. It stopped its checks. | The step stops for a person; no attempt follows. `bulletfarm resume RUN` continues it. |
 
 Gas City 1.5.1 counts every run of the check that does not pass as a used
 attempt, whatever its exit code. A gate therefore waits out a short outage
 itself.
+
+### When a gate does not run a check again
+
+A run has several gates, and some look at files an earlier one already checked:
+a Tester or a repeated attempt that changed nothing, a resumed publication. Such a gate takes over the earlier pass of build, lint, typecheck
+and test. All of this has to be the same:
+
+- the run, and the pass is not older than six hours;
+- the checkout and its git tree, with nothing uncommitted: one changed byte runs
+  the checks, and so does the integrated code in the run's own checkout;
+- the confirmed profile and the text of the command;
+- the gate's `PATH`, `HOME` and `TMPDIR`.
+
+The checks are taken over together or not at all, because one may use what
+another left in the checkout. `install` always runs: what it fetches is in no
+commit. The build runs again too when the profile declares final checks, which
+may need its output. A check that failed, was interrupted, or ran in a gate
+that Gas City cut off is never taken over.
+
+The gate's output says for each check that it was `not run again`, when it
+passed and in which attempt's gate. For the final gate the run's Verification
+tab, `bulletfarm show`, `get_run` and the draft's Verification section say it
+too.
+
+Three things are not part of the comparison: git-ignored files of that checkout, a tool updated
+on the host without a new `PATH`, and services a check reaches. That is why a
+result counts for one run and six hours only, and why
+[final checks](#final-checks), which are there to look outside the tree, run
+every time unless the profile sets `reuse = true` for one.
+
+Only gates keep and use results, in `<city>/.gc/bulletfarm/check-results/`; the
+checks an agent runs itself do not count. To have every check run once more,
+delete the run's file there.
 
 ### When the forge or the bead store does not answer
 
@@ -377,6 +410,7 @@ advisory = true
 | `requires` | Prerequisite commands. The check can run on a host where each exits 0 within 60 seconds (`BULLETFARM_PREREQUISITE_TIMEOUT`). Use a readiness command the project already has. Omit for none. |
 | `verifies` | What the check verifies, in a short phrase. The draft PR/MR and the run's verification state it. |
 | `advisory` | `true` lets the final gate skip the check when its prerequisites do not hold. Default `false`. |
+| `reuse` | `true` says the result depends on nothing but the tree, so that [an earlier gate's pass](#when-a-gate-does-not-run-a-check-again) may stand for it. Default `false`: the check runs every time. |
 
 The names are the table names; reports and evidence call a check
 `final_checks.NAME`. Commands and prerequisites come from the profile only;
@@ -408,8 +442,9 @@ What the final gate does:
 
 The gate records the commands it ran on the run (`bf.verification`): each
 command, what a final check verifies, its result (`passed`, `failed` or
-`skipped`), its exit code, why it was skipped, each acceptance criterion, and
-the scenarios Testers left to Manual QA. The run's Verification tab,
+`skipped`), its exit code, why it was skipped or
+[not run again](#when-a-gate-does-not-run-a-check-again), each acceptance
+criterion, and the scenarios Testers left to Manual QA. The run's Verification tab,
 `bulletfarm show` and the MCP tool `get_run` (`verification`) show that list.
 
 Receipts name the commands and tests that verified each criterion

@@ -33,20 +33,19 @@ begin
   end
   # --no-renames lists both sides of a rename. NULs preserve every valid filename.
   changed = capture(*git, 'diff', '--no-renames', '--name-only', '-z', base, tip, '--').split("\0")
-  profile = capture('/bin/bash', File.join(__dir__, 'profile.sh'), 'confirmed', city, rig_name, tree)
-  ProducedFiles.record(tree) do
-    profile_checks(JSON.parse(profile), (paths + changed).uniq).each do |entry|
-      puts "Checking #{entry[:name]}: #{entry[:command]}"
-      STDOUT.flush
-      result = ProjectCommand.run(entry[:command], tree, env: GateRetry::PROJECT)
-      if result.missing
-        reason = ProjectCommand.missing_reason(entry[:name], entry[:command], result.missing)
-        GateHalt.stop([ENV.fetch('GC_BIN', 'gc'), '--city', city, '--rig', rig_name, 'bd'], ENV.fetch('GC_BEAD_ID'), reason)
-        abort "#{reason}. No agent works on this step again until a person continues the run"
-      end
-      abort "#{entry[:name]} failed (exit #{result.code})" unless result.code.zero?
-    end
+  profile = JSON.parse(capture('/bin/bash', File.join(__dir__, 'profile.sh'), 'confirmed', city, rig_name, tree))
+  results = CheckResults.new(tree, profile, CheckResults.handover(city, metadata.fetch('bf.run_id')))
+  checks = run_profile_checks(profile_checks(profile, (paths + changed).uniq), tree, results) do |entry|
+    puts "Checking #{entry[:name]}: #{entry[:command]}"
+    STDOUT.flush
   end
+  failed = checks.find { |entry| !entry[:exit_code].zero? }
+  if failed && failed[:missing]
+    reason = ProjectCommand.missing_reason(failed[:name], failed[:command], failed[:missing])
+    GateHalt.stop([ENV.fetch('GC_BIN', 'gc'), '--city', city, '--rig', rig_name, 'bd'], ENV.fetch('GC_BEAD_ID'), reason)
+    abort "#{reason}. No agent works on this step again until a person continues the run"
+  end
+  abort "#{failed[:name]} failed (exit #{failed[:exit_code]})" if failed
   abort 'unit changed during verification' unless tip == capture(*git, 'rev-parse', 'HEAD').strip &&
     capture(*git, 'status', '--porcelain', '-z', '--untracked-files=all').empty?
 rescue IOError, SystemCallError, ArgumentError, KeyError, JSON::ParserError, RuntimeError => e

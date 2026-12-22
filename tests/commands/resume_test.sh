@@ -140,7 +140,9 @@ t_eq 'round 2 publishes' demo-run-resume-2-workflow "$new"
 git -C "$rig" config --unset remote.origin.pushurl
 
 t_status 'with the setting fixed the publication gate publishes' 0 gate
-t_eq 'the full checks ran once' ran "$(cat "$S/checks")"
+t_eq 'the checks that passed before the refused push do not run again' no "$([ -e "$S/checks" ] && echo yes || echo no)"
+t_contains 'and the run says so' 'passed not run again: it passed on the same files at' "$(meta demo-run bf.verification | jq -r '.commands[] | "\(.result) \(.reason)"')"
+t_contains 'naming the gate that ran them' 'in the gate of demo-run-resume-1-workflow-publish' "$(meta demo-run bf.verification | jq -r '.commands[].reason')"
 t_eq 'the verified revision was pushed' "$head" "$(git -C "$remote" rev-parse "refs/heads/bulletfarm/run-$run")"
 t_eq 'exactly one draft' 1 "$(drafts)"
 t_eq 'run closed as a draft' closed/draft "$(status demo-run)/$(meta demo-run bf.phase)"
