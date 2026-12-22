@@ -65,6 +65,10 @@ A file that fits none of these needs a new row here in the same change.
   of the project it works on. Build, test, lint, start and stop commands come
   from the rig's project profile, discovered at setup and editable by a person.
   Never hardcode a stack's command or path.
+- **Fix defects for every project, not for the one that exposed them.** A trial
+  on a real project shows what is wrong; the fix goes into the product, works
+  for any rig and stack, and is tested on an invented project. A repair by hand
+  in one city is a stopgap: record it on the task and replace it with the fix.
 - **Reads every harness's rules.** A rig's instructions are collected from
   `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `.cursor/rules`,
   `GEMINI.md`, `.github/copilot-instructions.md` and the like, and given to
