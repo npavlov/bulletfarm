@@ -16,12 +16,33 @@ class ReviewFeedback < Rework
       body = item.fetch('body').sub(/\s*<!-- bulletfarm-review key=[A-Za-z0-9._:-]+ -->\s*\z/, '').strip
       { 'id' => item.fetch('id'), 'author' => item.fetch('author'), 'body' => body,
         'path' => item['path'], 'line' => item['line'], 'resolved' => item['resolved'],
-        'outdated' => item['outdated'] }.reject { |_, value| value.nil? }
+        'outdated' => item['outdated'], 'findings' => listed_findings(item.fetch('body'), number) }.reject { |_, value| value.nil? }
     end.reject { |item| item['body'].empty? }.sort_by { |item| item['id'] }
     raise 'ambiguous comment IDs from forge' unless comments.map { |c| c['id'] }.uniq.size == comments.size
     verify_change(number)
     result = {'runId' => @run, 'changeUrl' => field('pr_url'), 'headSha' => field('published_head'), 'comments' => comments}
     result.merge('snapshot' => Digest::SHA256.hexdigest(JSON.generate(result)))
+  end
+
+  SUMMARY = /<!-- bulletfarm-review key=summary-([0-9a-f]{40}|[0-9a-f]{64}) -->\s*\z/.freeze
+  FINDING = %w[severity file line side claim impact evidence suggested_fix].freeze
+
+  # A Code Review summary has one line for each finding without a comment of its
+  # own. The record of the review that posted it has them in full; the forge
+  # text only says which review that is. Nil for any other comment.
+  def listed_findings(body, number)
+    head = body[SUMMARY, 1] or return
+    # A second review of a head finds the summary there and posts none.
+    review = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--json', '--metadata-field', "bf.head_sha=#{head}",
+                                '--metadata-field', "bf.change_number=#{number}")).
+      select { |row| row.dig('metadata', 'bf.review_watch') && row.dig('metadata', 'bf.posted').to_s == 'true' }.
+      min_by { |row| row['created_at'].to_s }
+    return unless review && /\A[a-zA-Z0-9][a-zA-Z0-9.-]*\z/.match?(review.fetch('id'))
+    path = File.join(@city, '.gc/bulletfarm/reviews', @name, review.fetch('id'), 'report.json')
+    return unless File.file?(path) && !File.symlink?(path)
+    report = JSON.parse(File.read(path))
+    listed = Array(report['findings']).select { |finding| finding['listed'] }.map { |finding| finding.slice(*FINDING) }
+    listed unless report['head_sha'] != head || listed.empty?
   end
 
   def verify_change(number)
@@ -48,6 +69,7 @@ class ReviewFeedback < Rework
     end
     note = "Address the selected review comments for #{field('pr_url')} at #{data.fetch('headSha')}. " \
       "Read the selected comments in #{file}. Verify each request against the code, spec and rig rules before editing."
+    note += ' The findings a Code Review summary lists on one line are there in full, under findings.' if selected.any? { |c| c['findings'] }
     reopen(note, [], expected_head: data.fetch('headSha'))
   end
 end
@@ -66,7 +88,10 @@ begin
     puts JSON.generate(out)
   elsif out.key?('comments')
     puts "#{out['changeUrl']} at #{out['headSha']}", "Snapshot #{out['snapshot']}"
-    out['comments'].each { |c| puts "#{c['id']}  #{c['author']}  #{[c['path'], c['line']].compact.join(':')}", c['body'] }
+    out['comments'].each do |c|
+      puts "#{c['id']}  #{c['author']}  #{[c['path'], c['line']].compact.join(':')}", c['body']
+      puts "(rework gets the #{c['findings'].size} listed in full)" if c['findings']
+    end
   else
     puts "Run #{out.fetch('run_id')}: #{out.fetch('phase')}"
   end
