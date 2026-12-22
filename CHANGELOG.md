@@ -13,6 +13,9 @@ What changes for operators, newest version first. The version is the one
   remote and how to remove it; cities created with 0.1.0 have one.
 - `init`, `rig add` and `preflight` refuse a rig named like its city, for which
   Gas City starts no agent. `init` accepts `--city-name`.
+- A finished run shows where its time went, per step: agent work, gates, waiting
+  for Gas City and waiting for a person. Guzzoline offers the published model
+  prices for you to confirm, and new tokens are shown apart from cache reads.
 
 ## 0.1.0 - 2026-12-17
 
