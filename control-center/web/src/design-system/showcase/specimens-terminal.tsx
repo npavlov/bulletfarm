@@ -1,5 +1,5 @@
 /*
- * Specimens for TerminalView: attached, connecting and disconnected.
+ * Specimens for TerminalView: attached, connecting, disconnected and read-only.
  * Example data only: an invented storefront project. No program is attached;
  * the attached specimen echoes what is typed.
  */
@@ -48,14 +48,33 @@ function DisconnectedDemo() {
   );
 }
 
+function ReadOnlyDemo({ state }: { state: "watching" | "ended" }) {
+  const view = useRef<TerminalViewHandle>(null);
+  useEffect(() => {
+    view.current?.show({
+      cols: 120, rows: 24, cursor: state === "watching" ? { col: 2, row: 4 } : undefined,
+      lines: [
+        "\x1b[1mWriting checkout-recovery\x1b[0m",
+        "\x1b[32m+\x1b[0m web/src/cart/Recovery.tsx",
+        "\x1b[32m+\x1b[0m web/src/cart/Recovery.test.tsx",
+        "",
+        state === "watching" ? "> " : "\x1b[33mDone.\x1b[0m Handed over to the gate.",
+      ],
+    });
+  }, [state]);
+  return <TerminalView ref={view} readOnly label={`Console of the Security agent, ${state}`} state={state} detail="security-2" />;
+}
+
 export const terminalSpecimens: Specimen[] = [
   {
     name: "TerminalView",
-    note: "A run's tmux session in the browser: attached (type to see the echo), and disconnected with Reconnect. Dark in both themes.",
+    note: "A run's tmux session in the browser: attached (type to see the echo), and disconnected with Reconnect. Read-only: an agent's console at its own size, watched and after its end. Dark in both themes.",
     render: () => (
       <Stack>
         <AttachedDemo />
         <DisconnectedDemo />
+        <ReadOnlyDemo state="watching" />
+        <ReadOnlyDemo state="ended" />
       </Stack>
     ),
   },

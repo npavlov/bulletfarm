@@ -18,9 +18,10 @@ interface FakeTerminal {
   cols: number;
   rows: number;
   disposed: boolean;
+  addons: number;
   data?: (data: string) => void;
   binary?: (data: string) => void;
-  resize?: (size: { cols: number; rows: number }) => void;
+  resized?: (size: { cols: number; rows: number }) => void;
 }
 
 vi.mock("@xterm/xterm", () => ({
@@ -30,15 +31,17 @@ vi.mock("@xterm/xterm", () => ({
     cols = 80;
     rows = 24;
     disposed = false;
+    addons = 0;
     data?: (data: string) => void;
     binary?: (data: string) => void;
-    resize?: (size: { cols: number; rows: number }) => void;
+    resized?: (size: { cols: number; rows: number }) => void;
     constructor(options: Record<string, unknown>) {
       if (fake.fail) throw new Error("no canvas");
       this.options = options;
       fake.terminals.push(this as FakeTerminal);
     }
-    loadAddon() {}
+    loadAddon() { this.addons++; }
+    resize(cols: number, rows: number) { this.cols = cols; this.rows = rows; }
     open() {}
     write(data: string | Uint8Array) { this.written.push(data); }
     reset() { this.written = []; }
@@ -46,7 +49,7 @@ vi.mock("@xterm/xterm", () => ({
     dispose() { this.disposed = true; }
     onData(fn: (data: string) => void) { this.data = fn; return { dispose() {} }; }
     onBinary(fn: (data: string) => void) { this.binary = fn; return { dispose() {} }; }
-    onResize(fn: (size: { cols: number; rows: number }) => void) { this.resize = fn; return { dispose() {} }; }
+    onResize(fn: (size: { cols: number; rows: number }) => void) { this.resized = fn; return { dispose() {} }; }
   },
 }));
 vi.mock("@xterm/addon-fit", () => ({ FitAddon: class { fit() {} } }));
@@ -96,7 +99,7 @@ describe("TerminalView", () => {
     expect(Array.from(onInput.mock.calls[0]?.[0] as Uint8Array)).toEqual([0xc3, 0xa9]);
     term.binary?.("\x1b\xff");
     expect(Array.from(onInput.mock.calls[1]?.[0] as Uint8Array)).toEqual([0x1b, 0xff]);
-    term.resize?.({ cols: 132, rows: 40 });
+    term.resized?.({ cols: 132, rows: 40 });
     expect(onResize).toHaveBeenLastCalledWith({ cols: 132, rows: 40 });
   });
 
@@ -107,6 +110,30 @@ describe("TerminalView", () => {
     expect(options).toHaveProperty("theme");
     expect(options).toHaveProperty("fontFamily");
     expect(typeof options.fontSize).toBe("number");
+  });
+
+  it("shows a program's screen read-only, at its own size, and passes nothing on", async () => {
+    const view = createRef<TerminalViewHandle>();
+    const onInput = vi.fn();
+    const onResize = vi.fn();
+    const { container, rerender } = render(<TerminalView ref={view} readOnly label="Console of worker 1" state="watching" onInput={onInput} onResize={onResize} />);
+    act(() => view.current?.show({ cols: 91, rows: 2, lines: ["\x1b[32mone", "two", "beyond the last row"], cursor: { col: 3, row: 1 } }));
+    await waitFor(() => expect(fake.terminals).toHaveLength(1));
+    const term = fake.terminals[0] as FakeTerminal;
+    expect(term.options).toMatchObject({ disableStdin: true, scrollback: 0 });
+    expect([term.cols, term.rows, term.addons]).toEqual([91, 2, 0]);
+    expect(term.written).toHaveLength(1);
+    expect(term.written[0]).toContain("\x1b[32mone\r\ntwo\x1b[0m\x1b[2;4H\x1b[?25h");
+    // Nobody listens to keystrokes, pastes or mouse reports, or tells a size.
+    expect([term.data, term.binary, term.resized]).toEqual([undefined, undefined, undefined]);
+    expect(onInput).not.toHaveBeenCalled();
+    expect(onResize).not.toHaveBeenCalled();
+    expect(screen.getByText("watching")).toBeInTheDocument();
+    rerender(<TerminalView ref={view} readOnly label="Console of worker 1" state="ended" />);
+    expect(screen.getByText("ended")).toBeInTheDocument();
+    expect(fake.terminals).toHaveLength(1);
+    expect(term.disposed).toBe(false);
+    await expectNoA11yViolations(container);
   });
 
   it("disposes the emulator when it leaves the page", async () => {
