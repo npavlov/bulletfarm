@@ -14,6 +14,11 @@
 #                                 effort when it overrides its tier's)
 #   bf_tier_model FILE H TIER     the model id a tier starts on harness H
 #   bf_tier_effort FILE H TIER    the effort a tier starts with on harness H
+#   bf_tier_differences FILE PACK-FILE
+#                                 the tiers a city maps unlike the pack
+#   bf_tier_differences_text      the same, read from stdin, as one line
+#   bf_apply_tier_defaults FILE PACK-FILE
+#                                 move the tiers still on an earlier default
 #   bf_role_table PACK CITY RIG [CONFIG_JSON]
 #                                 the model and effort every role starts with
 #   bf_claude_personal_access FILE
@@ -379,6 +384,67 @@ bf_check_agent_tiers() {
     return 1
   fi
   return $bad
+}
+
+# Mappings city/providers.toml shipped before: "harness tier model effort". Add
+# the old line here whenever a default changes there. A city's tier that equals
+# one was never edited; any other difference is the operator's own choice.
+BF_FORMER_TIERS="claude strong claude-fable-5-2 high
+claude standard claude-opus-5-5 high
+claude cheap claude-sonnet-5-5 medium"
+
+# bf_tier_differences FILE PACK-FILE — one line per tier FILE maps unlike the
+# pack: "former|own<TAB>harness<TAB>tier<TAB>model<TAB>effort<TAB>default
+# model<TAB>default effort". A tier FILE does not map is bf_check_providers' to
+# report.
+bf_tier_differences() {
+  local h t model effort new_model new_effort kind
+  for h in $BF_HARNESSES; do
+    for t in $BF_TIERS; do
+      model="$(bf_tier_model "$1" "$h" "$t")" effort="$(bf_tier_effort "$1" "$h" "$t")"
+      new_model="$(bf_tier_model "$2" "$h" "$t")" new_effort="$(bf_tier_effort "$2" "$h" "$t")"
+      [ -n "$model" ] && [ -n "$effort" ] || continue
+      [ "$model $effort" != "$new_model $new_effort" ] || continue
+      kind=own
+      if printf '%s\n' "$BF_FORMER_TIERS" | grep -Fxq -e "$h $t $model $effort"; then kind=former; fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$h" "$t" "$model" "$effort" "$new_model" "$new_effort"
+    done
+  done
+}
+
+bf_tier_differences_text() {
+  awk -F '\t' '{
+    printf "%s%s %s is %s %s, %s %s %s", (NR > 1 ? "; " : ""), $2, $3, $4, $5,
+      ($1 == "former" ? "an earlier default, now" : "your own choice, the default is"), $6, $7
+  }'
+}
+
+# bf_apply_tier_defaults FILE PACK-FILE — in FILE, give each tier still on an
+# earlier default the pack's model and effort. Only those words change. Prints
+# one line per tier moved.
+bf_apply_tier_defaults() {
+  local file="$1" tmp kind h t model effort new_model new_effort
+  while IFS="$(printf '\t')" read -r kind h t model effort new_model new_effort; do
+    [ "$kind" = former ] || continue
+    tmp="$(mktemp "$file.XXXXXX")" || return 1
+    cp -fp "$file" "$tmp" || return 1
+    awk -v h="$h" -v t="$t" -v m="$model" -v e="$effort" -v nm="$new_model" -v ne="$new_effort" '
+      function swap(old, new,   i) {
+        i = index($0, old)
+        if (i) $0 = substr($0, 1, i - 1) new substr($0, i + length(old))
+      }
+      /^[[:space:]]*\[/ { line = $0; gsub(/[[:space:]]/, "", line); inopt = (line == "[[providers." h ".options_schema]]") }
+      inopt && /flag_args/ && $0 ~ "value[[:space:]]*=[[:space:]]*\"" t "\"" && index($0, "\"" m "\"") {
+        swap("\"" m "\"", "\"" nm "\"")
+        if (h == "codex") swap("model_reasoning_effort=" e, "model_reasoning_effort=" ne)
+        else swap("\"--effort\", \"" e "\"", "\"--effort\", \"" ne "\"")
+      }
+      { print }
+    ' "$file" > "$tmp" && mv -f "$tmp" "$file" || { rm -f "$tmp"; return 1; }
+    printf 'providers.toml: %s %s is %s %s (was %s %s)\n' "$h" "$t" "$new_model" "$new_effort" "$model" "$effort"
+  done <<EOF
+$(bf_tier_differences "$file" "$2")
+EOF
 }
 
 # bf_role_table PACK CITY RIG [CONFIG_JSON] — one line per pack role:

@@ -215,6 +215,27 @@ t_eq "a role's effort override is read" low "$(_bf_agent_option "$S/pack/agents/
 t_eq "the inline form is read" extreme "$(_bf_agent_option "$S/pack/agents/d/agent.toml" effort)"
 t_status "no agents at all" 1 bf_check_agent_tiers "$S/empty"
 
+# Tiers a city maps unlike the pack: an earlier default can be moved, the
+# operator's own choice stays, and nothing else in the file changes.
+t_eq "the shipped file does not differ from itself" "" "$(bf_tier_differences "$P" "$P")"
+former="$(printf '%s\n' "$BF_FORMER_TIERS" | while read -r h t m e; do [ "$m $e" != "$(bf_tier_model "$P" "$h" "$t") $(bf_tier_effort "$P" "$h" "$t")" ] || echo "$h $t"; done)"
+t_eq "no current default is listed as an earlier one" "" "$former"
+sed -e '/value = "strong"/s/claude-opus-5-6/claude-fable-5-2/' \
+    -e '/value = "standard"/s/"claude-opus-5-6", "--effort", "high"/"claude-opus-5-5", "--effort", "max"/' \
+    -e '/value = "cheap"/s/claude-sonnet-5-6/claude-sonnet-5-5/' \
+    -e 's/gpt-5.6-luna/my-codex-model/' -e '$s/$/ # my own note/' "$P" > "$S/older.toml"
+chmod 600 "$S/older.toml"
+t_eq "each difference and whose it is" "$(printf '%s\n' 'former claude strong' 'own claude standard' 'former claude cheap' 'own codex cheap')" \
+  "$(bf_tier_differences "$S/older.toml" "$P" | cut -f1-3 | tr '\t' ' ')"
+cp -f "$S/older.toml" "$S/moved.toml"
+t_status "apply the defaults" 0 bf_apply_tier_defaults "$S/moved.toml" "$P"
+t_eq "says what moved" "$(printf '%s\n' 'providers.toml: claude strong is claude-opus-5-6 high (was claude-fable-5-2 high)' 'providers.toml: claude cheap is claude-sonnet-5-6 medium (was claude-sonnet-5-5 medium)')" "$T_OUT"
+t_eq "only those two lines changed" "$(sed -e 's/claude-fable-5-2/claude-opus-5-6/' -e 's/claude-sonnet-5-5/claude-sonnet-5-6/' "$S/older.toml")" "$(cat "$S/moved.toml")"
+t_eq "the file keeps its mode" "-rw-------" "$(ls -l "$S/moved.toml" | cut -c1-10)"
+t_eq "the operator's own choices are left" "$(printf '%s\n' 'own claude standard' 'own codex cheap')" "$(bf_tier_differences "$S/moved.toml" "$P" | cut -f1-3 | tr '\t' ' ')"
+t_status "a second time there is nothing to do" 0 bf_apply_tier_defaults "$S/moved.toml" "$P"
+t_eq "and it says nothing" "" "$T_OUT"
+
 # The role table: from the pack's files, and from gc's resolved config, where
 # a city patch can override a role's effort or move it to another harness.
 mkdir -p "$S/city"
