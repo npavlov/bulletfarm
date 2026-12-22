@@ -2,9 +2,11 @@ require 'optparse'
 require_relative '../../lib/design-flow'
 require_relative '../../lib/change-checks'
 require_relative '../../lib/run-round'
+require_relative '../../lib/run-publication'
 
 class Rework < DesignFlow
   include ChangeChecks
+  include RunPublication
 
   def prepare_tree(sha)
     command('/bin/bash', '-c', '
@@ -34,6 +36,7 @@ class Rework < DesignFlow
       @item = record(@run)
       @meta = @item.fetch('metadata')
       raise 'expected a pipeline convoy on this rig' unless @item['issue_type']=='convoy' && @meta['bf.rig']==@name && %w[full direct].include?(field('flow'))
+      settle_publication
       raise 'published revision changed; read it again' if expected_head && expected_head != field('published_head')
       same = @meta['bf.rework_note'] == note && @meta['bf.rework_units'].to_s == JSON.generate(units)
       if @item['status'] != 'closed'

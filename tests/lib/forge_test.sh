@@ -264,6 +264,11 @@ contract() {
   scenario draft_exists
   op "$F open_draft when one exists" 0 bf_forge_open_draft feature/retry "Add retry" "$S/pr-body.md" main
   t_eq "$F open_draft existing" '{"existing":true,"number":7}' "$(j 'del(.url)')"
+  op "$F find_change" 0 bf_forge_find_change feature/retry
+  t_eq "$F find_change: the open change of the branch" "[7,\"open\",\"feature/retry\",\"$SHA7\",null]" "$(j '[.number, .state, .source_branch, .head_sha, .changed_lines]')"
+  t_contains "$F find_change: url" "/7" "$(j -r .url)"
+  op "$F find_change without one" 0 bf_forge_find_change feature/none
+  t_eq "$F find_change: null" null "$(j .)"
 
   # ---- the description: read whole, replaced whole, nothing else sent.
   scenario

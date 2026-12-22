@@ -187,6 +187,7 @@ files, so text with quotes, backticks or newlines needs no escaping.
 | `bf_forge_config` | `config` | `{forge, repository, host}` after validation, without a request; exit 2 when unusable |
 | `bf_forge_get_repo` | `get-repo` | `{repository, default_branch}` from the repository metadata |
 | `bf_forge_get_pr N` | `get-pr N` | **PR** |
+| `bf_forge_find_change BRANCH` | `find-change BRANCH` | the open **PR** whose source is that branch, with `changed_lines: null`, or `null` |
 | `bf_forge_changed_paths N` | `changed-paths N` | array of **File** |
 | `bf_forge_diff N [--raw]` | `diff N [--raw]` | `{number, diff}`; with `--raw` the plain unified diff |
 | `bf_forge_post_review N REVIEW_FILE` | `post-review N FILE` | **ReviewResult** |
@@ -471,6 +472,7 @@ On failure stdout carries one error object and stderr one readable line:
 |---|---|---|
 | list | GraphQL `repository.pullRequests(states: OPEN)` | `GET projects/:id/merge_requests?state=opened`, then `…/:iid/diffs` per MR for the line count |
 | get | `GET repos/:r/pulls/:n` | `GET …/merge_requests/:iid` + `…/diffs` |
+| find by branch | `GET repos/:r/pulls?state=open&head=OWNER:BRANCH` | `GET …/merge_requests?state=opened&source_branch=BRANCH` |
 | changed paths | `GET repos/:r/pulls/:n/files` | `GET …/merge_requests/:iid/diffs` |
 | diff | `GET repos/:r/pulls/:n` with `Accept: application/vnd.github.diff`; on 406 (too large) assembled from `…/files` | assembled from `…/diffs` |
 | existing comments | `GET …/pulls/:n/comments` and `GET …/issues/:n/comments` | `GET …/merge_requests/:iid/notes` |

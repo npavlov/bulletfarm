@@ -30,6 +30,9 @@ it the run's current workflow:
 - The design was returned, by its review or by you, and the Architect's next
   revision was never queued: resume queues that revision, once.
 
+- The change was published and the run was never closed: resume closes it, and
+  no agent works. If the worktree changed since, the failed step's own case
+  above applies.
 - Updating from the target branch failed (`bulletfarm update`): when the run
   worktree holds a committed merge the gate has not refused, such as one you
   finished or repaired by hand, the publication gate checks and publishes it

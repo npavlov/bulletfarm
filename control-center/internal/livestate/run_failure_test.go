@@ -326,6 +326,38 @@ func TestReplanningRunOffersToQueueTheRevision(t *testing.T) {
 	}
 }
 
+// A gate that stopped after it recorded the publication left an open run whose
+// change is published: only closing it is left.
+func TestPublishedRunThatWasNotClosedOffersToCloseIt(t *testing.T) {
+	feature := apigen.Run{Id: "r", Kind: "feature", Status: "open"}
+	meta := beadFields{"bf.flow": "direct", "bf.phase": "draft", "bf.build_workflow": "b", "bf.published_head": "abc", "bf.verified_head": "abc",
+		"bf.pr_url": "https://example.invalid/pr/7"}
+	next := recordedNextAction(feature, runBead{ID: "r", Meta: meta})
+	if next.State != "waiting" || next.Resume == nil || next.Resume.SpendsTokens || !strings.Contains(next.Resume.Summary, "already published") ||
+		!strings.Contains(next.WaitingFor, "https://example.invalid/pr/7") {
+		t.Fatalf("next action = %+v", next)
+	}
+	addRunFailure(&next, feature, meta, &apigen.RunFailure{Step: "solo", Attempts: 3, MaxAttempts: 3, Error: "final gate unavailable"})
+	if next.State != "blocked" || next.CurrentStep != "Published, not closed" || next.Resume == nil || next.Resume.SpendsTokens ||
+		!strings.Contains(next.AdvanceBy, "resume the run to close it") {
+		t.Fatalf("next action after the failed gate = %+v", next)
+	}
+	closed := recordedNextAction(apigen.Run{Id: "r", Kind: "feature", Status: "closed"}, runBead{ID: "r", Status: "closed", Meta: meta})
+	if closed.State != "completed" || closed.Resume != nil {
+		t.Fatalf("closed run = %+v", closed)
+	}
+}
+
+// An abort that could not read what an interrupted publication left says how
+// to finish it.
+func TestAbortThatCouldNotReadThePublication(t *testing.T) {
+	meta := beadFields{"bf.flow": "direct", "bf.phase": "implementing", "bf.abort_requested": "true", "bf.publishing_head": "abc"}
+	next := recordedNextAction(apigen.Run{Id: "r", Kind: "feature", Status: "open"}, runBead{ID: "r", Meta: meta})
+	if next.State != "blocked" || !strings.Contains(next.WaitingFor, "already published") || !strings.Contains(next.AdvanceBy, "abort the run again") {
+		t.Fatalf("next action = %+v", next)
+	}
+}
+
 // The runs list and the run detail offer the same resume for a failed step.
 func TestListAndDetailAgreeOnResume(t *testing.T) {
 	f := failedIntegrateFake("implementing", `,"bf.verified_head":"abc"`)

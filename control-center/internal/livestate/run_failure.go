@@ -37,12 +37,16 @@ var currentWorkflows = []struct {
 var (
 	planPhases   = []string{"", "preparing", "queuing", "planning", "awaiting_answers"}
 	reviewPhases = []string{"reviewing", replanningPhase}
-	buildPhases  = []string{"approved", "implementing", "testing", "integrating", "updating"}
+	buildPhases  = []string{"approved", "implementing", "testing", "integrating", "updating", publishedPhase}
 )
 
 // replanningPhase is a run whose next design revision was decided and not
 // queued yet (queue_architect in lib/pipeline-plan.rb).
 const replanningPhase = "replanning"
+
+// publishedPhase is a run whose publication is recorded. The gate closes the
+// run right after it wrote this, so an open run in it was cut off in between.
+const publishedPhase = "draft"
 
 // currentWorkflowRoots returns the workflows whose failure stops the run now.
 func currentWorkflowRoots(kind string, root runBead) map[string]bool {
@@ -275,6 +279,8 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 		}
 	case phase == replanningPhase:
 		return unqueuedRevision(meta)
+	case notClosed(meta) && meta["bf.verified_head"] == meta["bf.published_head"]:
+		return closePublished()
 	case slices.Contains(reviewPhases, phase):
 		return resumeOffer(apigen.RunResumeResumeStepReview)
 	case slices.Contains(buildPhases, phase):
@@ -314,6 +320,29 @@ func revisionNotQueued(next *apigen.RunNextAction, f *apigen.RunFailure) {
 	next.CurrentStep = "Design revision not queued"
 	next.WaitingFor = "The Architect's next design revision: the review returned the design, and its gate stopped before it queued the Architect"
 	next.AdvanceBy = "Operator: read the gate error and fix its cause, then resume the run; resuming queues the revision once"
+}
+
+// notClosed reports an open feature run whose publication is recorded.
+func notClosed(meta beadFields) bool {
+	return meta["bf.phase"] == publishedPhase && meta["bf.published_head"] != "" && meta["bf.pr_url"] != ""
+}
+
+// closePublished is the resume that closes a run which published its change.
+func closePublished() *apigen.RunResume {
+	offer := resumeOffer(apigen.RunResumeResumeStepPublish)
+	offer.Summary = "Resume closes the run: its change is already published. No agent works, unless the run's worktree changed since."
+	return offer
+}
+
+// publishedNotClosed says that only the end of the publication is missing.
+func publishedNotClosed(next *apigen.RunNextAction, f *apigen.RunFailure) {
+	applyFailure(next, f)
+	next.CurrentStep = "Published, not closed"
+	next.WaitingFor = "The run to be closed: its change is published, and the gate stopped before it closed the run"
+	if f.Error != "" {
+		next.WaitingFor += ": " + f.Error
+	}
+	next.AdvanceBy = "Operator: resume the run to close it; no agent works"
 }
 
 // unitResume is what resumeRun does for a full run stopped by a blocked or

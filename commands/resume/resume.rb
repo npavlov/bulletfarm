@@ -1,15 +1,18 @@
 require 'open3'
 require 'optparse'
 require_relative '../../lib/run-workflow'
+require_relative '../../lib/run-publication'
 require_relative 'units'
 
 # Continue a feature run from where it stopped, keeping its provenance and the
-# work already done. Four cases:
+# work already done. Five cases:
 #
 #   - dispatch recorded the run but did not start it: finish starting it
 #     (`bulletfarm dispatch --resume`);
 #   - a design revision was decided, by the review or by a person, and the
 #     Architect's work was never queued: queue it;
+#   - the change was published and recorded, and the run was never closed:
+#     close it;
 #   - a unit of the design was blocked or failed: start that unit again
 #     (units.rb), while the workflows that wait for it stay as they are;
 #   - a step of the run's current workflow finished failed: re-create that
@@ -25,12 +28,13 @@ require_relative 'units'
 class RunResume < DesignFlow
   include RunWorkflow
   include UnitResume
+  include RunPublication
 
   # The workflow the run is in, by its recorded phase. The control center
   # reads failures the same way (run_failure.go).
   CURRENT = [['plan_workflow', %w[preparing queuing planning awaiting_answers]],
              ['review_workflow', %w[reviewing]],
-             ['build_workflow', %w[approved implementing testing integrating updating]]].freeze
+             ['build_workflow', %w[approved implementing testing integrating updating draft]]].freeze
   # What each resume does, and whether it starts agent work.
   ACTIONS = {
     'publish' => [false, 'the publication gate runs again on the verified run branch; no agent works'],
@@ -39,6 +43,7 @@ class RunResume < DesignFlow
     'test' => [true, 'the Tester checks the passing Solo revision again'],
     'merge' => [true, 'the Integrator, or Solo in a direct run, finishes merging the target branch'],
     'replan' => [true, 'the Architect writes a new design revision'],
+    'close' => [false, 'the run is finished: its change was already published, and no agent works'],
     'queue_plan' => [true, 'the Architect starts the design revision that was decided and never queued'],
     'review' => [true, 'an independent reviewer reviews the design again'],
   }.freeze
@@ -195,14 +200,23 @@ class RunResume < DesignFlow
     resumed('queue_plan', 'plan')
   end
 
+  # The publication gate recorded the change and was cut off before it closed
+  # the run. A checkout that moved on since holds work the failed step's own
+  # resume decides about.
+  def resume_published
+    return unless field('phase') == 'draft' && recorded_publication && checkout_at?(field('published_head'))
+    close_published
+    resumed('close', 'publish')
+  end
+
   def resumed(action, step)
     tokens, summary = ACTIONS.fetch(action)
-    state.merge('resumed' => action == 'queue_plan' ? 'replan' : action, 'resumed_step' => step,
+    state.merge('resumed' => {'queue_plan' => 'replan', 'close' => 'publish'}.fetch(action, action), 'resumed_step' => step,
                 'spends_tokens' => tokens, 'summary' => summary)
   end
 
   def resume
-    continued = resume_units || resume_replanning
+    continued = resume_units || resume_replanning || resume_published
     return continued if continued
     key, root, step, reason = failed_step
     action = choose(key, step)

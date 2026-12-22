@@ -12,6 +12,7 @@
 #   bf_forge_get_repo                         repository path and default branch
 #   bf_forge_list_prs                         open PRs/MRs with metadata
 #   bf_forge_get_pr NUMBER                    one PR/MR, same shape
+#   bf_forge_find_change BRANCH               the open PR/MR of a branch, or null
 #   bf_forge_changed_paths NUMBER             changed files of one PR/MR
 #   bf_forge_diff NUMBER [--raw]              its unified diff
 #   bf_forge_post_review NUMBER REVIEW_FILE   inline comments + one summary,
@@ -458,6 +459,19 @@ _bf_forge_get_pr_impl() {
   "_bf_$(_bf_forge_short)_get_pr" "$1"
 }
 bf_forge_get_pr() { _bf_forge_run _bf_forge_get_pr_impl "$@"; }
+
+# The open PR/MR whose source is BRANCH, without its line count, or null.
+_bf_forge_find_change_impl() {
+  [ -n "${1:-}" ] || { _bf_forge_usage "find_change: BRANCH is required"; return; }
+  if [ "$_BF_FORGE" = github ]; then
+    _bf_forge_req GET "$_BF_REPO_EP/pulls?state=open&head=$(_bf_forge_uri "$_BF_GH_OWNER:$1")" || return
+    jq "if length == 0 then null else .[0] | $_BF_GH_PR_JQ | .changed_lines = null end" "$_BF_T/body"
+  else
+    _bf_forge_req GET "$_BF_REPO_EP/merge_requests?state=opened&source_branch=$(_bf_forge_uri "$1")" || return
+    jq --argjson lines null "if length == 0 then null else .[0] | $_BF_GL_MR_JQ end" "$_BF_T/body"
+  fi
+}
+bf_forge_find_change() { _bf_forge_run _bf_forge_find_change_impl "$@"; }
 
 # ---------------------------------------------------------------- files and diff
 
@@ -1359,6 +1373,7 @@ _bf_forge_main() {
     get-repo) bf_forge_get_repo ;;
     list-prs) bf_forge_list_prs "$@" ;;
     get-pr) bf_forge_get_pr "$@" ;;
+    find-change) bf_forge_find_change "$@" ;;
     changed-paths) bf_forge_changed_paths "$@" ;;
     diff) bf_forge_diff "$@" ;;
     discussions) bf_forge_discussions "$@" ;;
@@ -1377,7 +1392,7 @@ _bf_forge_main() {
     check-excerpt) bf_forge_check_excerpt "$@" ;;
     *)
       bf_err "usage: forge.sh [--forge github|gitlab] [--repo R] [--host H] OP ARGS"
-      bf_err "  OP: config | get-repo | list-prs | get-pr N | changed-paths N | diff N [--raw] | discussions N | feedback N | post-review N FILE"
+      bf_err "  OP: config | get-repo | list-prs | get-pr N | find-change BRANCH | changed-paths N | diff N [--raw] | discussions N | feedback N | post-review N FILE"
       bf_err "      post-inline N PATH LINE SIDE BODY_FILE [KEY] | post-summary N BODY_FILE [KEY]"
       bf_err "      add-label N LABEL | remove-label N LABEL | open-draft SRC TITLE BODY_FILE [TARGET]"
       bf_err "      read-body N | update-body N BODY_FILE | read-issue N"

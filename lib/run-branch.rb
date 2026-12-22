@@ -167,7 +167,7 @@ module RunBranch
     return out.merge(stands, 'targetCommit' => commit, 'update' => offer(blocked || stands['behindUnknown'])) if stands['behindUnknown']
     blocked ||= target_reason(commit)
     if blocked.nil? && (tree = worktree) &&
-        (command('git', '-C', tree, 'rev-parse', 'HEAD').strip != field('published_head') ||
+        (![field('published_head'), @recorded_head].include?(command('git', '-C', tree, 'rev-parse', 'HEAD').strip) ||
          !command('git', '-C', tree, 'status', '--porcelain', '--untracked-files=all').empty?)
       blocked = "its worktree #{tree} has changes that were not published; commit them elsewhere or remove them"
     end
