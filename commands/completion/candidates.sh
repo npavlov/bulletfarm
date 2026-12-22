@@ -64,7 +64,7 @@ if [ -z "$nested" ]; then
     network) emit status local lan ;;
     agents) emit list show stop attach ;;
     order) emit list scheduled create edit enable disable remove ;;
-    prices) emit list set ;;
+    prices) emit list published confirm set ;;
     profile) emit show edit verify approve discover ;;
     qa) emit reports ;;
     rig) emit list add remove ;;

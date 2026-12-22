@@ -44,7 +44,8 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       (.run.id as $id | .nextAction.pendingGate // empty | "Gate decision: the \(.step) gate\(if .unit then " for unit \(.unit)" else "" end) stopped at attempt \(.attempt); bulletfarm retry-gate \($id) \(.controlId), or bulletfarm skip-gate \($id) \(.controlId) --reason TEXT"),
       (if .nextAction.lastTransition then "Last transition: \(.nextAction.lastTransition)" else empty end),
       (if .nextAction.lastTransitionAt then "Last transition at: \(.nextAction.lastTransitionAt)" else empty end) else empty end),
-    "Tokens: \(.tokens // "unrecorded")", (.proposalUrl // empty),
+    (if .tokens == null then "Tokens: unrecorded" elif .cacheReadTokens == null then "Tokens: \(.tokens)"
+      else "Tokens: \(.tokens - .cacheReadTokens) new, \(.cacheReadTokens) cache reads" end), (.proposalUrl // empty),
     (.checks // empty | rw_checks_lines),
     (if .checks.checksState == "failed" then "Rework: bulletfarm rework \(.run.id) --note TEXT --failing-checks  (spends tokens)" else empty end),
     (.branch // empty | rw_branch_lines),

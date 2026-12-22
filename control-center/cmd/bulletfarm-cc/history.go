@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/budget"
@@ -27,6 +28,9 @@ func startHistoryImport(ctx context.Context, st *store.Store, source *livestate.
 		for {
 			if err := importRigHistory(ctx, st, source); err != nil && ctx.Err() == nil {
 				log.Warn("history import failed", "err", err)
+			}
+			if err := importRunTimings(ctx, st, source); err != nil && ctx.Err() == nil {
+				log.Warn("run timing import failed", "err", err)
 			}
 			rig := source.Rig
 			budgets := cfg.HasBudgets()
@@ -64,6 +68,42 @@ func startHistoryImport(ctx context.Context, st *store.Store, source *livestate.
 // not prevent other histories being refreshed.
 func importRigHistory(ctx context.Context, st *store.Store, source *livestate.Client) error {
 	return eachHistoryRig(ctx, source, func(rig string) error { return st.ImportHistory(ctx, source.Runner, rig) })
+}
+
+// importRunTimings works out where the time of newly finished runs went. A
+// review does not name its rig, so a run counts as gone from the stores only
+// after every rig was read.
+func importRunTimings(ctx context.Context, st *store.Store, source *livestate.Client) error {
+	gone := map[string]store.FinishedRun{}
+	found := map[string]bool{}
+	err := eachHistoryRig(ctx, source, func(rig string) error {
+		runs, err := st.RunsAwaitingTiming(ctx, rig)
+		if err != nil {
+			return err
+		}
+		missing, err := tokenusage.ImportTimings(ctx, source.Runner, rig, source.CityDir, st, runs)
+		if err != nil {
+			return err
+		}
+		for _, run := range runs {
+			found[run.ID] = found[run.ID] || !slices.Contains(missing, run)
+		}
+		for _, run := range missing {
+			gone[run.ID] = run
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for id, run := range gone {
+		if !found[id] {
+			if err := st.RecordRunTiming(ctx, run, tokenusage.NoTiming(run)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func eachHistoryRig(ctx context.Context, source *livestate.Client, visit func(string) error) error {

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/npavlov/bulletfarm/control-center/internal/apigen"
@@ -22,10 +23,22 @@ func validatePrice(p apigen.ModelPrice) error {
 	if p.Model == "" || len(p.Model) > 256 || strings.TrimSpace(p.Model) != p.Model || strings.IndexFunc(p.Model, unicode.IsControl) >= 0 {
 		return fmt.Errorf("%w: enter a model identifier of up to 256 bytes", ErrPrice)
 	}
-	for _, rate := range []string{p.Input, p.Output, p.CacheRead, p.CacheWrite} {
+	rates := []string{p.Input, p.Output, p.CacheRead, p.CacheWrite}
+	if p.CacheWrite1h != "" {
+		rates = append(rates, p.CacheWrite1h)
+	}
+	for _, rate := range rates {
 		if !decimalRate.MatchString(rate) {
 			return fmt.Errorf("%w: each rate must be a nonnegative USD amount below 1000000 with up to six decimal places", ErrPrice)
 		}
+	}
+	if p.AsOf != "" {
+		if _, err := time.Parse(time.DateOnly, p.AsOf); err != nil {
+			return fmt.Errorf("%w: give the date of the source as YYYY-MM-DD", ErrPrice)
+		}
+	}
+	if len(p.Source) > 2048 || strings.IndexFunc(p.Source, unicode.IsControl) >= 0 {
+		return fmt.Errorf("%w: the source must be an address of up to 2048 bytes", ErrPrice)
 	}
 	return nil
 }

@@ -22,7 +22,7 @@ if [[ "${1:-}" == *'group=role'* ]]; then
   exit 0
 fi
 if [[ "${1:-}" == *'run=run-1'* ]]; then
-  execution='{"runId":"run-1","formula":"build","title":"Example","startedAt":"","finishedAt":"","elapsedSeconds":60,"handoffWaitSeconds":4,"unmeasuredHandoffs":0,"executionSeconds":50,"unmeasuredExecutions":0,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0},"agents":[{"attemptId":"attempt-1","formula":"bulletfarm-unit","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","effort":"medium","tier":"cheap","sessionOverhead":false,"telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":4,"executionSeconds":50,"usage":{"observations":1,"tokens":6,"input":4,"output":2,"cacheRead":0,"cacheWrite":0,"costMicrousd":10,"unpriced":0}},{"attemptId":"attempt-1","formula":"bulletfarm-unit","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","tier":"cheap","sessionOverhead":true,"telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":null,"executionSeconds":null,"usage":{"observations":1,"tokens":3,"input":3,"output":0,"cacheRead":0,"cacheWrite":0,"costMicrousd":0,"unpriced":0}}]}'
+  execution='{"runId":"run-1","formula":"build","title":"Example","startedAt":"","finishedAt":"","elapsedSeconds":60,"timingReason":"","timing":{"elapsedSeconds":60,"agentSeconds":30,"gateSeconds":10,"gcSeconds":15,"personSeconds":0,"unknownSeconds":5,"unknownReasons":["When the gate ended was not recorded."],"steps":[{"step":"solo","unit":"","round":1,"attempts":2,"outcome":"pass","startedAt":"","finishedAt":"","elapsedSeconds":60,"agentSeconds":30,"gateSeconds":10,"gcSeconds":15,"personSeconds":0,"unknownSeconds":5,"unknownReason":"When the gate ended was not recorded."}]},"handoffWaitSeconds":4,"unmeasuredHandoffs":0,"executionSeconds":50,"unmeasuredExecutions":0,"usage":{"observations":1,"tokens":106,"input":4,"output":2,"cacheRead":100,"cacheWrite":0,"costMicrousd":10,"unpriced":0},"agents":[{"attemptId":"attempt-1","formula":"bulletfarm-unit","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","effort":"medium","tier":"cheap","sessionOverhead":false,"telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":4,"executionSeconds":50,"usage":{"observations":1,"tokens":106,"input":4,"output":2,"cacheRead":100,"cacheWrite":0,"costMicrousd":10,"unpriced":0}},{"attemptId":"attempt-1","formula":"bulletfarm-unit","sessionId":"s","unitId":"u","role":"backend","harness":"codex","provider":"codex","model":"cheap","tier":"cheap","sessionOverhead":true,"telemetryStatus":"measured","claimedAt":"","closedAt":"","firstUsageAt":"","lastUsageAt":"","handoffWaitSeconds":null,"executionSeconds":null,"usage":{"observations":1,"tokens":3,"input":3,"output":0,"cacheRead":0,"cacheWrite":0,"costMicrousd":0,"unpriced":0}}]}'
 else
   execution=null
 fi
@@ -42,7 +42,13 @@ t_contains 'attempt formula shown' "attempt-1	bulletfarm-unit	backend" "$T_OUT"
 t_contains 'model and effort shown' "backend	cheap	medium	u" "$T_OUT"
 t_contains 'effort column' 'MODEL	EFFORT	UNIT' "$T_OUT"
 t_contains 'unrecorded effort named' "backend (session overhead)	cheap	Not recorded	u" "$T_OUT"
-t_contains 'handoff shown' 'HANDOFF WAIT S' "$T_OUT"
+t_contains 'claim to first response is named as that, not as the wait' 'FIRST RESPONSE S' "$T_OUT"
+t_not_contains 'no handoff wait' 'HANDOFF WAIT' "$T_OUT"
+t_contains 'new tokens apart from cache reads' "run-1	build	6	100	60" "$T_OUT"
+t_contains 'parts of the time named' 'AGENT S	GATE S	WAITING FOR GC S	WAITING FOR A PERSON S	UNKNOWN S' "$T_OUT"
+t_contains 'time of a step' "solo		1	2	pass	60	30	10	15	0	5" "$T_OUT"
+t_contains 'time of the run' "Whole run					60	30	10	15	0	5" "$T_OUT"
+t_contains 'missing fact named' 'Unknown: When the gate ended was not recorded.' "$T_OUT"
 t_contains 'session overhead on its own line' "attempt-1	bulletfarm-unit	backend (session overhead)" "$T_OUT"
 t_eq 'run encoded in endpoint' 'http://127.0.0.1:7788/api/v1/usage/report?run=run-1' "$(cat "$T_SCRATCH/url")"
 t_status 'usage alias supports report JSON' 0 "$bf" usage report run-1 --json

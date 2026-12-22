@@ -5,6 +5,7 @@ import { Banner, Button, DataTable, FilterBar, KeyValue, Link, Panel, Select, St
 import { formatCost, formatSeconds, formatTokens, overheadLabel, plural } from "./format";
 import { executionWord, formulaWord } from "./formulaWords";
 import { useReportFreshness } from "./pageFreshness";
+import { RunTime } from "./RunTime";
 
 type Report = components["schemas"]["UsageReport"];
 type Summary = components["schemas"]["UsageSummary"];
@@ -22,7 +23,7 @@ function measured(seconds: number, unmeasured: number, noun: string): string {
 
 /**
  * Guzzoline › Formulas: spend by formula, then one execution's agent attempts
- * with their execution time and handoff wait.
+ * with their execution time, and where the time of a finished run went.
  */
 export function FormulaUsage() {
   const [selected, setSelected] = useState("");
@@ -64,13 +65,13 @@ export function FormulaUsage() {
     </FilterBar>
     {!selected && (data || !report.error) && <DataTable label="Usage by formula" density="compact" loading={!data} columns={[
       { key: "formula", label: "Formula" }, { key: "runs", label: "Runs", numeric: true }, { key: "measured", label: "Measured", numeric: true },
-      { key: "tokens", label: "Tokens", numeric: true }, { key: "elapsed", label: "Elapsed", numeric: true },
-      { key: "handoff", label: "Handoff wait", numeric: true }, { key: "cost", label: "Cost (USD)", numeric: true },
+      { key: "tokens", label: "New tokens", numeric: true }, { key: "cacheRead", label: "Cache reads", numeric: true }, { key: "elapsed", label: "Elapsed", numeric: true },
+      { key: "handoff", label: "First response", numeric: true, hideBelow: "narrow" }, { key: "cost", label: "Cost (USD)", numeric: true },
       { key: "missing", label: "Missing telemetry", numeric: true, hideBelow: "narrow" },
     ]} rows={(data?.formulas ?? []).map(formula => ({
       id: formula.formula || "unknown", formula: formulaWord(formula.formula),
-      runs: formula.runs, measured: formula.measuredRuns, tokens: formatTokens(formula.usage.tokens), elapsed: formatSeconds(formula.elapsedSeconds),
-      handoff: measured(formula.handoffWaitSeconds, formula.unmeasuredHandoffs, "handoff"), cost: cost(formula.usage),
+      runs: formula.runs, measured: formula.measuredRuns, tokens: formatTokens(formula.usage.tokens - formula.usage.cacheRead), cacheRead: formatTokens(formula.usage.cacheRead), elapsed: formatSeconds(formula.elapsedSeconds),
+      handoff: measured(formula.handoffWaitSeconds, formula.unmeasuredHandoffs, "attempt"), cost: cost(formula.usage),
       missing: plural(formula.missingTelemetryRuns, "run"),
     }))} empty="No imported formula executions." />}
     {execution && <Panel title="Execution">
@@ -78,16 +79,17 @@ export function FormulaUsage() {
         <KeyValue items={[
           { label: "Run", value: <Link href={`#/runs/${encodeURIComponent(execution.runId)}`}>{execution.runId}</Link>, data: true },
           { label: "Formula", value: executionFormulas || formulaWord("") },
-          { label: "Tokens", value: formatTokens(execution.usage.tokens), data: true }, { label: "Cost", value: cost(execution.usage), data: true },
+          { label: "New tokens", value: formatTokens(execution.usage.tokens - execution.usage.cacheRead), data: true },
+          { label: "Cache reads", value: formatTokens(execution.usage.cacheRead), data: true }, { label: "Cost", value: cost(execution.usage), data: true },
           { label: "Run elapsed", value: formatSeconds(execution.elapsedSeconds), data: true },
-          { label: "Execution", value: measured(execution.executionSeconds, execution.unmeasuredExecutions, "attempt"), data: true },
-          { label: "Handoff wait", value: measured(execution.handoffWaitSeconds, execution.unmeasuredHandoffs, "handoff"), data: true },
+          { label: "First response to close", value: measured(execution.executionSeconds, execution.unmeasuredExecutions, "attempt"), data: true },
+          { label: "Claim to first response", value: measured(execution.handoffWaitSeconds, execution.unmeasuredHandoffs, "attempt"), data: true },
         ]} />
         <DataTable label={`Agent attempts in ${execution.runId}`} density="compact" columns={[
           { key: "attempt", label: "Attempt" }, { key: "session", label: "Agent session" }, { key: "formula", label: "Formula", hideBelow: "narrow" },
           { key: "role", label: "Role" }, { key: "model", label: "Model" }, { key: "effort", label: "Effort" },
-          { key: "unit", label: "Unit" }, { key: "telemetry", label: "Telemetry" }, { key: "tokens", label: "Tokens", numeric: true },
-          { key: "handoff", label: "Handoff wait", numeric: true }, { key: "execution", label: "Execution", numeric: true },
+          { key: "unit", label: "Unit" }, { key: "telemetry", label: "Telemetry" }, { key: "tokens", label: "New tokens", numeric: true },
+          { key: "cacheRead", label: "Cache reads", numeric: true }, { key: "handoff", label: "First response", numeric: true }, { key: "execution", label: "Execution", numeric: true },
           { key: "cost", label: "Cost (USD)", numeric: true },
         ]} rows={execution.agents.map((agent, index) => ({
           id: `${agent.attemptId || "unattributed"}-${agent.sessionOverhead ? "overhead" : "claim"}-${agent.model}-${agent.effort}-${index}`,
@@ -96,10 +98,11 @@ export function FormulaUsage() {
           formula: formulaWord(agent.formula), role: agent.role || "Unknown role", model: agent.model || "Unknown model",
           effort: agent.effort || (agent.telemetryStatus === "missing" ? "—" : "Not recorded"),
           unit: agent.unitId || "Unattributed", telemetry: agent.telemetryStatus === "missing" ? "Missing" : plural(agent.usage.observations, "response"),
-          tokens: formatTokens(agent.usage.tokens), handoff: formatSeconds(agent.handoffWaitSeconds), execution: formatSeconds(agent.executionSeconds), cost: cost(agent.usage),
+          tokens: formatTokens(agent.usage.tokens - agent.usage.cacheRead), cacheRead: formatTokens(agent.usage.cacheRead), handoff: formatSeconds(agent.handoffWaitSeconds), execution: formatSeconds(agent.executionSeconds), cost: cost(agent.usage),
         }))} empty="No claims or measured usage for this execution." />
       </Stack>
     </Panel>}
+    {execution && <RunTime run={execution.runId} timing={execution.timing} reason={execution.timingReason} />}
     {data && data.cityAgents.observations > 0 && <Text variant="small">
       City agents, which work for no run (gc's own maintenance, for example): {plural(data.cityAgents.observations, "response")}, {formatTokens(data.cityAgents.tokens)} tokens, {cost(data.cityAgents)}.
     </Text>}

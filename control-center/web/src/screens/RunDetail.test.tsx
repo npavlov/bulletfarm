@@ -241,7 +241,7 @@ it("shows only the tabs whose data exists for a feature, in a fixed order", asyn
   const tabs = await screen.findByRole("tablist", { name: "Run views" });
   await vi.waitFor(() => expect(within(tabs).getAllByRole("tab").length).toBeGreaterThan(1));
   expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual([
-    "Progress", "Questions", "Design & approval", "Verification1", "Changed files", "Tokens", "Local build", "QA", "Draft & feedback", "Terminal",
+    "Progress", "Questions", "Design & approval", "Verification1", "Changed files", "Tokens & time", "Local build", "QA", "Draft & feedback", "Terminal",
   ]);
 });
 
@@ -257,7 +257,7 @@ it("shows the run's tabs with its detail, before the questions read answers", as
   const tabs = await screen.findByRole("tablist", { name: "Run views" });
   await vi.waitFor(() => expect(within(tabs).getAllByRole("tab").length).toBeGreaterThan(1));
   expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual([
-    "Progress", "Questions", "Design & approval", "Verification", "Changed files", "Tokens", "Local build", "Terminal",
+    "Progress", "Questions", "Design & approval", "Verification", "Changed files", "Tokens & time", "Local build", "Terminal",
   ]);
 });
 

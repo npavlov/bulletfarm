@@ -35,6 +35,9 @@ What changes for operators, newest version first. The version is the one
   reviews what changed since, instead of everything. The whole change is still
   reviewed after a rebase that changes its diff, when the target branch changed
   the same files, and with `review --force --full`.
+- A finished run shows where its time went, per step: agent work, gates, waiting
+  for Gas City and waiting for a person. Guzzoline offers the published model
+  prices for you to confirm, and new tokens are shown apart from cache reads.
 
 ## 0.1.0 - 2026-12-17
 

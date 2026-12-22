@@ -141,7 +141,7 @@ func TestSessionOverheadDecidedWhenTheSessionEnds(t *testing.T) {
 	if got := usageRowOf(t, st, "closing"); got != want {
 		t.Fatalf("ended session: %+v, want %+v", got, want)
 	}
-	if tokens, err := st.RunTokens(ctx, "run-a"); err != nil || tokens == nil || *tokens != 24 {
+	if tokens, _, err := st.RunTokens(ctx, "run-a"); err != nil || tokens == nil || *tokens != 24 {
 		t.Fatalf("run tokens with overhead: %v %v", tokens, err)
 	}
 

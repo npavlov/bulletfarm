@@ -44,13 +44,15 @@ function facts(detail: Detail, tokensHref?: string, branch?: UpdateStatus): KeyV
     if (review.posted != null) items.push({ label: "Publication", value: review.posted ? "Posted to the forge" : "Report only" });
   }
   if (run.createdAt) items.push({ label: "Started", value: <Timestamp value={run.createdAt} /> });
+  const cacheRead = detail.cacheReadTokens;
   items.push({
-    label: "Recorded tokens",
+    label: detail.tokens != null && cacheRead != null ? "New tokens" : "Recorded tokens",
     value: detail.tokens != null
-      ? <>{formatTokens(detail.tokens)}{tokensHref ? <> · <Link href={tokensHref}>by role and model</Link></> : null}</>
+      ? <>{formatTokens(detail.tokens - (cacheRead ?? 0))}{tokensHref ? <> · <Link href={tokensHref}>by role, model and step</Link></> : null}</>
       : "Not measured",
     data: true,
   });
+  if (detail.tokens != null && cacheRead != null) items.push({ label: "Cache reads", value: formatTokens(cacheRead), data: true });
   return items;
 }
 

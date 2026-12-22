@@ -58,7 +58,7 @@ func (s *Store) ResetDerived(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"reviews", "token_usage", "usage_attempts", "usage_transcripts", "units", "runs"} {
+	for _, table := range []string{"reviews", "token_usage", "usage_attempts", "usage_transcripts", "units", "runs", "run_timings"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			return err
 		}

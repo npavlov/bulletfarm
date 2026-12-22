@@ -15,6 +15,12 @@
 # while it runs: the store may be what is down, and the control center shows it
 # on the run (control-center/internal/livestate/gate_waits.go).
 #
+# When each run of the gate started and ended is appended to
+# <city>/.gc/bulletfarm/gate-times/<attempt>.log ("start TIME", "end TIME").
+# The store records a gate only when it is over, so this file tells gate time
+# from the wait for gc before it (control-center/internal/usage/timing.go). A
+# start without an end is a gate that gc cut off.
+#
 # Outside a gate that called GateRetry.start nothing is repeated: an operator's
 # command and an agent's step fail at once.
 #
@@ -37,7 +43,8 @@ module GateRetry
   # The gate's state, shared with the commands it runs through their
   # environment. A project's own checks run without it, and without the binary
   # an installed gate names: PROJECT is their env.
-  PROJECT = %w[BF_GATE_STARTED BF_GATE_TIMEOUT BF_GATE_WAIT BF_GATE_NAME BF_GATE_PID BULLETFARM_CC_BIN].map { |key| [key, nil] }.to_h.freeze
+  PROJECT = %w[BF_GATE_STARTED BF_GATE_TIMEOUT BF_GATE_WAIT BF_GATE_NAME BF_GATE_PID BF_GATE_TIMES
+               BULLETFARM_CC_BIN].map { |key| [key, nil] }.to_h.freeze
 
   module_function
 
@@ -46,7 +53,22 @@ module GateRetry
     ENV['BF_GATE_TIMEOUT'] = DEFAULT_TIMEOUT.to_s
     ENV['BF_GATE_PID'] = Process.pid.to_s
     ENV['BF_GATE_WAIT'] = File.join(city, '.gc', 'bulletfarm', 'gate-waits', "#{attempt}.json")
+    ENV['BF_GATE_TIMES'] = times(city, attempt)
+    mark('start')
     name(run: run, step: step)
+  end
+
+  def times(city, attempt)
+    File.join(city, '.gc', 'bulletfarm', 'gate-times', "#{attempt}.log")
+  end
+
+  # Only a report reads the file: a gate that cannot write it still checks.
+  def mark(word, path = ENV['BF_GATE_TIMES'])
+    return if path.to_s.empty?
+    FileUtils.mkdir_p(File.dirname(path), mode: 0700)
+    File.open(path, 'a', 0600) { |file| file.write("#{word} #{Time.now.utc.iso8601(3)}\n") }
+  rescue SystemCallError => e
+    warn "gate: cannot record its time: #{e.message}"
   end
 
   def active?
@@ -115,6 +137,7 @@ module GateRetry
   end
 
   def finish
+    mark('end') if active?
     File.delete(ENV['BF_GATE_WAIT']) if active? && File.exist?(ENV['BF_GATE_WAIT'])
   rescue SystemCallError
     nil
@@ -178,6 +201,7 @@ module GateRetry
       lock.synchronize do
         expired.call
         STDOUT.flush
+        mark('end') # exit! runs no `ensure`.
         exit!(1)
       end
     end

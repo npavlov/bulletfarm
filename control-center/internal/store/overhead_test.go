@@ -88,7 +88,7 @@ func TestSessionOverheadGroupsAsItsOwnLine(t *testing.T) {
 			}
 		}
 	}
-	if tokens, err := s.RunTokens(ctx, "r"); err != nil || tokens == nil || *tokens != 112 {
+	if tokens, _, err := s.RunTokens(ctx, "r"); err != nil || tokens == nil || *tokens != 112 {
 		t.Fatalf("run tokens: %v %v", tokens, err)
 	}
 }

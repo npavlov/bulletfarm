@@ -368,8 +368,16 @@ does in its Verify step (MCP `dispatch_review` with `settings`).
 `bulletfarm prices set example-model 2 8 0.2 2.5` sets input, output,
 cache-read and cache-write rates for that model. Rates also apply to earlier
 usage. A model without a price has an unknown cost unless the source recorded
-an amount. The Guzzoline panel and the `list_model_prices` and
-`set_model_price` MCP tools use the same city configuration.
+an amount. A seventh number is the rate of one-hour cache writes, for a vendor
+that charges them differently. The Guzzoline panel and the `list_model_prices`
+and `set_model_price` MCP tools use the same city configuration.
+
+`bulletfarm prices published` shows the vendor's published prices of the models
+the city configures or has used, with the address they were read from and the
+date. Nothing applies until you confirm it: `bulletfarm prices confirm MODEL...`
+saves the ones you name (MCP `list_published_prices` and
+`confirm_published_prices`; **Review published prices** on the Prices page). See
+[Model prices](guzzoline.md#model-prices).
 
 `bulletfarm tokens --group day|track|role|model|effort` (also available as
 `bulletfarm usage`) groups the four token
@@ -384,7 +392,7 @@ inspect the assignments. The Guzzoline spend chart and `get_usage` MCP tool
 read the same observations. An incomplete cost is shown as unpriced.
 
 `bulletfarm tokens report` reconciles imported executions by formula, with run
-wall-clock time, measured tokens, estimated cost and observable handoff waiting.
+wall-clock time, new tokens, cache reads and estimated cost.
 Add a run ID (`bulletfarm tokens report RUN`) to drill into every claimed
 attempt, role, model, reasoning effort and unit. Repeated roles and retries remain separate;
 attempt totals reconcile to the execution and formula without double counting
@@ -392,8 +400,13 @@ nested units. Runs or attempts with no observations are marked as missing
 telemetry. Models without a configured rate make the affected cost unpriced.
 Usage with no imported execution remains in an explicit unattributed total.
 
-Handoff waiting is the claim-to-first-response interval: queueing, session
-startup and context preparation can all contribute. Execution is measured from
+For a finished run the report also shows where its time went, per step and in
+total: agent work, gates, waiting for gc, waiting for a person, and what the
+records do not explain, with the reason. See
+[Where a run's time went](guzzoline.md#where-a-runs-time-went).
+
+`FIRST RESPONSE S` is the claim-to-first-response interval: session startup and
+context preparation, a small part of the waiting. Execution is measured from
 the first response to claim close. These durations are null when their endpoint
 is unavailable. Input tokens are not presented as a measurement of context
 rereading, and no monetary handoff cost is invented from them. The Guzzoline

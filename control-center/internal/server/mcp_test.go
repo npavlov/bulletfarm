@@ -278,6 +278,11 @@ func TestMCPOperatorActions(t *testing.T) {
 	call("get_usage", map[string]any{"group": "unit", "run": "bf-run-1"})
 	call("get_usage_report", map[string]any{})
 	call("list_model_prices", map[string]any{})
+	call("list_published_prices", map[string]any{})
+	confirmedJSON, _ := json.Marshal(call("confirm_published_prices", map[string]any{"models": []string{"claude-opus-5-6"}}).StructuredContent)
+	if !strings.Contains(string(confirmedJSON), "platform.claude.com") {
+		t.Fatalf("confirm_published_prices omitted the source: %s", confirmedJSON)
+	}
 	call("list_review_feedback", map[string]any{"id": "bf-run-1"})
 	call("apply_review_feedback", map[string]any{"id": "bf-run-1", "snapshot": digest, "comments": []string{"gitlab-note:23"}})
 	call("rework_run", map[string]any{"id": "bf-run-1", "note": "Fix formatting", "units": []string{"format"}})

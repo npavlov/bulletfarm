@@ -182,9 +182,9 @@ func (a *api) GetRun(ctx context.Context, req apigen.GetRunRequestObject) (apige
 		return nil, err
 	}
 	if meter, ok := a.store.(interface {
-		RunTokens(context.Context, string) (*int64, error)
+		RunTokens(context.Context, string) (*int64, *int64, error)
 	}); ok {
-		d.Tokens, err = meter.RunTokens(ctx, req.RunId)
+		d.Tokens, d.CacheReadTokens, err = meter.RunTokens(ctx, req.RunId)
 		if err != nil {
 			return nil, err
 		}

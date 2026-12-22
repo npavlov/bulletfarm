@@ -6,7 +6,7 @@ touch "$T_SCRATCH/city/city.toml"
 printf '[[rig]]\nname="demo"\npath="%s"\n' "$T_SCRATCH/rig" > "$T_SCRATCH/city/.gc/site.toml"
 cat > "$BULLETFARM_CC_BIN" <<'FAKE'
 #!/bin/bash
-printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open","kind":"feature"},"units":[{"id":"api","title":"API","status":"in_progress"}],"flow":"full","mode":"automatic","nextAction":{"state":"waiting","currentStep":"Design approval","waitingFor":"Operator approval","advanceBy":"Operator: approve the design","lastTransition":"Recorded state: awaiting_approval","lastTransitionAt":"2026-01-02T03:04:05Z"},"stages":[{"id":"questions","label":"Questions","state":"skipped","detail":"not requested"},{"id":"design","label":"Design","state":"done","detail":"revision 2"},{"id":"approval","label":"Approval","state":"waiting"},{"id":"implement","label":"Implement","state":"pending"}],"gates":[{"id":"gate-1","step":"verify","unit":"api","attempt":2,"status":"closed","outcome":"error","stderr":"runner unavailable","truncated":true}]}'
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open","kind":"feature"},"units":[{"id":"api","title":"API","status":"in_progress"}],"flow":"full","mode":"automatic","tokens":1040,"cacheReadTokens":1000,"nextAction":{"state":"waiting","currentStep":"Design approval","waitingFor":"Operator approval","advanceBy":"Operator: approve the design","lastTransition":"Recorded state: awaiting_approval","lastTransitionAt":"2026-01-02T03:04:05Z"},"stages":[{"id":"questions","label":"Questions","state":"skipped","detail":"not requested"},{"id":"design","label":"Design","state":"done","detail":"revision 2"},{"id":"approval","label":"Approval","state":"waiting"},{"id":"implement","label":"Implement","state":"pending"}],"gates":[{"id":"gate-1","step":"verify","unit":"api","attempt":2,"status":"closed","outcome":"error","stderr":"runner unavailable","truncated":true}]}'
 FAKE
 chmod +x "$BULLETFARM_CC_BIN"
 t_status 'show prints recorded dispatch settings' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
@@ -16,6 +16,7 @@ t_contains 'full flow' 'Flow: Full' "$T_OUT"
 t_contains 'automatic approval' 'Design approval: Automatic approval' "$T_OUT"
 t_contains 'unit status word' 'Unit  api  In progress  API' "$T_OUT"
 t_contains 'lifecycle stages' 'Stages: Questions – skipped (not requested) › Design ✓ (revision 2) › Approval ◆ you › Implement ·' "$T_OUT"
+t_contains 'new tokens apart from cache reads' 'Tokens: 40 new, 1000 cache reads' "$T_OUT"
 t_contains 'current step' 'Current step: Design approval' "$T_OUT"
 t_contains 'waiting reason' 'Waiting for: Operator approval' "$T_OUT"
 t_contains 'last transition time' 'Last transition at: 2026-01-02T03:04:05Z' "$T_OUT"

@@ -334,6 +334,35 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/prices/published:
+    get:
+      operationId: listPublishedPrices
+      summary: Offer the vendor's published prices of the models this city configures or has used.
+      responses:
+        "200":
+          description: Prices to confirm, with their source and date. Nothing is saved by reading them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishedPrices" }
+    post:
+      operationId: confirmPublishedPrices
+      summary: Save the published prices of the named models, including for historical observations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PublishedPriceConfirmation" }
+      responses:
+        "200":
+          description: The saved prices.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ModelPrice" } }
+        "400":
+          description: No model was named, or one has no published price. Nothing was saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/v1/maintenance/backups:
     post:
       operationId: backUpDatabase
@@ -2025,7 +2054,7 @@ components:
         usage: { $ref: "#/components/schemas/UsageSummary" }
     ExecutionUsage:
       type: object
-      required: [runId, formula, title, startedAt, finishedAt, elapsedSeconds, handoffWaitSeconds, unmeasuredHandoffs, executionSeconds, unmeasuredExecutions, usage, agents]
+      required: [runId, formula, title, startedAt, finishedAt, elapsedSeconds, timingReason, handoffWaitSeconds, unmeasuredHandoffs, executionSeconds, unmeasuredExecutions, usage, agents]
       properties:
         runId: { type: string }
         formula: { type: string, description: "The run's formula, or the one formula its attempts ran in; empty when they ran several (each agent names its own) or none is known." }
@@ -2033,12 +2062,52 @@ components:
         startedAt: { type: string }
         finishedAt: { type: string, description: Empty while the run is active. }
         elapsedSeconds: { type: integer, format: int64, nullable: true, x-go-type: "*int64" }
-        handoffWaitSeconds: { type: integer, format: int64 }
+        timing:
+          nullable: true
+          x-go-type: "*RunTiming"
+          x-go-type-skip-optional-pointer: false
+          description: Where the time of a finished run went; null with a timingReason otherwise.
+          allOf:
+            - $ref: "#/components/schemas/RunTiming"
+        timingReason: { type: string, description: Why there is no timing; empty when there is one. }
+        handoffWaitSeconds: { type: integer, format: int64, description: "Sum of the known claim-to-first-response intervals. It is a small part of the waiting between agents; timing has all of it." }
         unmeasuredHandoffs: { type: integer, format: int64 }
         executionSeconds: { type: integer, format: int64 }
         unmeasuredExecutions: { type: integer, format: int64 }
         usage: { $ref: "#/components/schemas/UsageSummary" }
         agents: { type: array, items: { $ref: "#/components/schemas/AgentUsage" }, description: One row per participating attempt, model and effort. Token totals sum exactly to execution usage, including an unattributed row when necessary. }
+    RunTiming:
+      type: object
+      description: "The run's wall-clock time split by what it was spent on. The five parts add up to elapsedSeconds. Steps of parallel units overlap: a moment counts as agent work when any agent worked, else as gate time, waiting for a person, unknown, or waiting for gc, in that order. The steps' own times therefore add up to more than the run's."
+      required: [elapsedSeconds, agentSeconds, gateSeconds, gcSeconds, personSeconds, unknownSeconds, unknownReasons, steps]
+      properties:
+        elapsedSeconds: { type: integer, format: int64 }
+        agentSeconds: { type: integer, format: int64, description: From an agent's claim to the close of its attempt. }
+        gateSeconds: { type: integer, format: int64, description: Gates checking finished attempts. }
+        gcSeconds: { type: integer, format: int64, description: "No agent, gate or person was at work: Gas City had yet to start the next session, gate or step." }
+        personSeconds: { type: integer, format: int64, description: "Waiting for answers, for approval of a design, or for the next command on a stopped or published run." }
+        unknownSeconds: { type: integer, format: int64, description: Time the recorded facts do not explain. }
+        unknownReasons: { type: array, items: { type: string }, description: Which facts are missing. }
+        steps: { type: array, items: { $ref: "#/components/schemas/StepTiming" }, description: In the order they started. }
+    StepTiming:
+      type: object
+      description: "One step from the moment nothing held it any more until it closed, or one wait for a person between steps (answers, approval, resume, rework, update). The five parts add up to elapsedSeconds."
+      required: [step, unit, round, attempts, outcome, startedAt, finishedAt, elapsedSeconds, agentSeconds, gateSeconds, gcSeconds, personSeconds, unknownSeconds, unknownReason]
+      properties:
+        step: { type: string }
+        unit: { type: string }
+        round: { type: integer, format: int64, description: "Counts the times the run went through this step of this unit, such as design revisions." }
+        attempts: { type: integer, format: int64, description: Zero for a wait between steps. }
+        outcome: { type: string }
+        startedAt: { type: string }
+        finishedAt: { type: string }
+        elapsedSeconds: { type: integer, format: int64 }
+        agentSeconds: { type: integer, format: int64 }
+        gateSeconds: { type: integer, format: int64 }
+        gcSeconds: { type: integer, format: int64 }
+        personSeconds: { type: integer, format: int64 }
+        unknownSeconds: { type: integer, format: int64 }
+        unknownReason: { type: string }
     UsageReport:
       type: object
       required: [formulas, unattributed, cityAgents, handoffMethod]
@@ -2063,6 +2132,32 @@ components:
         output: { type: string }
         cacheRead: { type: string }
         cacheWrite: { type: string }
+        cacheWrite1h: { type: string, description: "Rate for tokens written to a one-hour cache, for a vendor that charges them differently; cacheWrite then prices five-minute writes. Left out, cacheWrite prices every write." }
+        source: { type: string, maxLength: 2048, description: Address the rates were confirmed from; empty when they were typed in. }
+        asOf: { type: string, description: Day (YYYY-MM-DD) the source showed these rates. }
+    PublishedPrices:
+      type: object
+      required: [models, withoutPrice]
+      properties:
+        models: { type: array, items: { $ref: "#/components/schemas/PublishedPrice" } }
+        withoutPrice: { type: array, items: { $ref: "#/components/schemas/ModelWithoutPrice" }, description: Models with recorded usage that have neither a saved nor a published price. }
+    PublishedPrice:
+      type: object
+      required: [price, priceState]
+      properties:
+        price: { $ref: "#/components/schemas/ModelPrice" }
+        priceState: { type: string, enum: [missing, different, saved], x-enum-varnames: [PriceMissing, PriceDifferent, PriceSaved], description: "How the city's own price compares: none yet, other rates, or these." }
+    ModelWithoutPrice:
+      type: object
+      required: [model, reason]
+      properties:
+        model: { type: string }
+        reason: { type: string }
+    PublishedPriceConfirmation:
+      type: object
+      required: [models]
+      properties:
+        models: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
     ReviewFeedback:
       type: object
       required: [runId, changeUrl, headSha, snapshot, comments]
@@ -2873,6 +2968,7 @@ components:
         phase: { type: string }
         proposalUrl: { type: string, description: Recorded draft PR or MR URL. }
         tokens: { type: integer, format: int64, x-go-type-skip-optional-pointer: false, description: Recorded tokens including cache reads and writes. }
+        cacheReadTokens: { type: integer, format: int64, x-go-type-skip-optional-pointer: false, description: "The part of tokens read from the prompt cache: context sent again, at a fraction of the price. The rest is new." }
         gates:
           type: array
           items: { $ref: "#/components/schemas/RunGate" }

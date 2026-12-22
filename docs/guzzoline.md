@@ -183,12 +183,66 @@ For a run that executed several formulas, each formula's elapsed time runs
 from its first claim to its last claim's close.
 Missing run timestamps, responses, prices and claim endpoints are explicit.
 
-Handoff waiting is measured from claim to the first model response. It is an
-observable mixture of queueing, session startup and context preparation.
+The first response time (`handoffWaitSeconds`) is measured from claim to the
+first model response: session startup and context preparation. It is a small part
+of the waiting between agents; [the next section](#where-a-runs-time-went) covers all of it.
 Execution time is measured from that first response to claim close. Neither is
 available when its required endpoints are missing. Input tokens are not a valid
 measure of context rereading, so Bullet Farm does not convert them into a
 handoff-token or monetary-cost estimate.
+
+Tokens are shown in two parts: **new tokens** (input, output and cache writes)
+and **cache reads**, the context an agent sends again with every request, at a
+fraction of the price. Together they are the recorded total (`tokens`,
+`cacheReadTokens` of a run).
+
+## Where a run's time went
+
+Once a run or a review has finished, the control center divides its elapsed time
+into agent work, gates, waiting for gc, waiting for a person and unknown, for the
+run and for each step. The parts of each line add up to its elapsed time. Steps
+of parallel units overlap, so in the run's own line each moment counts once: as
+agent work if any agent worked, else as a gate, a person, unknown, and waiting
+for gc last. The numbers are on the run's Tokens & time tab, under Guzzoline ›
+Formulas, in `bulletfarm tokens report RUN` and in `get_usage_report`
+(`execution.timing`).
+
+They come from recorded facts only:
+
+- **Agent work**: from an attempt's claim to its close.
+- **Gates**: from the start to the end of each gate run. A gate notes both in
+  `<city>/.gc/bulletfarm/gate-times/<attempt>.log`. For a gate from before that
+  file, the end is its record and the start is the time of its lock file. A gate
+  gc cut off ended at the step's timeout.
+- **Waiting for a person**: from the clarifying questions to the answers, from a
+  passed design review to the approval or a revision (manual mode), from a
+  failed step to the resume, from the draft to a rework or update, and from a
+  halted gate to the operator's decision on it.
+- **Waiting for gc**: the rest of a step's time from when nothing blocked it any
+  more (dispatch, session start, picking up a result), and moving between steps.
+
+A missing fact makes its stretch unknown and names the fact. Nothing is
+estimated. The timing is worked out within a minute of the finish and kept, since
+gc removes old step records; a run that finishes again after a rework is worked
+out again.
+
+## Model prices
+
+Bullet Farm ships the prices the vendor publishes, with their address and the day
+they were read (`control-center/internal/config/published_prices.json`). It
+offers those of the models in the city's `providers.toml` and of models with
+recorded usage. They apply only after the operator confirms them, and a confirmed
+price keeps its source and date. Rates entered by hand are never replaced without
+being picked. They are rates for the vendor's own API at standard speed: a faster
+mode, a regional surcharge, a cloud partner or a contract can differ. A model
+whose price could not be confirmed, or depends on the length of the prompt, is
+named and stays unpriced.
+
+Anthropic charges a one-hour cache write more than a five-minute one. The importer
+records how many tokens were written for an hour, and `cacheWrite1h` prices them.
+The upgrade that added this reads each transcript still on disk once more. A
+response whose transcript is gone, or that did not record the duration, stays
+unpriced where the model has that second rate.
 
 Model prices remain editable per city and are applied at read time. A configured
 zero rate is a known free price; an absent rate makes the affected group's cost

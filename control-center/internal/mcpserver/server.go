@@ -170,14 +170,16 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		}
 		return "/api/v1/usage?" + q.Encode(), nil
 	})
-	bind(server, api, "get_usage_report", "Reconcile formula executions and per-attempt agent tokens, cost, elapsed time and observable handoff waiting. Select a run for its drilldown.", "GET", func(in apigen.GetUsageReportParams) (string, any) {
+	bind(server, api, "get_usage_report", "Reconcile formula executions and per-attempt agent tokens, cost and elapsed time. Select a run for its attempts and, once it has finished, where its time went: agent work, gates, waiting for Gas City and waiting for a person, in total and per step.", "GET", func(in apigen.GetUsageReportParams) (string, any) {
 		if in.Run == "" {
 			return "/api/v1/usage/report", nil
 		}
 		return "/api/v1/usage/report?run=" + url.QueryEscape(in.Run), nil
 	})
 	bind(server, api, "list_model_prices", "List USD rates per million tokens for configured models.", "GET", noArgs("/api/v1/prices"))
-	bind(server, api, "set_model_price", "Set the four USD rates per million tokens for a model, including historical usage.", "PUT", func(in apigen.ModelPrice) (string, any) { return "/api/v1/prices", in })
+	bind(server, api, "list_published_prices", "Offer the vendor's published USD prices, with their source and date, for the models this city configures or has used, and say which already have a price. Reading saves nothing.", "GET", noArgs("/api/v1/prices/published"))
+	bind(server, api, "confirm_published_prices", "Save the published prices of the named models, including for historical usage. Only after the operator agreed to the prices list_published_prices shows.", "POST", func(in apigen.PublishedPriceConfirmation) (string, any) { return "/api/v1/prices/published", in })
+	bind(server, api, "set_model_price", "Set the USD rates per million tokens for a model, including historical usage. cacheWrite1h is optional, for a vendor that charges one-hour cache writes differently.", "PUT", func(in apigen.ModelPrice) (string, any) { return "/api/v1/prices", in })
 	bind(server, api, "get_health", "Read service dependencies, database and artifact sizes, measured growth, and retention/maintenance state.", "GET", noArgs("/api/v1/health"))
 	bind(server, api, "get_service_context", "Read the city this control center is attached to, the rig it serves and how that rig was chosen. The service serves one rig, chosen at start; changeRig says how to serve another.", "GET", noArgs("/api/v1/context"))
 	bind(server, api, "list_rigs", "List the project rigs (repositories) bound to the city, with path, default branch, suspension and which one this control center serves.", "GET", noArgs("/api/v1/rigs"))

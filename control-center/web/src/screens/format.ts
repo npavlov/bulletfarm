@@ -28,6 +28,15 @@ export function formatSeconds(value: number | null | undefined): string {
   return value == null ? "Unknown" : `${value.toLocaleString("en-US")} s`;
 }
 
+/** Seconds in the largest two units: "42 s", "6 min 4 s", "6 h 18 min". */
+export function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const [big, small, unit, rest] = seconds < 3600
+    ? [Math.floor(seconds / 60), seconds % 60, "min", "s"]
+    : [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), "h", "min"];
+  return small ? `${big} ${unit} ${small} ${rest}` : `${big} ${unit}`;
+}
+
 /** A count with its noun: 1 rule, 3 rules. */
 export function plural(count: number, one: string, many = one + "s"): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
