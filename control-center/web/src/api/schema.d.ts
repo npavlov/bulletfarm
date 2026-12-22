@@ -140,7 +140,9 @@ export interface paths {
          *     current workflow ended with a failed step gets a new workflow with
          *     only that step's remaining work: publication alone when the step's
          *     agent work was already verified (no tokens), otherwise the step's
-         *     agent again. `nextAction.resume` says which applies.
+         *     agent again. A full run with a blocked or failed unit keeps its
+         *     design and passed units and starts only that unit again.
+         *     `nextAction.resume` says which applies.
          */
         post: operations["resumeRun"];
         delete?: never;
@@ -2175,7 +2177,7 @@ export interface components {
             design_review_reason?: string | null;
             /** @description Independent reviewer and plan-checker result summary. */
             design_review_summary?: string | null;
-            /** @description After resumeRun: what was resumed (start, publish, integrate, solo, test, merge, replan or review). */
+            /** @description After resumeRun: what was resumed (start, publish, integrate, unit, solo, test, merge, replan or review). */
             resumed?: string;
             /** @description After resumeRun */
             resumed_step?: string;
@@ -2511,10 +2513,10 @@ export interface components {
         /** @description What resumeRun does for this run now. */
         RunResume: {
             /**
-             * @description start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; the others run that step's agent again.
+             * @description start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; unit: start the blocked or failed units again, each with its gate alone when its work is committed; the others run that step's agent again.
              * @enum {string}
              */
-            resumeStep: "start" | "publish" | "integrate" | "solo" | "test" | "merge" | "replan" | "review";
+            resumeStep: "start" | "publish" | "integrate" | "unit" | "solo" | "test" | "merge" | "replan" | "review";
             /** @description Whether resuming starts agent work. */
             spendsTokens: boolean;
             /** @description What resuming does, as a sentence. */

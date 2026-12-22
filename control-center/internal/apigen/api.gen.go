@@ -1159,6 +1159,7 @@ const (
 	RunResumeResumeStepSolo      RunResumeResumeStep = "solo"
 	RunResumeResumeStepStart     RunResumeResumeStep = "start"
 	RunResumeResumeStepTest      RunResumeResumeStep = "test"
+	RunResumeResumeStepUnit      RunResumeResumeStep = "unit"
 )
 
 // Valid indicates whether the value is a known member of the RunResumeResumeStep enum.
@@ -1179,6 +1180,8 @@ func (e RunResumeResumeStep) Valid() bool {
 	case RunResumeResumeStepStart:
 		return true
 	case RunResumeResumeStepTest:
+		return true
+	case RunResumeResumeStepUnit:
 		return true
 	default:
 		return false
@@ -1957,7 +1960,7 @@ type DesignActionResult struct {
 	PlanGeneration       int    `json:"plan_generation"`
 	PlanWorkflow         string `json:"plan_workflow,omitempty"`
 
-	// Resumed After resumeRun: what was resumed (start, publish, integrate, solo, test, merge, replan or review).
+	// Resumed After resumeRun: what was resumed (start, publish, integrate, unit, solo, test, merge, replan or review).
 	Resumed string `json:"resumed,omitempty"`
 
 	// ResumedStep After resumeRun
@@ -3312,7 +3315,7 @@ type RunQuestionsState string
 
 // RunResume What resumeRun does for this run now.
 type RunResume struct {
-	// ResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; the others run that step's agent again.
+	// ResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; unit: start the blocked or failed units again, each with its gate alone when its work is committed; the others run that step's agent again.
 	ResumeStep RunResumeResumeStep `json:"resumeStep"`
 
 	// SpendsTokens Whether resuming starts agent work.
@@ -3322,7 +3325,7 @@ type RunResume struct {
 	Summary string `json:"summary"`
 }
 
-// RunResumeResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; the others run that step's agent again.
+// RunResumeResumeStep start: finish starting a run dispatch recorded; publish: run the publication gate on the verified run branch; merge: finish merging the target branch; unit: start the blocked or failed units again, each with its gate alone when its work is committed; the others run that step's agent again.
 type RunResumeResumeStep string
 
 // RunStage One lifecycle stage of a run, derived from recorded gc and beads state; never inferred from inactivity.
