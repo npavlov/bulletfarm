@@ -530,7 +530,10 @@ it.
 `bulletfarm show RUN` prints a gate control ID when a feature's gate refused
 the last attempt of its step and Gas City has not closed the step. A gate that
 has not run yet, or a step with attempts left, needs no decision. Retry the original receipt
-and checkout with `bulletfarm retry-gate RUN ITERATION`. The result reports
+and checkout with `bulletfarm retry-gate RUN ITERATION`. The gate runs as Gas
+City runs it, not in your shell: the same `HOME`, `PATH` and variables, the forge
+credentials recorded for the city, and no terminal to ask on. The panel and MCP
+start it the same way, so all three give the same answer. The result reports
 the verification outcome and original attempt number. Gas City continues to
 own scheduling and its automatic retry policy.
 

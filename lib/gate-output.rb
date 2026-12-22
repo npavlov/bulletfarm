@@ -35,16 +35,19 @@ class GateStream
 end
 
 class GateOutput
-  def initialize(city, rig, role, run, command)
+  # beads: the ones the caller has read already, by id. detach: run COMMAND in a
+  # session of its own, without this terminal, as gc's supervisor runs a gate.
+  def initialize(city, rig, role, run, command, beads: {}, detach: false)
     @bd = [ENV.fetch('GC_BIN', 'gc'), '--city', city, '--rig', rig, 'bd']
     @iteration = ENV.fetch('GC_BEAD_ID')
     raise 'invalid gate iteration' unless /\A[A-Za-z0-9][A-Za-z0-9_.-]*\z/.match?(@iteration)
     @id = "#{@iteration}-gate"
-    fields = record(@iteration)
+    known = ->(id) { beads.key?(id) ? beads[id].fetch('metadata') : record(id) }
+    fields = known.call(@iteration)
     root = fields.fetch('gc.root_bead_id')
     unit = nil
     if run == '--unit'
-      assignment = record(record(root).fetch('gc.drain_member_id'))
+      assignment = known.call(known.call(root).fetch('gc.drain_member_id'))
       run = assignment.fetch('bf.run_id')
       unit = assignment.fetch('bf.unit_id')
     end
@@ -61,7 +64,8 @@ class GateOutput
       GateRetry.timeout = record(control)['gc.check_timeout'] unless control.empty?
     end
     @dir = File.join(city, '.gc', 'bulletfarm', 'receipts', run, 'gate-logs')
-    @command = command
+    @detach = detach
+    @command = detach ? ['ruby', '--disable-gems', '-e', 'Process.setsid; exec(*ARGV)', *command] : command
   end
 
   # Every command here reads, or writes the same values when repeated.
@@ -88,7 +92,17 @@ class GateOutput
       @identity.merge('bf.gate_exit'=>result.exitstatus || 128 + result.termsig,
         'bf.gate_stdout'=>streams[0].text, 'bf.gate_stderr'=>streams[1].text,
         'bf.gate_truncated'=>streams.any?(&:truncated?))
+    rescue SignalException
+      # The terminal's Ctrl-C does not reach another session.
+      stop_group(child.pid) if @detach
+      raise
     end
+  end
+
+  def stop_group(pid)
+    Process.kill('TERM', -pid)
+  rescue Errno::ESRCH, Errno::EPERM
+    nil # It ended already, or has not started its session yet.
   end
 
   def with_attempt
