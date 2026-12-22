@@ -13,6 +13,10 @@ What changes for operators, newest version first. The version is the one
   remote and how to remove it; cities created with 0.1.0 have one.
 - `init`, `rig add` and `preflight` refuse a rig named like its city, for which
   Gas City starts no agent. `init` accepts `--city-name`.
+- Gates find the project's tools wherever your shell does, and `profile verify`
+  runs the commands in the environment of a gate. A missing program stops the
+  step for you instead of using an attempt. For an existing city run
+  `bulletfarm upgrade-city` from a shell that finds the tools.
 
 ## 0.1.0 - 2026-12-17
 

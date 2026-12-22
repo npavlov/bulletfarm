@@ -9,7 +9,9 @@ Review the rig's project profile.
 Show displays the current candidate and the verification results from the
 same profile bytes. Edit opens $VISUAL or $EDITOR, or imports --file into
 the draft. Verify runs the candidate commands in a disposable worktree;
-with --background it returns at once and show follows it. Approve installs
+with --background it returns at once and show follows it. The commands run in
+the environment of a gate: HOME is the city, and programs come from the PATH the
+city records for its gates, to which verify adds the PATH of your shell. Approve installs
 those exact verified bytes in the rig's .bulletfarm/profile.toml. Commit
 that file in the project to make it available to future run worktrees.
 Approval applies to runs dispatched afterwards: a run in progress keeps

@@ -7,7 +7,9 @@ Run it after upgrading Bullet Farm, for each city, with the installed
 
 1. points `source` under [imports.bulletfarm] in the city's pack.toml at the
    installation's path that upgrades keep (a checkout: at the checkout);
-2. points the gate scripts of earlier runs, in .gc/bulletfarm, at it too;
+2. points the gate scripts of earlier runs, in .gc/bulletfarm, at it too,
+   and has gates look for programs on the PATH of the shell you run it in, then
+   where they looked before;
 3. turns off gc's order mol-dog-stale-db, which runs a model session every
    four hours; the pack's order dolt-cleanup does its work without one. A
    city.toml with its own [orders] table is left alone and named instead;

@@ -66,7 +66,9 @@ on that PATH too.
 If you install a tool somewhere new or change PATH in your shell profile, run
 `bulletfarm-cc service install` again from a shell that has the new PATH. If
 nothing else changed it rewrites the unit and restarts the service; if PATH
-is the same it reports that nothing changed.
+is the same it reports that nothing changed. The project's own tools must be on
+it as well when profiles are verified from the panel or MCP
+([the environment of a gate](profile.md#the-environment-of-a-gate)).
 
 ### Idempotence
 

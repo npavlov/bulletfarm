@@ -111,7 +111,9 @@ t_contains "the running city reloads" "reload $city" "$(cat "$BF_STUB_LOG")"
 t_eq "only the bulletfarm import changed" "https://example.invalid/bd|$stable|https://example.invalid/core" \
   "$(sed -n 's/^source = "\(.*\)"$/\1/p' "$city/pack.toml" | tr '\n' '|' | sed 's/|$//')"
 t_eq "gates name the installed pack" "export BULLETFARM_CC_BIN=$stable/bin/bulletfarm-cc
-exec /bin/bash $stable/lib/unit-gate.sh check" "$(sed 1d "$city/.gc/bulletfarm/unit-gates/demo.sh")"
+exec /bin/bash $stable/lib/unit-gate.sh check" "$(sed 1,2d "$city/.gc/bulletfarm/unit-gates/demo.sh")"
+t_contains "and get the line that gives them the operator's tools" "bf_gate_path <" "$(sed -n 2p "$city/.gc/bulletfarm/unit-gates/demo.sh")"
+t_contains "from the PATH of this shell" "$S/bin:" "$(cat "$city/.gc/bulletfarm/gate-path")"
 t_eq "and stay executable" yes "$([ -x "$city/.gc/bulletfarm/unit-gates/demo.sh" ] && echo yes)"
 t_contains "also one of a version removed earlier" "exec /bin/bash $stable/commands/qa/gate.sh check" "$(cat "$city/.gc/bulletfarm/qa-gates/demo/q.sh")"
 t_eq "gc's model-run order is off" 'skip = ["mol-dog-stale-db"]' "$(sed -n '/^\[orders\]/,$p' "$city/city.toml" | sed -n 2p)"

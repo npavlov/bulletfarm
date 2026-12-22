@@ -24,7 +24,12 @@ test = "test -f seed"
 PROFILE
 t_status "import edited draft" 0 cli edit --file "$p"
 t_status "reject untested draft" 1 cli approve
-t_status "verify draft" 0 cli_json verify --json
+# The operator's verification gives gates the folders of the operator's shell.
+mkdir -p "$T_SCRATCH/tools"
+t_status "verify draft" 0 env PATH="$T_SCRATCH/tools:$PATH" "$T_ROOT/bin/bulletfarm" --city "$c" --rig widget profile verify
+t_contains "gates look there from now on" "$T_SCRATCH/tools:" "$(cat "$c/.gc/bulletfarm/gate-path")"
+t_status "a verification from another shell" 0 cli_json verify --json
+t_contains "takes no folder away" ":$T_SCRATCH/tools" "$(cat "$c/.gc/bulletfarm/gate-path")"
 t_eq "verification JSON" true "$(jq '.passed' <<< "$T_OUT")"
 t_status "approve draft" 0 cli approve
 t_status "confirmed profile" 0 bf_profile_confirmed_json "$c" widget "$r"

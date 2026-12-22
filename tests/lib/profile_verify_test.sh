@@ -83,10 +83,11 @@ t_status "a command that fails anywhere" 1 outside
 t_eq "is only that" 'test failed (exit 1)' "$(jq -r .failure "$report")"
 profile 'widget-gen'
 mkdir -p "$BULLETFARM_CITY_DIR/.gc/bulletfarm"
-echo /usr/bin:/bin > "$BULLETFARM_CITY_DIR/.gc/bulletfarm/gate-path"
+ruby_dir="$(dirname "$(type -P ruby)")"
+echo "$ruby_dir:/usr/bin:/bin" > "$BULLETFARM_CITY_DIR/.gc/bulletfarm/gate-path"
 t_status "a program outside the PATH of gates" 1 outside
 t_contains "is named" 'test failed (exit 127): gates do not find widget-gen on their PATH. It passes in the environment' "$(jq -r .failure "$report")"
-echo "$T_SCRATCH/tools:/usr/bin:/bin" > "$BULLETFARM_CITY_DIR/.gc/bulletfarm/gate-path"
+echo "$T_SCRATCH/tools:$ruby_dir:/usr/bin:/bin" > "$BULLETFARM_CITY_DIR/.gc/bulletfarm/gate-path"
 t_status "one only the gates find" 0 verify
 rm -f "$BULLETFARM_CITY_DIR/.gc/bulletfarm/gate-path"
 
