@@ -65,8 +65,9 @@ for jobs in 1 2; do
 
   for signal in INT TERM; do
     fixture ": > \"$S/ready\"; out=\"\$(sleep 60)\"; echo went-on; t_done"
-    # Job control, or the runner would start with Ctrl-C ignored.
-    set -m; env -u BF_TEST_JOBS "$BASH" "$copy/tests/run.sh" -j "$jobs" > "$S/out" 2>&1 & pid=$!; set +m
+    # Job control, or the runner would start with Ctrl-C ignored. It stays
+    # ignored when this test itself runs in the background, so Ruby resets it.
+    set -m; env -u BF_TEST_JOBS ruby --disable-gems -e 'trap("INT", "DEFAULT"); exec(*ARGV)' "$BASH" "$copy/tests/run.sh" -j "$jobs" > "$S/out" 2>&1 & pid=$!; set +m
     for ((n=0;n<100;n++)); do [ ! -e "$S/ready" ] || break; sleep 0.1; done
     t_eq "-j $jobs: the servers run before the $signal" 2 "$(count "$(started)")"
     kill "-$signal" "$pid"
