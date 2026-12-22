@@ -2552,6 +2552,7 @@ components:
           description: Prerequisite commands; the check can run on a host where each exits 0.
         verifies: { type: string, description: What the check verifies, as the draft PR/MR and the run's verification state it. }
         advisory: { type: boolean, description: "When its prerequisites do not hold, the final gate records the check as skipped instead of stopping." }
+        reuse: { type: boolean, description: "The result depends on nothing but the tree, so the pass of an earlier gate of the same run may stand for it." }
     ConfirmedProfile:
       type: object
       required: [profile, profile_sha256]
@@ -3265,7 +3266,7 @@ components:
           enum: [passed, failed, skipped]
           description: "skipped: a final check whose prerequisites did not hold on the gate's host, or one not run because another could not."
         exitCode: { type: integer, x-go-type-skip-optional-pointer: false }
-        reason: { type: string, description: Why a final check was skipped. }
+        reason: { type: string, description: "Why a final check was skipped, or, for a command that passed, that it was not run again: the time it passed on the same files and the attempt whose gate ran it." }
     RunCriterion:
       type: object
       required: [criterion, criterionState]

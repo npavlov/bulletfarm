@@ -91,13 +91,16 @@ it("states what the final gate verified, why a check was skipped and what was le
 it("shows for each acceptance criterion what verified it, or that it was left to Manual QA or not recorded", () => {
   renderWithToasts(<RunVerification run="feature-one" onChange={vi.fn()} detail={{ run, units: [],
     verification: { head: "0123456789abcdef0123", commands: [
-      { name: "test", command: "./scripts/check", final: false, advisory: false, checkResult: "passed", exitCode: 0 },
+      { name: "test", command: "./scripts/check", final: false, advisory: false, checkResult: "passed", exitCode: 0,
+        reason: "not run again: it passed on the same files at 2026-01-02 02:04 UTC, in the gate of demo-1" },
     ], criteria: [
       { criterion: "Totals are exported", unit: "api", criterionState: "verified", verifiedBy: [
         { role: "tester", command: "test", tests: ["TestTotals"] }, { role: "implementer", command: "lint" }] },
       { criterion: "Export opens in a browser", criterionState: "manual_qa", reason: "needs a browser" },
       { criterion: "Old criterion", criterionState: "not_recorded" },
     ], manualQa: [{ criterion: "Export opens in a browser", reason: "needs a browser" }] } }} />);
+  // A result that is an earlier gate's says so.
+  expect(within(screen.getByRole("region", { name: "Final verification commands" })).getByText(/^not run again: .* in the gate of demo-1$/)).toBeVisible();
   const rows = within(screen.getByRole("region", { name: "Acceptance criteria" })).getAllByRole("row").slice(1) as HTMLElement[];
   expect(rows).toHaveLength(3);
   expect(within(rows[0] as HTMLElement).getByText("Verified")).toHaveAttribute("data-tone", "ok");

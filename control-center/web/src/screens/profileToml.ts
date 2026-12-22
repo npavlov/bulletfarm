@@ -100,6 +100,7 @@ export function profileToml(form: ProfileForm): string {
     if (check.requires) lines.push(`requires = ${list(check.requires)}`);
     if (check.verifies) lines.push(`verifies = ${quoted(check.verifies)}`);
     if (check.advisory !== undefined) lines.push(`advisory = ${check.advisory ? "true" : "false"}`);
+    if (check.reuse !== undefined) lines.push(`reuse = ${check.reuse ? "true" : "false"}`);
   }
   return lines.join("\n") + "\n";
 }
@@ -298,16 +299,16 @@ function profileOf(entries: (Entry | Header)[]): ParsedProfile {
     } else if (table.startsWith("surface_commands.") && (checkOperations as readonly string[]).includes(name)) {
       const area = table.slice("surface_commands.".length);
       parsed.surface_commands = { ...parsed.surface_commands, [area]: { ...parsed.surface_commands?.[area], [name]: text(entry) } };
-    } else if (table.startsWith("final_checks.") && ["command", "verifies", "requires", "advisory"].includes(name)) {
+    } else if (table.startsWith("final_checks.") && ["command", "verifies", "requires", "advisory", "reuse"].includes(name)) {
       const check = table.slice("final_checks.".length);
       const current: ProfileFinalCheck = parsed.final_checks?.[check] ?? { command: "" };
       let next: ProfileFinalCheck;
       if (name === "requires") {
         if (!Array.isArray(value)) throw new TomlError(line, "requires needs a list of commands");
         next = { ...current, requires: value };
-      } else if (name === "advisory") {
-        if (typeof value !== "boolean") throw new TomlError(line, "advisory needs true or false");
-        next = { ...current, advisory: value };
+      } else if (name === "advisory" || name === "reuse") {
+        if (typeof value !== "boolean") throw new TomlError(line, `${name} needs true or false`);
+        next = { ...current, [name]: value };
       } else {
         next = { ...current, [name]: text(entry) };
       }
@@ -368,7 +369,7 @@ export function commandRows(parsed: ParsedProfile): ProfileCommandRow[] {
   for (const [check, final] of Object.entries(parsed.final_checks ?? {})) {
     const name = `final_checks.${check}`;
     const needs = final.requires?.length ? ` · needs ${final.requires.join(", ")}` : "";
-    rows.push({ id: name, name, operation: check, scope: `Final check${final.advisory ? ", advisory" : ""}${needs}`, command: final.command });
+    rows.push({ id: name, name, operation: check, scope: `Final check${final.advisory ? ", advisory" : ""}${final.reuse ? ", reused on the same files" : ""}${needs}`, command: final.command });
   }
   if (parsed.environment?.health) {
     rows.push({ id: "environment.health", name: "environment.health", operation: "health", scope: "Local build", command: parsed.environment.health });

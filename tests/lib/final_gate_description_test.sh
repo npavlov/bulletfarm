@@ -105,7 +105,7 @@ rework_run() {
       "bf.rework_generation": "1", "bf.rework_base": $start, "bf.pr_number": "7", "bf.pr_url": $url}},
     "demo-solo": {id: "demo-solo", status: "closed", metadata: {"bf.run_id": "demo-run", "bf.role": "solo", "gc.attempt": "1", "gc.root_bead_id": "demo-flow"}}}' > "$BF_FIXTURE_DB"
   git --git-dir "$remote" update-ref -d "refs/heads/bulletfarm/run-$run" 2>/dev/null
-  rm -rf "$S/forge"; mkdir -p "$S/forge"
+  rm -rf "$S/forge" "$city/.gc/bulletfarm/check-results"; mkdir -p "$S/forge" # each case is a run of its own
 }
 
 # What a person made of the first attempt's description, with the section the

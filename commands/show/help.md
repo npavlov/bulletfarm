@@ -11,7 +11,8 @@ the last attempt and waits for you, a Gate decision line names it and the `retry
 `skip-gate` commands that decide it. A blocked run's "Can advance" names what
 continues it now: resume, the pending gate, or abort.
 A feature whose final gate ran its checks lists each command it ran with its
-result, what each final check verifies and why one was skipped, then each
+result, what each final check verifies, why one was skipped and which passed
+in an earlier gate on the same files and did not run again, then each
 acceptance criterion: verified, with the command and tests that verified it;
 left to Manual QA, with the reason; or not recorded, when no receipt says what
 verified it.

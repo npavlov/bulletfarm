@@ -87,8 +87,9 @@ regular command: its `command`, the `requires` commands that exit 0 only
 when the prerequisite is available (for example the project's own readiness
 script, or the runtime's status command), and a short `verifies` naming the
 behavior it checks. Take both from the project's CI or scripts, never invent
-them. Its evidence key is `final_checks.NAME`. Leave `advisory` out; a
-person decides whether a check may be skipped.
+them. Its evidence key is `final_checks.NAME`. Leave `advisory` and
+`reuse` out; a person decides whether a check may be skipped or its earlier
+result reused.
 
 When the project serves a user interface or an HTTP API, propose its local
 build too: AI Manual QA and the operator's local build do not work without it.

@@ -172,6 +172,9 @@ jq '.metadata["bf.implementation_role"]="security"' "$T_SCRATCH/unit.json" > "$T
 mv -f "$T_SCRATCH/specialist.json" "$T_SCRATCH/unit.json"
 printf '%s\n' '{"id":"iteration","metadata":{"gc.root_bead_id":"root","gc.routed_to":"widget/bulletfarm.security"}}' > "$T_SCRATCH/iteration.json"
 t_status 'Security Hand passes through the same targeted unit gate' 0 "$gate"
+t_contains 'which does not repeat a check on unchanged files' 'Checking test: not run again: it passed on the same files at' "$T_OUT"
+t_not_contains 'so it did not run' 'global-check' "$T_OUT"
+t_contains 'while dependencies are installed' 'install-dependencies' "$T_OUT"
 t_status 'unrequested Tester cannot release the unit' 1 /bin/bash "$T_ROOT/lib/unit-gate.sh" verify-tester "$city" widget "$rig" "$base"
 t_contains 'per-unit tester decision enforced' 'no Tester assignment' "$T_OUT"
 git -C "$tree" checkout -qb other
