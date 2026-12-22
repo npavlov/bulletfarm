@@ -237,14 +237,14 @@ it("names the role at work when an agent session holds the step", async () => {
 
 it("shows only the tabs whose data exists for a feature, in a fixed order", async () => {
   window.history.replaceState(null, "", "/#/runs/expens-a91");
-  stub({ ...approval, proposalUrl: "https://github.com/example/widgets/pull/9", gates: [
+  stub({ ...approval, runningAgents: 2, proposalUrl: "https://github.com/example/widgets/pull/9", gates: [
     { id: "g1", step: "test", unit: "api", attempt: 2, status: "open", controlId: "iteration-2" },
   ] });
   renderWithToasts(<Harness />);
   const tabs = await screen.findByRole("tablist", { name: "Run views" });
   await vi.waitFor(() => expect(within(tabs).getAllByRole("tab").length).toBeGreaterThan(1));
   expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual([
-    "Progress", "Questions", "Design & approval", "Verification1", "Changed files", "Tokens", "Local build", "QA", "Draft & feedback", "Terminal",
+    "Progress", "Agents2", "Questions", "Design & approval", "Verification1", "Changed files", "Tokens", "Local build", "QA", "Draft & feedback", "Terminal",
   ]);
 });
 
@@ -260,7 +260,7 @@ it("shows the run's tabs with its detail, before the questions read answers", as
   const tabs = await screen.findByRole("tablist", { name: "Run views" });
   await vi.waitFor(() => expect(within(tabs).getAllByRole("tab").length).toBeGreaterThan(1));
   expect(within(tabs).getAllByRole("tab").map(tab => tab.textContent)).toEqual([
-    "Progress", "Questions", "Design & approval", "Verification", "Changed files", "Tokens", "Local build", "Terminal",
+    "Progress", "Agents", "Questions", "Design & approval", "Verification", "Changed files", "Tokens", "Local build", "Terminal",
   ]);
 });
 

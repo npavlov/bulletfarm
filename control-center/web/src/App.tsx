@@ -34,7 +34,7 @@ const sections = [
   { id: "settings", label: "Settings", icon: "more" },
 ] as const;
 
-const runViews = "progress|questions|design|verification|changes|results|findings|tokens|environment|qa|feedback|terminal";
+const runViews = "progress|agents|questions|design|verification|changes|results|findings|tokens|environment|qa|feedback|terminal";
 
 /** The Automations count: paused Code Review rules and failing AI Manual QA rules, named by what they are. */
 function automationAttention(paused: number, failing: number): { count: number; countLabel: string } | undefined {

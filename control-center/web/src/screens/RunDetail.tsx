@@ -14,6 +14,7 @@ import { GateActions } from "./GateActions";
 import { ManualQA, QAReworkDialog, StartManualQADialog } from "./ManualQA";
 import { ReviewFeedback } from "./ReviewFeedback";
 import { ReworkDialog } from "./ReworkRun";
+import { RunAgents } from "./RunAgents";
 import { RunChanges } from "./RunChanges";
 import { RunDesign } from "./RunDesign";
 import { RunEnvironment } from "./RunEnvironment";
@@ -48,11 +49,12 @@ import {
 type Detail = components["schemas"]["RunDetail"];
 
 export type RunTab =
-  | "progress" | "questions" | "design" | "verification" | "changes" | "results" | "findings"
+  | "progress" | "agents" | "questions" | "design" | "verification" | "changes" | "results" | "findings"
   | "tokens" | "environment" | "qa" | "feedback" | "terminal";
 
 const tabLabels: Record<RunTab, string> = {
   progress: "Progress",
+  agents: "Agents",
   questions: "Questions",
   design: "Design & approval",
   verification: "Verification",
@@ -99,6 +101,7 @@ function tabsFor(detail: Detail, questionsAsked: boolean, waitingQuestions: numb
   const findings = detail.review?.findings?.length ?? 0;
   const ids: (RunTab | false)[] = [
     "progress",
+    kind !== "legacy" && "agents",
     feature && questionsAsked && "questions",
     feature && detail.flow !== "direct" && "design",
     (feature || kind === "qa") && "verification",
@@ -114,6 +117,7 @@ function tabsFor(detail: Detail, questionsAsked: boolean, waitingQuestions: numb
   return ids.filter((tab): tab is RunTab => Boolean(tab)).map(tab => ({
     id: tab,
     label: tabLabels[tab],
+    ...(tab === "agents" && detail.runningAgents ? { count: detail.runningAgents } : {}),
     ...(tab === "questions" && waitingQuestions > 0 ? { count: waitingQuestions } : {}),
     ...(tab === "verification" && pendingGates > 0 ? { count: pendingGates } : {}),
     ...(tab === "findings" && findings > 0 ? { count: findings } : {}),
@@ -274,6 +278,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   if (!detail) content = error ? null : <Loader label="Reading run" />;
   else if (!known && (current === "questions" || !tabs.some(tab => tab.id === current))) content = <Loader label="Reading run" />;
   else if (current === "progress") content = <RunProgress detail={detail} branch={branch.data} tokensHref={kind !== "legacy" ? tabHref("tokens") : undefined} />;
+  else if (current === "agents") content = <RunAgents key={id} run={id} />;
   else if (current === "questions") content = <RunQuestions run={id} questions={questions.data} onAnswered={result => { questions.setData(result); refresh(); }} />;
   else if (current === "design") content = <RunDesign key={id} run={id} title={title} onChanged={refresh} />;
   else if (current === "verification") content = <Stack>
