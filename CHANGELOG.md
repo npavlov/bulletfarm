@@ -6,8 +6,11 @@ What changes for operators, newest version first. The version is the one
 ## Unreleased
 
 - **Agents run on Opus 5.6, the cheap tier on Sonnet 5.6.** An existing city
-  keeps its `providers.toml`: change the models there, see
-  `docs/decisions/providers.md`.
+  keeps its models: `preflight` names the tiers that differ, and
+  `upgrade-city --apply-tiers` moves those you did not choose yourself.
+- **Agents no longer load your `~/.claude/CLAUDE.md`** or tools no role uses,
+  which took up to 19,000 tokens of every request. Run `upgrade-city` for each existing city.
+- `init` and `preflight` say when Claude Code does not trust the repository yet.
 - Setup keeps the rig's bead store apart from a Beads database the project
   shares through its Git origin. `preflight` reports a rig store that has a Dolt
   remote and how to remove it; cities created with 0.1.0 have one.

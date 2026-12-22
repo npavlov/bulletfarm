@@ -26,6 +26,7 @@ printf '#!/bin/sh\n[ "$*" = "auth status" ]\n' > "$S/bin/claude"
 chmod +x "$S/bin/"*
 
 rig="$S/rig"; city="$S/city"
+t_claude_trusts "$S/claude-config" "$rig"
 git init -q --bare "$S/origin.git"
 git init -q -b main "$rig"
 git -C "$rig" config user.name Example

@@ -12,6 +12,10 @@ because the system empties it and a lost city takes its settings, automations
 and unpublished work with it. --allow-temporary (or
 BULLETFARM_ALLOW_TEMPORARY=1) accepts one for a trial.
 
+Claude Code asks once whether you trust a repository's folder, and agents exit at
+that question. The summary says when it is still open and names the command to
+run once; setup never answers it for you, and preflight fails until you did.
+
 The rig must not track .beads/ in git and must not be the Bullet Farm
 repository itself: gc keeps the rig's bead store in <rig>/.beads and rewrites
 it. Setup ignores that directory in the rig's .git/info/exclude and makes no
