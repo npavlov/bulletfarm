@@ -11,7 +11,7 @@
 #      and bd imports, and `gc rig add` (declares the rig, binds its path in
 #      .gc/site.toml, creates the rig store);
 #   3. pins `dolt.auto-commit: on` in both stores and checks the pin;
-#   4. stops the store servers it caused to start (`gc stop`), leaving
+#   4. stops the store servers it caused to start, leaving
 #      nothing running.
 #
 # It refuses a rig that tracks .beads/ in git and the pack's own repository,
@@ -116,6 +116,11 @@ valid_prefix "$RIG_PREFIX" || { bf_err "bad --rig-prefix '$RIG_PREFIX' (a-z then
 RIG_PATH="$(cd "$RIG_PATH" && pwd)"
 git -C "$RIG_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
   || { bf_err "--rig-path is not a git work tree: $RIG_PATH"; exit 2; }
+if [ -z "$CITY_NAME" ]; then
+  if [ -d "$CITY_DIR" ]; then CITY_NAME="$(basename "$(cd "$CITY_DIR" && pwd)")"; else CITY_NAME="$(basename "$CITY_DIR")"; fi
+fi
+valid_name "$CITY_NAME" || { bf_err "bad city name '$CITY_NAME'; pass --city-name"; exit 2; }
+bf_rig_name_guard "$CITY_NAME" "$RIG_NAME" || { bf_err "pass another --rig-name or --city-name"; exit 2; }
 # Also with --render-only: any later gc command on the city creates the rig
 # store in <rig>/.beads.
 bf_rig_guard "$RIG_PATH" || exit 2
@@ -144,8 +149,6 @@ esac
 case "$CITY_DIR/" in
   "$RIG_PATH"/*) bf_err "the city must not live inside the rig ($CITY_DIR)"; exit 2 ;;
 esac
-[ -n "$CITY_NAME" ] || CITY_NAME="$(basename "$CITY_DIR")"
-valid_name "$CITY_NAME" || { bf_err "bad city name '$CITY_NAME'; pass --city-name"; exit 2; }
 
 # The tier table must be sound before it is copied anywhere.
 bf_check_providers "$PACK_DIR/city/providers.toml" || exit 1
@@ -176,7 +179,7 @@ PACK_SOURCE="$(bf_pack_installed "$PACK_DIR")"
 # settings init wrote (.gc/bulletfarm.conf) stay.
 if bf_setup_unfinished "$CITY_DIR"; then
   say "starting over the unfinished setup of $CITY_DIR"
-  [ "$RENDER_ONLY" -eq 1 ] || gc stop "$CITY_DIR" >/dev/null 2>&1 || true
+  [ "$RENDER_ONLY" -eq 1 ] || bf_store_servers_stop "$CITY_DIR" || true
   find "$CITY_DIR/.gc" -mindepth 1 -maxdepth 1 ! -name bulletfarm ! -name 'bulletfarm.conf*' -exec rm -rf {} +
   rm -rf "$CITY_DIR/.beads"
 fi
@@ -226,7 +229,8 @@ fi
 # The store servers start on demand (gc 1.5.1 runs one bd proxy and Dolt
 # server per store). Whatever happens next, do not leave them running.
 stop_city() {
-  gc stop "$CITY_DIR" >/dev/null 2>&1 || true
+  # Nothing but the stores ran yet, so gc stop has nothing else to stop.
+  bf_store_servers_stop "$CITY_DIR" "$RIG_PATH" || gc stop "$CITY_DIR" >/dev/null 2>&1 || true
   [ ! -f "$CITY_DIR/$BF_SETUP_MARKER" ] ||
     bf_err "the setup of $CITY_DIR stopped half-way; fix what is reported above, then run the same command again"
 }

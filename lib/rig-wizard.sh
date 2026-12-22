@@ -20,6 +20,7 @@ base_input="${BULLETFARM_WORKTREE_BASE:-}"
 forge_input="${BULLETFARM_FORGE:-}"
 host_input="${BULLETFARM_FORGE_HOST:-}"
 repo_input="${BULLETFARM_FORGE_REPO:-}"
+city_name="${BULLETFARM_CITY_NAME:-}"
 harness_input="${BULLETFARM_HARNESS:-claude}"
 mode_input="${BULLETFARM_RUN_MODE:-manual}"
 noninteractive="${BULLETFARM_INIT_YES:-0}"
@@ -34,7 +35,7 @@ while [ $# -gt 0 ]; do
     --allow-temporary)
       [ "$opt" = "$1" ] || bad "$opt takes no value"
       export BULLETFARM_ALLOW_TEMPORARY=1; shift; continue ;;
-    --rig-path|--rig-name|--name|--default-branch|--worktree-base|--forge|--host|--repo|--harness|--mode) ;;
+    --city-name|--rig-path|--rig-name|--name|--default-branch|--worktree-base|--forge|--host|--repo|--harness|--mode) ;;
     *) if [ "$setup_mode" = add ] && [[ "$1" != -* ]] && [ "$have_path" -eq 0 ]; then
          rig_input="$1"; have_path=1; shift; continue
        fi
@@ -46,6 +47,8 @@ while [ $# -gt 0 ]; do
   esac
   case "$value" in ''|--*) bad "$opt needs a value" ;; esac
   case "$opt" in
+    --city-name) [ "$setup_mode" = init ] || bad "the city already has a name"
+                 city_name="$value" ;;
     --rig-path) rig_input="$value" ;;
     --rig-name|--name) name_input="$value" ;;
     --default-branch) branch_input="$value" ;;
@@ -105,9 +108,12 @@ if [ "$setup_mode" = init ]; then
     fi
   fi
   bf_refuse_temporary city "$city" || exit 2
+  city_name="${city_name:-$(basename "$city")}"
+  [[ "$city_name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || bad "city name must use letters, digits, - or _"
 else
   city="$(bf_city_dir)" || exit 2
   city="$(directory "$city")"
+  city_name="$(bf_city_name "$city")"
 fi
 rig="$(ask 'Rig repository directory' "$rig_input")"
 rig="$(directory "$rig")"
@@ -118,6 +124,10 @@ case "$city/" in "$rig/"*) bad "city must be outside the rig" ;; esac
 case "$rig/" in "$city/"*) bad "rig must be outside the city" ;; esac
 name="$(ask 'Rig name' "${name_input:-$(basename "$rig")}")"
 [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || bad "invalid rig name: $name"
+bf_rig_name_guard "$city_name" "$name" || {
+  [ "$setup_mode" = add ] && bad "pass another name with --name"
+  bad "pass another --rig-name or --city-name"
+}
 
 default_branch="$(git -C "$rig" symbolic-ref -q --short refs/remotes/origin/HEAD || true)"
 default_branch="${default_branch#origin/}"
@@ -171,7 +181,7 @@ if push_host="$(bf_rig_push_url_host "$rig")" && command -v "$(printf '%s' "${he
 fi
 
 cat <<SUMMARY
-City:           $city
+City:           $city_name ($city)
 Rig:            $name ($rig)
 Default branch: $branch
 Worktree base:  $base
@@ -248,4 +258,4 @@ if [ "$setup_mode" = add ]; then
   exit
 fi
 mv -f "$tmp" "$settings"
-"$PACK_DIR/city/create.sh" --city "$city" --rig-name "$name" --rig-path "$rig" --harness "$harness" --default-branch "$branch" --preflight
+"$PACK_DIR/city/create.sh" --city "$city" --city-name "$city_name" --rig-name "$name" --rig-path "$rig" --harness "$harness" --default-branch "$branch" --preflight

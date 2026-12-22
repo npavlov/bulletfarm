@@ -40,7 +40,7 @@ ln -s "$BULLETFARM_CC_BIN" "$s/bin/bulletfarm-cc"
 ln -s "$(command -v bd)" "$s/bin/bd"
 export PATH="$s/bin:$PATH" BULLETFARM_FORGE=github BULLETFARM_FORGE_REPO=example-org/widgets BULLETFARM_FORGE_HOST=fixture.invalid
 "$T_ROOT/city/create.sh" --city "$city" --rig-name fixture --rig-path "$rig" --default-branch main > "$s/create.log" 2>&1 || { cat "$s/create.log"; exit 1; }
-trap 'if [ "${BASH_SUBSHELL:-0}" = 0 ]; then gc stop "$city" >/dev/null 2>&1 || true; t_cleanup; fi' EXIT
+trap 'if [ "${BASH_SUBSHELL:-0}" = 0 ]; then t_stop_city "$city" "$rig"; t_cleanup; fi' EXIT
 mkdir -p "$city/.gc/bulletfarm/profiles/fixture"
 pin="$(shasum -a 256 "$rig/.bulletfarm/profile.toml" | cut -d' ' -f1)"
 echo "$pin" > "$city/.gc/bulletfarm/profiles/fixture/confirmed.sha256"

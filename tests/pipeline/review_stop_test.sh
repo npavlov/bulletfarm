@@ -7,7 +7,7 @@ t_scratch
 city="$T_SCRATCH/city"; rig="$T_SCRATCH/rig"; export GC_HOME="$T_SCRATCH/gc-home"
 mkdir -p "$GC_HOME"; git init -qb main "$rig" || exit 1
 "$T_ROOT/city/create.sh" --city "$city" --rig-name demo --rig-path "$rig" > "$T_SCRATCH/create.log" 2>&1 || { cat "$T_SCRATCH/create.log"; exit 1; }
-trap 'gc stop "$city" >/dev/null 2>&1 || true; t_cleanup' EXIT
+trap 't_stop_city "$city" "$rig"; t_cleanup' EXIT
 t_build_control_center || exit 1
 engine() { gc --city "$city" --rig demo "$@" 2>/dev/null; }
 settle() { engine convoy control "$1" >/dev/null; }

@@ -5,7 +5,9 @@
 #     .beads/, and the pack's own repository, before writing anything;
 #   - otherwise setup ignores <rig>/.beads/ in .git/info/exclude, bd init's
 #     commit cannot happen, and only the rig's .gitignore is left modified;
-#   - preflight fails a bound rig that tracks .beads/.
+#   - preflight fails a bound rig that tracks .beads/;
+#   - the rig store is never the Beads database a project shares through its git
+#     origin, and a rig is never named like its city.
 # gc and bd are stubs; BF_TEST_PIPELINE_LIVE=1 adds a run with the real ones.
 . "$(dirname "$0")/../helpers.sh"
 
@@ -45,7 +47,12 @@ case "$1 ${2:-}" in
     [ "${BF_STUB_RIG_FAILS:-0}" = 0 ] || { echo 'gc rig add: no' >&2; exit 1; }
     rig="$3"
     mkdir -p "$rig/.beads"
+    # What bd init would read from the git origin (bd 1.3.4 clones refs/dolt/data).
+    seen="$(git -C "$rig" remote get-url origin 2>/dev/null)"
+    printf 'origin=%s data=%s local-only=%s\n' "$seen" \
+      "$([ -n "$seen" ] && git ls-remote "$seen" refs/dolt/data | wc -l | tr -d ' ')" "${BD_DOLT_LOCAL_ONLY:-}" > "$BF_STUB_LOG.origin"
     printf 'issue_prefix: demo\ngc.endpoint_origin: inherited_city\n' > "$rig/.beads/config.yaml"
+    [ -z "$seen" ] || printf 'sync:\n    remote: "%s"\n' "$seen" >> "$rig/.beads/config.yaml"
     printf '{}\n' > "$rig/.beads/metadata.json"
     printf '\n# Beads / Dolt files (added by bd init)\n.dolt/\n' >> "$rig/.gitignore"
     add=(add); [ "${BF_STUB_FORCE:-0}" = 1 ] && add=(add -f)
@@ -56,9 +63,18 @@ case "$1 ${2:-}" in
     printf '\n# Gas City\n.beads/*\n!.beads/identity.toml\n/.gc/\n/.claude/\n/.agents/\n' >> "$rig/.gitignore"
     printf '\n[[rig]]\nname = "%s"\npath = "%s"\n' "$5" "$rig" >> "$city/.gc/site.toml" ;;
 esac
+# Like bd init behind gc 1.5.3, a new store has the origin it saw as a remote.
+case "$*" in
+  *dolt_remotes*)
+    seen="$(sed -n 's/^origin=\([^ ][^ ]*\) .*/\1/p' "$BF_STUB_LOG.origin" 2>/dev/null)"
+    if [ -n "${BF_STUB_REMOTES:-}" ]; then echo "$BF_STUB_REMOTES"
+    elif [ -n "$seen" ] && [ ! -e "$BF_STUB_LOG.removed" ]; then printf '[{"name":"origin","url":"%s"}]\n' "$seen"
+    else echo '[]'; fi ;;
+  *"dolt_remote('remove','origin')"*) : > "$BF_STUB_LOG.removed" ;;
+esac
 exit 0
 STUB
-printf '#!/bin/sh\necho "bd version 1.3.4"\n' > "$S/bin/bd"
+printf '#!/bin/sh\n[ "$1" = -C ] && { echo demo; exit 0; }\necho "bd version 1.3.4"\n' > "$S/bin/bd"
 printf '#!/bin/sh\necho Demo\n' > "$S/bin/dolt"
 chmod +x "$S/bin/gc" "$S/bin/bd" "$S/bin/dolt"
 export BF_STUB_LOG="$S/gc.log" PATH="$S/bin:$PATH"
@@ -139,6 +155,59 @@ t_contains "rig store pinned" "dolt.auto-commit: on" "$(cat "$S/full/.beads/conf
 preflight() { env PATH="$S/bin:/usr/bin:/bin" "$BASH" "$T_ROOT/commands/preflight/run.sh" --city "$S/fc" --rig demo "$@" 2>&1; }
 t_contains "preflight's rig-beads check passes" '{"name":"rig-beads","ok":true' "$(preflight --json)"
 
+# --- a project that shares its own Beads database through origin (bf-1rk.3.33) --
+new_rig "$S/shared"
+git clone -q --bare "$S/shared" "$S/shared.git"
+git -C "$S/shared.git" update-ref refs/dolt/data HEAD
+git -C "$S/shared" remote add origin "$S/shared.git"
+git_config="$(cat "$S/shared/.git/config")"
+t_status "setup with a shared Beads database on origin" 0 create --city "$S/sc" --rig-name demo --rig-path "$S/shared"
+seen="$(cat "$BF_STUB_LOG.origin")"
+t_contains "bd init sees an origin without Beads data" " data=0 local-only=true" "$seen"
+t_not_contains "bd init does not see the real origin" "$S/shared.git" "$seen"
+t_eq "the stand-in repository is gone" no "$(o="${seen#origin=}"; [ -e "${o%% *}" ] && echo yes || echo no)"
+t_eq "the stand-in is not left as the store's remote" yes "$([ -e "$BF_STUB_LOG.removed" ] && echo yes || echo no)"
+t_eq "the store names no shared database" "" "$(grep -E 'sync|remote' "$S/shared/.beads/config.yaml")"
+t_eq "the rig's git config is unchanged" "$git_config" "$(cat "$S/shared/.git/config")"
+new_rig "$S/remote"
+t_status "a store that still has a remote fails setup" 1 env BF_STUB_REMOTES='[{"name":"origin","url":"u"}]' \
+  "$BASH" "$CREATE" --city "$S/rmc" --rig-name demo --rig-path "$S/remote"
+t_contains "says so" "has a Dolt remote" "$T_OUT"
+
+( . "$T_ROOT/lib/rig-setup.sh"; . "$T_ROOT/lib/common.sh"; bf_store_pin "$S/shared"
+  export BF_STUB_REMOTES='[{"name":"origin","url":"u"}]'; bf_register_rig "$S/sc" again "$S/shared" main ) > "$S/again.log" 2>&1
+again=$?
+[ "$again" -eq 0 ] || cat "$S/again.log"
+t_eq "a store kept from an earlier setup is bound again: its remote is preflight's finding" 0 "$again"
+
+new_rig "$S/own"
+mkdir -p "$S/own/.beads"; printf '/.beads/\n' >> "$S/own/.git/info/exclude"
+printf 'issue-prefix: own\nsync:\n    remote: "git+https://example.org/own.git"\n' > "$S/own/.beads/config.yaml"
+before="$(cat "$S/own/.beads/config.yaml")"
+t_status "a checkout with the project's shared database is refused" 2 create --city "$S/oc" --rig-name demo --rig-path "$S/own"
+t_contains "says to use a separate clone" "bind a separate clone" "$T_OUT"
+t_eq "no city created for it" no "$([ -e "$S/oc" ] && echo yes || echo no)"
+t_eq "its store config is unchanged" "$before" "$(cat "$S/own/.beads/config.yaml")"
+printf 'issue-prefix: own\ndolt.auto-commit: on\nsync.remote: git+https://example.org/own.git\n' > "$S/own/.beads/config.yaml"
+t_status "a store Bullet Farm set up before is accepted" 0 create --render-only --city "$S/oc2" --rig-name demo --rig-path "$S/own"
+printf 'issue-prefix: own\nsync:\n    remote: /tmp/bf-no-origin.abc123\n' > "$S/own/.beads/config.yaml"
+t_status "so is one a stopped setup left" 0 create --render-only --city "$S/oc3" --rig-name demo --rig-path "$S/own"
+
+# --- a rig named like its city never gets an agent (bf-1rk.3.34) ----------------
+: > "$BF_STUB_LOG"
+new_rig "$S/widget"
+t_status "create.sh refuses the city's own name" 2 create --city "$S/cities/widget" --rig-name widget --rig-path "$S/widget"
+t_contains "says why" "gc starts no agent for a rig named like its city" "$T_OUT"
+t_contains "says what to pass" "--rig-name or --city-name" "$T_OUT"
+t_status "init refuses it" 2 "$T_ROOT/bin/bulletfarm" init --yes --allow-temporary --city "$S/cities/widget" --rig-path "$S/widget" --repo example/widget
+t_contains "init says what to pass" "pass another --rig-name or --city-name" "$T_OUT"
+t_eq "nothing was created" no "$([ -e "$S/cities" ] && echo yes || echo no)"
+t_eq "gc never ran for it" "" "$(cat "$BF_STUB_LOG")"
+t_status "another city name is fine" 0 create --city "$S/cities/widget" --city-name works --rig-name widget --rig-path "$S/widget"
+new_rig "$S/works"
+t_status "rig add refuses the city's own name" 2 "$T_ROOT/bin/bulletfarm" --city "$S/cities/widget" rig add "$S/works" --yes --repo example/works
+t_contains "rig add says what to pass" "pass another name with --name" "$T_OUT"
+
 # A setup that stops half-way (bf-1rk.3.19): the city's store is pinned
 # already, and the same command, or init, starts the city over.
 new_rig "$S/half"
@@ -207,7 +276,7 @@ if [ "${BF_TEST_PIPELINE_LIVE:-0}" = 1 ] && [ -x "$(PATH="${PATH#"$S/bin:"}" com
   PATH="${PATH#"$S/bin:"}"
   export GC_HOME="$S/gc-home"; mkdir -p "$GC_HOME"
   live="$S/live-city"
-  trap 'gc stop "$live" >/dev/null 2>&1 || true; t_cleanup' EXIT
+  trap 't_stop_city "$live" "$S/live" "$S/lshared"; t_cleanup' EXIT
   new_rig "$S/live"
   head="$(git -C "$S/live" rev-parse HEAD)"
   t_status "real gc: setup succeeds" 0 create --city "$live" --rig-name demo --rig-path "$S/live"
@@ -215,6 +284,20 @@ if [ "${BF_TEST_PIPELINE_LIVE:-0}" = 1 ] && [ -x "$(PATH="${PATH#"$S/bin:"}" com
   t_eq "real gc: nothing under .beads/ tracked" "" "$(git -C "$S/live" ls-files -- .beads)"
   t_eq "real gc: only .gitignore modified" " M .gitignore" "$(git -C "$S/live" status --porcelain=v1 --untracked-files=all)"
   t_contains "real gc: rig store pinned" "dolt.auto-commit: on" "$(cat "$S/live/.beads/config.yaml")"
+  # A project whose Beads database lives on its git origin.
+  new_rig "$S/lshared"
+  git clone -q --bare "$S/lshared" "$S/lshared.git"
+  git clone -q "$S/lshared.git" "$S/owner" 2>/dev/null
+  (cd "$S/owner" && bd init --prefix own --non-interactive --skip-agents --skip-hooks &&
+    bd create --title 'The project backlog' --type task && bd dolt push --yes) >"$S/owner.log" 2>&1
+  t_eq "real bd: origin holds the project's database" 1 "$(git ls-remote "$S/lshared.git" refs/dolt/data | wc -l | tr -d ' ')"
+  data="$(git ls-remote "$S/lshared.git" refs/dolt/data)"
+  git -C "$S/lshared" remote add origin "$S/lshared.git"
+  t_status "real gc: a rig with a shared database" 0 env PATH="$PATH" "$BASH" -c \
+    '. "$1/lib/common.sh"; . "$1/lib/rig-setup.sh"; bf_register_rig "$2" second "$3" main sec' _ "$T_ROOT" "$live" "$S/lshared"
+  t_eq "real gc: its store has no issue of the project" 0 "$(gc --city "$live" bd --rig second list --all --json 2>/dev/null | jq '[.[] | select(.title == "The project backlog")] | length')"
+  t_eq "real gc: its store has no Dolt remote" '[]' "$(gc --city "$live" bd --rig second sql --json 'select name from dolt_remotes' 2>/dev/null | tr -d ' \n')"
+  t_eq "real gc: origin's database is unchanged" "$data" "$(git ls-remote "$S/lshared.git" refs/dolt/data)"
   t_status "real gc: tracked .beads/ refused" 2 create --city "$S/live-2" --rig-name demo --rig-path "$S/tracked"
 else
   printf '  (BF_TEST_PIPELINE_LIVE=1 adds the real gc and bd)\n'

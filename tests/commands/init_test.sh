@@ -84,6 +84,14 @@ done
 t_eq "existing ignores preserved, missing entries appended" "$(printf 'existing/\n.gc/\n/.claude/\n/.agents/')" "$(cat "$S/rig/.gitignore")"
 cfg="$S/city/.gc/bulletfarm.conf"
 t_eq "branch" release "$(git config --file "$cfg" rig.widget.defaultBranch)"
+t_eq "the city takes its directory's name" 'workspace_name = "city"' "$(grep '^workspace_name' "$S/city/.gc/site.toml")"
+git init -q "$S/named-rig"
+t_status "init takes a city name" 0 env PATH="$S/bin:$PATH" "$T_ROOT/bin/bulletfarm" init --yes --allow-temporary \
+  --city "$S/named/widget" --city-name works --rig-path "$S/named-rig" --rig-name widget --repo example/widget
+t_contains "the summary shows it" "City:           works (" "$T_OUT"
+t_eq "the city has it" 'workspace_name = "works"' "$(grep '^workspace_name' "$S/named/widget/.gc/site.toml")"
+t_status "a bad city name" 2 env PATH="$S/bin:$PATH" "$T_ROOT/bin/bulletfarm" init --yes --allow-temporary \
+  --city "$S/named/other" --city-name 'a b' --rig-path "$S/named-rig" --rig-name widget --repo example/widget
 t_eq "repository" team/group/widget "$(git config --file "$cfg" rig.widget.repository)"
 t_eq "run mode" automatic "$(git config --file "$cfg" rig.widget.runMode)"
 . "$T_ROOT/lib/rig-dir.sh"

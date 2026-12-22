@@ -102,3 +102,10 @@ t_stop_control_center() {
     T_CC_PID=""
   fi
 }
+
+# t_stop_city CITY RIG... — stop the store servers of a live test's city that was
+# never started. gc stop would first look up every session each agent could have,
+# which takes minutes.
+t_stop_city() {
+  ( . "$T_ROOT/lib/beads.sh"; bf_store_servers_stop "$@" ) || gc stop "$1" >/dev/null 2>&1 || true
+}

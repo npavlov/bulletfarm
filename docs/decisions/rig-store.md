@@ -68,7 +68,20 @@ commit instead.
 5. **Preflight reports it.** The `rig-beads` check fails while the bound rig
    tracks anything under `.beads/`. Rigs set up before this decision carry
    `bd init`'s commit; untrack `.beads/` there to pass.
-6. **Tests keep to scratch directories.** `tests/run.sh` fails any test file
+6. **The rig store is never the project's Beads database.** `bd init` clones
+   the Beads database it finds on the Git origin (`refs/dolt/data`) and in any
+   case makes origin the new store's Dolt remote, so agents would work in the
+   project's backlog and could push to it. `gc rig add` has no option against
+   this. Setup therefore runs it with the origin's address rewritten to an empty
+   repository (`url.<empty>.insteadOf` in the environment of that one command,
+   and `BD_DOLT_LOCAL_ONLY=true`, which gc 1.5.3 does not pass on); the rig's
+   git configuration is not changed. The remote that `bd init` then sets to that
+   empty repository is removed. Setup fails if the store still has a remote, and refuses a checkout whose
+   `.beads/` already names a shared database (`sync.remote`). The
+   `rig-store-remote` check of preflight fails for a store that has a remote:
+   cities set up before this decision do, and the check names the command that
+   removes it.
+7. **Tests keep to scratch directories.** `tests/run.sh` fails any test file
    that changes this repository (`HEAD`, status, tracked or staged content).
    `tests/city/rig_store_test.sh` covers the rules above with gc and bd stand-ins,
    and with the real ones under `BF_TEST_PIPELINE_LIVE=1`.

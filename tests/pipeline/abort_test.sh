@@ -9,7 +9,7 @@ git init -qb main "$rig" && git init -q --bare "$T_SCRATCH/origin" || exit 1
 git -C "$rig" -c user.name=Fixture -c user.email=fixture@example.invalid commit --allow-empty -qm base || exit 1
 git -C "$rig" remote add origin "$T_SCRATCH/origin" && git -C "$rig" push -q origin main || exit 1
 "$T_ROOT/city/create.sh" --city "$city" --rig-name demo --rig-path "$rig" > "$T_SCRATCH/create.log" 2>&1 || { cat "$T_SCRATCH/create.log"; exit 1; }
-trap 'gc stop "$city" >/dev/null 2>&1 || true; t_cleanup' EXIT
+trap 't_stop_city "$city" "$rig"; t_cleanup' EXIT
 engine() { gc --city "$city" --rig demo "$@"; }
 bf() { BULLETFARM_CITY_DIR="$city" BULLETFARM_RIG=demo "$T_ROOT/bin/bulletfarm" abort "$1" --json; }
 field() { engine bd show "$1" --json | jq -r ".[0]$2"; }

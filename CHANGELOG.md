@@ -5,9 +5,14 @@ What changes for operators, newest version first. The version is the one
 
 ## Unreleased
 
-- **The Architect and the Design Reviewer run on Opus 5.6** instead of Fable
-  5.2. An existing city keeps its `providers.toml`: change the model of the
-  `strong` tier there, see `docs/decisions/providers.md`.
+- **Agents run on Opus 5.6, the cheap tier on Sonnet 5.6.** An existing city
+  keeps its `providers.toml`: change the models there, see
+  `docs/decisions/providers.md`.
+- Setup keeps the rig's bead store apart from a Beads database the project
+  shares through its Git origin. `preflight` reports a rig store that has a Dolt
+  remote and how to remove it; cities created with 0.1.0 have one.
+- `init`, `rig add` and `preflight` refuse a rig named like its city, for which
+  Gas City starts no agent. `init` accepts `--city-name`.
 
 ## 0.1.0 - 2026-12-17
 

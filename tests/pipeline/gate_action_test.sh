@@ -5,7 +5,7 @@ t_scratch
 s="$T_SCRATCH"; city="$s/city"; rig="$s/rig"; export GC_HOME="$s/gc-home"
 mkdir -p "$GC_HOME"; git init -qb main "$rig" || exit 1
 "$T_ROOT/city/create.sh" --city "$city" --rig-name demo --rig-path "$rig" > "$s/create.log" 2>&1 || { cat "$s/create.log"; exit 1; }
-trap 'gc stop "$city" >/dev/null 2>&1 || true; t_cleanup' EXIT
+trap 't_stop_city "$city" "$rig"; t_cleanup' EXIT
 t_build_control_center || exit 1   # the gate validates receipts with it
 engine() { gc --city "$city" --rig demo "$@"; }
 bf() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo "$@"; }

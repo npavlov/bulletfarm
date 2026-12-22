@@ -18,6 +18,14 @@ it. Setup ignores that directory in the rig's .git/info/exclude and makes no
 commit; the rig's .gitignore gains gc's entries, uncommitted. See
 docs/decisions/rig-store.md.
 
+The rig and the city need different names: gc starts no agent for a rig named
+like its city. Pass --city-name or --rig-name when both directories have the
+same name.
+
+A project that shares its own Beads database through its Git origin is not
+touched: the rig gets a separate store with no remote. A checkout that already
+holds the project's own database is refused; bind a separate clone.
+
 The worktree base must be outside the rig. The default branch, worktree
 base, forge, host, repository and run mode are saved per rig in the city's
 .gc/bulletfarm.conf. The default harness is in city.toml.
@@ -28,6 +36,7 @@ directory and rig path. The forge host and repository default to the rig's
 origin. Supply --repo when origin has no usable repository path. A flag overrides its environment variable.
 
   --city DIR           BULLETFARM_CITY_DIR       new city directory
+  --city-name NAME     BULLETFARM_CITY_NAME      default: the city directory's name
   --rig-path DIR       BULLETFARM_RIG_DIR        Git worktree
   --rig-name NAME      BULLETFARM_RIG            default: repository directory name
   --default-branch B   BULLETFARM_DEFAULT_BRANCH default: origin/HEAD, current branch, or main

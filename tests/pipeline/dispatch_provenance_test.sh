@@ -37,7 +37,7 @@ chmod +x "$s/bin/claude" "$s/bin/gh"
 export PATH="$s/bin:$PATH"
 unset BULLETFARM_FORGE BULLETFARM_FORGE_REPO BULLETFARM_FORGE_HOST
 "$T_ROOT/city/create.sh" --city "$city" --rig-name fixture --rig-path "$rig" --default-branch main > "$s/create.log" 2>&1 || { cat "$s/create.log"; exit 1; }
-trap 'gc stop "$city" >/dev/null 2>&1 || true; t_cleanup' EXIT
+trap 't_stop_city "$city" "$rig"; t_cleanup' EXIT
 mkdir -p "$city/.gc/bulletfarm/profiles/fixture"
 shasum -a 256 "$rig/.bulletfarm/profile.toml" | cut -d' ' -f1 > "$city/.gc/bulletfarm/profiles/fixture/confirmed.sha256"
 rig_before="$(git -C "$rig" status --porcelain --untracked-files=all)"

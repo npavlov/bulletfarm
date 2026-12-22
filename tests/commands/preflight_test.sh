@@ -23,6 +23,7 @@ esac
 for a in "$@"; do
   if [ "$a" = bd ]; then
     [ -n "${FAKE_STORE_DOWN:-}" ] && exit 1
+    case "$*" in *dolt_remotes*) echo "${FAKE_REMOTES:-[]}"; exit 0 ;; esac
     echo '[]'; exit 0
   fi
 done
@@ -219,6 +220,19 @@ t_status "rig store unpinned" 1 run_preflight
 t_contains "names the pin" "FAIL  store-rig        dolt.auto-commit is not pinned" "$T_OUT"
 t_contains "city store still fine" "ok    store-city" "$T_OUT"
 printf 'issue-prefix: widget\ndolt.auto-commit: on\n' > "$S/rig/.beads/config.yaml"
+
+t_status "rig store with a Dolt remote" 1 run_preflight FAKE_REMOTES='[{"name":"origin","url":"git+https://example.org/widget.git"}]'
+t_contains "names the remote" "FAIL  rig-store-remote the rig's bead store has a Dolt remote: origin git+https://example.org/widget.git" "$T_OUT"
+t_contains "says how to remove it" "call dolt_remote('remove','origin')" "$T_OUT"
+t_status "rig store without one" 0 run_preflight
+t_contains "says so" "ok    rig-store-remote" "$T_OUT"
+
+cp -f "$S/city/.gc/site.toml" "$S/site.bak"
+sed 's/^workspace_name.*/workspace_name = "widget"/' "$S/site.bak" > "$S/city/.gc/site.toml"
+t_status "rig named like its city" 1 run_preflight
+t_contains "names the clash" "FAIL  rig              the city is named 'widget' too" "$T_OUT"
+t_contains "says how to rename the city" "set workspace_name in $S/city/.gc/site.toml" "$T_OUT"
+cp -f "$S/site.bak" "$S/city/.gc/site.toml"
 
 t_status "forge not logged in" 1 run_preflight GC_TEST_AUTH_RC=1
 t_contains "says how to log in" "gh auth login --hostname github.com" "$T_OUT"

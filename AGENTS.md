@@ -426,8 +426,11 @@ gc --city /tmp/c bulletfarm preflight   # exit 0 ready, 1 a check failed, 2 cann
 
 - When a live run exposes behaviour a fake allowed, fix the fake in the same
   change.
-- After changing formulas, gates or dispatch, run
-  `BF_TEST_PIPELINE_LIVE=1 tests/run.sh pipeline`.
+- **Run the tests a change affects; run the whole live suite once, before a
+  release.** After changing formulas, gates or dispatch, run the live files
+  that cover them (`BF_TEST_PIPELINE_LIVE=1 tests/run.sh tests/pipeline/NAME_test.sh`).
+  Do not run heavy suites while a city or another session is working on the
+  same machine.
 - Gates exit 75 only for transient infrastructure failures, after waiting for
   them (`GateRetry.repeat`); it costs the attempt. A configuration
   or contract error is a hard failure naming the setting to fix, checked

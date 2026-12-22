@@ -9,6 +9,9 @@
 #   bf_rig_guard RIG          refuse the pack's own repository and a rig that
 #                             tracks .beads/
 #   bf_rig_exclude_store RIG  ignore RIG/.beads/ in the clone's info/exclude
+#   bf_city_name CITY         the name gc gives the city
+#   bf_rig_name_guard CITY-NAME RIG-NAME   refuse a rig named like its city
+#   bf_rig_store_remotes CITY RIG-NAME   the Dolt remotes of the rig's store
 #   bf_register_rig ...       gc rig add, then pin the store and ignore gc's files
 . "$(dirname "${BASH_SOURCE[0]}")/beads.sh"
 
@@ -34,7 +37,7 @@ bf_git_common_dir() {
 
 # bf_rig_guard RIG — refuse a rig whose tracked files setup would change.
 bf_rig_guard() {
-  local rig="$1" pack_git rig_git tracked count
+  local rig="$1" pack_git rig_git tracked count shared
   if pack_git="$(bf_git_common_dir "$BF_RIG_SETUP_PACK")" \
       && rig_git="$(bf_git_common_dir "$rig")" && [ "$pack_git" = "$rig_git" ]; then
     bf_err "the rig is the Bullet Farm pack's own repository ($rig); bind another repository (for a trial, a scratch one: git init /tmp/demo-rig)"
@@ -48,6 +51,33 @@ bf_rig_guard() {
     bf_err "to bind this rig, stop tracking .beads/ there first (git rm -r --cached .beads, then commit); see docs/decisions/rig-store.md"
     return 1
   fi
+  shared="$(bf_store_sync_remote "$rig")"
+  # A store Bullet Farm set up is pinned; one left by a setup that stopped
+  # half-way still names the empty stand-in of bf_rig_add_isolated.
+  case "$shared" in */bf-no-origin.*) shared="" ;; esac
+  if [ -n "$shared" ] && ! bf_store_pinned "$rig"; then
+    bf_err "$rig/.beads is the project's own Beads database, shared through a remote (sync.remote in its config.yaml); Bullet Farm would work in it"
+    bf_err "bind a separate clone of the repository instead; see docs/decisions/rig-store.md"
+    return 1
+  fi
+}
+
+# bf_city_name CITY — workspace_name in the city's site.toml, else its
+# directory's name, as gc resolves it.
+bf_city_name() {
+  local name=""
+  [ ! -f "$1/.gc/site.toml" ] ||
+    name="$(sed -n 's/^workspace_name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$1/.gc/site.toml" | head -n 1)"
+  printf '%s\n' "${name:-$(basename "$1")}"
+}
+
+# bf_rig_name_guard CITY-NAME RIG-NAME — gc keeps the city's own store under the
+# city's name and drops a rig store of the same name when it looks for work
+# (gc 1.5.3, rigBeadStores), so no agent of such a rig ever starts.
+bf_rig_name_guard() {
+  [ "$1" = "$2" ] || return 0
+  bf_err "the rig and the city are both named '$1', and gc starts no agent for a rig named like its city"
+  return 1
 }
 
 # bf_rig_exclude_store RIG — add RIG/.beads/ to the clone's .git/info/exclude,
@@ -90,11 +120,53 @@ bf_rig_restore_index() {
   done
 }
 
+# bf_rig_add_isolated RIG COMMAND... — run gc rig add so that the store it creates
+# is the rig's own. bd init (1.3.4) looks at the git origin: when it holds a
+# Beads database (refs/dolt/data) the new store becomes a clone of it, and in any
+# case origin becomes the store's remote. For this command only, git reads the
+# origin's address as an empty repository; the rig's git config is not touched.
+bf_rig_add_isolated() {
+  local rig="$1" origin empty n rc=0; shift
+  origin="$(git -C "$rig" config --get remote.origin.url 2>/dev/null || true)"
+  [ -n "$origin" ] || { BD_DOLT_LOCAL_ONLY=true "$@"; return; }
+  empty="$(mktemp -d "${TMPDIR:-/tmp}/bf-no-origin.XXXXXX")" || return 1
+  git init -q --bare "$empty" || { rm -rf "$empty"; return 1; }
+  n="${GIT_CONFIG_COUNT:-0}"
+  env BD_DOLT_LOCAL_ONLY=true GIT_CONFIG_COUNT="$((n + 1))" \
+    "GIT_CONFIG_KEY_$n=url.$empty.insteadOf" "GIT_CONFIG_VALUE_$n=$origin" "$@" || rc=$?
+  rm -rf "$empty"
+  return "$rc"
+}
+
+# bf_rig_store_remotes CITY RIG-NAME — print "NAME URL" per Dolt remote of the
+# rig's store. bd sync and bd dolt push write the store's issues there. Fails
+# when the store cannot be asked.
+bf_rig_store_remotes() {
+  local json
+  json="$("${GC_BIN:-gc}" --city "$1" bd --rig "$2" sql --json 'select name, url from dolt_remotes' 2>/dev/null </dev/null)" || return 1
+  [ -n "$json" ] || return 0
+  printf '%s' "$json" | jq -r '.[]? | "\(.name) \(.url)"' 2>/dev/null
+}
+
+# bf_rig_drop_stand_in CITY RIG-NAME — bd init made the empty stand-in of
+# bf_rig_add_isolated the store's remote (gc 1.5.3 does not hand it
+# BD_DOLT_LOCAL_ONLY). Remove it; any other remote stays for the caller to see.
+bf_rig_drop_stand_in() {
+  local remote url
+  while read -r remote url; do
+    case "$url" in */bf-no-origin.*) ;; *) continue ;; esac
+    "${GC_BIN:-gc}" --city "$1" bd --rig "$2" sql "call dolt_remote('remove','$remote')" >/dev/null 2>&1 </dev/null || return 1
+  done <<EOF
+$(bf_rig_store_remotes "$1" "$2")
+EOF
+}
+
 # bf_register_rig CITY NAME PATH BRANCH [PREFIX]
 bf_register_rig() {
   local city="$1" name="$2" rig="$3" branch="$4" prefix="${5:-}"
-  local args=(--name "$name") head_before staged_before
+  local args=(--name "$name") head_before staged_before adopted=0
   [ -z "$branch" ] || args+=(--default-branch "$branch")
+  bf_rig_name_guard "$(bf_city_name "$city")" "$name" || return 1
   bf_rig_guard "$rig" || return 1
   if [ -f "$rig/.beads/metadata.json" ] && [ -f "$rig/.beads/config.yaml" ]; then
     # A store keeps its prefix: gc adopt needs it in the YAML config (bd can keep
@@ -109,6 +181,7 @@ bf_register_rig() {
     [ -z "$prefix" ] || [ "$prefix" = "$stored_prefix" ] ||
       printf '==> keeping the prefix %s of the existing rig store\n' "$stored_prefix"
     args+=(--adopt --prefix "$stored_prefix")
+    adopted=1
   elif [ -n "$prefix" ]; then
     args+=(--prefix "$prefix")
   fi
@@ -118,8 +191,16 @@ bf_register_rig() {
   bf_rig_exclude_store "$rig" || return 1
   head_before="$(git -C "$rig" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null || true)"
   staged_before="$(git -C "$rig" diff --cached --name-only 2>/dev/null || true)"
-  "${GC_BIN:-gc}" --city "$city" rig add "$rig" "${args[@]}" || return 1
+  bf_rig_add_isolated "$rig" "${GC_BIN:-gc}" --city "$city" rig add "$rig" "${args[@]}" || return 1
   bf_rig_restore_index "$rig" "$head_before" "$staged_before" || return 1
+  bf_rig_drop_stand_in "$city" "$name" || { bf_err "could not remove the placeholder Dolt remote from the store in $rig/.beads"; return 1; }
+  # A store kept from an earlier setup may have one (0.1.0 left it): preflight
+  # reports that. A new store must not.
+  if [ "$adopted" -eq 0 ] && [ -n "$(bf_rig_store_remotes "$city" "$name")" ]; then
+    bf_err "the rig's new bead store in $rig/.beads has a Dolt remote, so it may share the issues of another project; inspect it before using this city: ${GC_BIN:-gc} --city '$city' bd --rig '$name' sql 'select name, url from dolt_remotes'"
+    return 1
+  fi
+  bf_store_drop_sync_remote "$rig" || { bf_err "could not remove sync.remote from $rig/.beads/config.yaml"; return 1; }
   bf_store_pin "$rig" || return 1
   # gc versions differ in which runtime directories they add. Preserve the rig's
   # existing ignore rules and add any missing root entries.

@@ -10,6 +10,9 @@
 #   bf_store_pin    DIR    write the pin into DIR/.beads/config.yaml
 #   bf_store_pinned DIR    true when the pin is present and "on"
 #   bf_rig_tracked_beads DIR   list files under DIR/.beads/ that git tracks
+#   bf_store_sync_remote DIR   print the remote DIR's store shares its issues with
+#   bf_store_drop_sync_remote DIR   remove that setting
+#   bf_store_servers_stop DIR...   stop the servers of these stores
 #   bf_dolt_identity       true when Dolt has the author identity gc requires
 #
 # A rig's store lives in <rig>/.beads, where gc 1.5.1 rewrites config.yaml and
@@ -56,6 +59,45 @@ bf_store_pin() {
 # DIR is not a git work tree.
 bf_rig_tracked_beads() {
   git -C "$1" ls-files -- .beads 2>/dev/null || true
+}
+
+# bf_store_sync_remote DIR — print sync.remote from DIR/.beads/config.yaml, in
+# the nested form bd writes or as a dotted key. Prints nothing when unset.
+bf_store_sync_remote() {
+  local cfg="$1/.beads/config.yaml"
+  [ -f "$cfg" ] || return 0
+  awk '
+    function value(s) { sub(/^[^:]*:[[:space:]]*/, "", s); sub(/[[:space:]]+#.*$/, "", s); gsub(/^["\047]|["\047][[:space:]]*$/, "", s); return s }
+    /^[^[:space:]#]/ { block = ($0 ~ /^sync:[[:space:]]*(#.*)?$/) }
+    /^sync\.remote:/ || (block && /^[[:space:]]+remote:/) { v = value($0); if (v != "") print v }
+  ' "$cfg" | head -n 1
+}
+
+# bf_store_drop_sync_remote DIR — take sync.remote out of the store's config.
+bf_store_drop_sync_remote() {
+  local cfg="$1/.beads/config.yaml"
+  [ -n "$(bf_store_sync_remote "$1")" ] || return 0
+  awk '
+    function flush() { if (held != "") print held; held = "" }
+    /^sync\.remote:/ { next }
+    /^[^[:space:]#]/ { held = ""; block = ($0 ~ /^sync:[[:space:]]*(#.*)?$/); if (block) { held = $0; next } }
+    block && /^[[:space:]]+remote:/ { next }
+    block && /^[[:space:]]+[^[:space:]#]/ { flush() }
+    { print }
+  ' "$cfg" > "$cfg.bf-tmp" && mv -f "$cfg.bf-tmp" "$cfg"
+  [ -z "$(bf_store_sync_remote "$1")" ]
+}
+
+# bf_store_servers_stop DIR... — stop the bd proxy and Dolt server of each
+# directory's store. For a city no agent ever ran in: gc stop (1.5.3) first asks
+# the store about every session each agent could have, which takes minutes.
+bf_store_servers_stop() {
+  local dir rc=0
+  for dir in "$@"; do
+    [ -d "$dir/.beads" ] || continue
+    BEADS_DIR="$dir/.beads" bd -C "$dir" dolt stop >/dev/null 2>&1 </dev/null || rc=1
+  done
+  return "$rc"
 }
 
 # bf_dolt_identity — gc creates a store only when Dolt's global configuration

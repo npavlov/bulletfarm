@@ -8,7 +8,7 @@ mkdir -p "$rig" "$GC_HOME"; git init -q "$rig" || exit 1
 "$T_ROOT/city/create.sh" --city "$city" --rig-name demo --rig-path "$rig" > "$T_SCRATCH/create.log" 2>&1 || { cat "$T_SCRATCH/create.log"; exit 1; }
 stop_city() {
   if [ -n "$svc" ]; then kill "$svc" 2>/dev/null || true; wait "$svc" 2>/dev/null || true; fi
-  gc stop "$city" >/dev/null 2>&1 || true
+  t_stop_city "$city" "$rig"
   t_cleanup
 }
 trap stop_city EXIT

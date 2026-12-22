@@ -59,6 +59,8 @@ done
 . "$PACK_DIR/lib/rig-origin.sh"
 # shellcheck source=lib/beads.sh
 . "$PACK_DIR/lib/beads.sh"
+# shellcheck source=lib/rig-setup.sh
+. "$PACK_DIR/lib/rig-setup.sh"
 # shellcheck source=lib/tiers.sh
 . "$PACK_DIR/lib/tiers.sh"
 # shellcheck source=lib/city-pack.sh
@@ -215,7 +217,12 @@ RIG_OK=0
 errf="$(mktemp "${TMPDIR:-/tmp}/bf-preflight.XXXXXX")"
 if bf_resolve_rig "$CITY_DIR" 2>"$errf"; then
   RIG_OK=1
-  pass rig "$BF_RIG_NAME -> $BF_RIG_DIR"
+  if [ "$(bf_city_name "$CITY_DIR")" = "$BF_RIG_NAME" ]; then
+    fail rig "the city is named '$BF_RIG_NAME' too, and gc starts no agent for a rig named like its city" \
+      "rename the city: gc unregister '$CITY_DIR', set workspace_name in $CITY_DIR/.gc/site.toml to another name, then gc start '$CITY_DIR'"
+  else
+    pass rig "$BF_RIG_NAME -> $BF_RIG_DIR"
+  fi
 else
   fail rig "$(sed 's/^bulletfarm: //' "$errf" | tr '\n' ';')" \
     "name a rig bound to this city with --rig NAME|PATH (or BULLETFARM_RIG), or add one with bulletfarm rig add"
@@ -295,6 +302,17 @@ read_rig_store() { "$GC" --city "$CITY_DIR" bd --rig "$BF_RIG_NAME" list --limit
 check_store city "$CITY_DIR" read_city_store
 if [ "$RIG_OK" -eq 1 ]; then
   check_store rig "$BF_RIG_DIR" read_rig_store
+  # A remote would let bd copy the run's beads into the project's repository,
+  # or the project's own backlog into the rig store. An unreadable store is
+  # store-rig's finding.
+  if remotes="$(bf_rig_store_remotes "$CITY_DIR" "$BF_RIG_NAME")"; then
+    if [ -z "$remotes" ]; then
+      pass rig-store-remote "the rig's bead store has no Dolt remote"
+    else
+      fail rig-store-remote "the rig's bead store has a Dolt remote: $(printf '%s' "$remotes" | tr '\n' ';')" \
+        "check that the store holds only this city's beads (gc --city '$CITY_DIR' bd --rig '$BF_RIG_NAME' list), then remove the remote: gc --city '$CITY_DIR' bd --rig '$BF_RIG_NAME' sql \"call dolt_remote('remove','${remotes%% *}')\""
+    fi
+  fi
 fi
 
 # --- project profile -------------------------------------------------------------
