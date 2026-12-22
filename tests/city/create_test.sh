@@ -77,7 +77,9 @@ if command -v gc >/dev/null 2>&1 && [ "${BF_TEST_GC:-1}" != 0 ]; then
   # only in a city with the bd pack, which --render-only leaves out.
   orders="$(gc --city "$C" order list 2>/dev/null)"
   t_contains "the pack's cleanup order runs a command" "dolt-cleanup         exec" "$orders"
-  t_contains "gc's model-run order is skipped" 'skip = ["mol-dog-stale-db"]' "$(cat "$C/city.toml")"
+  t_eq "gc's orders the city has no use for are skipped" \
+    "cross-rig-deps dolt-health gate-sweep mol-dog-doctor mol-dog-stale-db nudge-mail-sweep order-tracking-sweep spawn-storm-detect" \
+    "$(sed -n '/^\[orders\]/,/^\]/p' "$C/city.toml" | sed -n 's/^  "\(.*\)",$/\1/p' | sort | tr '\n' ' ' | sed 's/ $//')"
   t_status "commands discovered" 0 gc --city "$C" bulletfarm --help
   t_contains "preflight is a verb" "preflight" "$T_OUT"
 else

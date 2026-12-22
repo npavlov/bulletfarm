@@ -13,6 +13,10 @@ What changes for operators, newest version first. The version is the one
   remote and how to remove it; cities created with 0.1.0 have one.
 - `init`, `rig add` and `preflight` refuse a rig named like its city, for which
   Gas City starts no agent. `init` accepts `--city-name`.
+- **A city at rest takes much less of the machine.** The panel reads runs every
+  few seconds only while one is at work, `show` and `status` read the store once,
+  and new cities skip gc orders they have no use for; run `bulletfarm
+  upgrade-city` for an existing one.
 
 ## 0.1.0 - 2026-12-17
 
