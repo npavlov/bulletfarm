@@ -33,7 +33,9 @@ first when it exists; its answers are binding.
 ## Write the design
 
 Write `design.md` in the spec folder in the run worktree. On a re-plan,
-replace that file. It is the only project file you may change. Leave it for
+edit that file: change what the note asks for and everything that follows from
+it, and leave the rest word for word, because the next review starts from the
+difference. It is the only project file you may change. Leave it for
 the pipeline to commit with the feature. Implementation, commits and forge
 operations belong to later steps.
 

@@ -179,6 +179,8 @@ A file that fits none of these needs a new row here in the same change.
   with the code, so it is part of the PR.
 - **Design review precedes implementation in both full-flow modes.** A separate
   agent reviews the architect’s `design.md` and can return it for revision.
+  The first review is complete; a repeated one starts from the previous verdict
+  and the difference between the revisions, and rereads what the changes touch.
   Automatic mode proceeds when the review passes. Manual mode then waits for
   a person to approve the reviewed plan or send it back. Direct flow skips design review.
 - **Clarifying questions come before the design or the code, the same way in
@@ -400,6 +402,9 @@ scratch city before building on it):
   step for a person through `lib/gate-halt.rb`: it marks the attempt halted
   (`bf.gate_halted`, `lib/gate-output.rb`), lowers the control's
   `gc.max_attempts` to that attempt and advances its `gc.control_epoch`.
+- At a check's timeout gc kills only the process it started and starts the next
+  attempt; the verifier under it works on. A gate halts a step before any slow
+  work that follows from the verdict.
 - A step that fails releases the steps that need it, and their agents start.
   Put steps that follow one another in one scope with
   `gc.on_fail = "abort_scope"`: gc then skips them. A member some other verb

@@ -13,6 +13,8 @@ What changes for operators, newest version first. The version is the one
   remote and how to remove it; cities created with 0.1.0 have one.
 - `init`, `rig add` and `preflight` refuse a rig named like its city, for which
   Gas City starts no agent. `init` accepts `--city-name`.
+- A returned design review no longer runs a second time when its check times out
+  on a busy machine, and a repeated design review starts from what changed.
 
 ## 0.1.0 - 2026-12-17
 
