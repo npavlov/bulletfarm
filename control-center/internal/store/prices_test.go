@@ -61,7 +61,10 @@ func TestOneHourCacheWritesHaveTheirOwnRate(t *testing.T) {
 		if err != nil || len(reviews) != 1 {
 			t.Fatalf("history: %v %v", reviews, err)
 		}
-		return report.Unattributed.CostMicrousd, reviews[0].CostMicrousd
+		if len(report.Formulas) != 1 {
+			t.Fatalf("formulas: %+v", report.Formulas)
+		}
+		return report.Formulas[0].Usage.CostMicrousd, reviews[0].CostMicrousd
 	}
 	if _, err := s.DB.Exec(`INSERT INTO reviews(id,convoy_id) VALUES('run','c')`); err != nil {
 		t.Fatal(err)

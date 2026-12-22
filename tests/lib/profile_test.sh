@@ -60,6 +60,9 @@ receipt="$T_SCRATCH/receipt.json"
 jq -n --arg path "$f" '{receipt:"bulletfarm/scout/v1",status:"done",profile_path:$path,
   left_out:[{command:"./scan --upload",source:"BUILDING.md",reason:"Needs a CI credential"}],
   evidence:{test:{source:"BUILDING.md",reason:"Documented local check",programs:["touch"]}}}' > "$receipt"
+# The programs are looked for on the PATH of the city's gates.
+export BULLETFARM_CITY_DIR="$T_SCRATCH/city"
+mkdir -p "$BULLETFARM_CITY_DIR/.gc" && : > "$BULLETFARM_CITY_DIR/city.toml"
 t_status "scout command and tracked evidence" 0 bf_profile_check_tools "$f" "$rig" "$receipt"
 t_eq "evidence check leaves executable unrun" no "$([ -e "$rig/executed" ] && echo yes || echo no)"
 left() { jq "$1" "$receipt" > "$receipt.left"; bf_profile_check_tools "$f" "$rig" "$receipt.left"; }

@@ -59,7 +59,7 @@ case "\$*" in *'bd close '*-handoff*) echo cut >&2; exit 1 ;; esac
 exec "$T_ROOT/tests/fixtures/pipeline/gc" "\$@"
 CUT
 chmod +x "$S/cut"
-t_status 'an interrupted resume' 1 env GC_BIN="$S/cut" bf resume "$run" --json
+t_status 'an interrupted resume' 1 env GC_BIN="$S/cut" "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo resume "$run" --json
 second=demo-left-resume-2-workflow
 t_eq 'leaves the run blocked and the unit held' blocked/open "$(meta demo-run bf.phase)/$(status "$second-handoff")"
 t_status 'is completed by the next one' 0 bf resume "$run" --json

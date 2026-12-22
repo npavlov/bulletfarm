@@ -25,9 +25,11 @@ hits="$(grep -rn 'gc\.routed_to' agents formulas orders commands lib city pack.t
   | grep 'gc\.routed_to' | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true)"
 t_eq "nothing sets gc.routed_to" "" "$hits"
 
-# Model ids live in one file.
+# Model ids live in one file. BF_FORMER_TIERS keeps the ones that file named
+# before, to tell an earlier default from the operator's own choice.
 hits="$(grep -rnE 'claude-(opus|sonnet|haiku|fable)|gpt-[0-9]|"(opus|sonnet|haiku)"' \
-  agents formulas orders commands lib pack.toml city/*.in 2>/dev/null || true)"
+  agents formulas orders commands lib pack.toml city/*.in 2>/dev/null \
+  | grep -vE '^lib/tiers\.sh:[0-9]+:(BF_FORMER_TIERS=")?claude (strong|standard|cheap) [^ ]+ [a-z]+"?$' || true)"
 t_eq "no model id outside city/providers.toml" "" "$hits"
 
 # An installed pack holds every file a prompt points an agent at.

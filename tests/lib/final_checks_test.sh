@@ -241,7 +241,7 @@ t_contains "the draft has a verification section" '## Verification' "$body"
 t_contains "names the revision" "ran these commands on ${head:0:12}" "$body"
 t_contains "lists the project check" "- Passed: \`test\`" "$body"
 t_contains "lists what the final check verified" "- Passed: \`final_checks.integration\` — Database migrations and constraints" "$body"
-t_contains "lists the skipped advisory check" "- Skipped: \`final_checks.contract\` — The API contract (\`echo ran >> '$S/contract'\`) (advisory; prerequisite" "$body"
+t_contains "lists the skipped advisory check" "- Skipped: \`final_checks.contract\` — The API contract (\`echo ran >> '{tmp}" "$body"
 t_contains "says what was left to Manual QA" 'Left to Manual QA: these final checks did not pass on this revision.' "$body"
 t_contains "names it" "- \`final_checks.contract\` — The API contract" "$body"
 

@@ -23,6 +23,8 @@ mkdir -p "$R/control-center/web/node_modules/left-pad" "$R/control-center/cmd/bu
 printf 'package main\n' > "$R/control-center/cmd/bulletfarm-cc/main.go"
 printf 'node_modules/\ndist/\n' > "$R/control-center/web/.gitignore"
 printf '{}\n' > "$R/control-center/web/package.json"
+# Between releases the changelog opens with "Unreleased"; a release names it.
+sed "s/^## Unreleased\$/## $V - 2026-01-01/" "$T_ROOT/CHANGELOG.md" > "$R/CHANGELOG.md"
 g() { git -C "$R" "$@"; }
 g init -q -b main
 g config user.name Fixture

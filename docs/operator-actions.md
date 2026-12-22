@@ -64,6 +64,8 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `getBudgets` | `budget show` |
 | `setBudget` | `budget set run TOKENS` or `budget inherit RUN` |
 | `listModelPrices` | `prices list` |
+| `listPublishedPrices` | `prices published` |
+| `confirmPublishedPrices` | `prices confirm MODEL` |
 | `setModelPrice` | `prices set MODEL INPUT OUTPUT CACHE_READ CACHE_WRITE` |
 | `getProjectProfile` | `profile show --json` |
 | `editProjectProfile` | `profile edit --file PATH --if-sha256 DIGEST` |

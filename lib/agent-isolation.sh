@@ -68,7 +68,7 @@ bf_claude_trusts() {
   local dir
   dir="$(bf_claude_trust_dir "$1")" || return 1
   jq -e --arg dir "$dir" '.projects[$dir].hasTrustDialogAccepted == true' \
-    "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" >/dev/null 2>&1
+    "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" >/dev/null 2>&1 || return 1
 }
 
 bf_claude_trust_step() {

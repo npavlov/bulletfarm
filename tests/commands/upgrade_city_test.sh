@@ -67,7 +67,7 @@ source = "$old"
 [imports.core]
 source = "https://example.invalid/core"
 EOF
-grep -v '^#' "$city/city.toml" | sed '/^\[orders\]/,/^skip/d' > "$S/city.toml" && mv -f "$S/city.toml" "$city/city.toml"
+grep -v '^#' "$city/city.toml" | sed '/^\[orders\]/,/^\]/d' > "$S/city.toml" && mv -f "$S/city.toml" "$city/city.toml"
 mkdir -p "$city/.gc/bulletfarm/unit-gates" "$city/.gc/bulletfarm/qa-gates/demo"
 printf '#!/bin/bash\nexport BULLETFARM_CC_BIN=%s/bin/bulletfarm-cc\nexec /bin/bash %s/lib/unit-gate.sh check\n' "$old" "$old" > "$city/.gc/bulletfarm/unit-gates/demo.sh"
 printf '#!/bin/bash\nexec /bin/bash %s/commands/qa/gate.sh check\n' "$S/brew/Cellar/bulletfarm/0.0.9/libexec/bulletfarm/build.zero" > "$city/.gc/bulletfarm/qa-gates/demo/q.sh"
