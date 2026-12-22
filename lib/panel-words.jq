@@ -176,3 +176,18 @@ def rw_checks_lines:
     "  The change has moved to \(.changeHeadSha[0:12]); these are the published revision's checks." else empty end),
   (.checks[] | "CI  \(.changeCheckState)  \(.name)\(if .group then " (\(.group))" else "" end)\(if .required then "  required" elif .mayFail then "  allowed to fail" else "" end)",
     (if .detail then "  \(.detail)" else empty end), (if .url then "  \(.url)" else empty end));
+
+# A finished run against its target branch (updateStatus.ts: positionWords, sameFilesWords).
+# Nothing for a change that merged or closed, or a run that is open.
+def rw_commits: "\(.) commit\(if . == 1 then "" else "s" end)";
+def rw_same_files: if .sameFileCount == null then "Whether they change the run's files is unknown."
+  elif .sameFileCount == 0 then "They change none of the run's files."
+  else "They change \(.sameFileCount) of the run's files: \(.sameFiles | join(", "))\(if .sameFileCount > (.sameFiles | length) then " and \(.sameFileCount - (.sameFiles | length)) more" else "" end)." end;
+def rw_branch_lines:
+  if .behindUnknown then "Whether the target branch has moved is unknown: \(.behindUnknown)"
+  elif (.behind // 0) > 0 then
+    "\(.target) is \(.behind | rw_commits) ahead of this run. \(rw_same_files)",
+    "  The verification belongs to the older base\(if .verifiedBase then " \(.verifiedBase[0:12])" else "" end), not to \(.target) as it is now.",
+    (if .update.available then "Update: bulletfarm update \(.runId)  (spends tokens only on a conflict)" else "  No update: \(.update.reason // "no reason was given")" end)
+  elif .behind == 0 then "Up to date with \(.target)"
+  else empty end;

@@ -366,6 +366,29 @@ Who reads them:
 | Code Review | once, when the inputs are prepared (`inputs/checks.json`) |
 | `bulletfarm rework --failing-checks` | when the operator asks for that rework |
 
+### Local paths
+
+What Bullet Farm writes to a forge names no place on the operator's machine.
+`lib/local-paths.rb` replaces, wherever they stand in the text (quoted,
+shell-escaped, after `--flag=`, inside a URL):
+
+| Path | Becomes |
+|---|---|
+| the home of the account that runs the gate, and `~name` | `~` |
+| the city | `{city}` |
+| the checkout of any rig of the city | `{repository}` |
+| a run's or unit's worktree; the folder that holds them | `{worktree}`; `{worktrees}` |
+| the user's temporary directory, and what lies in `/tmp` | `{tmp}` |
+
+`open_draft` (title and description) and `post_review` (every comment and the
+summary) do this themselves, and refuse to write when they cannot.
+`update_body` sends what it is given, because most of a description is what
+people wrote; the gate cleans the Verification section it puts there. A review
+keeps `/tmp/…`, which can be part of the code it quotes. Local records (the
+run's verification, receipts, `report.json`, `show`, the panel) keep the real
+paths. Commits are not rewritten: a path in a committed file, such as
+`.bulletfarm/profile.toml`, is published as it is.
+
 ### Idempotency
 
 Every posted body ends with an invisible marker:

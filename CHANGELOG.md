@@ -22,6 +22,11 @@ What changes for operators, newest version first. The version is the one
   `bulletfarm upgrade-city` from a shell that finds the tools.
 - A returned design review no longer runs a second time when its check times out
   on a busy machine, and a repeated design review starts from what changed.
+- Drafts and review comments no longer show paths of your machine: the home,
+  the city, checkouts, worktrees and temporary directories become placeholders.
+- A finished run says when its target branch has moved: how many commits, which
+  files both change, and that its verification belongs to the older base. The
+  panel, `show`, `update --check` and MCP `get_run_update` point to `update`.
 
 ## 0.1.0 - 2026-12-17
 

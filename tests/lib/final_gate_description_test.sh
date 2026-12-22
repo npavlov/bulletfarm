@@ -5,7 +5,8 @@
 # it as it was and the gate tries again (exit 75); a change that is ready
 # stays ready; one that merged is not rewritten. The section says for each
 # acceptance criterion what verified it, and a receipt whose mapping names a
-# command that did not pass is refused. gc is the fixture fake, the forges the
+# command that did not pass is refused. Paths of this machine are not published
+# (lib/local-paths.rb); the run's own record and a person's text keep theirs. gc is the fixture fake, the forges the
 # recorded fakes, the remote a local bare repository.
 . "$(dirname "$0")/../helpers.sh"
 t_scratch
@@ -31,7 +32,7 @@ git init -q --bare "$remote" && git init -q -b main "$rig" || exit 1
 git -C "$rig" config user.name Fixture && git -C "$rig" config user.email fixture@example.invalid
 mkdir -p "$rig/specs/demo" "$rig/.bulletfarm" "$city/.gc/bulletfarm/profiles/demo" "$S/receipts"
 echo 'A feature' > "$rig/specs/demo/source.md"
-cat > "$rig/.bulletfarm/profile.toml" <<'EOF2'
+cat > "$rig/.bulletfarm/profile.toml" <<EOF2
 schema = 1
 languages = []
 [surfaces]
@@ -39,7 +40,7 @@ source = ["src/**"]
 [commands]
 test = "test -f src/value.txt"
 [final_checks.database]
-command = "test -f src/value.txt"
+command = "test -f src/value.txt && test -d '$city/.gc' && test -d $HOME"
 verifies = "Constraints"
 [final_checks.contract]
 command = "true"
@@ -110,7 +111,7 @@ rework_run() {
 # What a person made of the first attempt's description, with the section the
 # gate wrote before the markers existed in the middle of it.
 printf 'Rewritten by a person.  \r\n\n\n' > "$S/before"
-printf '\n## Verification on staging\n\n- kept \t`as is`, é\n\n<!-- note to self -->\nno newline at the end' > "$S/after"
+printf '\n## Verification on staging\n\n- kept \t`as is`, é\n\n<!-- note to self -->\nmy notes: %s/notes, no newline at the end' "$city" > "$S/after"
 cat > "$S/section" <<'OLD'
 ## Verification
 
@@ -164,6 +165,8 @@ suite() {
   t_contains "$F one verified by a final check" '- Verified: Values are unique — by `final_checks.database` (Solo)' "$body"
   t_contains "$F one whose final check was skipped" '- Left to Manual QA: The API is stable — final_checks.contract was skipped: prerequisite' "$body"
   t_contains "$F one no receipt maps" '- Not recorded: Written before the mapping' "$body"
+  t_contains "$F local paths are placeholders" "(\`test -f src/value.txt && test -d '{city}/.gc' && test -d ~\`)" "$body"
+  t_contains "$F the run records the real command" "test -d '$city/.gc' && test -d $HOME" "$(meta bf.verification)"
   t_eq "$F the run records the same" 'verified,verified,manual_qa,not_recorded' "$(meta bf.verification | jq -r '[.criteria[].state] | join(",")')"
   t_eq "$F the run is published" draft "$(meta bf.phase)"
 

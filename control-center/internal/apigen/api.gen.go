@@ -3416,6 +3416,9 @@ type RunUpdateStatus struct {
 	// Behind Commits on the target branch the published revision lacks; absent when not known.
 	Behind *int `json:"behind,omitempty"`
 
+	// BehindUnknown Why behind is not known, such as an origin that could not be read. Unknown never means up to date.
+	BehindUnknown string `json:"behindUnknown,omitempty"`
+
 	// ChangeState The published change on the forge; unknown when there is none or the forge could not be read.
 	ChangeState RunUpdateStatusChangeState `json:"changeState"`
 
@@ -3426,6 +3429,12 @@ type RunUpdateStatus struct {
 	ProfileChange RunUpdateStatusProfileChange `json:"profileChange,omitempty"`
 	RunId         string                       `json:"runId"`
 
+	// SameFileCount How many files both the run and the newer target commits change; present when behind is above zero and they could be compared.
+	SameFileCount *int `json:"sameFileCount,omitempty"`
+
+	// SameFiles The first twenty of those files.
+	SameFiles []string `json:"sameFiles,omitempty"`
+
 	// Target The run's target branch.
 	Target string `json:"target"`
 
@@ -3434,6 +3443,9 @@ type RunUpdateStatus struct {
 
 	// Update Whether an action can start now, and the reason when it cannot.
 	Update RunOffer `json:"update"`
+
+	// VerifiedBase The target branch commit the published revision contains: its checks and verification say nothing about newer ones.
+	VerifiedBase string `json:"verifiedBase,omitempty"`
 
 	// Worktree Whether the run's worktree exists.
 	Worktree bool `json:"worktree"`
@@ -3762,6 +3774,12 @@ type StartRunEnvironmentParams struct {
 // SkipGateJSONBody defines parameters for SkipGate.
 type SkipGateJSONBody struct {
 	Reason string `json:"reason"`
+}
+
+// GetRunUpdateParams defines parameters for GetRunUpdate.
+type GetRunUpdateParams struct {
+	// Refresh Ask origin and the forge again now instead of using the last answer.
+	Refresh bool `form:"refresh,omitempty" json:"refresh,omitempty"`
 }
 
 // GetUsageParams defines parameters for GetUsage.
@@ -4094,7 +4112,7 @@ type ServerInterface interface {
 	CreateRunTerminalSession(w http.ResponseWriter, r *http.Request, runId string)
 	// How far a run is behind its target branch, and whether an update and a local build can start.
 	// (GET /api/v1/runs/{runId}/update)
-	GetRunUpdate(w http.ResponseWriter, r *http.Request, runId string)
+	GetRunUpdate(w http.ResponseWriter, r *http.Request, runId string, params GetRunUpdateParams)
 	// Merge the latest target branch into a finished run and publish it to the same change.
 	// (POST /api/v1/runs/{runId}/update)
 	UpdateRun(w http.ResponseWriter, r *http.Request, runId string)
@@ -6476,8 +6494,19 @@ func (siw *ServerInterfaceWrapper) GetRunUpdate(w http.ResponseWriter, r *http.R
 
 	r = r.WithContext(ctx)
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRunUpdateParams
+
+	// ------------- Optional query parameter "refresh" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "refresh", r.URL.Query(), &params.Refresh, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "refresh", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetRunUpdate(w, r, runId)
+		siw.Handler.GetRunUpdate(w, r, runId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9309,7 +9338,8 @@ func (response CreateRunTerminalSession502JSONResponse) VisitCreateRunTerminalSe
 }
 
 type GetRunUpdateRequestObject struct {
-	RunId string `json:"runId"`
+	RunId  string `json:"runId"`
+	Params GetRunUpdateParams
 }
 
 type GetRunUpdateResponseObject interface {
@@ -11798,10 +11828,11 @@ func (sh *strictHandler) CreateRunTerminalSession(w http.ResponseWriter, r *http
 }
 
 // GetRunUpdate operation middleware
-func (sh *strictHandler) GetRunUpdate(w http.ResponseWriter, r *http.Request, runId string) {
+func (sh *strictHandler) GetRunUpdate(w http.ResponseWriter, r *http.Request, runId string, params GetRunUpdateParams) {
 	var request GetRunUpdateRequestObject
 
 	request.RunId = runId
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetRunUpdate(ctx, request.(GetRunUpdateRequestObject))

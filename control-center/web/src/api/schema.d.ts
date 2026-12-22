@@ -1045,7 +1045,7 @@ export interface paths {
         };
         /**
          * How far a run is behind its target branch, and whether an update and a local build can start.
-         * @description Fetches the target branch and reads the published change from the forge; changes nothing on the run.
+         * @description Fetches the target branch and reads the published change from the forge when asked; changes nothing on the run. A finished run's answer is kept in memory for a short time and never stored.
          */
         get: operations["getRunUpdate"];
         put?: never;
@@ -1525,6 +1525,14 @@ export interface components {
             targetCommit?: string;
             /** @description Commits on the target branch the published revision lacks; absent when not known. */
             behind?: number;
+            /** @description Why behind is not known, such as an origin that could not be read. Unknown never means up to date. */
+            behindUnknown?: string;
+            /** @description The target branch commit the published revision contains: its checks and verification say nothing about newer ones. */
+            verifiedBase?: string;
+            /** @description How many files both the run and the newer target commits change; present when behind is above zero and they could be compared. */
+            sameFileCount?: number;
+            /** @description The first twenty of those files. */
+            sameFiles?: string[];
             /** @description Whether the run's worktree exists. */
             worktree: boolean;
             /**
@@ -5113,7 +5121,10 @@ export interface operations {
     };
     getRunUpdate: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Ask origin and the forge again now instead of using the last answer. */
+                refresh?: boolean;
+            };
             header?: never;
             path: {
                 runId: string;

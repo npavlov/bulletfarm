@@ -64,6 +64,14 @@ t_status 'show a harvested run whose CI fails' 0 bf show demo-run
 t_contains 'the header does not look finished' 'demo-run  Export  [Harvested, checks failing]' "$T_OUT"
 t_contains 'names the check' 'CI  failed  lint (CI)' "$T_OUT"
 t_contains 'and the way on' 'Rework: bulletfarm rework demo-run --note TEXT --failing-checks  (spends tokens)' "$T_OUT"
+t_contains 'the target branch cannot be read: said, not guessed' 'Whether the target branch has moved is unknown: main could not be fetched' "$T_OUT"
+tip="$(git -C "$rig" -c user.name=Fixture -c user.email=fixture@example.invalid commit-tree -p "$sha" -m Moved "$sha^{tree}")"
+git -C "$rig" push -q origin "$tip:refs/heads/main" || exit 1
+scenario checks_failed
+t_status 'show a run its target has moved past' 0 bf show demo-run
+t_contains 'how far, and no file in common' "main is 1 commit ahead of this run. They change none of the run's files." "$T_OUT"
+t_contains 'the verification is of the older base' "The verification belongs to the older base ${sha:0:12}, not to main as it is now." "$T_OUT"
+t_contains 'and what update answers' 'No update: ' "$T_OUT"
 scenario checks_forbidden
 t_status 'show survives an unreadable forge' 0 bf show demo-run
 t_contains 'unknown is said' '[Harvested, checks unknown]' "$T_OUT"

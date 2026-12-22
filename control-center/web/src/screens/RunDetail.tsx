@@ -24,8 +24,9 @@ import { QAResults, ReviewFindings } from "./RunResults";
 import { RunTerminal } from "./RunTerminal";
 import { RunTokens } from "./RunTokens";
 import { RunVerification } from "./RunVerification";
+import { TargetPosition } from "./TargetPosition";
 import { UpdateRunDialog } from "./UpdateRun";
-import { useUpdateStatus } from "./updateStatus";
+import { olderBaseSentence, useUpdateStatus } from "./updateStatus";
 import { usePageTitle, useCloseOnViewChange } from "./pageTitle";
 import { isNotFound, runPath } from "./runApi";
 import { runEvents } from "./runFeed";
@@ -265,7 +266,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
       <LogView label={`Gate output, attempt ${failedAttempt.attempt}`} wrap maxLines={12} lines={failureOutput} />
       <GateActions run={id} gate={failedAttempt} onChange={refresh} />
     </Stack> : undefined}>
-    {next.sentence}
+    {next.sentence}{published ? olderBaseSentence(branch.data) : ""}
   </Banner> : null;
 
   const panelId = (tab: RunTab) => `run-${id}-${tab}-panel`;
@@ -279,6 +280,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   else if (current === "verification") content = <Stack>
     {published && <PublishedChecks checks={checks.data} error={checks.error} refreshing={checks.refreshing}
       onRefresh={checks.refresh} onRework={() => setDialog("rework-checks")} />}
+    {published && <TargetPosition status={branch.data} error={branch.error} refreshing={branch.refreshing}
+      onRefresh={branch.refresh} onUpdate={() => setDialog("update")} />}
     <RunVerification key={id} run={id} detail={detail} onChange={refresh} />
   </Stack>;
   else if (current === "changes") content = <RunChanges key={id} run={id} />;

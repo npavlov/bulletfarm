@@ -21,7 +21,10 @@ result="$(bf_run_inspect ${options[@]+"${options[@]}"} "$run")"
 if [ "${#options[@]}" = 0 ] && jq -e '.run.kind == "feature" and .run.status == "closed" and (.proposalUrl // "") != "" and (.publishedHead // "") != ""' <<< "$result" >/dev/null; then
   checks="$("$BASH" "$dir/../checks/run.sh" --json "$run" 2>/dev/null)" && jq -e '.checksState' <<< "$checks" >/dev/null 2>&1 ||
     checks='{"checksState":"unknown","checks":[],"unavailable":{"kind":"error","message":"The checks could not be read; bulletfarm checks RUN says why."}}'
-  result="$(jq -c --argjson checks "$checks" '.checks = $checks' <<< "$result")"
+  # And where it stands against its target branch, fetched now.
+  branch="$("$BASH" "$dir/../update/run.sh" --check --json "$run" 2>/dev/null)" && jq -e '.changeState' <<< "$branch" >/dev/null 2>&1 ||
+    branch="$(jq -nc --arg run "$run" '{runId: $run, behindUnknown: "it could not be read; bulletfarm update \($run) --check says why"}')"
+  result="$(jq -c --argjson checks "$checks" --argjson branch "$branch" '.checks = $checks | .branch = $branch' <<< "$result")"
 fi
 if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
   # The state in the header, the flow and the approval mode are the panel's
@@ -44,6 +47,7 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
     "Tokens: \(.tokens // "unrecorded")", (.proposalUrl // empty),
     (.checks // empty | rw_checks_lines),
     (if .checks.checksState == "failed" then "Rework: bulletfarm rework \(.run.id) --note TEXT --failing-checks  (spends tokens)" else empty end),
+    (.branch // empty | rw_branch_lines),
     (if .qa.qaRunId then "AI Manual QA: \(.qa.qaRunId)  \(.qa.state | rw_qa_word)", "Source feature: \(.qa.sourceRunId)",
       "Source revision: \(.qa.headSha)", (.qa.summary // empty), (.qa.blockedReason // empty),
       (.qa.plan[]? | "Plan  \(.id)  \(.driver)  \(.criterion)\n  \(.action) — \(.expected)"),

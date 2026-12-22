@@ -16,6 +16,14 @@ export function commits(count: number): string {
   return `${count} commit${count === 1 ? "" : "s"}`;
 }
 
+/** What a finished run's Next line adds when its target has moved: the results are of an older base. */
+export function olderBaseSentence(status: UpdateStatus | undefined): string {
+  if (!status?.behind) return "";
+  const { behind, target, sameFileCount } = status;
+  const files = sameFileCount === undefined ? "" : sameFileCount === 0 ? ", in other files" : `, in ${sameFileCount} of the same files`;
+  return ` It was verified on an older ${target}, which has moved ${commits(behind)} since${files}.`;
+}
+
 /** "3 commits behind main", with what an update brings or why there is none. */
 export function branchWords(status: UpdateStatus): string {
   const { behind, target, update, profileChange } = status;

@@ -17,5 +17,8 @@ keeps its published revision and `bulletfarm resume RUN` continues: after a
 repair committed by hand in the run worktree the gate runs again with no
 agent, otherwise the agent repairs the merge.
 
---check changes nothing. It says how many commits the run is behind, what an
-update does to the profile, and whether an update and a local build can start.
+--check changes nothing. It fetches the target branch and says how many commits
+the run is behind, which files both sides change, the base the verification
+belongs to, what an update does to the profile, and whether an update and a
+local build can start. When origin cannot be read, how far behind is unknown,
+with the reason.
