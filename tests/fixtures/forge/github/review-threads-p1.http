@@ -1,0 +1,7 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+
+{"data":{"repository":{"pullRequest":{"headRefOid":"3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d","reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":"Y3Vyc29yOjM="},"nodes":[{"id":"PRRT_open","isResolved":false,"isOutdated":true,"comments":{"nodes":[{"createdAt":"2026-11-30T10:00:00Z","url":"https://github.com/example-org/widgets/pull/7#discussion_r9101","body":"High: The result is dropped.\n\n<!-- bulletfarm-review key=finding-open -->"}]}},{"id":"PRRT_human","isResolved":false,"isOutdated":false,"comments":{"nodes":[{"createdAt":"2026-11-30T10:05:00Z","url":"https://github.com/example-org/widgets/pull/7#discussion_r9102","body":"The retry count should use the saved setting."}]}},{"id":"PRRT_copy","isResolved":true,"isOutdated":false,"comments":{"nodes":[{"createdAt":"2026-11-30T12:00:00Z","url":"https://github.com/example-org/widgets/pull/7#discussion_r9103","body":"Copied from above.\n\n<!-- bulletfarm-review key=finding-open -->"}]}}]}}}}}

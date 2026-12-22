@@ -1,0 +1,7 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4990
+X-Ratelimit-Reset: 1796400000
+
+{"data":{"repository":{"pullRequest":{"headRefOid":"3f1c2b7e9a0d4c5b6e7f8a9b0c1d2e3f4a5b6c7d","reviewThreads":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"id":"PRRT_closed","isResolved":true,"isOutdated":true,"comments":{"nodes":[{"createdAt":"2026-11-30T10:00:01Z","url":"https://github.com/example-org/widgets/pull/7#discussion_r9104","body":"High: The result is dropped.\n\n<!-- bulletfarm-review key=finding-closed -->"}]}}]}}}}}

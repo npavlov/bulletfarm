@@ -70,3 +70,8 @@ GET projects/example-group%2Ftools%2Fwidgets/pipelines/601/jobs?per_page=100&pag
 @checks_many POST graphql checks-many.http
 GET projects/example-group%2Ftools%2Fwidgets/jobs/9002/trace job-trace.http
 GET projects/example-group%2Ftools%2Fwidgets/jobs/9009/trace not-found.http
+
+# Our own review threads: outdated and open, resolved by a person, resolved by
+# GitLab when a push changed the line, a plain note, and a copy of a marker.
+@threads GET projects/example-group%2Ftools%2Fwidgets/merge_requests/7/discussions?per_page=100&page=1 own-discussions.http
+@threads PUT projects/example-group%2Ftools%2Fwidgets/merge_requests/7/discussions/9a5ed discussion-reopened.http

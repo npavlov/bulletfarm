@@ -72,3 +72,6 @@ GET repos/example-org/widgets/actions/jobs/9003/logs not-found.http
 GET repos/example-org/widgets/check-runs/9003 check-run-9003.http
 GET repos/example-org/widgets/actions/jobs/9009/logs not-found.http
 GET repos/example-org/widgets/check-runs/9009 not-found.http
+
+# Our own review threads: GraphQL, the only place that says which are resolved.
+@threads POST graphql review-threads-p1.http review-threads-p2.http
