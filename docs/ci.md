@@ -95,7 +95,7 @@ with both.
 | `bash -n` on every tracked `*.sh` and every tracked file with a `sh`/`bash` shebang, under `/bin/bash`. | `tests/run.sh pack` (the layout test does the same for `*.sh` and `bin/`) |
 | `gc lint .` | same |
 | Render a city with `city/create.sh --render-only` and validate it with `gc config show --validate`. | see "Pack: Build & Test" in `AGENTS.md` |
-| `tests/run.sh` — every contract test. With gc installed, `tests/city/create_test.sh` also checks the rendered city with gc. A test file that changes the checkout (`HEAD`, status, tracked or staged content) fails: tests write only to scratch directories. | same |
+| `tests/run.sh` — every contract test. With gc installed, `tests/city/create_test.sh` also checks the rendered city with gc. A test file that changes the checkout (`HEAD`, status, tracked or staged content) fails: tests write only to scratch directories. So does one that leaves the server of a scratch city's bead store running; the runner stops it, also after Ctrl-C. | same |
 | Native pipeline on macOS with Dolt, tmux, fixture workers and an offline forge. It requires the full workflow to finish and the local remote to contain the checked revision. | `BF_TEST_PIPELINE_LIVE=1 /bin/bash tests/pipeline/full_run_test.sh` |
 
 ## Control center checks

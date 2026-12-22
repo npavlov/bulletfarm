@@ -4,7 +4,7 @@
 t_scratch
 copy="$T_SCRATCH/repo"
 mkdir -p "$copy/tests/pack" "$copy/tests/pipeline"
-cp -f "$T_ROOT/tests/run.sh" "$copy/tests/run.sh"
+cp -f "$T_ROOT/tests/run.sh" "$T_ROOT/tests/helpers.sh" "$copy/tests/"
 git -C "$copy" init -q
 # Each of the two waits for the other, so they pass only side by side.
 for pair in "a b" "b a"; do
