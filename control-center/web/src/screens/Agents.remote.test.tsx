@@ -7,7 +7,7 @@ import { AgentSession } from "./Agents";
 afterEach(() => vi.unstubAllGlobals());
 
 it("lets a paired viewer inspect an active session while keeping terminal launch on the host", async () => {
-  const request = vi.fn(async (_url: string) => Response.json({
+  const request = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({
     id:"s1", name:"Worker 1", role:"backend", rig:"demo", state:"active", template:"demo/bulletfarm.backend",
   }));
   vi.stubGlobal("fetch", request);

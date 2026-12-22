@@ -73,7 +73,7 @@ it("offers the published prices with their source and date, and saves only the o
   });
   vi.stubGlobal("fetch", request);
   render(<Guzzoline tab="prices" query="" />);
-  expect(await screen.findByRole("link", { name: "its price list" })).toHaveAttribute("href", "https://prices.example/list");
+  expect(await screen.findByRole("link", { name: /^its price list/ })).toHaveAttribute("href", "https://prices.example/list");
   expect(screen.getByText(/read on 2026-03-01/)).toBeVisible();
   expect(screen.getByText("Unpriced: example/odd (Its price depends on the prompt.)")).toBeVisible();
   expect(request.mock.calls.every(([, init]) => init?.method === undefined || init.method === "GET")).toBe(true);
@@ -87,7 +87,7 @@ it("offers the published prices with their source and date, and saves only the o
   const post = request.mock.calls.find(([, init]) => init?.method === "POST");
   expect(JSON.parse(String(post?.[1]?.body))).toEqual({ models: ["example/large"] });
   const table = screen.getByRole("table", { name: "Model prices, USD per million tokens" });
-  expect(within(table).getByRole("link", { name: "Published, read 2026-03-01" })).toBeVisible();
+  expect(within(table).getByRole("link", { name: /^Published, read 2026-03-01/ })).toBeVisible();
   expect(within(table).getByText("Entered by hand")).toBeVisible();
 });
 

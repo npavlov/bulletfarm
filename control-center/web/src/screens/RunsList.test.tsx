@@ -154,10 +154,10 @@ it("reads Harvest only when opened and offers QA of a harvested feature after co
   const table = await screen.findByRole("table", { name: "Finished runs" });
   expect(screen.getByRole("tab", { name: "Harvest 2", selected: true })).toBeVisible();
   expect(within(table).getByText("Harvested")).toHaveAttribute("data-tone", "ok");
-  // An aborted run says so, with its source and when it finished.
+  // An aborted run says so, with when it finished; its source only repeats the title.
   const aborted = within(table).getAllByRole("row")[2] as HTMLElement;
   expect(within(aborted).getByText("Aborted")).toHaveAttribute("data-tone", "bad");
-  expect(within(aborted).getByText(/specs\/older-search/)).toBeVisible();
+  expect(within(aborted).queryByText(/specs\/older-search/)).toBeNull();
   expect(within(aborted).getByText("1 h ago")).toBeVisible();
   expect(within(table).queryByText("Source not recorded")).toBeNull();
   expect(within(table).getByRole("columnheader", { name: /Finished/ })).toBeVisible();
@@ -207,7 +207,7 @@ it("sequences polls and keeps the last runs visible, marked stale, after a faile
   // The shared data layer reads after the first render's microtasks.
   await act(async () => { await Promise.resolve(); });
   expect(request).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("status", { name: "" })).toBeInTheDocument();
+  expect(screen.getByText("Reading the runs from Gas City")).toBeVisible();
 
   await act(async () => { vi.advanceTimersByTime(30_000); });
   expect(request).toHaveBeenCalledTimes(1);
