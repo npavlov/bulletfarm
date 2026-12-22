@@ -186,7 +186,7 @@ func TestAbortedReworkReturnsToFinishedRun(t *testing.T) {
 		meta := beadFields{"bf.flow": flow, "bf.phase": "draft", "bf.pr_number": "7", "bf.published_head": "abc", "bf.round_aborted": "rework 1"}
 		root := runBead{ID: "feature", Status: "closed", Closed: "2026-01-02T05:00:00Z", Meta: meta}
 		detail := apigen.RunDetail{Run: apigen.Run{Id: "feature", Kind: "feature", Status: "closed"}}
-		setRunNextAction(&detail, root, nil, nil)
+		setRunNextAction(&detail, root, nil, nil, nil)
 		next := detail.NextAction
 		if next.State != "completed" || next.LastTransition != "Rework 1 aborted; the run is finished at its published revision" {
 			t.Fatalf("%s: next action = %+v", flow, next)
