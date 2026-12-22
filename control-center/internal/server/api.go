@@ -55,6 +55,8 @@ type api struct {
 	logPath       string
 	terminals     *terminalGrants
 	attach        TerminalAttacher
+	consoles      *consoleGrants
+	console       ConsoleOpener
 	readiness     *readinessTracker
 	rig           RigContext
 	rigs          *rigListCache

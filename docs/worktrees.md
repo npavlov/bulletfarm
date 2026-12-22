@@ -109,10 +109,25 @@ control center itself. The server attaches a tmux client under a
 pseudo-terminal and ends that client when the socket closes. MCP has no
 terminal tool. The worktree is validated by the pack before tmux starts.
 
-To watch an agent, open **Agents**, choose its session and open its local
-terminal, or run `bulletfarm --rig RIG agents attach SESSION` on the host.
-The viewer attaches read-only to the selected agent's existing tmux session.
-It verifies the city's socket, session ID and city path before attachment.
+### Watching an agent
+
+A run's **Agents** tab lists its agents; **Watch** shows a running agent's
+console in the browser, and so does the session's page under **Agents**. The
+console only shows: the service reads the agent's screen with
+`tmux capture-pane` and has no path for input, and a message from the browser
+closes the connection. No tmux client is attached, so watching neither resizes
+the agent's window nor keeps its session awake. When the agent finishes, the
+view says so and keeps the last screen.
+
+It is served as the run terminal is: to the local identity on a loopback
+connection only, with a one-time token bound to that agent. Any other device
+gets 403, paired or not, and there is no MCP tool.
+
+To use the host's own terminal instead, choose **Open local session** on the
+session's page, or run `bulletfarm --rig RIG agents attach SESSION` on the
+host. That viewer attaches a read-only tmux client to the agent's existing
+session, so Gas City keeps the session awake while it is open. Both verify the
+city's socket, session ID and city path first.
 
 The panel's **Health › Maintenance** tab at `/#/health/maintenance` lists stale
 worktrees for the service's configured rig and asks before cleanup.
