@@ -6,6 +6,8 @@
 #   ruby local-paths.rb text   < DESCRIPTION
 #   ruby local-paths.rb review < REVIEW_FILE     the bodies of a review file
 #
+# LocalPaths.find names them instead, for a warning (lib/profile-paths.rb).
+#
 # The places come from the environment and the city's own files: every rig
 # bound to it and where their worktrees go. A path is found wherever it
 # stands in the text: quoted, shell-escaped, after `--flag=` or in a URL.
@@ -41,6 +43,23 @@ module LocalPaths
     places(city, rig, base).each { |pattern, name| text = text.gsub(pattern) { name } }
     text = text.gsub(USER_TMP) { TMP }
     shared_tmp ? text.gsub(SHARED_TMP) { TMP } : text
+  end
+
+  # The rest of a path in a shell command, after the place it starts with.
+  REST = %q((?:\\\\.|[^\s'"`;|&()<>:,\\\\])*).freeze
+
+  # The paths of this machine (KNOWN, from `places`) that TEXT names, each as it
+  # stands there. What lies in the shared /tmp is not one: every machine has that directory.
+  def find(text, known)
+    text = text.dup.force_encoding(Encoding::UTF_8).scrub
+    found = []
+    (known.map(&:first) + [USER_TMP]).each do |place|
+      text = text.gsub(/(?:#{place.source})#{REST}/) do |path|
+        found << path
+        ' ' # A shorter place does not find it again.
+      end
+    end
+    found.uniq
   end
 
   # The longest path first: a worktree lies in the city and the city in the home.

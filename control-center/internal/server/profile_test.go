@@ -32,6 +32,7 @@ const (
 		"confirmed":{"profile":"schema = 1\n# old\n","profile_sha256":"2222222222222222222222222222222222222222222222222222222222222222"},
 		"rig_revision":"abc123",
 		"verification_run":{"running":false,"profile_sha256":"` + profileDigest + `","started_at":"2026-12-08T10:00:00Z","log":"profile verification: running build: ./scripts/build\n"},
+		"local_paths":[{"name":"test","command":"/Users/sam.doe/tools/gen","path":"/Users/sam.doe/tools/gen"}],
 		"discovery":null}`
 )
 
@@ -108,6 +109,9 @@ func TestProjectProfileReadsDraftConfirmedAndReport(t *testing.T) {
 	}
 	if state.Parsed == nil || state.Parsed.Commands["test"] != "./scripts/check" || state.Parsed.Surfaces["service"][0] != "service/**" {
 		t.Fatalf("parsed profile missing: %+v", state.Parsed)
+	}
+	if len(state.LocalPaths) != 1 || state.LocalPaths[0].Name != "test" || state.LocalPaths[0].Path != "/Users/sam.doe/tools/gen" {
+		t.Fatalf("path of this machine missing: %+v", state.LocalPaths)
 	}
 	report := state.Verification
 	if report == nil || report.Passed || report.Failure != "build left changes in the worktree: out/tool" || len(report.Commands) != 2 {

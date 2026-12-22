@@ -12,10 +12,10 @@ end
 args.shift(4) # --city PATH --rig NAME
 case args.shift(2)
 when ['bd', 'show']
-  puts JSON.generate([items.fetch(args.first)])
+  puts JSON.generate(args.reject { |arg| arg.start_with?('--') }.map { |id| items.fetch(id) })
 when ['bd', 'list']
   rows = items.values
-  rows = rows.select { |r| r['id'] == args.fetch(args.index('--id') + 1) } if args.include?('--id')
+  rows = rows.select { |r| args.fetch(args.index('--id') + 1).split(',').include?(r['id']) } if args.include?('--id')
   rows = rows.select { |r| r['title'] == args.fetch(args.index('--title') + 1) } if args.include?('--title')
   args.each_with_index do |value, i|
     if value == '--metadata-field'
@@ -26,7 +26,7 @@ when ['bd', 'list']
   puts JSON.generate(rows)
 when ['bd', 'create']
   title = args.shift
-  id = args.fetch(args.index('--id') + 1)
+  id = args.include?('--id') ? args.fetch(args.index('--id') + 1) : "demo-new-#{items.size}"
   abort "duplicate #{id}" if items.key?(id)
   meta = metadata(args.fetch(args.index('--metadata') + 1))
   items[id] = {'id' => id, 'title' => title, 'issue_type' => 'task', 'status' => args.include?('--status') ? args.fetch(args.index('--status') + 1) : 'open', 'metadata' => meta}

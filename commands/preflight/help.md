@@ -15,6 +15,9 @@ dispatch refuses a run otherwise; gates find the programs the profile's checks
 need (gate-programs); the worktree base is writable; the forge CLI (gh or glab) is logged in for the
 rig's remote.
 
+profile-paths warns when a command of the profile names a path of this machine,
+which the committed file publishes and which fails elsewhere. It never fails.
+
 Two lines appear only when they apply, and do not fail preflight:
 city-location, for a city under a temporary directory, and idle-cost, when
 gc's order mol-dog-stale-db is on and starts a model session every four hours.

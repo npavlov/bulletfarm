@@ -1932,8 +1932,16 @@ export interface components {
             rig_revision?: string | null;
             verification_run?: components["schemas"]["ProfileVerificationRun"] | null;
             discovery?: components["schemas"]["ProfileDiscovery"] | null;
+            /** @description The commands that name a path of this machine: a warning, never a refusal. The committed profile publishes such a path, and it fails on any other machine. */
+            local_paths?: components["schemas"]["ProfileLocalPath"][];
             /** @description What the action did. */
             message?: string;
+        };
+        ProfileLocalPath: {
+            /** @description The operation, e.g. test or final_checks.integration (its command or a prerequisite). */
+            name: string;
+            command: string;
+            path: string;
         };
         ParsedProfile: {
             schema: number;

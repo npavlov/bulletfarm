@@ -397,7 +397,8 @@ scratch city before building on it):
   neither the operator's nor the supervisor's. What a gate needs from its
   installer's environment (e.g. `BULLETFARM_CC_BIN`) goes into the installed
   gate script, which reads the operator's `PATH` from the city's one record
-  (`lib/gate-env.sh`). Verification and preflight run in that environment too.
+  (`lib/gate-env.sh`). Verification, preflight and an operator's `retry-gate`
+  run in that environment too.
 - bd refuses to close an issue that has an open blocker.
 - A city names its pack by path in `pack.toml`. When that path is gone gc
   loads nothing of the city: no `gc bulletfarm` verb, no `gc bd`. What must

@@ -63,6 +63,11 @@ What changes for operators, newest version first. The version is the one
   few seconds only while one is at work, `show` and `status` read the store once,
   and new cities skip gc orders they have no use for; run `bulletfarm
   upgrade-city` for an existing one.
+- `retry-gate`, also from the panel and MCP, runs the gate as Gas City does, not
+  in your shell, so it no longer passes or fails for a reason only your shell has.
+- `profile verify`, `profile approve`, `preflight`, the panel and MCP warn when a
+  profile command names a path of your machine, which the committed file publishes.
+- A setup that fails or is interrupted leaves no store server of the new city running.
 
 ## 0.1.0 - 2026-12-17
 

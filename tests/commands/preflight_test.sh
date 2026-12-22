@@ -493,6 +493,14 @@ json_fixes "a program gates do not find"
 printf '%s\n' "$S/bin:$S/tools:/usr/bin:/bin" > "$S/city/.gc/bulletfarm/gate-path"
 t_status "one gates find" 0 run_preflight
 t_contains "passes" "ok    gate-programs    gates find the programs the project's checks start" "$T_OUT"
+t_contains "no command names a path of this machine" "ok    profile-paths    the project's commands name no path of this machine" "$T_OUT"
+# One that does is published with the committed profile: a warning.
+sed "s|widget-gen --check|$S/rig/tools/gen --check|" "$S/rig/.bulletfarm/profile.toml" > "$S/local" && cp -f "$S/rig/.bulletfarm/profile.toml" "$S/plain" && cp -f "$S/local" "$S/rig/.bulletfarm/profile.toml"
+confirm_profile || exit 1
+t_status "a path of this machine does not fail preflight" 0 run_preflight
+t_contains "it is named with its command" "ok    profile-paths    test names $S/rig/tools/gen, a path of this machine. The profile is committed" "$T_OUT"
+cp -f "$S/plain" "$S/rig/.bulletfarm/profile.toml"
+confirm_profile || exit 1
 area="$S/city/.gc/bulletfarm/profiles/widget"
 echo '{"bead_id":"wd-1","run_id":"profile-1","hidden":true}' > "$area/scout.json"
 cp -f "$S/rig/.bulletfarm/profile.toml" "$area/profile-1/profile.toml"
