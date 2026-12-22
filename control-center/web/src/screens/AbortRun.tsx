@@ -27,7 +27,8 @@ export function AbortRunDialog({ id, title, onClose, onAborted }: {
       const saved = result.savedBranches?.length ? ` Unfinished work kept on branches: ${result.savedBranches.join(", ")}.` : "";
       const branches = result.keptBranches?.length
         ? ` Kept branches whose checkout is gone and whose commits are not on origin: ${result.keptBranches.join(", ")}.` : "";
-      const ended = result.abortedRound
+      const ended = result.alreadyPublished
+        ? `${title} had already published its change. It is finished, not aborted.` : result.abortedRound
         ? `Aborted ${result.abortedRound} of ${title}. The run is finished again at its published revision.` : `Aborted ${title}.`;
       toast.show("ok", `${ended}${saved}${kept}${branches}`);
       onAborted?.(result);
@@ -43,7 +44,7 @@ export function AbortRunDialog({ id, title, onClose, onAborted }: {
     <Stack>
       <Text>Abort {title}? Its assigned agents and its preview stop now.</Text>
       <Text variant="muted">Checkouts with local changes or unarchived commits are kept, so the work can be inspected later.
-        If the run has a published change, only its current rework or update ends: the run is finished again at the published revision.</Text>
+        If the run has a published change, only its current rework or update ends: the run is finished again at the published revision. A run that already published its change is finished, not aborted.</Text>
       {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
     </Stack>
   </ConfirmDialog>;

@@ -1640,10 +1640,16 @@ type AbortResult struct {
 	// AbortedRound The rework or update this abort ended, such as "rework 1". Present only for a run with a published change: the run is finished again at publishedHead, and another rework may start.
 	AbortedRound string `json:"abortedRound,omitempty"`
 
+	// AlreadyPublished The run had published its change (proposalUrl, at publishedHead) before its gate stopped, so it is finished instead of aborted.
+	AlreadyPublished bool `json:"alreadyPublished,omitempty"`
+
 	// KeptBranches Run and unit branches kept because their checkout was already gone and their commits are not on origin. Absent from an older pack.
 	KeptBranches []string `json:"keptBranches,omitempty"`
 
-	// PublishedHead The published revision the run returned to, with abortedRound.
+	// ProposalUrl The published change, with alreadyPublished.
+	ProposalUrl string `json:"proposalUrl,omitempty"`
+
+	// PublishedHead The published revision the run returned to, with abortedRound, or finished at, with alreadyPublished.
 	PublishedHead string `json:"publishedHead,omitempty"`
 
 	// RetainedReasons Why each retained worktree was kept, in the order of retainedWorktrees, naming the files that hold it. Absent from an older pack.
@@ -1651,7 +1657,7 @@ type AbortResult struct {
 	RetainedWorktrees []string `json:"retainedWorktrees"`
 	RunId             string   `json:"runId"`
 
-	// SavedBranches Local branches holding the unfinished work of abortedRound.
+	// SavedBranches Local branches holding the unfinished work of abortedRound, or the work that is not in an already published change.
 	SavedBranches   []string         `json:"savedBranches,omitempty"`
 	StoppedSessions []string         `json:"stoppedSessions"`
 	Track           AbortResultTrack `json:"track"`

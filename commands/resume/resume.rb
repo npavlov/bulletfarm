@@ -1,13 +1,20 @@
 require 'open3'
 require 'optparse'
 require_relative '../../lib/run-workflow'
+require_relative '../../lib/run-publication'
 require_relative 'units'
 
 # Continue a feature run from where it stopped, keeping its provenance and the
-# work already done. Three cases:
+# work already done. Six cases:
 #
 #   - dispatch recorded the run but did not start it: finish starting it
 #     (`bulletfarm dispatch --resume`);
+#   - a design revision was decided, by the review or by a person, and the
+#     Architect's work was never queued: queue it;
+#   - the change was published and recorded, and the run was never closed:
+#     close it;
+#   - a resume was cut off between making its workflow the run's current one
+#     and releasing the step this verb holds in it: release it;
 #   - a unit of the design was blocked or failed: start that unit again
 #     (units.rb), while the workflows that wait for it stay as they are;
 #   - a step of the run's current workflow finished failed: re-create that
@@ -19,24 +26,29 @@ require_relative 'units'
 # stays as history. When the failed step's agent work was already verified
 # (the role gate recorded bf.verified_head) only publication failed, and the
 # new workflow is a parked publication step that this verb closes itself, so
-# Gas City runs the publication gate on that revision and no agent works.
+# Gas City runs the publication gate on that revision and no agent works. A
+# Solo step whose committed work only needs its gate is handed over the same way.
 class RunResume < DesignFlow
   include RunWorkflow
   include UnitResume
+  include RunPublication
 
   # The workflow the run is in, by its recorded phase. The control center
   # reads failures the same way (run_failure.go).
-  CURRENT = [['plan_workflow', %w[preparing queuing planning replanning awaiting_answers]],
+  CURRENT = [['plan_workflow', %w[preparing queuing planning awaiting_answers]],
              ['review_workflow', %w[reviewing]],
-             ['build_workflow', %w[approved implementing testing integrating updating]]].freeze
+             ['build_workflow', %w[approved implementing testing integrating updating draft]]].freeze
   # What each resume does, and whether it starts agent work.
   ACTIONS = {
     'publish' => [false, 'the publication gate runs again on the verified run branch; no agent works'],
     'integrate' => [true, 'the Integrator merges the passed units again'],
     'solo' => [true, 'Solo implements the spec again, then the Tester checks it when the run has one'],
+    'solo_gate' => [true, "Solo's gate checks its committed work again, and Solo works only if the gate refuses"],
     'test' => [true, 'the Tester checks the passing Solo revision again'],
     'merge' => [true, 'the Integrator, or Solo in a direct run, finishes merging the target branch'],
     'replan' => [true, 'the Architect writes a new design revision'],
+    'close' => [false, 'the run is finished: its change was already published, and no agent works'],
+    'queue_plan' => [true, 'the Architect starts the design revision that was decided and never queued'],
     'review' => [true, 'an independent reviewer reviews the design again'],
   }.freeze
 
@@ -119,6 +131,17 @@ class RunResume < DesignFlow
     id
   end
 
+  # The round to record. A round whose workflow failed in its turn is history,
+  # even when its number was never written on the run: a new one follows it.
+  def next_round(from)
+    round = @meta.fetch('bf.resume_generation', '0').to_i + 1
+    loop do
+      old = rows('--id', "#{@run}-resume-#{round}").first or return round
+      return round if (old.fetch('metadata', {}) || {})['bf.resume_from'] == from
+      round += 1
+    end
+  end
+
   # Refuse before anything is written, naming what must be redone.
   def check(action)
     case action
@@ -149,8 +172,58 @@ class RunResume < DesignFlow
   def resume_publish(source)
     root = cook_publication(source)
     # The gate publishes only for the run's current workflow: record it first.
-    update('build_workflow' => root)
+    update('build_workflow' => root, 'resume_release' => root)
+    release_publish(root)
+  end
+
+  def release_publish(root)
     release_publication(root, 'Resumed: publish the verified run branch')
+  end
+
+  # Solo's last attempt finished and committed its work: a gate that stopped for
+  # a cause outside it checks that work again before any agent does. The record
+  # keeps the decision, so an interrupted resume goes on with the same one.
+  def resume_solo(source, round, failed_root)
+    path = record(source).fetch('metadata')['bf.resume_receipt']
+    if path.nil?
+      path = finished_work(failed_root).to_s
+      command(*@bd, 'update', source, '--set-metadata', "bf.resume_receipt=#{path}")
+    end
+    queue_direct(resume: round, handoff: !path.empty?)
+    return 'solo' if path.empty?
+    release_solo(field('build_workflow'), path)
+  end
+
+  # The receipt of Solo's last attempt, when its gate alone can decide.
+  def finished_work(root)
+    attempt = attempts(workflow_steps(root), 'solo').last or return
+    path = File.join(receipts, "#{attempt.fetch('id')}.json")
+    receipt = read_receipt(path)
+    path if receipt && gate_can_check?(receipt, attempt, 'implement', {'bf.worktree' => @tree})
+  end
+
+  def release_solo(root, receipt)
+    steps = workflow_steps(root)
+    hand_over(attempts(steps, 'solo').first, receipt, {'bf.receipt_dir' => receipts})
+    held = steps.find { |row| row.fetch('metadata')['gc.step_id'].to_s.end_with?('.handoff') } || raise('the resumed workflow has no handoff step')
+    command(*@bd, 'close', held.fetch('id'), '--reason', "Resumed: check Solo's committed work") unless held['status'] == 'closed'
+    'solo_gate'
+  end
+
+  # A resume that was cut off after it made its workflow the run's current one.
+  # Nothing failed there; the step it holds still waits for this verb.
+  def resume_release
+    root = @meta['bf.resume_release'].to_s
+    return if root.empty? || root != @meta['bf.build_workflow'] || record(root)['status'] == 'closed'
+    round = @meta.fetch('bf.resume_generation', '0').to_i
+    round += 1 while rows('--id', "#{@run}-resume-#{round + 1}").any?
+    plan = record("#{@run}-resume-#{round}").fetch('metadata')
+    action = plan.fetch('bf.resume_action')
+    if action == 'solo' then action = release_solo(root, plan.fetch('bf.resume_receipt'))
+    else release_publish(root)
+    end
+    update('resume_generation' => round, 'resume_release' => '')
+    resumed(action, plan.fetch('bf.resume_step'))
   end
 
   def resume_merge(source)
@@ -171,20 +244,45 @@ class RunResume < DesignFlow
     update('build_workflow' => root, 'phase' => 'testing')
   end
 
+  # The run is between two designs: its revision number, note and phase say
+  # that the Architect works next, and whoever wrote them holds the run's lock
+  # until that work is queued. Reading this under the lock means it was cut off.
+  # The number stays, so repeating this queues the same round (queue_architect).
+  def resume_replanning
+    return unless field('flow') == 'full' && field('phase') == 'replanning'
+    queue_architect
+    resumed('queue_plan', 'plan')
+  end
+
+  # The publication gate recorded the change and was cut off before it closed
+  # the run. A checkout that moved on since holds work the failed step's own
+  # resume decides about.
+  def resume_published
+    return unless field('phase') == 'draft' && recorded_publication && checkout_at?(field('published_head'))
+    close_published
+    resumed('close', 'publish')
+  end
+
+  def resumed(action, step)
+    tokens, summary = ACTIONS.fetch(action)
+    state.merge('resumed' => {'queue_plan' => 'replan', 'close' => 'publish', 'solo_gate' => 'solo'}.fetch(action, action), 'resumed_step' => step,
+                'spends_tokens' => tokens, 'summary' => summary)
+  end
+
   def resume
-    units = resume_units
-    return units if units
+    continued = resume_units || resume_replanning || resume_published || resume_release
+    return continued if continued
     key, root, step, reason = failed_step
     action = choose(key, step)
     check(action)
-    round = @meta.fetch('bf.resume_generation', '0').to_i + 1
+    round = next_round(root)
     source = resume_record(round, action, step, root)
     case action
     when 'publish' then resume_publish(source)
     when 'integrate' then resume_integrate(source)
     when 'merge' then resume_merge(source)
     when 'test' then resume_test(source)
-    when 'solo' then queue_direct(resume: round)
+    when 'solo' then action = resume_solo(source, round, root)
     when 'review' then queue_design_review(resume: round)
     when 'replan'
       note = "Resume after the failed #{step} step of the previous design revision."
@@ -193,9 +291,8 @@ class RunResume < DesignFlow
              'design_reviewed_sha256' => '', 'phase' => 'replanning')
       queue_architect
     end
-    update('resume_generation' => round)
-    tokens, summary = ACTIONS.fetch(action)
-    state.merge('resumed' => action, 'resumed_step' => step, 'spends_tokens' => tokens, 'summary' => summary)
+    update('resume_generation' => round, 'resume_release' => '')
+    resumed(action, step)
   end
 end
 

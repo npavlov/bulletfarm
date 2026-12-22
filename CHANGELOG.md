@@ -11,6 +11,13 @@ What changes for operators, newest version first. The version is the one
 - `resume` continues a full run whose unit was blocked or failed: the design and
   the passed units stay. A unit now starts from the verified code of the units
   it needs. Applies to runs whose units start after the upgrade.
+- `resume` also continues a run left in Replanning because the Architect's next
+  revision was never queued.
+- Resuming a direct run whose Solo gate stopped, for example on a missing
+  program, runs that gate on the committed work before Solo works again.
+- A run whose gate stopped after it pushed is recognised as published: `resume`
+  closes it, `abort` finishes it instead of marking it aborted, and `rework` and
+  `update` no longer refuse it because origin is ahead.
   keeps its models: `preflight` names the tiers that differ, and
   `upgrade-city --apply-tiers` moves those you did not choose yourself.
 - **Agents no longer load your `~/.claude/CLAUDE.md`** or tools no role uses,

@@ -7,6 +7,7 @@ require_relative 'project-command'
 require_relative 'local-paths'
 require_relative 'verification'
 require_relative 'run-round'
+require_relative 'run-publication'
 
 class GateRejected < StandardError; end
 
@@ -41,6 +42,8 @@ end
 class PushRejected < StandardError; end
 
 class RunGate < DesignFlow
+  include RunPublication
+
   def reject(message)
     raise GateRejected, message
   end
@@ -312,17 +315,30 @@ class RunGate < DesignFlow
       draft = forge('bf_forge_get_pr', field('pr_number').to_s)
       reject('the original change moved or closed before this publication') unless
         draft['state'] == 'open' && draft['source_branch'] == @branch && draft['target_branch'] == field('target') &&
-        draft['url'] == field('pr_url') && [base, head].include?(draft['head_sha'])
+        draft['url'] == field('pr_url') &&
+        ([base, head, @meta['bf.published_head']].include?(draft['head_sha']) || made_by_run?(draft['head_sha']))
     end
     raise 'expected a regular draft description file' unless draft || (File.file?(body) && !File.symlink?(body) && File.size?(body))
+    # From here on the change may be published and this gate cut off before it
+    # says so: the next gate, abort or rework reads this (lib/run-publication.rb).
+    update(RunRound::PUSHING.delete_prefix('bf.') => head)
     # One commit to the run's own branch: pushing it again changes nothing.
     GateRetry.repeat('forge', final: [ForgeConfigError, PushAuthError, PushRejected]) { push(head) }
     existing = !draft.nil?
     draft ||= forge('bf_forge_open_draft', @branch, title, verified_body(body), field('target'))
     raise 'forge returned an invalid draft link' unless draft['url'].to_s.match?(/\Ahttps?:\/\//) && draft['number'].is_a?(Integer)
     refresh_verification(draft['number'], existing ? receipts_dir : File.dirname(body)) if existing || draft['existing'] == true
-    update('pr_url' => draft.fetch('url'), 'pr_number' => draft.fetch('number'), 'published_head' => head, 'phase' => 'draft')
+    update('pr_url' => draft.fetch('url'), 'pr_number' => draft.fetch('number'), 'published_head' => head, 'phase' => 'draft',
+           RunRound::PUSHING.delete_prefix('bf.') => '')
     command(*@bd, 'close', @run, '--reason', "Draft #{draft.fetch('url')}")
+  end
+
+  # An earlier attempt published this revision and recorded it, and was cut off
+  # before it closed the run. Nothing is checked or pushed again.
+  def close_recorded
+    return false unless field('phase') == 'draft' && recorded_publication && checkout_at?(field('published_head'))
+    command(*@bd, 'close', @run, '--reason', "Draft #{field('pr_url')}")
+    true
   end
 
   def receipts_dir
@@ -496,6 +512,7 @@ class RunGate < DesignFlow
     row = gate.record(run)
     return 0 if row['status'] == 'closed' && row.fetch('metadata')['bf.phase'] == 'draft'
     gate.with_run(flows: %w[full direct]) do
+      next if gate.close_recorded
       case role
       when 'publisher' then gate.republish
       when 'resolver' then gate.finish_merge

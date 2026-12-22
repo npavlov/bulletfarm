@@ -88,8 +88,8 @@ func TestFailedIntegrateStepIsReportedAsFailed(t *testing.T) {
 }
 
 func TestFailuresOutsideTheCurrentWorkflowAreIgnored(t *testing.T) {
-	// The design review that returned the design fails its own step and the
-	// run moves to replanning; the build workflow is not current there either.
+	// An earlier design review returned the design and failed its own step on
+	// purpose; the build workflow is not current while the run is replanning.
 	d, err := (&Client{Runner: failedIntegrateFake("replanning")}).GetRunProgress(context.Background(), "demo-run")
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func TestCurrentWorkflowRoots(t *testing.T) {
 	}{
 		{"planning", "feature", "open", with("bf.phase", "planning"), "plan"},
 		{"design review", "feature", "open", with("bf.phase", "reviewing"), "review"},
-		{"returned design", "feature", "open", with("bf.phase", "replanning"), "plan"},
+		{"returned design", "feature", "open", with("bf.phase", "replanning"), "review"},
 		{"implementing", "feature", "open", with("bf.phase", "implementing"), "build"},
 		{"testing", "feature", "open", with("bf.phase", "testing"), "build"},
 		{"awaiting approval", "feature", "open", with("bf.phase", "awaiting_approval"), ""},
@@ -250,6 +250,9 @@ func TestFailedStepOffersResume(t *testing.T) {
 		{"design review runs again", feature,
 			beadFields{"bf.flow": "full", "bf.phase": "reviewing", "bf.review_workflow": "r"},
 			fail("review"), apigen.RunResumeResumeStepReview, true, "resume the run"},
+		{"a returned design whose revision was not queued", feature,
+			beadFields{"bf.flow": "full", "bf.phase": "replanning", "bf.plan_workflow": "p", "bf.review_workflow": "r"},
+			fail("review"), apigen.RunResumeResumeStepReplan, true, "queues the revision once"},
 		{"a crew-cap run cannot integrate again", feature,
 			beadFields{"bf.flow": "full", "bf.phase": "implementing", "bf.build_workflow": "b", "bf.max_hands": "2"},
 			fail("integrate"), "", false, "abort the run"},
@@ -299,6 +302,78 @@ func TestNotStartedRunOffersResume(t *testing.T) {
 		if next.Resume != nil {
 			t.Fatalf("unexpected resume: %+v", next)
 		}
+	}
+}
+
+// A run between two designs offers to queue the next one: the gate or the
+// send-back that decided it may have stopped before it did.
+func TestReplanningRunOffersToQueueTheRevision(t *testing.T) {
+	feature := apigen.Run{Id: "r", Kind: "feature", Status: "open"}
+	meta := beadFields{"bf.flow": "full", "bf.phase": "replanning", "bf.plan_workflow": "p"}
+	next := recordedNextAction(feature, runBead{ID: "r", Meta: meta})
+	if next.State != "waiting" || next.Resume == nil || next.Resume.ResumeStep != apigen.RunResumeResumeStepReplan ||
+		!strings.Contains(next.Resume.Summary, "never reached the Architect") || !strings.Contains(next.AdvanceBy, "resume the run to queue it") {
+		t.Fatalf("next action = %+v", next)
+	}
+	addRunFailure(&next, feature, meta, &apigen.RunFailure{Step: "review", Attempts: 1, MaxAttempts: 1, Error: "Design revision requested: tighten the query"})
+	if next.State != "blocked" || next.CurrentStep != "Design revision not queued" || !strings.Contains(next.WaitingFor, "before it queued the Architect") ||
+		!strings.Contains(next.Failure.Error, "was not queued") || next.Resume == nil {
+		t.Fatalf("next action after the failed hand-over = %+v", next)
+	}
+	aborted := recordedNextAction(feature, runBead{ID: "r", Meta: beadFields{"bf.flow": "full", "bf.phase": "replanning", "bf.abort_requested": "true"}})
+	if aborted.Resume != nil || aborted.State != "blocked" {
+		t.Fatalf("aborted run = %+v", aborted)
+	}
+}
+
+// A gate that stopped after it recorded the publication left an open run whose
+// change is published: only closing it is left.
+func TestPublishedRunThatWasNotClosedOffersToCloseIt(t *testing.T) {
+	feature := apigen.Run{Id: "r", Kind: "feature", Status: "open"}
+	meta := beadFields{"bf.flow": "direct", "bf.phase": "draft", "bf.build_workflow": "b", "bf.published_head": "abc", "bf.verified_head": "abc",
+		"bf.pr_url": "https://example.invalid/pr/7"}
+	next := recordedNextAction(feature, runBead{ID: "r", Meta: meta})
+	if next.State != "waiting" || next.Resume == nil || next.Resume.SpendsTokens || !strings.Contains(next.Resume.Summary, "already published") ||
+		!strings.Contains(next.WaitingFor, "https://example.invalid/pr/7") {
+		t.Fatalf("next action = %+v", next)
+	}
+	addRunFailure(&next, feature, meta, &apigen.RunFailure{Step: "solo", Attempts: 3, MaxAttempts: 3, Error: "final gate unavailable"})
+	if next.State != "blocked" || next.CurrentStep != "Published, not closed" || next.Resume == nil || next.Resume.SpendsTokens ||
+		!strings.Contains(next.AdvanceBy, "resume the run to close it") {
+		t.Fatalf("next action after the failed gate = %+v", next)
+	}
+	closed := recordedNextAction(apigen.Run{Id: "r", Kind: "feature", Status: "closed"}, runBead{ID: "r", Status: "closed", Meta: meta})
+	if closed.State != "completed" || closed.Resume != nil {
+		t.Fatalf("closed run = %+v", closed)
+	}
+}
+
+// A resume that was cut off before it released the step it holds can be
+// repeated; the release of an earlier workflow says nothing.
+func TestInterruptedResumeOffersToFinishIt(t *testing.T) {
+	feature := apigen.Run{Id: "r", Kind: "feature", Status: "open"}
+	meta := beadFields{"bf.flow": "direct", "bf.phase": "implementing", "bf.build_workflow": "b2", "bf.resume_release": "b2"}
+	next := recordedNextAction(feature, runBead{ID: "r", Meta: meta})
+	if next.State != "waiting" || next.Resume == nil || next.Resume.ResumeStep != apigen.RunResumeResumeStepSolo {
+		t.Fatalf("next action = %+v", next)
+	}
+	meta["bf.verified_head"] = "abc"
+	if next = recordedNextAction(feature, runBead{ID: "r", Meta: meta}); next.Resume == nil || next.Resume.SpendsTokens {
+		t.Fatalf("publication = %+v", next)
+	}
+	meta["bf.build_workflow"] = "b3"
+	if next = recordedNextAction(feature, runBead{ID: "r", Meta: meta}); next.Resume != nil || next.State != "active" {
+		t.Fatalf("later workflow = %+v", next)
+	}
+}
+
+// An abort that could not read what an interrupted publication left says how
+// to finish it.
+func TestAbortThatCouldNotReadThePublication(t *testing.T) {
+	meta := beadFields{"bf.flow": "direct", "bf.phase": "implementing", "bf.abort_requested": "true", "bf.publishing_head": "abc"}
+	next := recordedNextAction(apigen.Run{Id: "r", Kind: "feature", Status: "open"}, runBead{ID: "r", Meta: meta})
+	if next.State != "blocked" || !strings.Contains(next.WaitingFor, "already published") || !strings.Contains(next.AdvanceBy, "abort the run again") {
+		t.Fatalf("next action = %+v", next)
 	}
 }
 

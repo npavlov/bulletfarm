@@ -11,6 +11,12 @@ Git-ignored files that the project profile's commands produced do not hold a
 checkout. Any other file does: it is named on stderr, and in `retainedReasons`
 with --json.
 
+A run whose change is already published, although its gate stopped before it
+recorded that or closed the run, is finished, not aborted (`alreadyPublished`,
+`proposalUrl`, `publishedHead`). When origin or the forge cannot say whether an
+interrupted publication got through, abort stops the work and asks you to run
+it again.
+
 A rework or an update of a run with a published change is aborted alone. The
 run is finished again at its published revision (`abortedRound`,
 `publishedHead`), keeps its checkouts, and can be reworked again. Commits and

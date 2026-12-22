@@ -202,6 +202,11 @@ A file that fits none of these needs a new row here in the same change.
 - **Gates run the project profile's commands.** A run keeps the confirmed
   profile it started with: dispatch records its digest (`bf.profile_sha256`),
   and approving a changed profile applies to runs dispatched afterwards.
+- **A gate does not repeat a check on files it saw pass.** Within one run and one
+  checkout, build, lint, typecheck and test are taken over from an earlier gate
+  when the git tree, profile, commands and gate environment are the same; the
+  run and the draft say so. Integrated code is always checked anew. Final checks
+  run every time unless the profile says otherwise (`docs/profile.md`).
 - **Dependencies are installed once per set of checks.** The profile's optional
   `install` command runs before the checks of a gate and before the local
   build, not inside every command. A local build has 10 minutes to install and

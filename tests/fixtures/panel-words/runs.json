@@ -1,5 +1,34 @@
 [
  {
+  "name": "a design revision that was not queued",
+  "run": {
+   "id": "rq",
+   "title": "rq",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "The Architect's next design revision to be queued",
+    "advanceBy": "The design gate or the send-back that decided it; if it stopped, resume the run to queue it",
+    "state": "waiting",
+    "currentStep": "Replanning",
+    "resume": {
+     "resumeStep": "replan",
+     "spendsTokens": true,
+     "summary": "Resume queues the design revision."
+    }
+   },
+   "phase": "replanning"
+  },
+  "state": "Planning",
+  "waitingFor": "The design gate or the send-back that decided it; if it stopped, resume the run to queue it"
+ },
+ {
   "name": "a design no session holds",
   "run": {
    "id": "a",

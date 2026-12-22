@@ -35,6 +35,15 @@ it("says that an aborted rework returned the run to its published revision, and 
   expect(await screen.findByText(/Aborted rework 1 of Export records\. The run is finished again .*bulletfarm\/aborted\/demo-1\/rework-1\/run.*Reasons: .*notes\.txt/)).toBeVisible();
 });
 
+it("says that a run which had already published its change is finished, not aborted", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ runId: "demo-1", track: "pipeline", stoppedSessions: [], alreadyPublished: true,
+    proposalUrl: "https://example.invalid/pull/7", publishedHead: "a".repeat(40), savedBranches: [], retainedWorktrees: [] })));
+  renderWithToasts(<AbortRunDialog id="demo-1" title="Export records" onClose={() => {}} />);
+  await user.click(screen.getByRole("button", { name: "Abort run" }));
+  expect(await screen.findByText("Export records had already published its change. It is finished, not aborted.")).toBeVisible();
+});
+
 it("keeps the dialog open with the server's reason when the abort fails", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ message: "The run is already closed." }, { status: 409 })));

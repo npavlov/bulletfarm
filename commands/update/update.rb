@@ -18,11 +18,30 @@ class RunUpdate < Rework
     File.open(File.join(lock_dir, @run), 'a', 0600) do |lock|
       lock.flock(File::LOCK_EX)
       load_run
+      settle_publication
       return continue_update if open_run?
       reason = unpublished_reason || change_reason
       refuse(reason) if reason
       start_update
     end
+  end
+
+  # A change that is ahead of the record because an earlier round's push was
+  # never recorded does not stop an update, which repairs the record first.
+  # Reads only: the repaired record stays in memory.
+  def branch_status
+    if !open_run? && unpublished_reason.nil? && change['state'] == 'open' && change['head_sha'] != field('published_head')
+      found = begin
+        unrecorded_publication
+      rescue StandardError
+        nil
+      end
+      if found
+        @recorded_head = field('published_head')
+        @meta = @meta.merge(publication_attrs(found))
+      end
+    end
+    super
   end
 
   def refuse(reason)

@@ -49,6 +49,43 @@ cat > "$GC_BIN" <<'FAKE'
 exec "$BF_FIXTURE_ENGINE" "$@"
 FAKE
 chmod +x "$GC_BIN"
+# --- The engine refuses to cook while the review returns the design: the run is
+# replanning with nothing queued, and resume queues that revision once.
+store="$BF_FIXTURE_DB"; export BF_FIXTURE_DB="$T_SCRATCH/cut.json"
+returned() { # a returned review of design revision 1 whose gate cannot queue the Architect
+  jq --arg root "$assignment-workflow" '.[$root] += {status: "open"} | ."review-iteration".metadata["gc.root_bead_id"] = $root' "$store" > "$BF_FIXTURE_DB"
+  t_status 'the review gate fails to queue the Architect' 1 env GC_BIN="$T_SCRATCH/gc-no-cook" \
+    /bin/bash "$T_ROOT/lib/review-gate.sh" verify "$city" demo "$rig" "$base" "$run" "$assignment"
+}
+cut_meta() { jq -r --arg id "$1" --arg key "$2" '.[$id].metadata[$key] // "-"' "$BF_FIXTURE_DB"; }
+plans() { jq -r '[.[] | select(.metadata["gc.formula_name"] == "bulletfarm-plan")] | length' "$BF_FIXTURE_DB"; }
+resume() { "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo resume "$run" --json; }
+cat > "$T_SCRATCH/gc-no-cook" <<FAKE
+#!/bin/bash
+[ "\$5 \$6" != 'formula cook' ] || { echo 'bead store unavailable' >&2; exit 1; }
+exec "$engine" "\$@"
+FAKE
+chmod +x "$T_SCRATCH/gc-no-cook"
+GC_BIN="$engine"
+returned
+t_eq 'the run is left between two designs' replanning/2 "$(cut_meta demo-run bf.phase)/$(cut_meta demo-run bf.plan_generation)"
+t_eq 'with no Architect workflow' 0 "$(plans)"
+t_status 'resume fails while the cause lasts' 1 env GC_BIN="$T_SCRATCH/gc-no-cook" \
+  "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo resume "$run" --json
+t_eq 'and leaves the same revision to queue' replanning/2 "$(cut_meta demo-run bf.phase)/$(cut_meta demo-run bf.plan_generation)"
+t_status 'resume queues the missing design round' 0 resume
+t_eq 'and says what it did' replan/plan/true "$(jq -r '"\(.resumed)/\(.resumed_step)/\(.spends_tokens)"' <<< "$T_OUT")"
+t_eq 'the same revision, with the findings' planning/2/true \
+  "$(cut_meta demo-run bf.phase)/$(cut_meta demo-run bf.plan_generation)/$(cut_meta demo-run-plan-2 bf.replan_note | grep -q 'validation entry point' && echo true)"
+t_eq 'it is the current planning workflow' demo-run-plan-2-workflow "$(cut_meta demo-run bf.plan_workflow)"
+t_status 'resuming again finds nothing to do' 1 resume
+t_contains 'and says so' 'nothing to resume' "$T_OUT"
+t_eq 'the Architect was queued once' 1/2 "$(plans)/$(cut_meta demo-run bf.plan_generation)"
+# The engine cooked the workflow and the write that records it was lost.
+jq '."demo-run".metadata["bf.phase"] = "replanning"' "$BF_FIXTURE_DB" > "$T_SCRATCH/lost" && mv -f "$T_SCRATCH/lost" "$BF_FIXTURE_DB"
+t_status 'resume after a lost write' 0 resume
+t_eq 'takes over the workflow that exists' planning/1 "$(cut_meta demo-run bf.phase)/$(plans)"
+export BF_FIXTURE_DB="$store" GC_BIN="$T_SCRATCH/gc-at-cook"
 t_status 'material findings return the exact design to the Architect' 1 /bin/bash "$T_ROOT/lib/review-gate.sh" verify "$city" demo "$rig" "$base" "$run" "$assignment"
 GC_BIN="$engine"
 t_eq 'the review step is halted before the Architect is queued' 1 "$(cat "$BF_FIXTURE_DB.bound-at-cook")"

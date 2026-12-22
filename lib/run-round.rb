@@ -10,6 +10,10 @@ module RunRound
   # Written when a round is aborted, for the operator to read; the next round
   # clears it.
   NOTE = 'bf.round_aborted'
+  # The revision the publication gate was about to push, written before it
+  # pushes and cleared once the publication is recorded. It outlives an aborted
+  # round: a push that was cut off is recognised by it (lib/run-publication.rb).
+  PUSHING = 'bf.publishing_head'
   # Numbers that name beads. They only grow, so that a later round never meets
   # the beads of an aborted one.
   COUNTERS = %w[bf.update_generation bf.resume_generation].freeze
@@ -77,7 +81,7 @@ module RunRound
     end
     attrs = meta.keys.select { |key| key.start_with?('bf.') }.to_h { |key| [key, nil] }
     attrs.merge!(before)
-    COUNTERS.each { |key| attrs[key] = meta[key] if meta[key] }
+    [*COUNTERS, PUSHING].each { |key| attrs[key] = meta[key] unless meta[key].to_s.empty? }
     attrs['bf.last_plan_generation'] = (next_plan(meta) - 1).to_s if meta['bf.plan_generation'].to_i.positive?
     if round[:kind] == 'rework'
       attrs['bf.aborted_reworks'] = JSON.generate((aborted_reworks(meta) + [round[:number]]).uniq.sort)

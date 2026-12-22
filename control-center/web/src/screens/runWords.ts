@@ -361,9 +361,10 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
     const waiting = cleanServerText(next.waitingFor);
     if (waiting && waiting !== "Gas City to advance the recorded workflow") {
       const object = waiting.startsWith("Gas City") ? waiting : waiting.charAt(0).toLowerCase() + waiting.slice(1);
-      return auto(cleanServerText(next.advanceBy) || "Gas City", next.state === "waiting"
+      // A hand-over that may have been cut off can be completed by resuming.
+      return { ...auto(cleanServerText(next.advanceBy) || "Gas City", next.state === "waiting"
         ? `${where}: ${waiting}.`
-        : `${where} waits for ${object}.`);
+        : `${where} waits for ${object}.`), ...(next.resume ? { resume: next.resume } : {}) };
     }
   }
   const work = gate ? "" : workSentence(next, phase);
@@ -439,6 +440,11 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
     case "finished":
       return auto("Nothing; the run is finished", run.kind === "qa" ? "Finished. The QA report is recorded." : run.kind === "review" ? "Finished. The review result is recorded." : "Finished.");
     case "aborted":
+      // An abort that could not read what an interrupted publication left.
+      if (run.status !== "closed" && next?.waitingFor && !next.waitingFor.startsWith("Nothing")) {
+        return yours("The run's work has stopped, but the abort could not read whether the run had already published its change.",
+          "You: abort the run again once origin and the forge answer", "bad");
+      }
       // The run detail does not know whether the abort kept any worktree, so it promises none.
       return auto("Nothing; the run was aborted", "Aborted. No agent works on it any more.");
     case "failed":

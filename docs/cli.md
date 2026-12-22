@@ -475,10 +475,13 @@ branch, worktree, starting commit and finished work.
 | Any role gate whose agent work passed, then publication failed (forge setting, full checks, push) | The publication gate on the verified revision (`bf.verified_head`) | none |
 | A unit (full), blocked or failed | Only that unit, from the step that stopped. Finished, committed work goes to its gate first, and an agent works only if the gate refuses; a defect a test showed goes back to the Hand, then the Tester. The passed units stay; the units that need it and the integration follow | yes |
 | `integrate`, work not verified | The Integrator, over the passed units | yes |
-| `solo` or `clarify` (direct) | Solo, without asking questions again | yes |
+| `solo` (direct) | Solo's gate on its finished, committed work; Solo works only if the gate refuses, or when there is no such work. No questions are asked again | yes, unless the gate passes |
+| `clarify` (direct) | Solo, without asking questions again | yes |
 | `test` (direct) | The Tester, on the passing Solo revision | yes |
 | `plan` or `clarify` (full) | A new Architect design revision | yes |
 | `review` | An independent review of the same design | yes |
+| None: the change is published and the run was never closed (it stays in `draft`) | Nothing: resume closes the run | none |
+| None: the design was returned and the next revision was never queued (the run stays in `replanning`) | The Architect, on that revision; the revision number stays, and repeating resume queues nothing more | yes |
 | `publish` or `resolve` of an update (`bulletfarm update`), merge refused | The publication gate when the worktree holds a committed merge the gate has not refused; otherwise the Integrator or Solo finishes the merge | none, or yes |
 
 Publication resume refuses when the run branch moved from the verified

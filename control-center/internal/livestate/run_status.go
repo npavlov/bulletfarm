@@ -89,7 +89,11 @@ func addRunFailure(next *apigen.RunNextAction, run apigen.Run, meta beadFields, 
 			next.Resume = resume
 		}
 	}
-	if next.State != "blocked" {
+	if next.State != "blocked" && run.Kind == "feature" && meta["bf.phase"] == replanningPhase {
+		revisionNotQueued(next, failure)
+	} else if next.State != "blocked" && run.Kind == "feature" && notClosed(meta) && next.Resume != nil && !next.Resume.SpendsTokens {
+		publishedNotClosed(next, failure)
+	} else if next.State != "blocked" {
 		applyFailure(next, failure)
 	} else if blockedUnit(run, meta) {
 		next.AdvanceBy = blockedAdvance(next)
@@ -206,6 +210,12 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		next.CurrentStep = "Run aborted"
 		next.WaitingFor = "Nothing; abort was recorded"
 		next.AdvanceBy = "Operator can inspect retained work or start another run"
+		if run.Status != "closed" && root.Meta["bf.publishing_head"] != "" {
+			// Abort ends a published run as finished, so it first has to read
+			// what the interrupted publication left (commands/abort/abort.rb).
+			next.WaitingFor = "The abort to read from origin and the forge whether this run had already published its change"
+			next.AdvanceBy = "Operator: abort the run again once origin and the forge answer"
+		}
 	case phase == "blocked" || root.Meta["bf.blocked_unit"] != "":
 		unit := root.Meta["bf.blocked_unit"]
 		next.State = "blocked"
@@ -216,6 +226,11 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 		}
 		next.Resume = unitResume(root.Meta)
 		next.AdvanceBy = blockedAdvance(&next)
+	case run.Kind == "feature" && run.Status != "closed" && resumeCutOff(root.Meta) != nil:
+		next.State = "waiting"
+		next.WaitingFor = "Resume to release the gate of the work it handed over"
+		next.AdvanceBy = "Resume; if it stopped, resume the run again to finish it"
+		next.Resume = resumeCutOff(root.Meta)
 	case phase == "updating" && run.Status != "closed":
 		// bulletfarm update merged the target branch, or an agent finishes the
 		// merge; only the gate that follows publishes it.
@@ -227,6 +242,19 @@ func recordedNextAction(run apigen.Run, root runBead) apigen.RunNextAction {
 			next.WaitingFor = "An agent to resolve the target branch merge"
 			next.AdvanceBy = updateAgent(root.Meta)
 		}
+	case phase == replanningPhase && run.Kind == "feature" && run.Status != "closed":
+		// The gate or the send-back queues the Architect right after it wrote
+		// this phase, or it stopped on the way. Resume is safe in both: it
+		// waits for the run's lock and queues the revision once.
+		next.State = "waiting"
+		next.WaitingFor = "The Architect's next design revision to be queued"
+		next.AdvanceBy = "The design gate or the send-back that decided it; if it stopped, resume the run to queue it"
+		next.Resume = unqueuedRevision(root.Meta)
+	case run.Kind == "feature" && run.Status != "closed" && notClosed(root.Meta):
+		next.State = "waiting"
+		next.WaitingFor = "The run to be closed; its change is published at " + root.Meta["bf.pr_url"]
+		next.AdvanceBy = "The publication gate; if it stopped, resume the run to close it"
+		next.Resume = closePublished()
 	case notStarted(run, root.Meta):
 		// Dispatch recorded the run and has not cooked its first workflow:
 		// either it is still starting it or it stopped. Resume is safe in both.

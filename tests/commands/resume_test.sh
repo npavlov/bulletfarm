@@ -160,6 +160,41 @@ t_eq 'Solo again, spending tokens' solo/true "$(jq -r '"\(.resumed)/\(.spends_to
 t_eq 'a fresh direct assignment for round 3' demo-run-direct-resume-3-workflow "$(meta demo-run bf.build_workflow)"
 t_eq 'no questions are asked again' assume "$(meta demo-run-direct-resume-3-workflow gc.var.questions)"
 
+# --- Solo's gate halted on a missing program: its committed work goes to the
+# gate first. The first try is cut off before it releases the gate.
+new=demo-run-direct-resume-4-workflow
+patch '.["demo-direct-5"] = {id: "demo-direct-5", metadata: {"gc.formula_name": "bulletfarm-direct"}} |
+  .["demo-run"].metadata["bf.build_workflow"] = "demo-direct-5" |
+  .["demo-direct-5-solo-1"] = {id: "demo-direct-5-solo-1", status: "closed", metadata: {"bf.run_id": "demo-run", "bf.role": "solo",
+    "gc.root_bead_id": "demo-direct-5", "gc.step_id": "solo", "gc.attempt": "1", "bf.gate_halted": "true", "gc.failure_reason": "test needs demo-tool."}}'
+fail_step demo-direct-5 solo
+receipts="$city/.gc/bulletfarm/receipts/$run"; mkdir -p "$receipts"
+jq '. + {status: "done", role: "solo", run_id: "demo-run", bead_id: "demo-direct-5-solo-1", attempt: 1}' "$receipt" > "$receipts/demo-direct-5-solo-1.json"
+cat > "$S/cut" <<CUT
+#!/bin/bash
+case "\$*" in *'bd close '*-handoff*) echo cut >&2; exit 1 ;; esac
+exec "$T_ROOT/tests/fixtures/pipeline/gc" "\$@"
+CUT
+chmod +x "$S/cut"
+t_status 'the resume is cut off' 1 env GC_BIN="$S/cut" "$T_ROOT/bin/bulletfarm" --city "$city" --rig demo resume "$run" --json
+t_eq 'with its workflow current and nothing released' "$new/$new/open" "$(meta demo-run bf.build_workflow)/$(meta demo-run bf.resume_release)/$(status "$new-handoff")"
+t_status 'resuming again finishes it' 0 bf resume "$run" --json
+t_eq 'as a resume of Solo' solo/solo "$(jq -r '"\(.resumed)/\(.resumed_step)"' <<< "$T_OUT")"
+t_contains 'whose gate comes first' 'Solo works only if the gate refuses' "$(jq -r .summary <<< "$T_OUT")"
+t_eq 'no agent can claim the step' closed/closed "$(status "$new-handoff")/$(status "$new-solo-1")"
+t_eq 'the gate reads the finished work' "$new-solo-1/1/$head" "$(jq -r '"\(.bead_id)/\(.attempt)/\(.commits[0].sha)"' "$receipts/$new-solo-1.json")"
+t_eq 'in one round' "4/" "$(meta demo-run bf.resume_generation)/$(meta demo-run bf.resume_release)"
+t_status 'repeating it finds nothing to do' 1 bf resume "$run" --json
+t_eq 'and starts nothing' "" "$(status demo-run-resume-5)"
+
+# Uncommitted changes are not finished work: Solo works again.
+patch --arg id "$new-solo-1" '.[$id].metadata += {"gc.outcome": "fail"}'
+fail_step "$new" solo
+echo unfinished > "$tree/unfinished"
+t_status 'resume with a changed worktree' 0 bf resume "$run" --json
+t_eq 'gives the step to Solo' "" "$(status demo-run-direct-resume-5-workflow-handoff)"
+rm -f "$tree/unfinished"
+
 # --- A direct run whose test step failed after Solo passed: only the Tester.
 patch '.["demo-run"].metadata += {"bf.tester": "true", "bf.phase": "testing", "bf.solo_head": "'"$head"'", "bf.build_workflow": "demo-direct-3"} |
   .["demo-direct-3"] = {id: "demo-direct-3", metadata: {"gc.formula_name": "bulletfarm-direct-tested"}}'
@@ -183,7 +218,7 @@ t_status 'resume a failed integration' 0 bf resume "$run" --json
 t_eq 'the Integrator again' integrate/true "$(jq -r '"\(.resumed)/\(.spends_tokens)"' <<< "$T_OUT")"
 reintegrate="$(meta demo-run bf.build_workflow)"
 t_eq 'a reintegration workflow is current' bulletfarm-reintegrate "$(meta "$reintegrate" gc.formula_name)"
-t_eq 'one round per resume; refusals record none' 5 "$(meta demo-run bf.resume_generation)"
+t_eq 'one round per resume; refusals record none' 7 "$(meta demo-run bf.resume_generation)"
 
 # --- A full run whose planning failed: a new Architect revision.
 patch '.["demo-run"].metadata += {"bf.phase": "planning", "bf.plan_workflow": "demo-plan"} |

@@ -16,9 +16,13 @@ it the run's current workflow:
   no tokens are spent. If the run branch moved since, resume refuses and
   names the verified revision to restore.
 - Integrate failed before its work was verified: the Integrator merges the
-  passed units again. Solo or clarify failed (direct): Solo implements the
-  spec again without asking questions. Test failed (direct): the Tester
-  checks the passing Solo revision again.
+  passed units again. Test failed (direct): the Tester checks the passing Solo
+  revision again. Clarify failed (direct): Solo implements the spec without
+  asking questions.
+- Solo failed (direct): when its last attempt left finished, committed work, as
+  after a missing program stopped its gate, the gate checks that work first and
+  Solo works only if the gate refuses. Otherwise Solo implements the spec
+  again. No questions are asked again.
 - A unit was blocked or failed (full): the design and the passed units stay and
   only that unit starts again. When its last attempt left finished, committed
   work, the gate checks it first and an agent works only if the gate refuses.
@@ -27,7 +31,12 @@ it the run's current workflow:
   conflict: resolve and commit the merge in the named worktree first.
 - Planning failed: the Architect writes a new design revision. Design review
   failed: an independent reviewer reviews the same design again.
+- The design was returned, by its review or by you, and the Architect's next
+  revision was never queued: resume queues that revision, once.
 
+- The change was published and the run was never closed: resume closes it, and
+  no agent works. If the worktree changed since, the failed step's own case
+  above applies.
 - Updating from the target branch failed (`bulletfarm update`): when the run
   worktree holds a committed merge the gate has not refused, such as one you
   finished or repaired by hand, the publication gate checks and publishes it

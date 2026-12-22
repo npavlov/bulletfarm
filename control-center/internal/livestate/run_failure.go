@@ -30,12 +30,23 @@ var currentWorkflows = []struct {
 }
 
 // The phases in which a feature run is in its plan, design review and build
-// workflow. commands/resume/resume.rb reads them the same way.
+// workflow. commands/resume/resume.rb reads them the same way. A run that is
+// replanning has no workflow of its own yet: the gate that returned the design
+// queues the Architect before its review step closes, so a review that closed
+// failed in this phase left the revision unqueued.
 var (
-	planPhases   = []string{"", "preparing", "queuing", "planning", "replanning", "awaiting_answers"}
-	reviewPhases = []string{"reviewing"}
-	buildPhases  = []string{"approved", "implementing", "testing", "integrating", "updating"}
+	planPhases   = []string{"", "preparing", "queuing", "planning", "awaiting_answers"}
+	reviewPhases = []string{"reviewing", replanningPhase}
+	buildPhases  = []string{"approved", "implementing", "testing", "integrating", "updating", publishedPhase}
 )
+
+// replanningPhase is a run whose next design revision was decided and not
+// queued yet (queue_architect in lib/pipeline-plan.rb).
+const replanningPhase = "replanning"
+
+// publishedPhase is a run whose publication is recorded. The gate closes the
+// run right after it wrote this, so an open run in it was cut off in between.
+const publishedPhase = "draft"
 
 // currentWorkflowRoots returns the workflows whose failure stops the run now.
 func currentWorkflowRoots(kind string, root runBead) map[string]bool {
@@ -234,7 +245,7 @@ var resumeOffers = map[apigen.RunResumeResumeStep]apigen.RunResume{
 	apigen.RunResumeResumeStepPublish:   {SpendsTokens: false, Summary: "Resume runs the publication gate again on the verified run branch. No agent works."},
 	apigen.RunResumeResumeStepIntegrate: {SpendsTokens: true, Summary: "Resume has the Integrator merge the passed units again."},
 	apigen.RunResumeResumeStepUnit:      {SpendsTokens: true, Summary: "Resume continues only the units that stopped and keeps the design and the passed units. A gate checks committed work again before any agent works; the units that wait and the integration follow."},
-	apigen.RunResumeResumeStepSolo:      {SpendsTokens: true, Summary: "Resume has Solo implement the spec again, without asking questions."},
+	apigen.RunResumeResumeStepSolo:      {SpendsTokens: true, Summary: "Resume has Solo's gate check committed work again before any agent works; otherwise, or when the gate refuses it, Solo implements the spec again without asking questions."},
 	apigen.RunResumeResumeStepTest:      {SpendsTokens: true, Summary: "Resume has the Tester check the passing Solo revision again."},
 	apigen.RunResumeResumeStepMerge:     {SpendsTokens: true, Summary: "Resume has the Integrator, or Solo in a direct run, finish merging the target branch. When you already committed the merge or its repair in the run's worktree, the publication gate checks it and no agent works."},
 	apigen.RunResumeResumeStepReplan:    {SpendsTokens: true, Summary: "Resume has the Architect write a new design revision."},
@@ -266,6 +277,10 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 		if flow == "full" {
 			return resumeOffer(apigen.RunResumeResumeStepReplan)
 		}
+	case phase == replanningPhase:
+		return unqueuedRevision(meta)
+	case notClosed(meta) && meta["bf.verified_head"] == meta["bf.published_head"]:
+		return closePublished()
 	case slices.Contains(reviewPhases, phase):
 		return resumeOffer(apigen.RunResumeResumeStepReview)
 	case slices.Contains(buildPhases, phase):
@@ -285,6 +300,61 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 		}
 	}
 	return nil
+}
+
+// unqueuedRevision is the resume that queues the Architect's next revision.
+func unqueuedRevision(meta beadFields) *apigen.RunResume {
+	if meta["bf.flow"] != "full" {
+		return nil
+	}
+	offer := resumeOffer(apigen.RunResumeResumeStepReplan)
+	offer.Summary = "Resume queues the design revision that was decided and never reached the Architect, who then writes it."
+	return offer
+}
+
+// revisionNotQueued reports the hand-over a returned design never got. The
+// review itself did its work, so its failed step is not the cause to fix.
+func revisionNotQueued(next *apigen.RunNextAction, f *apigen.RunFailure) {
+	f.Error = "the review returned the design, but the Architect's next revision was not queued"
+	applyFailure(next, f)
+	next.CurrentStep = "Design revision not queued"
+	next.WaitingFor = "The Architect's next design revision: the review returned the design, and its gate stopped before it queued the Architect"
+	next.AdvanceBy = "Operator: read the gate error and fix its cause, then resume the run; resuming queues the revision once"
+}
+
+// notClosed reports an open feature run whose publication is recorded.
+func notClosed(meta beadFields) bool {
+	return meta["bf.phase"] == publishedPhase && meta["bf.published_head"] != "" && meta["bf.pr_url"] != ""
+}
+
+// closePublished is the resume that closes a run which published its change.
+func closePublished() *apigen.RunResume {
+	offer := resumeOffer(apigen.RunResumeResumeStepPublish)
+	offer.Summary = "Resume closes the run: its change is already published. No agent works, unless the run's worktree changed since."
+	return offer
+}
+
+// publishedNotClosed says that only the end of the publication is missing.
+func publishedNotClosed(next *apigen.RunNextAction, f *apigen.RunFailure) {
+	applyFailure(next, f)
+	next.CurrentStep = "Published, not closed"
+	next.WaitingFor = "The run to be closed: its change is published, and the gate stopped before it closed the run"
+	if f.Error != "" {
+		next.WaitingFor += ": " + f.Error
+	}
+	next.AdvanceBy = "Operator: resume the run to close it; no agent works"
+}
+
+// resumeCutOff is the resume that releases the step an interrupted resume
+// still holds in the run's current workflow (bf.resume_release), or nil.
+func resumeCutOff(meta beadFields) *apigen.RunResume {
+	if root := meta["bf.resume_release"]; root == "" || root != meta["bf.build_workflow"] {
+		return nil
+	}
+	if meta["bf.verified_head"] != "" {
+		return resumeOffer(apigen.RunResumeResumeStepPublish)
+	}
+	return resumeOffer(apigen.RunResumeResumeStepSolo)
 }
 
 // unitResume is what resumeRun does for a full run stopped by a blocked or

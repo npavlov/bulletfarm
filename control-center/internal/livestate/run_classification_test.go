@@ -157,7 +157,7 @@ func TestListRunsReportsFailedWorkflowStep(t *testing.T) {
 		failure                 bool
 	}{
 		{"build workflow failed while implementing", `"bf.phase":"implementing"`, "Integrate failed", "blocked", true},
-		{"build workflow is not current while replanning", `"bf.phase":"replanning"`, "Replanning", "active", false},
+		{"build workflow is not current while replanning", `"bf.phase":"replanning","bf.review_workflow":""`, "Replanning", "waiting", false},
 		{"abort recorded first", `"bf.phase":"implementing","bf.abort_requested":"true"`, "Run aborted", "blocked", false},
 		{"blocked unit keeps its own step", `"bf.phase":"implementing","bf.blocked_unit":"api"`, "Blocked unit api", "blocked", true},
 	}

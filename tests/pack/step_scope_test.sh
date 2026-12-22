@@ -11,7 +11,8 @@ show() { gc --city "$T_SCRATCH/city" --rig demo formula show "$@" --json 2>/dev/
 for formula in "$T_ROOT"/formulas/*.toml; do
   name="$(basename "$formula" .toml)"
   vars=(); [ "$name" != bulletfarm-review-lanes ] || vars=(--var select_docs=true --var select_tests=true)
-  case "$name" in bulletfarm-plan|bulletfarm-direct*) vars=(--var questions=ask) ;;
+  case "$name" in bulletfarm-plan) vars=(--var questions=ask) ;;
+    bulletfarm-direct*) vars=(--var questions=ask --var handoff=yes) ;;
     bulletfarm-unit-resume) vars=(--var start=implement --var tested=yes) ;; esac
   show "$name" ${vars[@]+"${vars[@]}"} > "$T_SCRATCH/compiled" || { t_status "$name compiles" 0 false; continue; }
   # The old drain formulas hold their integrator by the drain's own outcome.
@@ -24,6 +25,11 @@ for formula in "$T_ROOT"/formulas/*.toml; do
   esac
   # A step without an outcome, as `bulletfarm answer` closes it, aborts nothing.
   t_status "$name: the answers step cannot abort" 0 jq -e 'all(.steps[] | select(.metadata["bf.action"]=="answers"); .metadata["gc.on_fail"]==null)' "$T_SCRATCH/compiled"
+  case "$name" in bulletfarm-direct*)
+    t_status "$name: a handoff holds Solo" 0 jq -e '[.steps[] | select(.id | endswith("handoff"))] | length == 1' "$T_SCRATCH/compiled"
+    show "$name" --var questions=assume > "$T_SCRATCH/plain"
+    t_status "$name: only a resume has one" 0 jq -e '(.steps | length) > 0 and all(.steps[]; .id | endswith("handoff") | not)' "$T_SCRATCH/plain" ;;
+  esac
   # Five minutes were too few for the shortest check on a loaded machine.
   # lib/gate-retry.rb assumes these fifteen until it knows the step's own.
   t_status "$name: every check has at least fifteen minutes" 0 jq -e '

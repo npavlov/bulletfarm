@@ -2,9 +2,12 @@ require 'set'
 require 'time'
 require_relative '../../lib/design-flow'
 require_relative '../../lib/run-round'
+require_relative '../../lib/run-publication'
 require_relative '../env/preview'
 
 class RunAbort < DesignFlow
+  include RunPublication
+
   ID = /\A[a-z0-9][a-z0-9-]*\z/
   ROOT_BINDINGS = %w[gc.var.run_id gc.var.qa_run gc.var.review_bead gc.var.intake_id].freeze
 
@@ -186,14 +189,14 @@ class RunAbort < DesignFlow
   # The checkouts of a published run stay until its change is merged. The work
   # of its aborted round moves to branches of its own, and each checkout goes
   # back to the published revision, where another round can start.
-  def set_back_worktrees(published, round)
+  def set_back_worktrees(published, label)
     units, path, = checkouts
     saved = []
     retained = []
     reasons = []
     (units + [path]).each do |tree|
       unit = File.basename(tree) if tree != path
-      save = "bulletfarm/aborted/#{@run}/#{round[:kind]}-#{round[:number]}/#{unit ? "unit-#{unit}" : 'run'}"
+      save = "bulletfarm/aborted/#{@run}/#{label}/#{unit ? "unit-#{unit}" : 'run'}"
       out, err, result = Open3.capture3('/bin/bash', '-c', '. "$1"; shift; bf_worktree_set_back "$@"', 'abort-set-back',
                                         WORKTREES, @rig, @base, @run, published, save, *[unit].compact)
       saved.concat(out.lines.map(&:strip).reject(&:empty?))
@@ -257,6 +260,8 @@ class RunAbort < DesignFlow
       cancel_graph(source)
       Preview.new(@city, @name, @run).stop unless @track == 'witness'
     end
+    published = published_change(round) if @track == 'pipeline'
+    return finish_published(source, published, round) if published
     return end_round(source, round) if round
     unless meta['bf.abort_finished'].to_s == 'true'
       extra = case @track
@@ -272,10 +277,41 @@ class RunAbort < DesignFlow
      'retainedReasons'=>reasons}
   end
 
+  # What the run or its ROUND published before this abort, or nil. The gate may
+  # have been cut off before it recorded the publication or closed the run, and
+  # an older pack marked such a run aborted.
+  def published_change(round)
+    @meta = fields(record(@run))
+    known = recorded_publication
+    base = @meta['bf.rework_base'].to_s
+    return known if known && (!round || (REVISION.match?(base) && known['head'] != base))
+    pushing = REVISION.match?(@meta[RunRound::PUSHING].to_s)
+    return unless pushing || REVISION.match?(@meta['bf.verified_head'].to_s)
+    unrecorded_publication
+  rescue StandardError => e
+    raise unless @meta
+    raise "the run's work has stopped, but whether it already published #{@meta[RunRound::PUSHING][0, 12]} could not be read: " \
+      "#{e.message.lines.first.to_s.strip}. Abort the run again once origin and the forge answer" if pushing
+  end
+
+  # A published run is finished, not aborted: its change exists. Work that is
+  # not in the change moves to branches of its own.
+  def finish_published(source, published, round)
+    label = round ? "#{round[:kind]}-#{round[:number]}" : 'publication'
+    saved, retained, reasons = set_back_worktrees(published.fetch('head'), label)
+    command(*@bd, 'update', @run, '--status', 'closed', '--force', '--if-status', source.fetch('status'),
+            '--metadata', JSON.generate(publication_attrs(published)))
+    final = record(@run)
+    raise 'run changed while closing; retry abort to finish' unless final['status'] == 'closed' && fields(final)['bf.phase'] == 'draft'
+    {'runId'=>@run,'track'=>@track,'stoppedSessions'=>@stopped.uniq,'retainedWorktrees'=>retained,'keptBranches'=>[],
+     'retainedReasons'=>reasons,'alreadyPublished'=>true,'publishedHead'=>published.fetch('head'),
+     'proposalUrl'=>published.fetch('url'),'savedBranches'=>saved}
+  end
+
   def end_round(source, round)
     meta = fields(record(@run))
     published = meta.fetch('bf.published_head')
-    saved, retained, reasons = set_back_worktrees(published, round)
+    saved, retained, reasons = set_back_worktrees(published, "#{round[:kind]}-#{round[:number]}")
     return_to_published(source, meta, round)
     {'runId'=>@run,'track'=>@track,'stoppedSessions'=>@stopped.uniq,'retainedWorktrees'=>retained,'keptBranches'=>[],
      'retainedReasons'=>reasons,'abortedRound'=>"#{round[:kind]} #{round[:number]}",'publishedHead'=>published,'savedBranches'=>saved}
@@ -289,7 +325,10 @@ if $PROGRAM_NAME == __FILE__
     if json == '1'
       puts JSON.generate(result)
     else
-      if result['abortedRound']
+      if result['alreadyPublished']
+        puts "Run #{result.fetch('runId')} had already published its change #{result.fetch('proposalUrl')} at #{result.fetch('publishedHead')[0, 12]}. It is finished, not aborted."
+        result.fetch('savedBranches').each { |branch| puts "Work that is not in the change kept on branch: #{branch}" }
+      elsif result['abortedRound']
         puts "Aborted #{result.fetch('abortedRound')} of run #{result.fetch('runId')}. The run is finished again at its published revision #{result.fetch('publishedHead')[0, 12]}."
         result.fetch('savedBranches').each { |branch| puts "Unfinished work kept on branch: #{branch}" }
       else
