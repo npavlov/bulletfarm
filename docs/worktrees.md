@@ -60,11 +60,16 @@ a target branch that carries a profile nobody approved, or that conflicts with
 the run's profile or accepted design; the worktree is then left at its
 published commit.
 
-`bulletfarm update RUN --check`, the **Branch** line on the run's Progress tab
-and the `get_run_update` MCP tool say how many commits the run is behind, what
-an update does to the project profile, and whether an update and a local build
-can start. The check fetches the target branch and reads the change from the
-forge when a finished run is opened; it is not polled.
+`bulletfarm update RUN --check`, `bulletfarm show RUN`, the run's **Next** line,
+its Progress and Verification tabs and the `get_run_update` MCP tool say how
+many commits the run is behind and which files both sides change. A run that is
+behind was verified on an older base: its passed checks say nothing about the
+change together with the newer commits, which an update verifies. They also say
+what an update does to the project profile, and whether an update and a local
+build can start. The check fetches the target branch and reads the change from
+the forge when a finished run is opened or the command runs. It is not polled
+or stored; the control center keeps an answer in memory for 30 seconds. When
+origin cannot be read, how far behind is unknown, with the reason.
 
 After an update, **Changed files** compares the run with the merged target
 commit, so other people's changes are not listed as the run's.
