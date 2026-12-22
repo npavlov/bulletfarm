@@ -15,6 +15,10 @@ result, what each final check verifies and why one was skipped, then each
 acceptance criterion: verified, with the command and tests that verified it;
 left to Manual QA, with the reason; or not recorded, when no receipt says what
 verified it.
+A finished feature also says how many commits its target branch is ahead,
+whether they change the run's files, that the verification belongs to the older
+base, and whether `bulletfarm update` can start. It is read when you ask;
+unknown comes with the reason.
 A failed Code Review names what ended it on its Failure line.
 Include type-specific plans, evidence and verified findings, plus units,
 recorded gate attempts, token total and published PR or MR when applicable.

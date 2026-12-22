@@ -3,8 +3,11 @@
 # to the publication gate with no agent; a conflict goes to the merge step of
 # the run's flow. Only that gate pushes, without rewriting the branch, after
 # the profile's checks passed. The starting commit stays, a newly approved
-# profile comes in, and a run that cannot be updated says why. gc is the
-# fixture fake, the forge the recorded GitHub fake, origin a bare repository.
+# profile comes in, and a run that cannot be updated says why. The check says
+# how far the target is ahead, which files both sides change and the base the
+# verification belongs to, or why that is unknown. gc is the fixture fake, the
+# forge the recorded GitHub fake (GitLab for the check), origin a bare
+# repository.
 . "$(dirname "$0")/../helpers.sh"
 t_scratch
 S="$T_SCRATCH"
@@ -21,8 +24,10 @@ cat > "$S/bin/gh" <<STUB
 export BF_FAKE_DIR="$S/responses" BF_FAKE_STATE="$S/forge"
 exec "$T_ROOT/tests/fixtures/forge/fake-cli.sh" "\$@"
 STUB
-chmod +x "$S/bin/gh"
+sed "s#$S/responses#$S/gitlab#; s#$S/forge#$S/gitlab-calls#" "$S/bin/gh" > "$S/bin/glab"
+chmod +x "$S/bin/gh" "$S/bin/glab"
 export PATH="$S/bin:$PATH"
+mkdir -p "$S/gitlab-calls" && cp -Rf "$T_ROOT/tests/fixtures/forge/gitlab" "$S/gitlab"
 
 profile() { # CHECK — a profile whose one check is CHECK
   printf 'schema=1\nlanguages=[]\n[surfaces]\nsource=["src/**"]\n[commands]\ntest="%s"\n' "$1"
@@ -105,6 +110,16 @@ advance src/target.txt B
 t_status 'a run behind its target' 0 check
 t_eq 'says how far and offers the update' '1/true' "$(jq -r '"\(.behind)/\(.update.available)"' <<< "$T_OUT")"
 t_eq 'checking reopened nothing' closed "$(status demo-run)"
+t_eq 'the base it was verified on; no file in common' "$start/0/[]" "$(jq -r '"\(.verifiedBase)/\(.sameFileCount)/\(.sameFiles)"' <<< "$T_OUT")"
+t_status 'in words' 0 bf update "$run" --check
+t_contains 'how far' 'Run demo-run: 1 commit behind main' "$T_OUT"
+t_contains 'no file in common' 'Same files: none' "$T_OUT"
+t_contains 'what the verification is worth' "Verification: belongs to the older base ${start:0:12}, not to main as it is now" "$T_OUT"
+git -C "$rig" remote set-url origin "$S/absent.git"
+t_status 'origin cannot be read' 0 check
+t_eq 'how far is unknown, not the last known answer' 'null/null/false' "$(jq -r '"\(.behind)/\(.targetCommit)/\(.update.available)"' <<< "$T_OUT")"
+t_contains 'with the reason' 'main could not be fetched from origin' "$(jq -r .behindUnknown <<< "$T_OUT")"
+git -C "$rig" remote set-url origin "$remote"
 t_status 'clean update' 0 bf update "$run" --json
 t_eq 'without tokens' clean/false/1 "$(jq -r '"\(.merge)/\(.spendsTokens)/\(.behind)"' <<< "$T_OUT")"
 t_eq 'the run is open and updating' open/updating "$(status demo-run)/$(meta demo-run bf.phase)"
@@ -165,6 +180,16 @@ git -C "$S/peer" rm -q src/broken && git -C "$S/peer" commit -qm Fixed && git -C
 
 # --- A conflict goes to the merge step; only its gate publishes.
 advance src/value.txt theirs
+finished direct
+t_eq 'a file both sides change is named' '1 src/value.txt' "$(check | jq -r '"\(.sameFileCount) \(.sameFiles | join(","))"')"
+# The same answer for a change on GitLab.
+{ printf 'HTTP/2.0 200 OK\nContent-Type: application/json\n\n'
+  jq -nc --arg sha "$head" --arg ref "$branch" '{iid: 7, title: "Demo", state: "opened", draft: true, author: {username: "bob-dev"}, labels: [],
+    updated_at: "2026-11-30T10:00:00Z", source_branch: $ref, target_branch: "main", sha: $sha, web_url: "https://gitlab.com/example-group/tools/widgets/-/merge_requests/7"}'
+} > "$S/gitlab/mr-7.http"
+patch '."demo-run".metadata += {"bf.forge": "gitlab", "bf.forge_repo": "example-group/tools/widgets", "bf.forge_host": "gitlab.com"}'
+t_status 'a run on GitLab' 0 check
+t_eq 'says the same' 'open/1 src/value.txt/true' "$(jq -r '"\(.changeState)/\(.sameFileCount) \(.sameFiles | join(","))/\(.update.available)"' <<< "$T_OUT")"
 finished direct
 t_status 'conflicting update' 0 bf update "$run" --json
 t_eq 'spends tokens' conflict/true "$(jq -r '"\(.merge)/\(.spendsTokens)"' <<< "$T_OUT")"

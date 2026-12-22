@@ -10,7 +10,11 @@ require_relative 'design-flow'
 # exits 0 when the run's local build may start, 1 with the reason on stderr.
 module RunBranch
   PROFILE = '.bulletfarm/profile.toml'.freeze
+  # A status names this many of the files both sides changed.
+  SAME_FILES = 20
   REVISION = /\A[a-f0-9]{40}(?:[a-f0-9]{24})?\z/.freeze
+
+  class TargetUnavailable < StandardError; end
 
   def load_run
     @item = record(@run)
@@ -70,22 +74,43 @@ module RunBranch
     end
   end
 
-  # The target branch's commit on origin; the last fetched one when origin
-  # cannot be reached and STRICT is false, or nil.
-  def target_commit(strict: false)
+  # The target branch's commit on origin, fetched now: an older one would
+  # say that nothing changed since.
+  def target_commit
     target = field('target')
     ref = "refs/remotes/origin/#{target}"
     _, err, fetched = Open3.capture3({'GIT_TERMINAL_PROMPT' => '0'}, 'git', '-C', @rig, 'fetch', '--no-tags', '--no-write-fetch-head',
                                      'origin', "+refs/heads/#{target}:#{ref}")
-    raise "#{target} could not be fetched from origin: #{err.strip}" if strict && !fetched.success?
-    out, status = Open3.capture2e('git', '-C', @rig, 'rev-parse', '-q', '--verify', "#{ref}^{commit}")
-    status.success? ? out.strip : nil
+    unless fetched.success?
+      reason = err.strip.gsub(%r{://[^/@\s]*@}, '://').gsub(/\s*\n\s*/, ' ')
+      raise TargetUnavailable, "#{target} could not be fetched from origin: #{reason}"
+    end
+    command('git', '-C', @rig, 'rev-parse', '-q', '--verify', "#{ref}^{commit}").strip
   end
 
   # Commits on the target branch that the published revision lacks.
   def behind(commit)
     out, _, status = Open3.capture3('git', '-C', @rig, 'rev-list', '--count', "#{field('published_head')}..#{commit}")
     status.success? ? out.to_i : nil
+  end
+
+  # Where the published revision stands against the target: the commits it
+  # lacks, the target commit it was verified on, and the files that both the
+  # run and those commits change.
+  def position(commit)
+    count = behind(commit)
+    return {'behindUnknown' => "the published revision #{field('published_head')[0, 12]} is not in the rig's repository"} unless count
+    base, _, status = Open3.capture3('git', '-C', @rig, 'merge-base', field('published_head'), commit)
+    return {'behind' => count} unless status.success?
+    out = {'behind' => count, 'verifiedBase' => base.strip}
+    return out if count.zero?
+    same = changed_files(base.strip, field('published_head')) & changed_files(base.strip, commit)
+    out.merge('sameFileCount' => same.size, 'sameFiles' => same.first(SAME_FILES))
+  end
+
+  # A renamed file counts under both of its names.
+  def changed_files(from, to)
+    command('git', '-C', @rig, 'diff', '--name-only', '--no-renames', '-z', from, to).force_encoding(Encoding::UTF_8).scrub.split("\0")
   end
 
   def profile_digest(commit)
@@ -106,7 +131,6 @@ module RunBranch
   # Why this target commit cannot be merged, or nil.
   def target_reason(commit)
     target = field('target')
-    return "#{target} is not available from origin" unless commit
     return "it already contains the latest #{target}" if behind(commit) == 0
     return if accepted_profiles.include?(profile_digest(commit))
     "#{target} carries a project profile that is not the approved one; commit and push the approved #{PROFILE} to #{target}, then update"
@@ -116,7 +140,7 @@ module RunBranch
   def profile_change(commit)
     approved = approved_profile
     return 'same' if approved.nil? || approved == profile_digest(field('published_head'))
-    commit && profile_digest(commit) == approved ? 'incoming' : 'not_on_target'
+    profile_digest(commit) == approved ? 'incoming' : 'not_on_target'
   end
 
   def offer(reason)
@@ -134,15 +158,21 @@ module RunBranch
     out['changeState'] = change['state'] == 'closed' ? 'closed_unmerged' : change['state']
     blocked = change_reason
     return out.merge('update' => offer(blocked)) if %w[merged closed].include?(change['state'])
-    commit = target_commit
+    begin
+      commit = target_commit
+    rescue TargetUnavailable => e
+      return out.merge('behindUnknown' => e.message, 'update' => offer(blocked || e.message))
+    end
+    stands = position(commit)
+    return out.merge(stands, 'targetCommit' => commit, 'update' => offer(blocked || stands['behindUnknown'])) if stands['behindUnknown']
     blocked ||= target_reason(commit)
     if blocked.nil? && (tree = worktree) &&
         (command('git', '-C', tree, 'rev-parse', 'HEAD').strip != field('published_head') ||
          !command('git', '-C', tree, 'status', '--porcelain', '--untracked-files=all').empty?)
       blocked = "its worktree #{tree} has changes that were not published; commit them elsewhere or remove them"
     end
-    out.merge({'targetCommit' => commit, 'behind' => commit && behind(commit)}.compact,
-              'profileChange' => profile_change(commit), 'update' => offer(blocked))
+    out.merge(stands, 'targetCommit' => commit, 'profileChange' => profile_change(commit),
+              'update' => offer(blocked))
   end
 end
 

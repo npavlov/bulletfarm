@@ -53,7 +53,7 @@ class RunUpdate < Rework
       @tree = worktree or refuse("the run's worktree was removed while it was being updated")
     else
       @tree = prepare_tree(published)
-      target = target_commit(strict: true)
+      target = target_commit
       reason = target_reason(target)
       refuse(reason) if reason
       record_request(source, request, round, published, target)
@@ -158,7 +158,15 @@ if $PROGRAM_NAME == __FILE__
       if json == '1'
         puts JSON.generate(out)
       else
-        puts "Run #{out['runId']}: #{out['behind'] ? "#{out['behind']} commits behind #{out['target']}" : "target #{out['target']}"}"
+        behind = out['behind']
+        puts "Run #{out['runId']}: #{behind ? "#{behind} commit#{'s' unless behind == 1} behind #{out['target']}" : "target #{out['target']}"}"
+        puts "Behind: unknown; #{out['behindUnknown']}" if out['behindUnknown']
+        if behind.to_i.positive?
+          same = out['sameFileCount']
+          more = same.to_i - (out['sameFiles'] || []).size
+          puts "Same files: #{same.nil? ? 'unknown' : same.zero? ? 'none' : out['sameFiles'].join(', ')}#{" and #{more} more" if more.positive?}"
+          puts "Verification: belongs to the older base #{out['verifiedBase'].to_s[0, 12]}, not to #{out['target']} as it is now"
+        end
         profile = {'incoming' => 'an update brings in the newly approved project profile',
                    'not_on_target' => "the approved project profile is not on #{out['target']} yet; commit and push it there first"}[out['profileChange']]
         puts "Profile: #{profile}" if profile
