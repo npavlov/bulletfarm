@@ -7,7 +7,7 @@ const run = { id: "feature-one", kind: "feature", title: "Feature: Export", stat
 
 it("shows units with words for their state and the run's facts without raw enum values", () => {
   render(<RunProgress tokensHref="#/runs/feature-one/tokens" detail={{
-    run, flow: "full", mode: "manual", baseCommit: "f0d67ba1234567", tokens: 1204331,
+    run, flow: "full", mode: "manual", baseCommit: "f0d67ba1234567", tokens: 1204331, cacheReadTokens: 1200000,
     proposalUrl: "https://github.com/example/widgets/pull/7",
     units: [
       { id: "u1", runId: "feature-one", title: "Encode rows", status: "closed", type: "task", implementationRole: "backend", tester: true },
@@ -23,9 +23,9 @@ it("shows units with words for their state and the run's facts without raw enum 
   expect(details).toHaveTextContent("Full (Architect, then hands)");
   expect(details).toHaveTextContent("Manual approval");
   expect(details).toHaveTextContent("main @ f0d67ba");
-  expect(details).toHaveTextContent("1,204,331");
+  expect(details).toHaveTextContent("4,331");
   expect(within(details).getByRole("link", { name: /Open pull or merge request/ })).toHaveAttribute("href", "https://github.com/example/widgets/pull/7");
-  expect(within(details).getByRole("link", { name: "by role and model" })).toHaveAttribute("href", "#/runs/feature-one/tokens");
+  expect(within(details).getByRole("link", { name: "by role, model and step" })).toHaveAttribute("href", "#/runs/feature-one/tokens");
   expect(details).not.toHaveTextContent(/\bmanual\b|\bfull\b/);
 });
 

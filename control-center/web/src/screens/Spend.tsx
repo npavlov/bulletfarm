@@ -35,17 +35,19 @@ function percent(part: number, whole: number): string {
 
 function Totals({ rows, scope = "All recorded" }: { rows: readonly Usage[]; scope?: string }) {
   const tokens = rows.reduce((sum, row) => sum + row.tokens, 0);
+  const cacheRead = rows.reduce((sum, row) => sum + row.cacheRead, 0);
   const priced = rows.filter(row => row.costMicrousd != null);
   const cost = priced.reduce((sum, row) => sum + (row.costMicrousd ?? 0), 0);
   const unpricedTokens = rows.filter(row => row.costMicrousd == null).reduce((sum, row) => sum + row.tokens, 0);
   return <Stack gap={2}>
     <Grid min="sm">
-      <Stat label="Tokens" value={formatTokens(tokens)} note={scope} />
+      <Stat label="New tokens" value={formatTokens(tokens - cacheRead)} note={scope} />
+      <Stat label="Cache reads" value={formatTokens(cacheRead)} note="Context sent again" />
       <Stat label="Cost" value={priced.length > 0 || tokens === 0 ? formatCost(cost) : "Unpriced"}
         note={tokens === 0 ? "Nothing recorded" : "Priced responses only"} />
       <Stat label="Unpriced" value={percent(unpricedTokens, tokens)} note="Of recorded tokens" />
     </Grid>
-    {unpricedTokens > 0 && <Text variant="small">Some tokens have no price. <Link href="#/guzzoline/prices">Add prices</Link> to cost them.</Text>}
+    {unpricedTokens > 0 && <Text variant="small">Some tokens have no price. <Link href="#/guzzoline/prices">Add prices</Link> to cost them; published ones are offered there.</Text>}
   </Stack>;
 }
 
@@ -75,7 +77,8 @@ export function Spend({ query = "" }: { query?: string }) {
     { key: "label", label: title, sortable: true, render: r => by === "run" && r.key
       ? <Link href={`#/guzzoline/runs/${encodeURIComponent(r.key)}`}>{r.label}</Link> : overheadLabel(r.label, r.sessionOverhead) },
     ...(by === "run" ? [{ key: "track", label: "Track", hideBelow: "narrow" as const }] : []),
-    { key: "tokens", label: "Tokens", numeric: true, sortable: true, render: r => formatTokens(r.tokens) },
+    { key: "tokens", label: "New tokens", numeric: true, sortable: true, sortValue: r => r.tokens - r.cacheRead, render: r => formatTokens(r.tokens - r.cacheRead) },
+    { key: "cacheRead", label: "Cache reads", numeric: true, sortable: true, hideBelow: "narrow", render: r => formatTokens(r.cacheRead) },
     { key: "cost", label: "Cost (USD)", numeric: true, sortable: true, sortValue: r => r.costMicrousd ?? -1, render: r => formatCost(r.costMicrousd) },
   ];
   return <Stack>
@@ -132,7 +135,8 @@ export function RunSpend({ id }: { id: string }) {
     {(usage.data || !usage.error) && <DataTable label={`Units of ${id}`} density="compact" loading={!usage.data} rows={rows} columns={[
       { key: "label", label: "Unit", sortable: true, render: r => overheadLabel(r.label, r.sessionOverhead) },
       { key: "track", label: "Track", hideBelow: "narrow" },
-      { key: "tokens", label: "Tokens", numeric: true, sortable: true, render: r => formatTokens(r.tokens) },
+      { key: "tokens", label: "New tokens", numeric: true, sortable: true, sortValue: r => r.tokens - r.cacheRead, render: r => formatTokens(r.tokens - r.cacheRead) },
+    { key: "cacheRead", label: "Cache reads", numeric: true, sortable: true, hideBelow: "narrow", render: r => formatTokens(r.cacheRead) },
       { key: "cost", label: "Cost (USD)", numeric: true, sortable: true, sortValue: r => r.costMicrousd ?? -1, render: r => formatCost(r.costMicrousd) },
     ]} empty="No measured usage for this run." />}
   </Stack>;

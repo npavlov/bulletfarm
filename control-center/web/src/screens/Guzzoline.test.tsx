@@ -18,6 +18,7 @@ it("adds a model price from the header in a dialog that states the re-costing", 
       prices = [...prices, price];
       return Response.json(price);
     }
+    if (url === "/api/v1/prices/published") return Response.json({ models: [], withoutPrice: [] });
     return Response.json(prices);
   });
   vi.stubGlobal("fetch", request);
@@ -49,6 +50,45 @@ it("adds a model price from the header in a dialog that states the re-costing", 
   await user.click(within(within(table).getByText("example/large").closest("tr") as HTMLElement).getByRole("button", { name: "Edit" }));
   const edit = await screen.findByRole("dialog", { name: "Edit price" });
   expect(within(edit).getByLabelText("Model")).toHaveAttribute("readonly");
+});
+
+it("offers the published prices with their source and date, and saves only the ones confirmed", async () => {
+  const user = userEvent.setup();
+  const rate = { input: "4", output: "20", cacheRead: "0.2", cacheWrite: "5", cacheWrite1h: "8", source: "https://prices.example/list", asOf: "2026-03-01" };
+  let saved: { model: string }[] = [{ model: "example/own", input: "1", output: "1", cacheRead: "1", cacheWrite: "1" } as { model: string }];
+  const request = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/v1/prices/published" && init?.method === "POST") {
+      const confirmed = (JSON.parse(String(init.body)) as { models: string[] }).models.map(model => ({ ...rate, model }));
+      saved = [...saved, ...confirmed];
+      return Response.json(confirmed);
+    }
+    if (url === "/api/v1/prices/published") return Response.json({
+      models: [
+        { price: { ...rate, model: "example/large" }, priceState: saved.some(price => price.model === "example/large") ? "saved" : "missing" },
+        { price: { ...rate, model: "example/own" }, priceState: "different" },
+      ],
+      withoutPrice: [{ model: "example/odd", reason: "Its price depends on the prompt." }],
+    });
+    return Response.json(saved);
+  });
+  vi.stubGlobal("fetch", request);
+  render(<Guzzoline tab="prices" query="" />);
+  expect(await screen.findByRole("link", { name: "its price list" })).toHaveAttribute("href", "https://prices.example/list");
+  expect(screen.getByText(/read on 2026-03-01/)).toBeVisible();
+  expect(screen.getByText("Unpriced: example/odd (Its price depends on the prompt.)")).toBeVisible();
+  expect(request.mock.calls.every(([, init]) => init?.method === undefined || init.method === "GET")).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Review published prices" }));
+  const dialog = await screen.findByRole("dialog", { name: "Use published prices" });
+  expect(within(dialog).getByRole("checkbox", { name: /example\/large/ })).toBeChecked();
+  // The operator's own rates are replaced only when they pick the model.
+  expect(within(dialog).getByRole("checkbox", { name: /example\/own/ })).not.toBeChecked();
+  await user.click(within(dialog).getByRole("button", { name: "Save prices and re-cost history" }));
+  expect(await screen.findByText("Prices for example/large saved; recorded usage is re-costed.")).toBeVisible();
+  const post = request.mock.calls.find(([, init]) => init?.method === "POST");
+  expect(JSON.parse(String(post?.[1]?.body))).toEqual({ models: ["example/large"] });
+  const table = screen.getByRole("table", { name: "Model prices, USD per million tokens" });
+  expect(within(table).getByRole("link", { name: "Published, read 2026-03-01" })).toBeVisible();
+  expect(within(table).getByText("Entered by hand")).toBeVisible();
 });
 
 it("puts Edit limits in the header of the Budgets tab and Formulas in a tab of its own", async () => {

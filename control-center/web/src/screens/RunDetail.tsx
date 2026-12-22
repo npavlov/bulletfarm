@@ -59,7 +59,7 @@ const tabLabels: Record<RunTab, string> = {
   changes: "Changed files",
   results: "Results",
   findings: "Findings",
-  tokens: "Tokens",
+  tokens: "Tokens & time",
   environment: "Local build",
   qa: "QA",
   feedback: "Draft & feedback",

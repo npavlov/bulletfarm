@@ -26,7 +26,7 @@ it("reads this run's usage by role, model, effort and unit when opened", async (
   expect(screen.getByText("$1.50+")).toBeVisible();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     "/api/v1/usage?group=role&run=demo-1", "/api/v1/usage?group=model&run=demo-1", "/api/v1/usage?group=effort&run=demo-1",
-    "/api/v1/usage?group=unit&run=demo-1",
+    "/api/v1/usage?group=unit&run=demo-1", "/api/v1/usage/report?run=demo-1",
   ]);
 });
 
@@ -39,6 +39,31 @@ it("says a run with no recorded usage is not measured, as Details does, rather t
   expect(screen.queryByText("Cost")).toBeNull();
   expect(screen.queryByText("Unpriced responses")).toBeNull();
   expect(screen.queryByRole("table")).toBeNull();
+});
+
+it("separates new tokens from cache reads, and shows where a finished run's time went", async () => {
+  const step = { unit: "", round: 1, attempts: 1, outcome: "pass", startedAt: "", finishedAt: "", agentSeconds: 0, gateSeconds: 0, gcSeconds: 0, personSeconds: 0, unknownSeconds: 0, unknownReason: "" };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("/usage/report") ? { execution: { timingReason: "", timing: {
+    elapsedSeconds: 4500, agentSeconds: 600, gateSeconds: 90, gcSeconds: 150, personSeconds: 3600, unknownSeconds: 60, unknownReasons: ["When the gate ended was not recorded."],
+    steps: [{ ...step, step: "plan", round: 2, elapsedSeconds: 900, agentSeconds: 600, gateSeconds: 90, gcSeconds: 150, unknownSeconds: 60 },
+      { ...step, step: "approval", outcome: "", attempts: 0, elapsedSeconds: 3600, personSeconds: 3600 }],
+  } } } : [])));
+  render(<RunTokens run="demo-4" detail={{ run: { id: "demo-4", kind: "feature", title: "Export", status: "closed", owned: true, progress: { closed: 1, total: 1 } }, units: [],
+    tokens: 18_000_000, cacheReadTokens: 17_500_000 }} />);
+  expect(await screen.findByText("500,000")).toBeVisible();
+  expect(screen.getByText("17,500,000")).toBeVisible();
+  expect(screen.queryByText("18,000,000")).toBeNull();
+  const steps = await screen.findByRole("table", { name: "Time by step of demo-4" });
+  expect(within(steps).getByText("Plan, round 2")).toBeVisible();
+  expect(within(steps).getAllByText("1 h")).toHaveLength(2);
+  expect(screen.getByText("1 h 15 min")).toBeVisible();
+  expect(screen.getByText("Unknown: When the gate ended was not recorded.")).toBeVisible();
+});
+
+it("says why a run has no timing yet", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("/usage/report") ? { execution: { timing: null, timingReason: "Known once the run has finished." } } : [])));
+  render(<RunTokens run="demo-5" detail={{ run: { id: "demo-5", kind: "feature", title: "Export", status: "open", owned: true, progress: { closed: 0, total: 1 } }, units: [], tokens: 10, cacheReadTokens: 0 }} />);
+  expect(await screen.findByText("Known once the run has finished.")).toBeVisible();
 });
 
 it("lists a role's session overhead on its own line, counted in the run's tokens", async () => {
