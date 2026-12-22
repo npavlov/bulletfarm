@@ -63,6 +63,8 @@ What changes for operators, newest version first. The version is the one
   few seconds only while one is at work, `show` and `status` read the store once,
   and new cities skip gc orders they have no use for; run `bulletfarm
   upgrade-city` for an existing one.
+- A gate that runs out of time stops the step for you instead of using an
+  attempt; `resume` continues it. The checks that had 5 minutes now have 15.
 
 ## 0.1.0 - 2026-12-17
 

@@ -45,7 +45,7 @@ max_attempts = 3
 [steps.check.check]
 mode = "exec"
 path = "{{clarify_gate}}"
-timeout = "5m"
+timeout = "15m"
 
 [[steps]]
 id = "answers"

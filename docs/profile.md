@@ -311,7 +311,7 @@ The gate closes the unit bead after a pass.
 | `fail` | A project check failed or the Hand left uncommitted changes. | The same Hand pool gets the failing output, up to three attempts. |
 | halted | A command needs a [program gates do not find](#the-environment-of-a-gate). | The step stops for a person; no attempt follows. |
 | `error` (exit 75) | The gate could not read its inputs, or an outage outlasted the gate's waiting. | Like `fail`: the attempt is used. |
-| no result | The gate exceeded the formula's 30-minute deadline and gc stopped it. | Like `fail`: the attempt is used. |
+| halted | The gate was not done shortly before the formula's 30-minute deadline. It stopped its checks. | The step stops for a person; no attempt follows. `bulletfarm resume RUN` continues it. |
 
 Gas City 1.5.1 counts every run of the check that does not pass as a used
 attempt, whatever its exit code. A gate therefore waits out a short outage

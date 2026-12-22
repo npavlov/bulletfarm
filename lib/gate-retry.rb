@@ -19,7 +19,8 @@
 # <city>/.gc/bulletfarm/gate-times/<attempt>.log ("start TIME", "end TIME").
 # The store records a gate only when it is over, so this file tells gate time
 # from the wait for gc before it (control-center/internal/usage/timing.go). A
-# start without an end is a gate that gc cut off.
+# start without an end is a gate that gc cut off. That is rare: a gate whose
+# time runs out ends by itself before (GateOutput#capture, GateRetry.watch).
 #
 # Outside a gate that called GateRetry.start nothing is repeated: an operator's
 # command and an agent's step fail at once.
@@ -33,7 +34,7 @@ require 'time'
 
 module GateRetry
   # gc's timeout of the pack's shortest checks, until the step's own is known.
-  DEFAULT_TIMEOUT = 300
+  DEFAULT_TIMEOUT = 900
   # Answers that stay the same however often they are asked for.
   PERMANENT = {
     'forge' => /\bHTTP 4(?!08|29)\d\d\b|not found:|unexpected response/i,
@@ -78,8 +79,11 @@ module GateRetry
   # gc ended the gate at its timeout. It kills only the process it started, so
   # a verifier that process started works on, while gc goes on with the step.
   def cut_off?
-    return false unless active? && ENV['BF_GATE_PID']
-    Process.kill(0, ENV['BF_GATE_PID'].to_i)
+    active? && !ENV['BF_GATE_PID'].nil? && gone?(ENV['BF_GATE_PID'])
+  end
+
+  def gone?(pid)
+    Process.kill(0, pid.to_i)
     false
   rescue Errno::ESRCH
     true

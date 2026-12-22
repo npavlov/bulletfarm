@@ -75,4 +75,36 @@ jq '.["demo-hard"]={"id":"demo-hard","metadata":{"gc.root_bead_id":"demo-workflo
   "gc.outcome":"fail","gc.failure_class":"hard"}}' "$BF_FIXTURE_DB" > "$T_SCRATCH/next"
 mv -f "$T_SCRATCH/next" "$BF_FIXTURE_DB"
 t_status 'other hard marks keep the verdict' 1 capture /bin/bash -c 'exit 1'
+
+# gc would cut a gate off at its step's timeout and start the next attempt. The
+# gate stops its verifier before that, with everything it started, and halts
+# the step for a person.
+slow() { # ID ROOT — an attempt whose check has six seconds
+  export GC_BEAD_ID="$1"
+  jq --arg id "$1" --arg root "$2" '.[$id]={id:$id,status:"closed",metadata:{"gc.root_bead_id":$root,"gc.step_id":"implement","gc.attempt":"1","gc.logical_bead_id":"\($id)-control"}}
+    | .["\($id)-control"]={id:"\($id)-control",status:"open",metadata:{"gc.max_attempts":"3","gc.control_epoch":"4","gc.check_timeout":"6s"}}' "$BF_FIXTURE_DB" > "$T_SCRATCH/next"
+  mv -f "$T_SCRATCH/next" "$BF_FIXTURE_DB"
+}
+hangs=(/bin/bash -c 'echo begun; echo "$$" > "$BF_GATE_FIXTURE/verifier"; sleep 60 & echo "$!" > "$BF_GATE_FIXTURE/child"; wait')
+running() { kill -0 "$(cat "$T_SCRATCH/$1")" 2>/dev/null && echo yes || echo no; }
+field() { jq -r --arg id "$1" --arg key "$2" '.[$id].metadata[$key] | tostring' "$BF_FIXTURE_DB"; }
+slow demo-slow demo-workflow
+t_status 'a gate whose time runs out' 1 capture "${hangs[@]}"
+t_eq 'starts no further attempt' 1/5 "$(field demo-slow-control gc.max_attempts)/$(field demo-slow-control gc.control_epoch)"
+t_eq 'its attempt is halted' fail/hard/true "$(field demo-slow gc.outcome)/$(field demo-slow gc.failure_class)/$(field demo-slow bf.gate_halted)"
+t_contains 'with a reason and the way on' 'The gate was not done in the 6s Gas City gives it, so it was stopped. Nothing was refused. Continue the run with bulletfarm resume demo-run' \
+  "$(field demo-slow gc.failure_reason)"
+t_eq 'the record keeps what the verifier said' begun/1 "$(field demo-slow-gate bf.gate_stdout)/$(field demo-slow-gate bf.gate_exit)"
+t_contains 'and why it ended' 'gate: The gate was not done' "$(field demo-slow-gate bf.gate_stderr)"
+t_eq 'nothing of the verifier is left' no/no "$(running verifier)/$(running child)"
+t_eq 'the gate noted its own end' 'start end' "$(cut -d' ' -f1 "$city/.gc/bulletfarm/gate-times/demo-slow.log" | tr '\n' ' ' | sed 's/ $//')"
+
+# A unit's gate also gives the unit up, so that resume offers to continue it.
+jq '.["demo-run"]={id:"demo-run",metadata:{}} | .["unit-flow"]={id:"unit-flow",metadata:{"gc.drain_member_id":"demo-unit"}}
+  | .["demo-unit"]={id:"demo-unit",metadata:{"bf.run_id":"demo-run","bf.unit_id":"api","bf.unit_paths":"[]","bf.unit_needs":"[]"}}' "$BF_FIXTURE_DB" > "$T_SCRATCH/next"
+mv -f "$T_SCRATCH/next" "$BF_FIXTURE_DB"
+slow demo-unit-1 unit-flow
+t_status 'a unit gate whose time runs out' 1 ruby --disable-gems "$T_ROOT/lib/gate-output.rb" "$city" demo implementer --unit "${hangs[@]}"
+t_eq 'fails the unit and blocks the run' failed/blocked/api "$(field demo-unit bf.phase)/$(field demo-run bf.phase)/$(field demo-run bf.blocked_unit)"
+t_contains 'with the same reason' 'was not done in the 6s' "$(field demo-run bf.blocked_reason)"
 t_done
