@@ -30,6 +30,13 @@ it("offers Resume for a hand-over that may have been cut off", () => {
   expect(nextStep(run, undefined)).toMatchObject({ sentence: "Replanning: The Architect's next design revision to be queued.", yours: false, resume });
 });
 
+it("asks to abort again when the abort could not read the publication", () => {
+  const run = { id: "demo-1", title: "Feature: export", status: "open", kind: "feature", flow: "direct", phase: "implementing", owned: true, progress: { closed: 0, total: 0 },
+    nextAction: { state: "blocked", currentStep: "Run aborted", waitingFor: "The abort to read from origin and the forge whether this run had already published its change",
+      advanceBy: "Operator: abort the run again once origin and the forge answer" } } as const;
+  expect(nextStep(run, undefined)).toMatchObject({ advancedBy: "You: abort the run again once origin and the forge answer", yours: true });
+});
+
 it("says who works on what in the Next line, and who that is without the session", () => {
   const run = { id: "demo-1", title: "Feature: checkout", status: "open", kind: "feature", flow: "full", phase: "implementing", owned: true, progress: { closed: 1, total: 3 },
     nextAction: { state: "active", currentStep: "Implement", holder: "hq-2a", waitingFor: "Backend is writing api; Security is writing login",
