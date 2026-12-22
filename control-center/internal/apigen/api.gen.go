@@ -1574,12 +1574,24 @@ func (e GetUsageParamsGroup) Valid() bool {
 
 // AbortResult defines model for AbortResult.
 type AbortResult struct {
+	// AbortedRound The rework or update this abort ended, such as "rework 1". Present only for a run with a published change: the run is finished again at publishedHead, and another rework may start.
+	AbortedRound string `json:"abortedRound,omitempty"`
+
 	// KeptBranches Run and unit branches kept because their checkout was already gone and their commits are not on origin. Absent from an older pack.
-	KeptBranches      []string         `json:"keptBranches,omitempty"`
-	RetainedWorktrees []string         `json:"retainedWorktrees"`
-	RunId             string           `json:"runId"`
-	StoppedSessions   []string         `json:"stoppedSessions"`
-	Track             AbortResultTrack `json:"track"`
+	KeptBranches []string `json:"keptBranches,omitempty"`
+
+	// PublishedHead The published revision the run returned to, with abortedRound.
+	PublishedHead string `json:"publishedHead,omitempty"`
+
+	// RetainedReasons Why each retained worktree was kept, in the order of retainedWorktrees, naming the files that hold it. Absent from an older pack.
+	RetainedReasons   []string `json:"retainedReasons,omitempty"`
+	RetainedWorktrees []string `json:"retainedWorktrees"`
+	RunId             string   `json:"runId"`
+
+	// SavedBranches Local branches holding the unfinished work of abortedRound.
+	SavedBranches   []string         `json:"savedBranches,omitempty"`
+	StoppedSessions []string         `json:"stoppedSessions"`
+	Track           AbortResultTrack `json:"track"`
 }
 
 // AbortResultTrack defines model for AbortResult.Track.
