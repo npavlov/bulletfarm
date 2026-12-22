@@ -188,7 +188,8 @@ class WitnessCheck
         raise 'human discussions changed after final review; request a fresh review before posting'
       end
     end
-    WitnessPublication.new(@city, @rig, @id, @workspace, @intake).run(handoff.fetch('findings'), lanes.map { |r| r.fetch('lane') })
+    WitnessPublication.new(@city, @rig, @id, @workspace, @intake).
+      run(handoff.fetch('findings'), lanes.map { |r| r.fetch('lane') }, WitnessDecisions.follow(record))
   end
 
   # A read, before anything is posted.

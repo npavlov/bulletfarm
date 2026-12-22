@@ -94,6 +94,20 @@ module WitnessDecisions
       numbered_line(path, line).first.include?(quote.b)
   end
 
+  # Which findings of the earlier review the record decided on, as indexes into
+  # its list: for each approved finding, in the order verify returns them, the
+  # ones it continues; and those that are fixed.
+  def follow(record)
+    refs = ->(group) { group.fetch('sources').grep(/\A#{EARLIER}:/).map { |ref| Integer(ref.split(':').last, 10) - 1 } }
+    groups = record.fetch('groups')
+    {'continues' => groups.select { |g| g['decision'] == 'confirmed' && approved?(g) }.map(&refs),
+     'fixed' => groups.select { |g| g['decision'] == 'fixed' }.flat_map(&refs)}
+  end
+
+  def approved?(group)
+    group['confidence'] == 'high' && group['severity'] != 'low'
+  end
+
   def verify(record, review_id, head, receipts, discussions, inputs_dir:)
     raise ArgumentError, 'final review identity differs from assignment' unless record.is_a?(Hash) &&
       record['receipt'] == 'bulletfarm/review-final/v1' && record['review_id'] == review_id &&
@@ -146,7 +160,7 @@ module WitnessDecisions
         # the defect is now.
         anchor = refs.first.start_with?("#{EARLIER}:") ? ReviewAnchors.proof_position(g['proof'], patch) : sources.first
         ReviewAnchors.bind_proof(g['proof'], anchor, patch)
-        next unless confidence == 'high' && severity != 'low'
+        next unless approved?(g)
         approved << {'file' => anchor.fetch('file'), 'line' => anchor.fetch('line'), 'side' => anchor.fetch('side'),
                      'severity' => severity, 'claim' => claim, 'impact' => impact, 'confidence' => confidence,
                      'suggested_fix' => fix, 'evidence' => reason}

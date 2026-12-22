@@ -154,8 +154,29 @@ or `fixed`, which has to cite an added or removed line of `changes.patch`. Only
 those findings are handed over: not the earlier verdict, nor candidates that
 review dismissed, so nothing tells a reviewer that the rest is right.
 
+The gate does not post a finding again that is still open. The final review's
+checked decision on `earlier:N` says which earlier finding one continues, and
+`report.json` of that review has the key its thread was posted with
+(`inputs/followed.json`). In post mode the gate reads those threads from the forge
+([own threads](forge.md#bullet-farms-own-threads)):
+
+| The finding's thread | What the gate does |
+|---|---|
+| open, also when it is outdated | Nothing is posted and no inline place is taken. The summary counts it as still open. |
+| resolved by a person | Nothing is posted. The summary says how many, and they count neither as findings nor for the verdict. |
+| resolved by GitLab because a push changed the line | The gate opens the thread again. |
+| none: the finding was one line of the summary, the earlier review was report-only, or the comment was deleted | It is posted as any other finding: inline while there is a place, else on one line. |
+
+A finding that was fixed and returns later is a new one. A full review does not
+decide on the earlier findings. There, a finding on the very line where an earlier
+one now stands gets no second comment, whatever the state of that thread, but one
+line in the summary, because it may be another defect. On a line that changed it is
+posted as new. Another review of the same head does not look for earlier threads.
+
 The panel, `bulletfarm show` and MCP `get_run` say what a review covers, and
-its summary names the earlier head.
+its summary names the earlier head. They also show which findings are new, still
+open or resolved by a person (`followUp`), and which earlier ones are fixed
+(`fixedFindings`).
 
 ## Address selected review comments
 
@@ -171,6 +192,8 @@ The run's Rework panel and the MCP tools `list_review_feedback` and
 or discussion changes, read the comments again to confirm the selection.
 The operator's selection is retained with the rework request. The Architect
 or Solo receives only the explicitly selected comment text, author and location;
+for a Code Review summary also the findings it lists on one line, in full, from the
+record of the review that posted it;
 unselected review audit material is never added as automatic rework context. The regular
 pipeline checks govern the update to the original draft. The fix request
 does not reply to or resolve forge discussions.

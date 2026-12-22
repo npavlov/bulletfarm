@@ -40,6 +40,10 @@ What changes for operators, newest version first. The version is the one
   reviews what changed since, instead of everything. The whole change is still
   reviewed after a rebase that changes its diff, when the target branch changed
   the same files, and with `review --force --full`.
+- Code Review no longer posts a finding again that is still open: its thread
+  continues, and the summary counts it. One whose thread a person resolved is not
+  raised again. The panel, `show` and MCP say which findings are new, still open
+  or fixed. Rework from a review's summary gets the listed findings in full.
 - A finished run shows where its time went, per step: agent work, gates, waiting
   for Gas City and waiting for a person. Guzzoline offers the published model
   prices for you to confirm, and new tokens are shown apart from cache reads.

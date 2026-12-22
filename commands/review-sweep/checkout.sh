@@ -68,11 +68,11 @@ jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.read_at = $at' <<< "$checks" > "$
 # A review after an earlier one of this change covers what changed since, when
 # that can be told apart from what the target branch changed (previous.rb).
 previous="$(optional previous_review)"; previous_head="$(optional previous_head)"
-if [ "$(optional review_full)" = true ]; then
-  echo '{"scope":"full","reason":"the operator asked for a full review"}' > "$stage/scope.json"
-elif [[ "$previous" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$previous_head" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+if [[ "$previous" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$previous_head" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
   ruby --disable-gems "$dir/commands/review-sweep/previous.rb" "$stage" "$city/.gc/bulletfarm/reviews/$rig/$previous" \
-    "$previous" "$previous_head" "$(optional previous_handoff)" "$head_sha" "https://$host/$repo.git" "$ref"
+    "$previous" "$previous_head" "$(optional previous_handoff)" "$head_sha" "https://$host/$repo.git" "$ref" "$(optional review_full)"
+elif [ "$(optional review_full)" = true ]; then
+  echo '{"scope":"full","reason":"the operator asked for a full review"}' > "$stage/scope.json"
 else
   echo '{"scope":"full"}' > "$stage/scope.json"
 fi

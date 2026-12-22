@@ -262,6 +262,11 @@ A file that fits none of these needs a new row here in the same change.
   change is reviewed after a rebase that changes its diff, when the target
   branch changed the same files, or when the operator asks. Reviewers get the
   earlier findings, never the earlier verdict.
+- **A finding that is still open is not posted again.** Its thread on the forge
+  continues and takes no inline place; the summary counts it. One whose thread a
+  person resolved is not raised again. A finding fixed and later returned is new.
+  The gate decides this from the checked final receipt, its own records and the
+  forge's thread state.
 - An order can run report-only (nothing posted).
 - **A review order is a gc exec order file in the city's `orders/`**, one per
   forge + repository: gc's `[order]` holds `enabled` and `interval`,

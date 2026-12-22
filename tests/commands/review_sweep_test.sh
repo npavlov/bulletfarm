@@ -145,7 +145,7 @@ t_eq 'the review names the earlier one, its head and its findings' 'demo-1/00000
   "$(jq -r '.sources[1].metadata | "\(.["bf.previous_review"])/\(.["bf.previous_head"])/\(.["bf.previous_handoff"])"' "$BF_SWEEP_STATE")"
 rewind
 t_status 'the operator can ask for a full review' 0 manual --order review-demo --force --full 7
-t_eq 'it builds on no earlier one' 'true/null' \
+t_eq 'it still knows the earlier one, whose findings have threads' 'true/demo-1' \
   "$(jq -r '.sources[1].metadata | "\(.["bf.review_full"])/\(.["bf.previous_review"])"' "$BF_SWEEP_STATE")"
 rewind
 t_status 'full alone does not repeat a review' 0 manual --order review-demo --full 7
