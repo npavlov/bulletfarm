@@ -1535,7 +1535,14 @@ paths:
       operationId: getRunUpdate
       tags: [runs]
       summary: How far a run is behind its target branch, and whether an update and a local build can start.
-      description: Fetches the target branch and reads the published change from the forge; changes nothing on the run.
+      description: >-
+        Fetches the target branch and reads the published change from the forge when asked; changes
+        nothing on the run. A finished run's answer is kept in memory for a short time and never stored.
+      parameters:
+        - name: refresh
+          in: query
+          description: Ask origin and the forge again now instead of using the last answer.
+          schema: { type: boolean }
       responses:
         "200":
           description: The run's branch against its target.
@@ -2115,6 +2122,10 @@ components:
         target: { type: string, description: The run's target branch. }
         targetCommit: { type: string, description: The target branch's commit on origin. }
         behind: { type: integer, minimum: 0, x-go-type-skip-optional-pointer: false, description: Commits on the target branch the published revision lacks; absent when not known. }
+        behindUnknown: { type: string, description: "Why behind is not known, such as an origin that could not be read. Unknown never means up to date." }
+        verifiedBase: { type: string, description: "The target branch commit the published revision contains: its checks and verification say nothing about newer ones." }
+        sameFileCount: { type: integer, minimum: 0, x-go-type-skip-optional-pointer: false, description: "How many files both the run and the newer target commits change; present when behind is above zero and they could be compared." }
+        sameFiles: { type: array, items: { type: string }, description: The first twenty of those files. }
         worktree: { type: boolean, description: Whether the run's worktree exists. }
         changeState:
           type: string

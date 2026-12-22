@@ -18,7 +18,14 @@ func (a *api) GetRunUpdate(ctx context.Context, req apigen.GetRunUpdateRequestOb
 	if !ok {
 		return nil, errors.New("run update unavailable")
 	}
-	status, err := source.RunUpdateStatus(ctx, req.RunId)
+	status, err := a.runUpdates.get(ctx, req.RunId, req.Params.Refresh, func(ctx context.Context) (apigen.RunUpdateStatus, error) {
+		return source.RunUpdateStatus(ctx, req.RunId)
+	})
+	// Only an answer that places a finished run is kept: an open run finishes
+	// at any moment, and what could not be read is asked again.
+	if err == nil && status.Behind == nil {
+		a.runUpdates.forget(req.RunId)
+	}
 	if errors.Is(err, livestate.ErrRunUpdate) {
 		return apigen.GetRunUpdate409JSONResponse(actionProblem("update_unavailable", err)), nil
 	}
@@ -34,6 +41,7 @@ func (a *api) UpdateRun(ctx context.Context, req apigen.UpdateRunRequestObject) 
 		return nil, errors.New("run update unavailable")
 	}
 	result, err := source.UpdateRun(ctx, req.RunId)
+	a.runUpdates.forget(req.RunId)
 	if errors.Is(err, livestate.ErrRunUpdate) {
 		return apigen.UpdateRun409JSONResponse(actionProblem("update_refused", err)), nil
 	}

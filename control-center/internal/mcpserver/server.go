@@ -58,6 +58,11 @@ type runChecksRequest struct {
 	Refresh bool   `json:"refresh,omitempty" jsonschema:"Ask the forge again now instead of using the last answer"`
 }
 
+type runUpdateRequest struct {
+	ID      string `json:"id" jsonschema:"Finished feature run convoy id"`
+	Refresh bool   `json:"refresh,omitempty" jsonschema:"Read origin and the forge again now instead of using the last answer"`
+}
+
 type gateRequest struct {
 	ID   string `json:"id" jsonschema:"Feature run id"`
 	Gate string `json:"gate" jsonschema:"Gate attempt controlId shown by get_run"`
@@ -219,7 +224,7 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 	})
 	bind(server, api, "get_agent", "Read an agent session, its current assignment, and the model and reasoning effort it runs with (recorded or configured).", "GET", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID), nil })
 	bind(server, api, "stop_agent", "Suspend the selected active agent session.", "POST", func(in agentID) (string, any) { return "/api/v1/agents/" + url.PathEscape(in.ID) + "/stop", nil })
-	bind(server, api, "get_run", "Read a feature, QA or review run, its lifecycle stages, confirmed next action (with a failed step, its attempts and last gate error; the resume it allows; the gate that waits for retry_gate or skip_gate), units, gates, the commands the final gate ran with their results, the command and tests that verified each acceptance criterion and what was left to Manual QA (verification), and type-specific results. A finished feature's draft can still fail the project's CI: read get_run_checks.", "GET", func(in runView) (string, any) {
+	bind(server, api, "get_run", "Read a feature, QA or review run, its lifecycle stages, confirmed next action (with a failed step, its attempts and last gate error; the resume it allows; the gate that waits for retry_gate or skip_gate), units, gates, the commands the final gate ran with their results, the command and tests that verified each acceptance criterion and what was left to Manual QA (verification), and type-specific results. A finished feature's draft can still fail the project's CI: read get_run_checks. Its target branch can have moved since it was verified: read get_run_update.", "GET", func(in runView) (string, any) {
 		path := "/api/v1/runs/" + url.PathEscape(in.ID)
 		if in.ProgressOnly {
 			path += "?progressOnly=true"
@@ -344,7 +349,13 @@ func Handler(api http.Handler, log *slog.Logger) http.Handler {
 		return "/api/v1/runs/" + url.PathEscape(in.ID) + "/rework", apigen.ReworkRequest{Note: in.Note, Units: in.Units, FailingChecks: in.FailingChecks}
 	})
 	update := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/update", nil }
-	bind(server, api, "get_run_update", "Read how many commits a run is behind its target branch, whether an update would bring in a newly approved project profile, and whether an update and a local build can start now, with the reason when not.", "GET", update)
+	bind(server, api, "get_run_update", "Read how many commits a run is behind its target branch, how many files both sides change (sameFileCount, sameFiles), the older base its verification belongs to (verifiedBase), whether an update would bring in a newly approved project profile, and whether an update and a local build can start now, with the reason when not. behindUnknown says why behind could not be read; it never means up to date. Answers are kept for 30 seconds; refresh reads origin and the forge again.", "GET", func(in runUpdateRequest) (string, any) {
+		path := "/api/v1/runs/" + url.PathEscape(in.ID) + "/update"
+		if in.Refresh {
+			path += "?refresh=true"
+		}
+		return path, nil
+	})
 	bind(server, api, "update_run", "Merge the latest target branch into a finished run whose change is still open. The gate checks the result and pushes it to the same change, never rewriting the branch. A conflict is resolved by the Integrator or Solo and spends tokens; a clean merge does not.", "POST", update)
 	qa := func(in runID) (string, any) { return "/api/v1/runs/" + url.PathEscape(in.ID) + "/qa", nil }
 	bind(server, api, "start_manual_qa", "Request hands-on QA of the finished feature at its published commit. A refused start records nothing; if it fails after recording its QA run, the error names the run: call start_manual_qa again to retry it, or abort_run to discard it.", "POST", qa)

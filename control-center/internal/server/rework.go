@@ -21,6 +21,7 @@ func (a *api) ReworkRun(ctx context.Context, req apigen.ReworkRunRequestObject) 
 	if err == nil {
 		a.runChecks.forget(req.RunId)
 		a.listChecks.forget("")
+		a.runUpdates.forget(req.RunId)
 	}
 	if errors.Is(err, livestate.ErrRework) {
 		return apigen.ReworkRun409JSONResponse(actionProblem("invalid_rework", err)), nil

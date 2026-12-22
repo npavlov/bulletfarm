@@ -60,6 +60,7 @@ type api struct {
 	rigs          *rigListCache
 	runChecks     *liveCache[apigen.RunChecks]
 	listChecks    *liveCache[apigen.RunChecksList]
+	runUpdates    *liveCache[apigen.RunUpdateStatus]
 }
 
 var _ apigen.StrictServerInterface = (*api)(nil)
