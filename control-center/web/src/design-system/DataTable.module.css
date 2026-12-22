@@ -87,6 +87,15 @@
   vertical-align: top;
 }
 
+/* Short text in a table with many columns: gives way further before the table scrolls. */
+.th[data-wrap="narrow"],
+.td[data-wrap="narrow"] {
+  min-width: var(--bf-column-xs);
+  max-width: var(--bf-measure);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .th[data-align="start"],
 .td[data-align="start"] {
   text-align: left;
@@ -153,6 +162,13 @@
   color: var(--bf-text-muted);
   text-align: center;
   white-space: normal;
+}
+
+@media (max-width: 64rem) {
+  .th[data-hide="medium"],
+  .td[data-hide="medium"] {
+    display: none;
+  }
 }
 
 @media (max-width: 40rem) {

@@ -58,6 +58,12 @@ describe("DataTable variants", () => {
     expect(screen.getByRole("columnheader", { name: "Note" })).toHaveAttribute("data-align", "end");
   });
 
+  it("marks short text that wraps in a table with many columns, and the column a wide table drops first", () => {
+    render(<DataTable label="Runs" rows={rows} columns={[{ key: "name", label: "Run", wrap: "narrow" }, { key: "tier", label: "Updated", hideBelow: "medium" }]} />);
+    expect(screen.getByRole("columnheader", { name: "Run" })).toHaveAttribute("data-wrap", "narrow");
+    expect(screen.getByRole("columnheader", { name: "Updated" })).toHaveAttribute("data-hide", "medium");
+  });
+
   it("shows a toolbar above the table and a table skeleton while loading", () => {
     const { rerender } = render(<DataTable label="Units" rows={[]} columns={columns} loading toolbar={<span>Filters here</span>} />);
     expect(screen.getByText("Filters here")).toBeVisible();

@@ -84,6 +84,7 @@
   --bf-icon-lg: 32px;
   --bf-content-max: 1280px;
   --bf-measure: 65ch;
+  --bf-column-xs: 112px;   /* DataTable: the narrowest a wrapping column in a wide table may get */
   --bf-column-sm: 200px;   /* Grid: the narrowest a column may get before wrapping */
   --bf-column-md: 280px;
   --bf-column-lg: 360px;

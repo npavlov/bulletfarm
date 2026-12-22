@@ -34,6 +34,7 @@ import {
   RunCard,
   RunTypeCard,
   SegmentBar,
+  Stepper,
   SegmentedControl,
   Select,
   Stack,
@@ -476,7 +477,7 @@ const core: Specimen[] = [
   },
   {
     name: "DataTable",
-    note: "Sortable columns, numbers right-aligned in the data face, compact density, empty state with an action, a toolbar, loading, a column hidden on phones, and prose columns that wrap. Scrolls inside itself.",
+    note: "Sortable columns, numbers right-aligned in the data face, compact density, empty state with an action, a toolbar, loading, a column hidden on phones, prose columns that wrap, and a table with many columns whose short text wraps instead of overlapping. Scrolls inside itself.",
     render: () => (
       <Stack>
         <DataTable label="Units of run 0413" columns={unitColumns} rows={unitRows} />
@@ -507,6 +508,37 @@ const core: Specimen[] = [
               detail: "every role starts with an explicit model and effort: tier-strong high x5, tier-standard high x11, tier-cheap medium x3, and one role without an effort",
               fix: "Set an effort for that role in providers.toml, then run the checks again.",
             },
+          ]}
+        />
+        <DataTable
+          label="Runs with many columns"
+          density="compact"
+          columns={[
+            { key: "state", label: "State", render: () => <Pill tone="wait">Implementing</Pill> },
+            { key: "name", label: "Run", wrap: "narrow" },
+            {
+              key: "stage",
+              label: "Stage",
+              render: () => (
+                <Stepper
+                  label="Stages of checkout-recovery"
+                  density="compact"
+                  steps={[
+                    { id: "design", label: "Design", state: "done", detail: "revision 2" },
+                    { id: "approval", label: "Approval", state: "done" },
+                    { id: "implement", label: "Implement", state: "current", detail: "3/5 units" },
+                    { id: "test", label: "Test", state: "pending" },
+                    { id: "integrate", label: "Integrate", state: "pending" },
+                    { id: "draft", label: "Draft", state: "pending" },
+                  ]}
+                />
+              ),
+            },
+            { key: "waiting", label: "Waiting for", wrap: "narrow" },
+            { key: "updated", label: "Updated", hideBelow: "medium" },
+          ]}
+          rows={[
+            { id: "sf-a41", name: "checkout-recovery", waiting: "Security is writing checkout-recovery; Backend is writing receipt-emails", updated: "2 min ago" },
           ]}
         />
       </Stack>

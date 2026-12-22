@@ -183,9 +183,11 @@
   min-width: 0;
 }
 
+/* The cells do not shrink: they set the narrowest the strip, and the table column around it, may get. */
 .steps[data-density="compact"] {
   flex-wrap: nowrap;
   gap: var(--bf-border-width);
+  min-width: max-content;
 }
 
 .steps[data-density="compact"] .step {
@@ -215,9 +217,9 @@
 .summary {
   color: var(--bf-text);
   font: 400 var(--bf-text-xs) / var(--bf-leading) var(--bf-font-data);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Wraps under the cells: the stage's name stays readable however narrow the column. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .summary[data-state="waiting"] {
