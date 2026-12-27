@@ -317,6 +317,22 @@ it("answers questions from the header and moves the run on", async () => {
   expect(await screen.findByText("Answers sent. The Architect continues.")).toBeVisible();
 });
 
+it("corrects an answer from the header while the run takes a correction", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/#/runs/expens-a91");
+  const open = { ...askedQuestions, phase: "awaiting_approval", can_correct: true };
+  const fetch = stub(approval, url => url.endsWith("/corrections") ? Response.json({ ...open, phase: "planning" })
+    : url.endsWith("/questions") ? Response.json(open) : undefined);
+  renderWithToasts(<Harness />);
+  await user.click(await screen.findByRole("button", { name: "Correct…" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Correct answers or spec" }));
+  expect(dialog.getByText(/goes back to the Architect at once/)).toBeVisible();
+  await user.type(dialog.getByRole("textbox", { name: /Something else to follow/ }), "Rows are capped.");
+  await user.click(dialog.getByRole("button", { name: "Record correction" }));
+  expect(fetch).toHaveBeenCalledWith("/api/v1/runs/expens-a91/corrections", expect.objectContaining({ method: "POST" }));
+  expect(await screen.findByText("Correction recorded in questions.md.")).toBeVisible();
+});
+
 it("aborts from the More menu only after naming the run and what is kept", async () => {
   const user = userEvent.setup();
   window.history.replaceState(null, "", "/#/runs/expens-a91");

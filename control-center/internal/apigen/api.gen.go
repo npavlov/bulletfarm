@@ -1983,13 +1983,17 @@ type CityUpgradeRequest struct {
 
 // ClarifyingQuestion defines model for ClarifyingQuestion.
 type ClarifyingQuestion struct {
+	// Answer The answer that counts now.
 	Answer       string                         `json:"answer,omitempty"`
 	AnswerSource ClarifyingQuestionAnswerSource `json:"answer_source,omitempty"`
 
 	// Default What the agent assumes if the operator accepts the defaults.
-	Default  string `json:"default"`
-	Id       string `json:"id"`
-	Question string `json:"question"`
+	Default string `json:"default"`
+	Id      string `json:"id"`
+
+	// OriginalAnswer The answer the run was released with
+	OriginalAnswer string `json:"original_answer,omitempty"`
+	Question       string `json:"question"`
 
 	// Why How the answer changes the design.
 	Why string `json:"why"`
@@ -2706,6 +2710,9 @@ type QuestionAnswers struct {
 
 	// Defaults Questions left unanswered take the agent's proposed default.
 	Defaults bool `json:"defaults,omitempty"`
+
+	// SpecFiles Spec files to change on the run branch together with the answers.
+	SpecFiles []SpecFileEdit `json:"spec_files,omitempty"`
 }
 
 // Readiness The doctor and preflight checks, run on demand and held in memory by the control center.
@@ -2777,6 +2784,20 @@ type ReadinessSourceId string
 // passed. notReady: at least one check failed. unavailable: the verb
 // could not run (bad usage, city not found, gc failed), see `detail`.
 type ReadinessState string
+
+// RecordedCorrection One thing the operator corrected. It has question and text, text alone (a fact), or spec.
+type RecordedCorrection struct {
+	At       string `json:"at"`
+	By       string `json:"by"`
+	Question string `json:"question,omitempty"`
+
+	// Revision Corrections made together share a revision.
+	Revision int `json:"revision"`
+
+	// Spec The spec file that was changed.
+	Spec string `json:"spec,omitempty"`
+	Text string `json:"text,omitempty"`
+}
 
 // ReviewDispatchRequest defines model for ReviewDispatchRequest.
 type ReviewDispatchRequest struct {
@@ -3324,6 +3345,18 @@ type RunChecksSummary struct {
 	RunId  string `json:"runId"`
 }
 
+// RunCorrection At least one of the fields is needed.
+type RunCorrection struct {
+	// Answers Question id (q1..q5) to the corrected answer; only the questions to correct.
+	Answers map[string]string `json:"answers,omitempty"`
+
+	// Note A fact the Architect or Solo has to follow.
+	Note string `json:"note,omitempty"`
+
+	// SpecFiles Spec files to change on the run branch.
+	SpecFiles []SpecFileEdit `json:"spec_files,omitempty"`
+}
+
 // RunCriterion defines model for RunCriterion.
 type RunCriterion struct {
 	Criterion string `json:"criterion"`
@@ -3546,7 +3579,17 @@ type RunOffer struct {
 type RunQuestions struct {
 	AnsweredAt string `json:"answered_at,omitempty"`
 	AnsweredBy string `json:"answered_by,omitempty"`
-	AskedAt    string `json:"asked_at,omitempty"`
+
+	// AnswersRevision Number of the last correction; 0 without any.
+	AnswersRevision *int   `json:"answers_revision,omitempty"`
+	AskedAt         string `json:"asked_at,omitempty"`
+
+	// CanCorrect Whether correctRun takes a correction now.
+	CanCorrect *bool `json:"can_correct,omitempty"`
+
+	// CannotCorrectReason Why not, naming the action that helps.
+	CannotCorrectReason string               `json:"cannot_correct_reason,omitempty"`
+	Corrections         []RecordedCorrection `json:"corrections,omitempty"`
 
 	// Flow full or direct.
 	Flow string `json:"flow"`
@@ -3565,6 +3608,12 @@ type RunQuestions struct {
 	// Role The role that asked (architect or solo).
 	Role  string `json:"role,omitempty"`
 	RunId string `json:"run_id"`
+
+	// SpecChanges Spec files the operator changed together with the answers.
+	SpecChanges []string `json:"spec_changes,omitempty"`
+
+	// SpecFiles The run's spec files that answerRunQuestions or correctRun can change now; empty when neither can.
+	SpecFiles []SpecFile `json:"spec_files,omitempty"`
 
 	// State none: no questions or the step was skipped; waiting: the run holds for answers.
 	State   RunQuestionsState `json:"state"`
@@ -3810,6 +3859,24 @@ type ServiceContextRigSelection string
 
 // SettingSource Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown.
 type SettingSource string
+
+// SpecFile defines model for SpecFile.
+type SpecFile struct {
+	// Content The file's text in the run; left out for a file that is not text or is too large to edit here.
+	Content *string `json:"content,omitempty"`
+
+	// Path Path in the run's spec folder.
+	Path string `json:"path"`
+}
+
+// SpecFileEdit defines model for SpecFileEdit.
+type SpecFileEdit struct {
+	// Content Complete new text of the file.
+	Content string `json:"content"`
+
+	// Path Path of an existing file in the run's spec folder, as spec_files names it; not questions.md or design.md.
+	Path string `json:"path"`
+}
 
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {
@@ -4173,6 +4240,9 @@ type DispatchRunJSONRequestBody = RunDispatch
 // AnswerRunQuestionsJSONRequestBody defines body for AnswerRunQuestions for application/json ContentType.
 type AnswerRunQuestionsJSONRequestBody = QuestionAnswers
 
+// CorrectRunJSONRequestBody defines body for CorrectRun for application/json ContentType.
+type CorrectRunJSONRequestBody = RunCorrection
+
 // EditRunDesignJSONRequestBody defines body for EditRunDesign for application/json ContentType.
 type EditRunDesignJSONRequestBody = DesignEdit
 
@@ -4367,7 +4437,7 @@ type ServerInterface interface {
 	// List the agents that work or worked for one run.
 	// (GET /api/v1/runs/{runId}/agents)
 	ListRunAgents(w http.ResponseWriter, r *http.Request, runId string)
-	// Answer the clarifying questions and release the run.
+	// Answer the clarifying questions, with changes to the spec they call for, and release the run.
 	// (POST /api/v1/runs/{runId}/answers)
 	AnswerRunQuestions(w http.ResponseWriter, r *http.Request, runId string)
 	// Recheck and approve the current design. Only a revision that passed independent review can be approved.
@@ -4379,6 +4449,9 @@ type ServerInterface interface {
 	// The project's CI results for the revision a feature run published.
 	// (GET /api/v1/runs/{runId}/checks)
 	GetRunChecks(w http.ResponseWriter, r *http.Request, runId string, params GetRunChecksParams)
+	// Correct an answer, add a fact or change the spec of a run whose design is not accepted yet, or of a direct run that stopped.
+	// (POST /api/v1/runs/{runId}/corrections)
+	CorrectRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(w http.ResponseWriter, r *http.Request, runId string)
@@ -6260,6 +6333,39 @@ func (siw *ServerInterfaceWrapper) GetRunChecks(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// CorrectRun operation middleware
+func (siw *ServerInterfaceWrapper) CorrectRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CorrectRun(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRunDesign operation middleware
 func (siw *ServerInterfaceWrapper) GetRunDesign(w http.ResponseWriter, r *http.Request) {
 
@@ -7266,6 +7372,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/changes", wrapper.GetRunChanges)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/checks", wrapper.GetRunChecks)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/corrections", wrapper.CorrectRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.GetRunDesign)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.EditRunDesign)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StopRunEnvironment)
@@ -9228,6 +9335,42 @@ func (response GetRunChecks502JSONResponse) VisitGetRunChecksResponse(w http.Res
 	return json.NewEncoder(w).Encode(response)
 }
 
+type CorrectRunRequestObject struct {
+	RunId string `json:"runId"`
+	Body  *CorrectRunJSONRequestBody
+}
+
+type CorrectRunResponseObject interface {
+	VisitCorrectRunResponse(w http.ResponseWriter) error
+}
+
+type CorrectRun200JSONResponse RunQuestions
+
+func (response CorrectRun200JSONResponse) VisitCorrectRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CorrectRun400JSONResponse Error
+
+func (response CorrectRun400JSONResponse) VisitCorrectRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CorrectRun502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response CorrectRun502JSONResponse) VisitCorrectRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetRunDesignRequestObject struct {
 	RunId string `json:"runId"`
 }
@@ -10203,7 +10346,7 @@ type StrictServerInterface interface {
 	// List the agents that work or worked for one run.
 	// (GET /api/v1/runs/{runId}/agents)
 	ListRunAgents(ctx context.Context, request ListRunAgentsRequestObject) (ListRunAgentsResponseObject, error)
-	// Answer the clarifying questions and release the run.
+	// Answer the clarifying questions, with changes to the spec they call for, and release the run.
 	// (POST /api/v1/runs/{runId}/answers)
 	AnswerRunQuestions(ctx context.Context, request AnswerRunQuestionsRequestObject) (AnswerRunQuestionsResponseObject, error)
 	// Recheck and approve the current design. Only a revision that passed independent review can be approved.
@@ -10215,6 +10358,9 @@ type StrictServerInterface interface {
 	// The project's CI results for the revision a feature run published.
 	// (GET /api/v1/runs/{runId}/checks)
 	GetRunChecks(ctx context.Context, request GetRunChecksRequestObject) (GetRunChecksResponseObject, error)
+	// Correct an answer, add a fact or change the spec of a run whose design is not accepted yet, or of a direct run that stopped.
+	// (POST /api/v1/runs/{runId}/corrections)
+	CorrectRun(ctx context.Context, request CorrectRunRequestObject) (CorrectRunResponseObject, error)
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(ctx context.Context, request GetRunDesignRequestObject) (GetRunDesignResponseObject, error)
@@ -11991,6 +12137,39 @@ func (sh *strictHandler) GetRunChecks(w http.ResponseWriter, r *http.Request, ru
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRunChecksResponseObject); ok {
 		if err := validResponse.VisitGetRunChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CorrectRun operation middleware
+func (sh *strictHandler) CorrectRun(w http.ResponseWriter, r *http.Request, runId string) {
+	var request CorrectRunRequestObject
+
+	request.RunId = runId
+
+	var body CorrectRunJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CorrectRun(ctx, request.(CorrectRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CorrectRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CorrectRunResponseObject); ok {
+		if err := validResponse.VisitCorrectRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

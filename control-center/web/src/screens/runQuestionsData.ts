@@ -4,9 +4,15 @@ import { runPath, runRequest } from "./runApi";
 
 export type Questions = components["schemas"]["RunQuestions"];
 
-/** True when the run asked clarifying questions (now or earlier): it gets a Questions tab. */
+/** True when the run asked clarifying questions (now or earlier), or the operator corrected it: it gets a Questions tab. */
 export function hasQuestions(data: Questions | undefined): boolean {
-  return Boolean(data && Array.isArray(data.questions) && (data.questions.length > 0 || data.state === "waiting"));
+  return Boolean(data && Array.isArray(data.questions) &&
+    (data.questions.length > 0 || data.state === "waiting" || (data.corrections ?? []).length > 0));
+}
+
+export function questionLabel(id: string, index: number): string {
+  const number = /^q(\d)$/i.exec(id)?.[1];
+  return `Question ${number ?? index + 1}`;
 }
 
 type Stage = components["schemas"]["RunStage"];
@@ -43,3 +49,12 @@ export function useRunQuestions(run: string, changed?: string) {
   return { data, error, settled, reload, setData };
 }
 
+export type SpecFile = components["schemas"]["SpecFile"];
+
+/** The files whose text the person changed, as answerRunQuestions and correctRun take them. */
+export function changedSpecFiles(files: readonly SpecFile[] | undefined, edits: Readonly<Record<string, string>>) {
+  return (files ?? []).flatMap(file => {
+    const content = edits[file.path];
+    return content === undefined || content === file.content ? [] : [{ path: file.path, content }];
+  });
+}
