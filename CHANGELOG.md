@@ -10,6 +10,19 @@ What changes for operators, newest version first. The version is the one
   start from its main branch, and their PRs go there with nothing of Bullet
   Farm's own. Needs git 2.36. `preflight` says when a rig bound on a branch of
   its own has to be prepared before it moves to the main branch.
+- **A small change to a published full run can go to one agent.** `rework --light`
+  and `review-fixes --light` have Solo make it on the run branch, with no Architect,
+  design review or units; the checks and the publication gate run as always and the
+  same draft is updated. The panel's rework dialogs and MCP offer the same choice
+  and say when a full round is needed. Without it rework works as before.
+- `review-fixes`, the run's Draft & feedback tab and MCP offer the verified findings
+  of a Code Review of the published revision, posted or only recorded, next to the
+  comments. The agent gets each one in full, with an optional note of yours.
+- A rework can change an acceptance criterion (`--criterion TEXT --becomes TEXT`).
+  The original stays readable, and the agents, the Tester and the final gate use
+  the new text.
+- Starting or previewing a review says whether its findings will be posted on the
+  change or only recorded.
 - **Agents run on Opus 5.6, the cheap tier on Sonnet 5.6.** An existing city
   keeps its `providers.toml`: change the models there, see
   `docs/decisions/providers.md`.

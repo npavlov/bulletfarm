@@ -94,6 +94,7 @@ mkdir -p "$BF_FAKE_STATE"
 : > "$BF_FAKE_STATE/calls"
 t_status 'dry run reports eligible order changes' 0 manual --dry-run --order review-demo
 t_eq 'preview contains filtered PR only' 7 "$(printf '%s' "$T_OUT" | jq -r '.changes | map(.number) | join(",")')"
+t_eq 'preview says that a report order posts no findings' false "$(printf '%s' "$T_OUT" | jq -r .postsFindings)"
 t_status 'preview does not create any intake' 0 jq -e '.sources|length==0' "$BF_SWEEP_STATE"
 # The wizard's Verify step previews settings that are not saved yet.
 unsaved='{"forge":"github","repository":"example-org/widgets","filters":{"authors":["ALICE-DEV"],"labels_include":["unrelated","ENHANCEMENT"],"labels_exclude":["skip"],"target_branches":["m?in"],"max_changed_lines":10,"paths":["docs/fetc[h].md"]},"caps":{"max_parallel_reviews":1,"max_reviews_per_sweep":1}}'
@@ -103,6 +104,9 @@ t_eq 'unsaved preview names the draft and its changes' 'review-draft/preview/7' 
   "$(printf '%s' "$T_OUT" | jq -r '"\(.order)/\(.status)/\(.changes | map(.number) | join(","))"')"
 t_eq 'unsaved preview writes no order file' 'review-demo.toml' "$(ls "$city/orders" | tr '\n' ' ' | sed 's/ $//')"
 t_status 'unsaved preview creates no intake' 0 jq -e '.sources|length==0' "$BF_SWEEP_STATE"
+rm -f "$BF_FAKE_STATE"/seq.*
+t_status 'the text preview says where findings go' 0 "$T_ROOT/bin/bulletfarm" --city "$city" review --order review-draft --settings "$unsaved" --dry-run
+t_contains 'only recorded without mode post' 'Findings: only recorded, nothing is posted on the change' "$T_OUT"
 t_status 'invalid unsaved settings are a usage error' 2 manual --dry-run --settings '{"forge":"github","repository":"not-a-repository"}'
 t_contains 'the checker names the field' 'repository' "$T_OUT"
 t_status 'settings preview only' 2 manual --settings "$unsaved" --order review-demo 7

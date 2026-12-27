@@ -234,6 +234,7 @@ export function AutomationRules({ query, dialog, onCloseDialog, onNew }: {
     {enabling && <EnableAutomationDialog target={enabling} onClose={() => setEnabling(undefined)} onEnabled={refresh} />}
     {removing && <RemoveAutomationDialog target={removing} onClose={() => setRemoving(undefined)} onRemoved={refresh} />}
     {running && <RunNowDialog target={running} onClose={() => setRunning(undefined)} onSwept={refresh} />}
-    {reviewing && <ReviewChangeDialog order={reviewing.order.name} repository={repositoryName(reviewing.order)} onClose={() => setReviewing(undefined)} />}
+    {reviewing && <ReviewChangeDialog order={reviewing.order.name} repository={repositoryName(reviewing.order)}
+      posts={(reviewing.order as ReviewOrder).mode === "post"} onClose={() => setReviewing(undefined)} />}
   </Stack>;
 }

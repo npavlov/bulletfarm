@@ -227,6 +227,47 @@ those units back through the Hands, configured Tester and Integrator.
 Their published prerequisites remain in the base commit. Direct runs send
 the note to Solo and retain the original Tester setting.
 
+### One agent or a full round
+
+`--light` (**One agent** in the panel, `light` in the API and MCP) has Solo alone
+make the change on the run branch of a full run. There is no Architect, design
+review, unit or Tester in that round, and `design.md` stays as it is. The
+profile's checks, the final checks and the publication gate run as always, and
+the same PR or MR is updated. It suits findings of a Code Review and other small
+changes the design already covers.
+
+Choose the full round when the change
+
+- needs a new or a different unit, or work by several specialists;
+- changes an interface or data shape the design settles;
+- needs a decision the design does not contain, or makes `design.md` wrong;
+- needs an independent review of the design or an independent Tester.
+
+Solo stops with a blocked receipt when it meets one of these. A direct run works
+with one agent in every round, so `--light` changes nothing there.
+
+### Change an acceptance criterion
+
+When the feedback changes what counts as done, say so:
+
+```sh
+bulletfarm rework RUN --light --note "Export at most 500 rows" \
+  --criterion "The export has every row" --becomes "The export has the first 500 rows"
+```
+
+Give the criterion as `bulletfarm show RUN` prints it, and repeat the pair for
+each one. In the panel tick **This changes an acceptance criterion**; in the API
+and MCP pass `criteria`. A criterion that the run does not have is refused, and
+with `--unit` so is one of a unit you did not select.
+
+The spec and `design.md` keep the original. The run records each change with its
+original, round and time, and `criteria-changes.md` in the spec folder, committed
+before any agent starts, says the same in the PR or MR. The agents and the Tester
+work by the new text. The final gate refuses a receipt that reports the old text
+or leaves the changed criterion out, and evidence gathered for the old text no
+longer counts. `show`, the Verification tab and `get_run` (`criteriaChanges`)
+list the changes. Aborting the rework also takes its changes back.
+
 To bring a published run up to date with its target branch without new
 feedback, [update it](worktrees.md#update-a-run-from-its-target-branch).
 

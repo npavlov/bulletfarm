@@ -58,6 +58,17 @@ t_contains 'in words' "Aborted rework 2 of run demo-run. The run is finished aga
 t_eq 'back to the same run' "$before" "$(run | jq -cS "$notes")"
 t_eq 'both rounds are remembered' '[1,2]' "$(meta demo-run bf.aborted_reworks)"
 
+# One agent with a changed criterion: neither outlives the aborted round.
+published full
+patch '."demo-run".metadata["bf.verification"] |= (fromjson | .criteria = [{criterion: "Read a value", unit: "io", state: "verified"}] | tojson)'
+before="$(run | jq -cS .)"
+t_status 'light rework with a changed criterion' 0 bf rework demo-run --note 'Read both' --light --criterion 'Read a value' --becomes 'Read two values' --json
+cooked
+t_eq 'the change is on the run branch' "$(meta demo-run bf.criteria_commit)" "$(git -C "$tree" rev-parse HEAD)"
+t_status 'abort the light rework' 0 bf abort demo-run --json
+t_eq 'the criterion and the full round are back' "$before" "$(run | jq -cS "$notes")"
+t_status 'the published revision has no record of the change' 1 test -e "$tree/specs/demo/criteria-changes.md"
+
 # Units: an aborted unit's checkout must not stop the next round.
 published full
 t_status 'rework one unit' 0 bf rework demo-run --note 'Fix input' --unit io --json

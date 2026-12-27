@@ -1,5 +1,30 @@
 [
  {
+  "name": "a light rework of a full run",
+  "run": {
+   "id": "lr",
+   "title": "lr",
+   "status": "open",
+   "kind": "feature",
+   "progress": {
+    "closed": 0,
+    "total": 0
+   },
+   "flow": "full",
+   "lightRework": true,
+   "nextAction": {
+    "lastTransition": "Recorded",
+    "waitingFor": "Gas City to advance the recorded workflow",
+    "advanceBy": "Gas City",
+    "state": "active",
+    "currentStep": "Implementing"
+   },
+   "phase": "implementing"
+  },
+  "state": "Implementing",
+  "waitingFor": "Solo"
+ },
+ {
   "name": "a design revision that was not queued",
   "run": {
    "id": "rq",

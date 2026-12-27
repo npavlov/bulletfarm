@@ -34,6 +34,8 @@ answer decides: write the unit's `acceptance` to follow the answer, and name the
 replaced criterion and the answer under `## Open questions`, so that the
 operator sees it.
 
+{{ template "bulletfarm-criteria" . }} Give the units the new texts.
+
 {{ template "bulletfarm-gate-retry" . }}
 
 ## Write the design

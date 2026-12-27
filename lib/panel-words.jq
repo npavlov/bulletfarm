@@ -126,7 +126,7 @@ def rw_waiting($run; $phase):
        elif ($phase | IN("preparing", "queued")) then
          (if $next.resume != null then "Dispatch; if it stopped, you: resume the run or abort it" else "Gas City" end)
        else {planning: "Architect", design_review: "Design reviewer", approved: "Gas City",
-             implementing: (if $run.flow == "direct" then "Solo" else "Hands" end), testing: "Tester",
+             implementing: (if $run.flow == "direct" or $run.lightRework then "Solo" else "Hands" end), testing: "Tester",
              integrating: "Integrate gate", updating: (if $run.flow == "direct" then "Solo" else "Integrator" end), qa_running: "QA agent", reviewing_change: "Reviewers"}[$phase] // $advance end
     end;
 

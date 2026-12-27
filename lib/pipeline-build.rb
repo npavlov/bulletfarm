@@ -1,5 +1,6 @@
 require 'json'
 require 'pathname'
+require_relative 'criteria'
 
 module PipelineBuild
   def start_units
@@ -10,7 +11,10 @@ module PipelineBuild
     selected = JSON.parse(@meta.fetch('bf.rework_units', '[]'))
     round = @meta['bf.rework_generation']
     scope = round ? "#{@run}-rw-#{round}" : @run
-    revision = selected.empty? ? field('design_commit') : field('rework_base')
+    # A rework that changes a criterion records it on the run branch first.
+    recorded = @meta['bf.criteria_commit'].to_s
+    revision = selected.empty? ? field('design_commit') : recorded.empty? ? field('rework_base') : recorded
+    changes = Criteria.changes(@meta)
     raise 'run branch moved before unit dispatch' unless command('git', '-C', @tree, 'rev-parse', 'HEAD').strip == revision
     report = File.join(@city, '.gc/bulletfarm/receipts', @run)
     FileUtils.mkdir_p(report)
@@ -39,7 +43,7 @@ module PipelineBuild
           command('git','-C',tree,'merge','--ff-only',revision)
         end
       end
-      acceptance = u.fetch('acceptance') + u.fetch('security_acceptance', [])
+      acceptance = (u.fetch('acceptance') + u.fetch('security_acceptance', [])).map { |text| Criteria.current(changes, text) }
       attrs = {'bf.run_id' => @run, 'bf.unit_id' => unit, 'bf.base_commit' => revision,
                'bf.unit_paths' => JSON.generate(snapshot.fetch('files').fetch(unit)),
                'bf.worktree' => tree, 'bf.branch' => "bulletfarm/unit-#{@run}/#{unit}",
@@ -47,7 +51,7 @@ module PipelineBuild
                'bf.receipt_dir' => report, 'bf.tester' => (specialist ? u.fetch('tester') : testing).to_s,
                'bf.unit_acceptance' => JSON.generate(acceptance),
                'bf.unit_needs' => JSON.generate(u.fetch('needs'))}
-      attrs['bf.security_acceptance'] = JSON.generate(u.fetch('security_acceptance')) if u.key?('security_acceptance')
+      attrs['bf.security_acceptance'] = JSON.generate(u.fetch('security_acceptance').map { |text| Criteria.current(changes, text) }) if u.key?('security_acceptance')
       if specialist
         attrs['bf.implementation_role'] = u.fetch('role')
         attrs['bf.tier'] = 'standard'

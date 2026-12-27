@@ -147,6 +147,22 @@ class DesignFlow
       @city, @name, @tree, @spec, crew_policy, @run, *[candidate].compact))
   end
 
+  # One agent makes a small change to a published full run on its run branch
+  # (`bulletfarm rework --light`): no Architect, design review or units.
+  def light_rework?
+    @meta['bf.rework_light'].to_s == 'true'
+  end
+
+  # Solo works on the run branch: every direct run, and a light rework.
+  def solo_works?
+    field('flow') == 'direct' || light_rework?
+  end
+
+  # A Tester follows Solo. The Testers of a full run belong to its units.
+  def solo_tested?
+    field('flow') == 'direct' && field('tester').to_s == 'true'
+  end
+
   def gate
     # bd records the dependency before returning. Reuse it when recovering
     # from an interruption between gate creation and updating the run.
@@ -170,10 +186,16 @@ class DesignFlow
   def commit_design(expected_digest)
     bytes = File.binread(@design)
     raise 'design changed during validation; retry' unless Digest::SHA256.hexdigest(bytes) == expected_digest
+    # Commit the very bytes that passed validation.
+    commit_file(@design, bytes, "Accept design for #{@run}")
+  end
+
+  # Commit BYTES as the file at PATH on the run branch and return the branch's
+  # head, which stays when it already has them. A private index keeps an
+  # unrelated staged change out of the commit.
+  def commit_file(path, bytes, message)
     git = ['git', '-C', @tree]
-    relative = @design.delete_prefix(@tree + '/')
-    # Use a private index so an unrelated staged change never enters this
-    # commit. Commit the very bytes that passed validation.
+    relative = path.delete_prefix(@tree + '/')
     old = command(*git, 'rev-parse', 'HEAD').strip
     blob = command(*git, 'hash-object', '-w', '--stdin', input: bytes).strip
     require 'tmpdir'
@@ -184,7 +206,7 @@ class DesignFlow
       tree = command(index, *git, 'write-tree').strip
       if tree != command(*git, 'rev-parse', "#{old}^{tree}").strip
         commit = command(*git, '-c', 'user.name=Bullet Farm', '-c', 'user.email=noreply@users.noreply.github.com',
-          'commit-tree', tree, '-p', old, '-m', "Accept design for #{@run}").strip
+          'commit-tree', tree, '-p', old, '-m', message).strip
         command(*git, 'update-ref', "refs/heads/#{@branch}", commit, old)
         old = commit
       end

@@ -2,6 +2,7 @@ require 'tempfile'
 require 'uri'
 require_relative '../../lib/design-flow'
 require_relative '../../lib/run-round'
+require_relative '../../lib/criteria'
 require_relative '../env/preview'
 
 class QAInfrastructureError < StandardError; end
@@ -133,7 +134,10 @@ class ManualQA < DesignFlow
       expected = solo.fetch('acceptance').map { |entry| entry.fetch('criterion') }
       files = [m['bf.tester_receipt']].compact
     end
-    scenarios = files.uniq.flat_map { |path| handoff(path, 'tester').fetch('manual_qa', []) }
+    # A criterion the operator changed since is exercised in its new text.
+    changes = Criteria.changes(m)
+    expected = expected.map { |text| Criteria.current(changes, text) }
+    scenarios = files.uniq.flat_map { |path| Criteria.without_replaced(changes, handoff(path, 'tester')).fetch('manual_qa', []) }
     expected = (expected + scenarios.map { |s| s.fetch('criterion') }).uniq
     raise 'finished feature has no acceptance criteria' unless expected.any? && expected.all? { |s| s.is_a?(String) && !s.strip.empty? }
     {'criteria'=>expected, 'testerScenarios'=>scenarios}

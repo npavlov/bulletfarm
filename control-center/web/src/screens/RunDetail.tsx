@@ -302,7 +302,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   else if (current === "environment") content = <RunEnvironment key={id} run={id} title={title} finished={!open}
     offer={branch.data?.localBuild} offerError={branch.error} />;
   else if (current === "qa") content = <ManualQA key={id} run={id} title={title} onRework={refresh} />;
-  else if (current === "feedback") content = <ReviewFeedback key={id} run={id} title={title} onStarted={refresh} />;
+  else if (current === "feedback") content = <ReviewFeedback key={id} run={id} title={title}
+    full={detail.flow !== "direct"} criteria={detail.verification?.criteria} onStarted={refresh} />;
   else if (current === "terminal") content = <RunTerminal key={id} id={id} />;
 
   // A run that does not exist: not a connection problem, so no Freshness and no Retry.
@@ -337,7 +338,7 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
       onAnswered={result => { questions.setData(result); refresh(); }} />}
     {dialog === "correct" && questions.data && <CorrectRunDialog run={id} questions={questions.data} onClose={() => setDialog(undefined)}
       onCorrected={result => { questions.setData(result); refresh(); }} />}
-    {(dialog === "rework" || dialog === "rework-checks") && detail && <ReworkDialog run={id} title={title} full={detail.flow !== "direct"}
+    {(dialog === "rework" || dialog === "rework-checks") && detail && <ReworkDialog run={id} title={title} full={detail.flow !== "direct"} criteria={detail.verification?.criteria}
       failing={failing.map(check => check.name)} withChecks={dialog === "rework-checks"} onClose={() => setDialog(undefined)} onStarted={done} />}
     {dialog === "abort" && <AbortRunDialog id={id} title={title} onClose={() => setDialog(undefined)} onAborted={done} />}
     {dialog === "resume" && resumeOffer && <ResumeRunDialog id={id} title={title} resume={resumeOffer}

@@ -125,6 +125,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("bulletfarm update bf-run-1 --check --json", `{"runId":"bf-run-1","target":"main","targetCommit":"abc","behind":3,"verifiedBase":"def","sameFileCount":1,"sameFiles":["src/export.go"],"worktree":true,"changeState":"open","profileChange":"incoming","update":{"available":true},"localBuild":{"available":true}}`)
 	f.Set("bulletfarm update bf-run-1 --json", `{"runId":"bf-run-1","phase":"updating","target":"main","targetCommit":"abc","behind":3,"merge":"clean","spendsTokens":false,"summary":"main merged cleanly"}`)
 	f.Set("bulletfarm rework bf-run-1 --note Fix formatting --unit format --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/design.md","plan_generation":1}`)
+	f.Set("bulletfarm rework bf-run-1 --note Fix rows --light --criterion=Every row --becomes=The first 500 rows --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"/tmp/design.md","plan_generation":1}`)
 	f.Set("bulletfarm rework bf-run-1 --note Fix CI --failing-checks --json", `{"run_id":"bf-run-1","phase":"planning","design_path":"/tmp/design.md","plan_generation":2}`)
 	f.Set("bulletfarm checks bf-run-1 --json", failingChecks)
 	f.Set("bulletfarm checks --json", `{"readAt":"2026-12-16T10:00:00Z","omitted":0,"runs":[{"runId":"bf-run-1","headSha":"abc","checksState":"failed"}]}`)
@@ -141,6 +142,7 @@ func TestMCPOperatorActions(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	f.Set("bulletfarm review-fixes bf-run-1 --json", `{"runId":"bf-run-1","changeUrl":"https://example.invalid/pr/1","headSha":"abc","snapshot":"`+digest+`","comments":[{"id":"gitlab-note:23","author":"reviewer","body":"Handle empty results."}]}`)
 	f.Set("bulletfarm review-fixes bf-run-1 --snapshot "+digest+" --comment gitlab-note:23 --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"","plan_generation":1}`)
+	f.Set("bulletfarm review-fixes bf-run-1 --snapshot "+digest+" --finding rv-1:2 --note=Keep the limit --light --json", `{"run_id":"bf-run-1","phase":"implementing","design_path":"","plan_generation":1}`)
 	design := `{"run_id":"bf-run-1","phase":"awaiting_approval","design_path":"/tmp/example/design.md","plan_generation":1,"content":"# Revised design\n","sha256":"` + digest + `"}`
 	f.Set("bulletfarm design bf-run-1 --json", design)
 	f.Set("bulletfarm design bf-run-1 --file <edit> --if-sha256 "+digest+" --json", design)
@@ -199,6 +201,9 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	checkMCPInventory(t, tools.Tools)
 	for _, tool := range tools.Tools {
+		if (tool.Name == "rework_run" || tool.Name == "apply_review_feedback") && !strings.Contains(tool.Description, "full round") {
+			t.Fatalf("%s does not say when a full round is needed: %s", tool.Name, tool.Description)
+		}
 		if tool.Name == "dispatch_review" && !strings.Contains(tool.Description, "Code Review") {
 			t.Fatalf("manual review tool does not use the product name: %s", tool.Description)
 		}
@@ -301,7 +306,9 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	call("list_review_feedback", map[string]any{"id": "bf-run-1"})
 	call("apply_review_feedback", map[string]any{"id": "bf-run-1", "snapshot": digest, "comments": []string{"gitlab-note:23"}})
+	call("apply_review_feedback", map[string]any{"id": "bf-run-1", "snapshot": digest, "findings": []string{"rv-1:2"}, "note": "Keep the limit", "light": true})
 	call("rework_run", map[string]any{"id": "bf-run-1", "note": "Fix formatting", "units": []string{"format"}})
+	call("rework_run", map[string]any{"id": "bf-run-1", "note": "Fix rows", "light": true, "criteria": []map[string]string{{"original": "Every row", "changed": "The first 500 rows"}}})
 	checksJSON, _ := json.Marshal(call("get_run_checks", map[string]any{"id": "bf-run-1", "refresh": true}).StructuredContent)
 	var checksRead apigen.RunChecks
 	if err := json.Unmarshal(checksJSON, &checksRead); err != nil || checksRead.ChecksState != apigen.ChecksFailed || len(checksRead.Checks) != 2 || checksRead.Checks[0].Url == "" {

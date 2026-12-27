@@ -21,7 +21,7 @@ module PipelineCorrections
   SPEC_TOTAL_LIMIT = 1_048_576
   NOTE_LIMIT = 16_384
   # The pipeline writes these files of the spec folder itself.
-  OWN_FILES = %w[questions.md design.md].freeze
+  OWN_FILES = %w[questions.md design.md criteria-changes.md].freeze
   # While the Architect writes or a design waits for its verdict. Afterwards
   # units are built from the accepted design.
   DESIGN_PHASES = %w[planning replanning reviewing awaiting_approval].freeze

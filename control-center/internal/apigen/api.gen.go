@@ -801,6 +801,45 @@ func (e ReviewDispatchResultStatus) Valid() bool {
 	}
 }
 
+// Defines values for ReviewFeedbackFindingFollowUp.
+const (
+	ReviewFeedbackFindingFollowUpNew      ReviewFeedbackFindingFollowUp = "new"
+	ReviewFeedbackFindingFollowUpOpen     ReviewFeedbackFindingFollowUp = "open"
+	ReviewFeedbackFindingFollowUpResolved ReviewFeedbackFindingFollowUp = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the ReviewFeedbackFindingFollowUp enum.
+func (e ReviewFeedbackFindingFollowUp) Valid() bool {
+	switch e {
+	case ReviewFeedbackFindingFollowUpNew:
+		return true
+	case ReviewFeedbackFindingFollowUpOpen:
+		return true
+	case ReviewFeedbackFindingFollowUpResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewFeedbackFindingSide.
+const (
+	ReviewFeedbackFindingSideNew ReviewFeedbackFindingSide = "new"
+	ReviewFeedbackFindingSideOld ReviewFeedbackFindingSide = "old"
+)
+
+// Valid indicates whether the value is a known member of the ReviewFeedbackFindingSide enum.
+func (e ReviewFeedbackFindingSide) Valid() bool {
+	switch e {
+	case ReviewFeedbackFindingSideNew:
+		return true
+	case ReviewFeedbackFindingSideOld:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewFindingFollowUp.
 const (
 	ReviewFindingFollowUpNew      ReviewFindingFollowUp = "new"
@@ -1911,6 +1950,20 @@ type ChangeCheck struct {
 // ChangeCheckChangeCheckState defines model for ChangeCheck.ChangeCheckState.
 type ChangeCheckChangeCheckState string
 
+// ChangedCriterion defines model for ChangedCriterion.
+type ChangedCriterion struct {
+	At string `json:"at,omitempty"`
+
+	// Changed The text that holds from now on.
+	Changed string `json:"changed"`
+
+	// Original The criterion as the run's verification lists it.
+	Original string `json:"original"`
+
+	// Round The rework that changed it.
+	Round int `json:"round"`
+}
+
 // ChecksState passed: at least one check passed and every other passed or was skipped. failed: a check the project does not allow to fail failed. none: the forge reports no check for the revision. unknown: the forge could not be read, or reported a state that is not known.
 type ChecksState string
 
@@ -2007,6 +2060,15 @@ type ConfirmedProfile struct {
 	// Profile The profile.toml that gates run.
 	Profile       string `json:"profile"`
 	ProfileSha256 string `json:"profile_sha256"`
+}
+
+// CriterionChange An acceptance criterion the operator changes. The spec and design.md keep the original; criteria-changes.md on the run branch records both, and the agents, the Tester and the final gate use the new text.
+type CriterionChange struct {
+	// Changed The text that holds from now on.
+	Changed string `json:"changed"`
+
+	// Original The criterion as the run's verification lists it.
+	Original string `json:"original"`
 }
 
 // DatabaseObject defines model for DatabaseObject.
@@ -2245,6 +2307,9 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// LightRework One agent (Solo) makes the change on the run branch: no Architect, design review or units. For a small change the design already covers. Leave it out, for a full round, when the change needs a new or different unit, changes an interface or data shape the design settles, needs a decision the design does not contain, or needs independent review or testing. A direct run works this way in every round. Not with units.
+type LightRework = bool
 
 // MaintenanceState defines model for MaintenanceState.
 type MaintenanceState struct {
@@ -2842,6 +2907,9 @@ type ReviewDispatchResult struct {
 	Existing *ReviewExistingRun `json:"existing,omitempty"`
 	Order    string             `json:"order"`
 
+	// PostsFindings Whether the review posts its findings on the change, by the automation's mode; otherwise it only records them. Also in a preview.
+	PostsFindings *bool `json:"postsFindings,omitempty"`
+
 	// Reason Why nothing started. A skip because of an earlier review names its run, also given in existing.
 	Reason string                     `json:"reason,omitempty"`
 	Status ReviewDispatchResultStatus `json:"status"`
@@ -2875,23 +2943,72 @@ type ReviewExistingRun struct {
 type ReviewFeedback struct {
 	ChangeUrl string `json:"changeUrl"`
 	Comments  []struct {
-		Author   string `json:"author"`
-		Body     string `json:"body"`
-		Id       string `json:"id"`
-		Line     int    `json:"line,omitempty"`
-		Outdated bool   `json:"outdated,omitempty"`
-		Path     string `json:"path,omitempty"`
-		Resolved bool   `json:"resolved,omitempty"`
+		Author string `json:"author"`
+		Body   string `json:"body"`
+
+		// FindingId The entry of findings this comment was posted for.
+		FindingId string `json:"findingId,omitempty"`
+		Id        string `json:"id"`
+		Line      int    `json:"line,omitempty"`
+		Outdated  bool   `json:"outdated,omitempty"`
+		Path      string `json:"path,omitempty"`
+		Resolved  bool   `json:"resolved,omitempty"`
 	} `json:"comments"`
-	HeadSha  string `json:"headSha"`
-	RunId    string `json:"runId"`
-	Snapshot string `json:"snapshot"`
+
+	// Findings Verified findings of the finished Code Reviews of the published revision, the newest review first. A review of another revision has none here.
+	Findings []ReviewFeedbackFinding `json:"findings"`
+	HeadSha  string                  `json:"headSha"`
+	RunId    string                  `json:"runId"`
+	Snapshot string                  `json:"snapshot"`
 }
 
-// ReviewFeedbackSelection defines model for ReviewFeedbackSelection.
+// ReviewFeedbackFinding defines model for ReviewFeedbackFinding.
+type ReviewFeedbackFinding struct {
+	Claim      string `json:"claim"`
+	Confidence string `json:"confidence"`
+	Evidence   string `json:"evidence"`
+
+	// FollowUp After an earlier review: new since it, still open from it, or still there although a person resolved its thread on the forge, so it was not raised again. Left out of a review that has nothing to compare with.
+	FollowUp ReviewFeedbackFindingFollowUp `json:"followUp,omitempty"`
+
+	// Id REVIEW:N, the Nth finding of the review run.
+	Id string `json:"id"`
+
+	// Impact Who or what the defect affects and how.
+	Impact string `json:"impact,omitempty"`
+	Line   int    `json:"line,omitempty"`
+	Path   string `json:"path,omitempty"`
+
+	// Posted Whether the review posted it to the forge; otherwise it is only recorded.
+	Posted bool `json:"posted"`
+
+	// ReviewId The Code Review run that verified it.
+	ReviewId     string                    `json:"reviewId"`
+	Severity     string                    `json:"severity"`
+	Side         ReviewFeedbackFindingSide `json:"side,omitempty"`
+	SuggestedFix string                    `json:"suggestedFix"`
+}
+
+// ReviewFeedbackFindingFollowUp After an earlier review: new since it, still open from it, or still there although a person resolved its thread on the forge, so it was not raised again. Left out of a review that has nothing to compare with.
+type ReviewFeedbackFindingFollowUp string
+
+// ReviewFeedbackFindingSide defines model for ReviewFeedbackFinding.Side.
+type ReviewFeedbackFindingSide string
+
+// ReviewFeedbackSelection Select at least one comment or finding.
 type ReviewFeedbackSelection struct {
-	Comments []string `json:"comments"`
-	Snapshot string   `json:"snapshot"`
+	Comments []string          `json:"comments,omitempty"`
+	Criteria []CriterionChange `json:"criteria,omitempty"`
+
+	// Findings IDs from the feedback's findings.
+	Findings []string `json:"findings,omitempty"`
+
+	// Light One agent (Solo) makes the change on the run branch: no Architect, design review or units. For a small change the design already covers. Leave it out, for a full round, when the change needs a new or different unit, changes an interface or data shape the design settles, needs a decision the design does not contain, or needs independent review or testing. A direct run works this way in every round. Not with units.
+	Light LightRework `json:"light,omitempty"`
+
+	// Note The operator's own short note to the agent.
+	Note     string `json:"note,omitempty"`
+	Snapshot string `json:"snapshot"`
 }
 
 // ReviewFinding defines model for ReviewFinding.
@@ -3033,6 +3150,12 @@ type ReviewRun struct {
 	// FailureReason Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed.
 	FailureReason string `json:"failureReason,omitempty"`
 
+	// FeaturePublishedHead The revision that run has published now. Its rework takes this review's findings only while it is headSha.
+	FeaturePublishedHead string `json:"featurePublishedHead,omitempty"`
+
+	// FeatureRunId The run of this rig that published the reviewed change. Left out while the review runs and when it verified nothing.
+	FeatureRunId string `json:"featureRunId,omitempty"`
+
 	// Findings Every verified finding in full, the most severe first, also those the forge got as one line of the summary.
 	Findings []ReviewFinding `json:"findings"`
 
@@ -3057,10 +3180,15 @@ type ReviewRunForge string
 
 // ReworkRequest defines model for ReworkRequest.
 type ReworkRequest struct {
+	Criteria []CriterionChange `json:"criteria,omitempty"`
+
 	// FailingChecks Also give the agent the CI checks that fail on the published revision: name, link and, when the forge offers a log, its end with credentials removed. Refused when none failed or they cannot be read.
-	FailingChecks bool     `json:"failingChecks,omitempty"`
-	Note          string   `json:"note"`
-	Units         []string `json:"units,omitempty"`
+	FailingChecks bool `json:"failingChecks,omitempty"`
+
+	// Light One agent (Solo) makes the change on the run branch: no Architect, design review or units. For a small change the design already covers. Leave it out, for a full round, when the change needs a new or different unit, changes an interface or data shape the design settles, needs a decision the design does not contain, or needs independent review or testing. A direct run works this way in every round. Not with units.
+	Light LightRework `json:"light,omitempty"`
+	Note  string      `json:"note"`
+	Units []string    `json:"units,omitempty"`
 }
 
 // Rig defines model for Rig.
@@ -3140,6 +3268,9 @@ type Run struct {
 
 	// Kind The run track, or legacy when its metadata is unavailable.
 	Kind RunKind `json:"kind,omitempty"`
+
+	// LightRework The open round is a light rework of a full run: Solo alone works on the run branch.
+	LightRework bool `json:"lightRework,omitempty"`
 
 	// NextAction Confirmed gc/beads state; never inferred from inactivity.
 	NextAction RunNextAction `json:"nextAction,omitempty"`
@@ -3399,6 +3530,9 @@ type RunDetail struct {
 
 	// CacheReadTokens The part of tokens read from the prompt cache: context sent again, at a fraction of the price. The rest is new.
 	CacheReadTokens *int64 `json:"cacheReadTokens,omitempty"`
+
+	// CriteriaChanges Acceptance criteria the operator changed in a rework, in the order they were changed, each with its original.
+	CriteriaChanges []ChangedCriterion `json:"criteriaChanges,omitempty"`
 
 	// Design Current design.md content when the run has one.
 	Design string `json:"design,omitempty"`
@@ -4488,13 +4622,13 @@ type ServerInterface interface {
 	// Continue a feature run from where it stopped, keeping its finished work.
 	// (POST /api/v1/runs/{runId}/resume)
 	ResumeRun(w http.ResponseWriter, r *http.Request, runId string)
-	// Read authored comments on the run's original published change.
+	// Read what reviewers said about the run's published revision.
 	// (GET /api/v1/runs/{runId}/review-feedback)
 	ListReviewFeedback(w http.ResponseWriter, r *http.Request, runId string)
-	// Send selected comments to the pipeline as rework.
+	// Send selected comments and Code Review findings to the run as rework.
 	// (POST /api/v1/runs/{runId}/review-feedback)
 	ApplyReviewFeedback(w http.ResponseWriter, r *http.Request, runId string)
-	// Reopen a published run with feedback and optional design units.
+	// Reopen a published run with feedback, for the whole pipeline, chosen design units or one agent.
 	// (POST /api/v1/runs/{runId}/rework)
 	ReworkRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Return the design to the Architect with a note.
@@ -10397,13 +10531,13 @@ type StrictServerInterface interface {
 	// Continue a feature run from where it stopped, keeping its finished work.
 	// (POST /api/v1/runs/{runId}/resume)
 	ResumeRun(ctx context.Context, request ResumeRunRequestObject) (ResumeRunResponseObject, error)
-	// Read authored comments on the run's original published change.
+	// Read what reviewers said about the run's published revision.
 	// (GET /api/v1/runs/{runId}/review-feedback)
 	ListReviewFeedback(ctx context.Context, request ListReviewFeedbackRequestObject) (ListReviewFeedbackResponseObject, error)
-	// Send selected comments to the pipeline as rework.
+	// Send selected comments and Code Review findings to the run as rework.
 	// (POST /api/v1/runs/{runId}/review-feedback)
 	ApplyReviewFeedback(ctx context.Context, request ApplyReviewFeedbackRequestObject) (ApplyReviewFeedbackResponseObject, error)
-	// Reopen a published run with feedback and optional design units.
+	// Reopen a published run with feedback, for the whole pipeline, chosen design units or one agent.
 	// (POST /api/v1/runs/{runId}/rework)
 	ReworkRun(ctx context.Context, request ReworkRunRequestObject) (ReworkRunResponseObject, error)
 	// Return the design to the Architect with a note.

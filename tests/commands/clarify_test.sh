@@ -150,6 +150,7 @@ refused 'a path through a linked folder' "linked/format.md=$new" "not a file of 
 refused 'a new file' "extra.md=$new" "not a file of this run's spec folder"
 refused 'questions.md' "questions.md=$new" 'written by the pipeline'
 refused 'design.md in another spelling' "Design.md=$new" 'written by the pipeline'
+refused 'the changed criteria' "criteria-changes.md=$new" 'written by the pipeline'
 : > "$T_SCRATCH/empty.md"; printf '\377\376' > "$T_SCRATCH/binary.md"
 refused 'an empty text' "spec.md=$T_SCRATCH/empty.md" 'is empty'
 refused 'a binary text' "spec.md=$T_SCRATCH/binary.md" 'must be UTF-8'
