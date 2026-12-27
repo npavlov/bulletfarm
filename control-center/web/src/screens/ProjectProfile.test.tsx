@@ -279,6 +279,20 @@ it("warns of a command that names a path of this machine, and still lets the ope
   expect(within(dialog).getByRole("button", { name: "Approve profile" })).toBeEnabled();
 });
 
+it("shows what the scout says about its proposal, and nothing when it says nothing", async () => {
+  const discovery = { bead_id: "wd-scout", routed: true, candidate: true };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(profile({ source: "scout",
+    discovery: { ...discovery, summary: "TESTS ALREADY FAIL on abc123: make test.\n\n137 test files skip without a database." } }))));
+  const view = render(<ProjectProfile />);
+  expect(await screen.findByText("TESTS ALREADY FAIL on abc123: make test.")).toBeVisible();
+  expect(screen.getByText("137 test files skip without a database.")).toBeVisible();
+  view.unmount();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(profile({ source: "scout", discovery }))));
+  render(<ProjectProfile />);
+  await screen.findByText("Proposal ready (wd-scout)");
+  expect(screen.queryByText("What the scout says")).toBeNull();
+});
+
 it("names the CI commands the scout left out, and claims nothing when its receipt does not say", async () => {
   const discovery = { bead_id: "wd-scout", routed: true, candidate: true };
   vi.stubGlobal("fetch", vi.fn(async () => Response.json(profile({ source: "scout",

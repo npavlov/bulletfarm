@@ -74,7 +74,8 @@ names tests a command would skip in silence, and proposes no check whose
 prerequisite a fresh worktree cannot have or that replaces shared local names,
 such as a fixed image tag. `bulletfarm profile show`, the panel's
 Project tab and MCP `get_project_profile` (`discovery.left_out`) list what was
-left out. A person decides whether to add any of it before approving. A
+left out, and what the scout says about its proposal (`discovery.summary`), such
+as tests that already fail or skip themselves. A person decides whether to add any of it before approving. A
 profile approved earlier is not changed; run `bulletfarm profile discover` to
 have the CI read again.
 
@@ -217,7 +218,7 @@ Commit `.bulletfarm/profile.toml` so runs check out those instructions.
 | `rig_revision` | The rig's current commit. |
 | `verification_run` | The latest verification: `running`, the digest it checks, `started_at` and the end of its `log`. |
 | `local_paths` | The commands that name a [path of this machine](#paths-of-this-machine), each with its `name`, `command` and `path`. |
-| `discovery` | The scout's assignment, whether its proposal is ready, and `left_out`: the CI verification commands it did not propose, each with its source and reason. Absent when the receipt does not say. |
+| `discovery` | The scout's assignment, whether its proposal is ready, `summary`: what the scout says about it, and `left_out`: the CI verification commands it did not propose, each with its source and reason. Absent when the receipt does not say. |
 
 `edit` and `approve` accept `--if-sha256 DIGEST` and refuse when the
 displayed profile no longer has that digest, so a person approves the bytes

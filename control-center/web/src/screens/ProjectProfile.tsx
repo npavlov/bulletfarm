@@ -341,6 +341,12 @@ export function ProjectProfile() {
       </Stack>
     </Panel>
     {data.parsed && <ProfileContents parsed={data.parsed} localPaths={localPaths} />}
+    {data.discovery?.summary && <Panel title="What the scout says">
+      <Stack>
+        <Text variant="muted">Read this before you approve its proposal: tests that already fail or skip themselves are named here.</Text>
+        {data.discovery.summary.split(/\n{2,}/).map((part, index) => <Text key={index}>{part}</Text>)}
+      </Stack>
+    </Panel>}
     {data.discovery?.left_out && <Panel title="CI commands left out">
       <Stack>
         <Text variant="muted">Checks the project's CI runs that the setup scout did not propose. They are not run before the draft is published: add one to the profile to know its result earlier.</Text>
