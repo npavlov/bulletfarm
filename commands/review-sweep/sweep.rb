@@ -324,6 +324,8 @@ class ReviewSweep
 
   def result(status, changes, reason = nil)
     output = {order: @name, status: status, changes: changes}
+    # Whether the review writes its findings on the change, or only records them.
+    output[:postsFindings] = @order.fetch('mode') == 'post' if @order
     output[:reason] = reason if reason
     output
   end

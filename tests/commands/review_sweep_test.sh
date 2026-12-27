@@ -94,6 +94,7 @@ mkdir -p "$BF_FAKE_STATE"
 : > "$BF_FAKE_STATE/calls"
 t_status 'dry run reports eligible order changes' 0 manual --dry-run --order review-demo
 t_eq 'preview contains filtered PR only' 7 "$(printf '%s' "$T_OUT" | jq -r '.changes | map(.number) | join(",")')"
+t_eq 'preview says that a report order posts no findings' false "$(printf '%s' "$T_OUT" | jq -r .postsFindings)"
 t_status 'preview does not create any intake' 0 jq -e '.sources|length==0' "$BF_SWEEP_STATE"
 # The wizard's Verify step previews settings that are not saved yet.
 unsaved='{"forge":"github","repository":"example-org/widgets","filters":{"authors":["ALICE-DEV"],"labels_include":["unrelated","ENHANCEMENT"],"labels_exclude":["skip"],"target_branches":["m?in"],"max_changed_lines":10,"paths":["docs/fetc[h].md"]},"caps":{"max_parallel_reviews":1,"max_reviews_per_sweep":1}}'
@@ -128,6 +129,8 @@ t_contains 'finished refusal says so and offers force' 'at head 3f1c2b7e9a0d was
 t_contains 'finished refusal offers force' 'Use force for another review of the same head.' "$(printf '%s' "$T_OUT" | jq -r '.reason')"
 t_status 'the text refusal names the run' 0 "$T_ROOT/bin/bulletfarm" --city "$city" review --order review-demo 7
 t_contains 'text names the existing run' 'Existing run: demo-1' "$T_OUT"
+t_status 'the text preview says where findings go' 0 "$T_ROOT/bin/bulletfarm" --city "$city" review --order review-draft --settings "$unsaved" --dry-run
+t_contains 'only recorded without mode post' 'Findings: only recorded, nothing is posted on the change' "$T_OUT"
 jq '.sources[0].metadata["bf.head_sha"]="0000000000000000000000000000000000000001"' "$BF_SWEEP_STATE" > "$T_SCRATCH/older"
 cp -f "$BF_SWEEP_STATE" "$T_SCRATCH/same-head"
 mv -f "$T_SCRATCH/older" "$BF_SWEEP_STATE"
