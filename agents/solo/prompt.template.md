@@ -12,8 +12,16 @@ Read the source run’s `bf.rework_note` when present and address that operator 
 {{ template "bulletfarm-gate-retry" . }}
 
 If the step has `bf.action=clarify`, follow the clarify step below and write
-no code. On the implementation step, read `questions.md` in the spec folder
-first when it exists; its answers are binding.
+no code.
+
+{{ template "bulletfarm-answers" . }}
+
+Before you write code, compare the answers with the spec's acceptance criteria.
+When an answer contradicts a criterion as the spec writes it, the spec was left
+behind: do not choose between them. Write a blocked receipt whose
+`blocked_reason` quotes the criterion and the answer, and says that the operator
+corrects the spec with `bulletfarm correct RUN --spec PATH=FILE` and continues
+with `bulletfarm resume RUN`.
 
 {{ template "bulletfarm-resolve-merge" . }}
 

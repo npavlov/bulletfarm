@@ -74,6 +74,16 @@ class RunGate < DesignFlow
       system('git', '-C', @tree, 'merge-base', '--is-ancestor', sha, 'HEAD')
   end
 
+  # Whether the branch changes anything but what the operator's answers and
+  # corrections wrote. A correction can be the last commit above Solo's work.
+  def implemented?(head)
+    data = load_questions
+    ours = ['questions.md', *data.fetch('spec_changes', []), *data.fetch('corrections').map { |c| c['spec'] }.compact].uniq
+    folder = @spec.delete_prefix(@tree).delete_prefix('/')
+    out = ours.map { |name| ":(exclude,top,literal)#{folder.empty? ? name : File.join(folder, name)}" }
+    !command('git', '-C', @tree, 'diff', '--name-only', field('implementation_base'), head, '--', '.', *out).empty?
+  end
+
   def verify_units(receipt)
     convoy = field('unit_convoy')
     units = record(convoy).fetch('dependencies').select { |d| d['dependency_type'] == 'tracks' }
@@ -366,7 +376,9 @@ class RunGate < DesignFlow
       receipt.fetch('commits').each { |c| verify_head(c.fetch('sha'), 'reported Solo commit is missing') }
       # Recording clarifying questions moves the branch too; that is not work.
       reject('Solo must implement the spec on the run branch') if
-        [field('implementation_base'), @meta['bf.questions_commit']].include?(head)
+        [field('implementation_base'), @meta['bf.questions_commit']].include?(head) && !implemented?(head)
+      # The criteria this work was checked against (lib/corrections.rb).
+      update('solo_answers_revision' => answers_revision) if answers_revision.positive?
       if field('tester').to_s == 'true'
         full_checks(head)
         update('solo_head' => head, 'solo_receipt' => file)

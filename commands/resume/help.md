@@ -17,8 +17,9 @@ it the run's current workflow:
   names the verified revision to restore.
 - Integrate failed before its work was verified: the Integrator merges the
   passed units again. Test failed (direct): the Tester checks the passing Solo
-  revision again. Clarify failed (direct): Solo implements the spec without
-  asking questions.
+  revision again, or Solo works first when you corrected the run since
+  (`bulletfarm correct`). Clarify failed (direct): Solo implements the spec
+  without asking questions.
 - Solo failed (direct): when its last attempt left finished, committed work, as
   after a missing program stopped its gate, the gate checks that work first and
   Solo works only if the gate refuses. Otherwise Solo implements the spec
@@ -30,7 +31,8 @@ it the run's current workflow:
   that need it and the integration follow. Units it needs that left a merge
   conflict: resolve and commit the merge in the named worktree first.
 - Planning failed: the Architect writes a new design revision. Design review
-  failed: an independent reviewer reviews the same design again.
+  failed: an independent reviewer reviews the same design again, or the
+  Architect revises it first when you corrected the run since.
 - The design was returned, by its review or by you, and the Architect's next
   revision was never queued: resume queues that revision, once.
 

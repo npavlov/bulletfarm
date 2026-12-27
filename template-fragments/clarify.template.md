@@ -30,8 +30,4 @@ at all, for example when the spec cannot be opened. Finish with
 `bash "{{ .ConfigDir }}/lib/receipt.sh" finish CITY RIG clarify RECEIPT RUN BEAD ATTEMPT`
 and stop. The gate records the questions in `questions.md`; when there are
 any, the run waits for the operator's answers.
-
-On the step after clarify, read `questions.md` in the spec folder first when
-it exists: its findings, and each answer, which is binding. An answer marked
-"accepted default" is the default you proposed.
 {{- end }}
