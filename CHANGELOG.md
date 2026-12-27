@@ -11,6 +11,8 @@ What changes for operators, newest version first. The version is the one
 - `profile show`, the panel's Project tab and MCP show what the setup scout says
   about its proposal: tests that already fail or skip themselves, and why it is
   blocked.
+- A check that starts with `id=$(docker build …)` is no longer said to need a
+  program called `build`.
 - `resume` continues a full run whose unit was blocked or failed: the design and
   the passed units stay. A unit now starts from the verified code of the units
   it needs. Applies to runs whose units start after the upgrade.
