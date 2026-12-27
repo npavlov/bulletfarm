@@ -204,8 +204,37 @@ proposed default for each one left empty with `--defaults`, commits
 blocker added after cooking does not hold a graph workflow step (spikes on gc
 1.5.1, bf-h5s.16.1).
 
-**Next step.** The Architect and Solo read `questions.md` first; its answers
-are binding. A Solo gate does not count the questions commit as Solo's work.
+**Next step.** The Architect, the Design Reviewer, Solo and the Tester read
+`questions.md` first; its answers are binding
+(`template-fragments/answers.template.md`). A Solo gate does not count what the
+operator's answers and corrections committed as Solo's work.
+
+**When an answer changes the spec.** `answer --spec PATH=FILE` commits new text
+of spec files together with the answers, so every later step reads the corrected
+criteria where it reads the spec. An answer that contradicts a criterion the
+spec still has is never tested against the old text: the Architect lets the
+unit's criteria follow the answer and names the replaced one under
+`## Open questions`; Solo and the Tester stop with a blocked receipt that quotes
+both.
+
+**Corrections** (`lib/corrections.rb`, `bulletfarm correct`, `correctRun`). A
+corrected answer, a fact or a spec file is appended to `corrections` in
+`questions.json`, shown in `questions.md` beside the original answer, committed,
+and numbered by `bf.answers_revision` on the run, which is written last: a
+correction above that number was cut off and does not count. All of it happens
+under the run's lock, as the gates do:
+
+- the Architect's receipt names the revision its design follows
+  (`answers_revision`). `receipt.sh finish` and the planning gate refuse an older
+  one and print what changed; the gate records `bf.design_answers_revision`;
+- a review in progress finishes. Its gate returns the design when the operator
+  corrected it meanwhile, whatever the verdict, with the findings and the
+  correction in one note;
+- a design is never accepted while a correction is pending. A design that waits
+  for approval is sent back by the correction itself;
+- a direct run takes a correction only while its workflow has ended. Solo's
+  passing gate records `bf.solo_answers_revision`, and `resume` starts with Solo
+  when a correction is newer.
 
 ## Architect
 
@@ -258,6 +287,7 @@ on a re-plan, the previous `design.md` and the send-back note.
 | `unit_ids` | done | unit ids in the order written, ≥ 1, unique |
 | `single_agent` | done | true ⇔ exactly one unit |
 | `questions` | no | open points for a person (also in `design.md`) |
+| `answers_revision` | when `questions.md` names one | the revision of the operator's corrections the design follows |
 | `dispatch` | done | always `null`; dispatch belongs to the trusted review and approval gates |
 
 The gate checks: `design.md` exists at `design_path` with that hash; the

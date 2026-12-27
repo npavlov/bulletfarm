@@ -24,7 +24,8 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `approveRunDesign` | `approve RUN` |
 | `sendBackRunDesign` | `send-back RUN --note TEXT` |
 | `getRunQuestions` | `questions RUN` |
-| `answerRunQuestions` | `answer RUN --answer ID=TEXT --defaults` |
+| `answerRunQuestions` | `answer RUN --answer ID=TEXT --defaults --spec PATH=FILE` |
+| `correctRun` | `correct RUN --answer ID=TEXT --note TEXT --spec PATH=FILE` |
 | `abortRun` | `abort RUN` |
 | `retryGate` | `retry-gate RUN ITERATION` |
 | `skipGate` | `skip-gate RUN ITERATION --reason TEXT` |

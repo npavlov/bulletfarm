@@ -8,6 +8,14 @@ What changes for operators, newest version first. The version is the one
 - **Agents run on Opus 5.6, the cheap tier on Sonnet 5.6.** An existing city
   keeps its `providers.toml`: change the models there, see
   `docs/decisions/providers.md`.
+- **Change the spec while you answer a run's questions**: `answer --spec
+  PATH=FILE`, the answer dialog and MCP commit the new text on the run branch, and
+  the code, the tests and the final gate use it. The Tester stops and quotes both
+  when an answer still contradicts a criterion.
+- **Correct an answer after the run went on**: `bulletfarm correct`, **Correct…**
+  in the panel and the `correct_run` MCP tool change an answer, add a fact or
+  change the spec until the design is accepted. No review is spent on a design
+  that does not follow the correction. Run `upgrade-city` for each existing city.
 - `resume` continues a full run whose unit was blocked or failed: the design and
   the passed units stay. A unit now starts from the verified code of the units
   it needs. Applies to runs whose units start after the upgrade.
