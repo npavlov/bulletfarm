@@ -214,7 +214,7 @@ patch '.["demo-run"].metadata += {"bf.answers_revision": "1", "bf.solo_answers_r
 t_status 'resume when Solo already followed it' 0 bf resume "$run" --json
 t_eq 'only the Tester' test/test "$(jq -r '"\(.resumed)/\(.resumed_step)"' <<< "$T_OUT")"
 cp -f "$S/before-correction" "$BF_FIXTURE_DB"
-patch '.["demo-run"].metadata += {"bf.flow": "full", "bf.phase": "reviewing", "bf.plan_generation": "1", "bf.answers_revision": "1", "bf.review_workflow": "demo-review"} |
+patch '.["demo-run"].metadata += {"bf.flow": "full", "bf.phase": "reviewing", "bf.crew_policy": "specialists", "bf.plan_generation": "1", "bf.answers_revision": "1", "bf.review_workflow": "demo-review"} |
   .["demo-review"] = {id: "demo-review", metadata: {"gc.formula_name": "bulletfarm-design-review"}}'
 fail_step demo-review review
 t_status 'resume a failed review of a design corrected since' 0 bf resume "$run" --json
