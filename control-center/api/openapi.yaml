@@ -1545,7 +1545,7 @@ paths:
     post:
       operationId: answerRunQuestions
       tags: [runs]
-      summary: Answer the clarifying questions and release the run.
+      summary: Answer the clarifying questions, with changes to the spec they call for, and release the run.
       requestBody:
         required: true
         content:
@@ -1559,6 +1559,31 @@ paths:
               schema: { $ref: "#/components/schemas/RunQuestions" }
         "400":
           description: Invalid input or the run is not waiting for answers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/corrections:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: correctRun
+      tags: [runs]
+      summary: Correct an answer, add a fact or change the spec of a run whose design is not accepted yet, or of a direct run that stopped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunCorrection" }
+      responses:
+        "200":
+          description: Questions with the recorded correction.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunQuestions" }
+        "400":
+          description: Invalid input, or the run takes no correction now; the message names what does.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2982,8 +3007,9 @@ components:
         question: { type: string }
         why: { type: string, description: How the answer changes the design. }
         default: { type: string, description: What the agent assumes if the operator accepts the defaults. }
-        answer: { type: string, nullable: true }
+        answer: { type: string, nullable: true, description: The answer that counts now. }
         answer_source: { type: string, enum: [operator, default], nullable: true }
+        original_answer: { type: string, nullable: true, description: The answer the run was released with, when it was corrected since. }
     RunQuestions:
       type: object
       required: [run_id, phase, flow, mode, state, questions, path]
@@ -3001,9 +3027,46 @@ components:
         answered_by: { type: string, nullable: true }
         questions: { type: array, items: { $ref: "#/components/schemas/ClarifyingQuestion" } }
         path: { type: string, description: Spec-relative path of questions.md in the run branch. }
+        answers_revision: { type: integer, x-go-type-skip-optional-pointer: false, description: Number of the last correction; 0 without any. }
+        corrections: { type: array, items: { $ref: "#/components/schemas/RecordedCorrection" } }
+        spec_changes: { type: array, items: { type: string }, description: Spec files the operator changed together with the answers. }
+        can_correct: { type: boolean, x-go-type-skip-optional-pointer: false, description: Whether correctRun takes a correction now. }
+        cannot_correct_reason: { type: string, nullable: true, description: "Why not, naming the action that helps." }
+        spec_files: { type: array, items: { $ref: "#/components/schemas/SpecFile" }, description: The run's spec files that answerRunQuestions or correctRun can change now; empty when neither can. }
+    RecordedCorrection:
+      type: object
+      description: One thing the operator corrected. It has question and text, text alone (a fact), or spec.
+      required: [revision, at, by]
+      properties:
+        revision: { type: integer, description: Corrections made together share a revision. }
+        at: { type: string }
+        by: { type: string }
+        question: { type: string }
+        text: { type: string }
+        spec: { type: string, description: The spec file that was changed. }
+    SpecFile:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string, description: Path in the run's spec folder. }
+        content: { type: string, x-go-type-skip-optional-pointer: false, description: "The file's text in the run; left out for a file that is not text or is too large to edit here." }
+    SpecFileEdit:
+      type: object
+      required: [path, content]
+      properties:
+        path: { type: string, minLength: 1, description: "Path of an existing file in the run's spec folder, as spec_files names it; not questions.md or design.md." }
+        content: { type: string, minLength: 1, description: Complete new text of the file. }
+    RunCorrection:
+      type: object
+      description: At least one of the fields is needed.
+      properties:
+        answers: { type: object, additionalProperties: { type: string }, description: "Question id (q1..q5) to the corrected answer; only the questions to correct." }
+        note: { type: string, description: A fact the Architect or Solo has to follow. }
+        spec_files: { type: array, items: { $ref: "#/components/schemas/SpecFileEdit" }, description: Spec files to change on the run branch. }
     QuestionAnswers:
       type: object
       properties:
+        spec_files: { type: array, items: { $ref: "#/components/schemas/SpecFileEdit" }, description: Spec files to change on the run branch together with the answers. }
         answers: { type: object, additionalProperties: { type: string }, description: "Question id (q1..q5) to answer text." }
         defaults: { type: boolean, default: false, description: Questions left unanswered take the agent's proposed default. }
     DesignActionResult:

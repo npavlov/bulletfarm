@@ -1064,8 +1064,27 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the clarifying questions and release the run. */
+        /** Answer the clarifying questions, with changes to the spec they call for, and release the run. */
         post: operations["answerRunQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct an answer, add a fact or change the spec of a run whose design is not accepted yet, or of a direct run that stopped. */
+        post: operations["correctRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2407,9 +2426,12 @@ export interface components {
             why: string;
             /** @description What the agent assumes if the operator accepts the defaults. */
             default: string;
+            /** @description The answer that counts now. */
             answer?: string | null;
             /** @enum {string|null} */
             answer_source?: "operator" | "default" | null;
+            /** @description The answer the run was released with */
+            original_answer?: string | null;
         };
         RunQuestions: {
             run_id: string;
@@ -2434,8 +2456,55 @@ export interface components {
             questions: components["schemas"]["ClarifyingQuestion"][];
             /** @description Spec-relative path of questions.md in the run branch. */
             path: string;
+            /** @description Number of the last correction; 0 without any. */
+            answers_revision?: number;
+            corrections?: components["schemas"]["RecordedCorrection"][];
+            /** @description Spec files the operator changed together with the answers. */
+            spec_changes?: string[];
+            /** @description Whether correctRun takes a correction now. */
+            can_correct?: boolean;
+            /** @description Why not, naming the action that helps. */
+            cannot_correct_reason?: string | null;
+            /** @description The run's spec files that answerRunQuestions or correctRun can change now; empty when neither can. */
+            spec_files?: components["schemas"]["SpecFile"][];
+        };
+        /** @description One thing the operator corrected. It has question and text, text alone (a fact), or spec. */
+        RecordedCorrection: {
+            /** @description Corrections made together share a revision. */
+            revision: number;
+            at: string;
+            by: string;
+            question?: string;
+            text?: string;
+            /** @description The spec file that was changed. */
+            spec?: string;
+        };
+        SpecFile: {
+            /** @description Path in the run's spec folder. */
+            path: string;
+            /** @description The file's text in the run; left out for a file that is not text or is too large to edit here. */
+            content?: string;
+        };
+        SpecFileEdit: {
+            /** @description Path of an existing file in the run's spec folder, as spec_files names it; not questions.md or design.md. */
+            path: string;
+            /** @description Complete new text of the file. */
+            content: string;
+        };
+        /** @description At least one of the fields is needed. */
+        RunCorrection: {
+            /** @description Question id (q1..q5) to the corrected answer; only the questions to correct. */
+            answers?: {
+                [key: string]: string;
+            };
+            /** @description A fact the Architect or Solo has to follow. */
+            note?: string;
+            /** @description Spec files to change on the run branch. */
+            spec_files?: components["schemas"]["SpecFileEdit"][];
         };
         QuestionAnswers: {
+            /** @description Spec files to change on the run branch together with the answers. */
+            spec_files?: components["schemas"]["SpecFileEdit"][];
             /** @description Question id (q1..q5) to answer text. */
             answers?: {
                 [key: string]: string;
@@ -5448,6 +5517,42 @@ export interface operations {
                 };
             };
             /** @description Invalid input or the run is not waiting for answers. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
+    correctRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCorrection"];
+            };
+        };
+        responses: {
+            /** @description Questions with the recorded correction. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunQuestions"];
+                };
+            };
+            /** @description Invalid input, or the run takes no correction now; the message names what does. */
             400: {
                 headers: {
                     [name: string]: unknown;

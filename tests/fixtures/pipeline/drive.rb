@@ -66,8 +66,18 @@ def work(step, role)
     @units.last.merge!('role'=>'security','tester'=>false,'security_acceptance'=>['Reject a malformed second field without exposing stored data.'])
     design = File.join(@spec,'design.md')
     File.write(design, "Implement two record fields and expose them separately.\n\n```bulletfarm-plan\n#{JSON.generate(plan)}\n```\n")
-    finish(step,role,{'mode'=>'manual','spec_dir'=>@spec,'design_path'=>design,'design_sha256'=>Digest::SHA256.file(design).hexdigest,
-                      'unit_ids'=>%w[first second],'single_agent'=>false,'replanned'=>false,'questions'=>[],'dispatch'=>nil})
+    receipt = {'mode'=>'manual','spec_dir'=>@spec,'design_path'=>design,'design_sha256'=>Digest::SHA256.file(design).hexdigest,
+               'unit_ids'=>%w[first second],'single_agent'=>false,'replanned'=>false,'questions'=>[],'dispatch'=>nil}
+    # The operator corrects an answer while the design is being written: a design
+    # that does not follow the correction cannot be finished.
+    cmd(*CLI,'correct',@run,'--answer','q1=Optional; reject every malformed value.','--json')
+    begin
+      finish(step,role,receipt)
+      raise ScriptError, 'a design from before the correction was finished'
+    rescue RuntimeError => e
+      raise unless e.message.include?('reject every malformed value') && e.message.include?('answers_revision 1')
+    end
+    finish(step,role,receipt.merge('answers_revision'=>1))
   when 'design-reviewer'
     raise 'implementation started before independent review' unless @tips.empty?
     assignment = rows('show', step.fetch('metadata').fetch('bf.review_assignment')).first.fetch('metadata')
@@ -155,7 +165,10 @@ loop do
   phase = run.fetch('metadata').fetch('bf.phase')
   if phase == 'awaiting_answers'
     raise 'asked twice' if @answered
-    answered = JSON.parse(cmd(*CLI,'answer',@run,'--answer','q1=Optional; reject only malformed values.','--json'))
+    # The answer changes what the spec asks for, so the spec changes with it.
+    changed = File.join(File.dirname(CITY), 'changed-source.md')
+    File.write(changed, "Report includes both fields. The second one is optional.\n")
+    answered = JSON.parse(cmd(*CLI,'answer',@run,'--answer','q1=Optional; reject only malformed values.','--spec',"source.md=#{changed}",'--json'))
     raise 'answer was not recorded' unless answered['state'] == 'answered' && answered['questions'].first['answer'].start_with?('Optional')
     raise 'questions.md was not committed' unless cmd('git','-C',@tree,'show',"HEAD:#{File.join(File.basename(File.dirname(@spec)), File.basename(@spec))}/questions.md").include?('Optional')
     @answered = true
@@ -196,6 +209,10 @@ loop do
   if phase == 'draft' && run['status'] == 'closed' && outcome == 'pass'
     remote = cmd('git','-C',RIG,'ls-remote','origin',"refs/heads/bulletfarm/run-#{@run}").split.first
     raise 'published a different revision' unless remote == cmd('git','-C',@tree,'rev-parse','HEAD')
+    published = "HEAD:#{@spec.delete_prefix(@tree + '/')}"
+    raise 'the published spec is not the changed one' unless cmd('git','-C',@tree,'show',"#{published}/source.md").include?('The second one is optional.')
+    questions = cmd('git','-C',@tree,'show',"#{published}/questions.md")
+    raise 'questions.md lacks an answer or its correction' unless questions.include?('reject only malformed values') && questions.include?('reject every malformed value')
     raise 'missing draft link' unless run.fetch('metadata').fetch('bf.pr_url').end_with?('/pull/10')
     if RESUME
       raise 'the draft was not published by the resumed publication' unless @resumed &&

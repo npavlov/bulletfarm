@@ -2,13 +2,16 @@ require 'json'
 require 'time'
 require 'tempfile'
 require 'tmpdir'
+require_relative 'corrections'
 
 # Clarifying questions, the same for the Architect (full flow) and Solo
 # (direct flow). The clarify step's gate records the questions; with none it
 # closes the parked answers step at once, otherwise the run waits until the
 # operator's answer closes it. The questions and answers are a run artifact: questions.json beside
-# the receipts and questions.md committed in the spec folder.
+# the receipts and questions.md committed in the spec folder. What the operator
+# changes after that is in lib/corrections.rb.
 module PipelineClarify
+  include PipelineCorrections
   MODES = %w[ask assume].freeze
   CLARIFY_ROLE = {'full' => 'architect', 'direct' => 'solo'}.freeze
 
@@ -55,7 +58,8 @@ module PipelineClarify
     else
       write_questions('run_id' => @run, 'role' => receipt['role'], 'bead_id' => receipt['bead_id'],
                       'summary' => receipt['summary'], 'notes' => receipt['notes'].to_s,
-                      'asked_at' => Time.now.utc.iso8601, 'questions' => questions)
+                      'asked_at' => Time.now.utc.iso8601, 'questions' => questions,
+                      'corrections' => load_questions.fetch('corrections'))
     end
     update('questions_commit' => commit_questions("Record clarifying questions for #{@run}"))
     step = answers_step(root)
@@ -88,27 +92,51 @@ module PipelineClarify
   end
 
   def read_questions_snapshot
-    item = record(@run)
-    @meta = item.fetch('metadata', {}) || {}
-    raise 'expected a feature run on this rig' unless item['issue_type'] == 'convoy' &&
+    @item = record(@run)
+    @meta = @item.fetch('metadata', {}) || {}
+    raise 'expected a feature run on this rig' unless @item['issue_type'] == 'convoy' &&
       %w[full direct].include?(@meta['bf.flow']) && @meta['bf.rig'] == @name
     read_questions
   end
 
+  # An answer is what counts now; original_answer is what it replaced.
   def read_questions
-    data = File.file?(questions_file) ? JSON.parse(File.read(questions_file)) : {'questions' => []}
+    data = load_questions
+    questions = data.fetch('questions').map do |q|
+      now = current_answer(data, q)
+      next q if now == q['answer']
+      q.merge('answer' => now, 'answer_source' => 'operator', 'original_answer' => q['answer'])
+    end
+    refusal = correction_refusal
     {'run_id' => @run, 'phase' => @meta.fetch('bf.phase', ''), 'flow' => @meta.fetch('bf.flow', 'full'),
      'mode' => @meta.fetch('bf.questions', 'assume'), 'state' => @meta.fetch('bf.questions_state', 'none'),
      'role' => data['role'], 'summary' => data['summary'], 'notes' => data['notes'],
      'asked_at' => data['asked_at'], 'answered_at' => data['answered_at'], 'answered_by' => data['answered_by'],
-     'questions' => data.fetch('questions'), 'path' => File.join(@meta.fetch('bf.spec_dir', ''), 'questions.md')}
+     'questions' => questions, 'path' => File.join(@meta.fetch('bf.spec_dir', ''), 'questions.md'),
+     'answers_revision' => answers_revision, 'corrections' => data.fetch('corrections'),
+     'spec_changes' => data.fetch('spec_changes', []),
+     'can_correct' => refusal.nil?, 'cannot_correct_reason' => refusal,
+     'spec_files' => refusal.nil? || @meta['bf.phase'] == 'awaiting_answers' ? spec_files : []}
+  end
+
+  # The recorded questions, with the corrections that count. One above the
+  # run's revision was not recorded completely, or went with an aborted rework.
+  def load_questions
+    data = File.file?(questions_file) ? JSON.parse(File.read(questions_file)) : {}
+    data['questions'] ||= []
+    data['corrections'] = (data['corrections'] || []).select { |c| c.fetch('revision') <= answers_revision }
+    data
   end
 
   # answers: {"q1" => "text"}; with defaults, unanswered questions take the
-  # agent's own default. Without defaults every question needs an answer.
-  def answer(answers, defaults, by)
-    raise 'run is not waiting for answers' unless field('phase') == 'awaiting_answers'
-    data = JSON.parse(File.read(questions_file))
+  # agent's own default. Without defaults every question needs an answer. files
+  # maps spec files of the run to their new text: they are committed together
+  # with the answers, before anything that reads the spec starts.
+  def answer(answers, defaults, by, files = {})
+    raise "run is not waiting for answers; bulletfarm correct #{@run} changes an answer given earlier" unless
+      field('phase') == 'awaiting_answers'
+    edits = spec_edits(files)
+    data = load_questions
     ids = data.fetch('questions').map { |q| q.fetch('id') }
     unknown = answers.keys - ids
     raise "unknown question #{unknown.first}" unless unknown.empty?
@@ -126,8 +154,10 @@ module PipelineClarify
     end
     data['answered_at'] = Time.now.utc.iso8601
     data['answered_by'] = by
+    # A repeated answer, after an interruption, keeps what the first one changed.
+    data['spec_changes'] = ((data['spec_changes'] || []) + files.keys).uniq
     write_questions(data)
-    update('questions_commit' => commit_questions("Record answers to clarifying questions for #{@run}"))
+    update('questions_commit' => commit_questions("Record answers to clarifying questions for #{@run}", edits))
     close_answers(field('questions_step'), "Answered by #{by}")
     update('questions_state' => 'answered', 'phase' => field('questions_resume_phase'))
     read_questions
@@ -143,14 +173,23 @@ module PipelineClarify
   end
 
   def render_questions(data)
+    corrections = data.fetch('corrections', [])
     lines = ['# Clarifying questions', '']
-    lines << "Asked by the #{data['role'] == 'solo' ? 'Solo developer' : 'Architect'} before #{data['role'] == 'solo' ? 'the code' : 'the design'}."
+    lines << (data['role'] ? "Asked by the #{data['role'] == 'solo' ? 'Solo developer' : 'Architect'} before #{data['role'] == 'solo' ? 'the code' : 'the design'}." :
+      'The agent was not asked for questions.')
     lines << ''
+    changed = data.fetch('spec_changes', [])
+    lines << "The operator changed the spec with the answers: #{changed.join(', ')}." << '' unless changed.empty?
+    unless corrections.empty?
+      lines << "Corrected by the operator, revision #{corrections.last['revision']}. " \
+        'A corrected answer replaces the earlier ones to the same question.' << ''
+    end
     lines << data['summary'].to_s.strip << '' unless data['summary'].to_s.strip.empty?
     unless data['notes'].to_s.strip.empty?
       lines << '## Findings' << '' << data['notes'].to_s.strip << ''
     end
-    if data.fetch('questions').empty?
+    lines.concat(render_corrections(corrections))
+    if data.fetch('questions').empty? && data['role']
       lines << 'No questions: the spec was clear enough to proceed.'
     end
     data.fetch('questions').each do |q|
@@ -160,6 +199,9 @@ module PipelineClarify
       if q['answer']
         source = q['answer_source'] == 'default' ? ' (accepted default)' : ''
         lines << "Answer#{source}: #{q['answer'].strip}" << ''
+        corrections.select { |c| c['question'] == q['id'] }.each do |c|
+          lines << "Corrected answer (revision #{c['revision']}, replaces the one above): #{c['text']}" << ''
+        end
       else
         lines << 'Answer: awaiting the operator.' << ''
       end
@@ -169,20 +211,26 @@ module PipelineClarify
 
   # Commit questions.md to the run branch with a private index, so an
   # unrelated staged change never enters this commit (as commit_design does).
-  def commit_questions(message)
+  # edits are the spec files changed together with it (spec_edits).
+  def commit_questions(message, edits = {})
     data = JSON.parse(File.read(questions_file))
     bytes = render_questions(data)
     path = File.join(@spec, 'questions.md')
     raise 'questions.md must not be a symlink' if File.symlink?(path)
+    write_spec_edits(edits)
     File.binwrite(path, bytes)
     git = ['git', '-C', @tree]
     relative = path.delete_prefix(@tree + '/')
     old = command(*git, 'rev-parse', 'HEAD').strip
     blob = command(*git, 'hash-object', '-w', '--stdin', input: bytes).strip
+    entries = [['100644', blob, relative]] + edits.map do |name, edit|
+      # --path: the repository's own filters apply, as when a person commits it.
+      [edit.fetch(:mode), command(*git, 'hash-object', '-w', '--stdin', '--path', name, input: edit.fetch(:bytes)).strip, name]
+    end
     Dir.mktmpdir('bf-questions-index') do |dir|
       index = {'GIT_INDEX_FILE' => File.join(dir, 'index')}
       command(index, *git, 'read-tree', old)
-      command(index, *git, 'update-index', '--add', '--cacheinfo', '100644', blob, relative)
+      entries.each { |entry| command(index, *git, 'update-index', '--add', '--cacheinfo', *entry) }
       tree = command(index, *git, 'write-tree').strip
       if tree != command(*git, 'rev-parse', "#{old}^{tree}").strip
         commit = command(*git, '-c', 'user.name=Bullet Farm', '-c', 'user.email=noreply@users.noreply.github.com',
@@ -190,8 +238,20 @@ module PipelineClarify
         command(*git, 'update-ref', "refs/heads/#{@branch}", commit, old)
         old = commit
       end
-      command(*git, '--literal-pathspecs', 'reset', '-q', old, '--', relative)
+      refresh_index(old, entries.map(&:last))
     end
     old
+  end
+
+  # An agent reading the checkout can hold its index for a moment.
+  def refresh_index(revision, paths)
+    tries = 0
+    begin
+      command('git', '-C', @tree, '--literal-pathspecs', 'reset', '-q', revision, '--', *paths)
+    rescue RuntimeError => e
+      raise unless e.message.include?('index.lock') && (tries += 1) < 20
+      sleep 0.25
+      retry
+    end
   end
 end

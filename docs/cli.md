@@ -301,6 +301,24 @@ proposed default). Answers are committed in the spec folder's `questions.md`.
 The run's Progress view and the `get_run_questions` and
 `answer_run_questions` MCP tools do the same.
 
+When an answer changes what the spec asks for, change the spec in the same
+command: `--spec PATH=FILE` replaces a file of the run's spec folder. The change
+is committed with the answers on the run branch, and the code, the Tester and
+the final gate go by it. Only files the folder already has can be changed, not
+`questions.md`, `design.md` or anything behind a symbolic link.
+
+`bulletfarm correct RUN [--answer q1=TEXT] [--note TEXT] [--spec PATH=FILE]`
+corrects an answer later, adds a fact, or changes the spec. The panel's
+**Correct…** and the `correct_run` MCP tool do the same.
+
+| The run | What a correction does |
+|---|---|
+| The Architect writes the design | The design is refused until it follows the correction; no review is spent on the outdated one |
+| The design is in review | The review finishes; its findings and the correction go to the Architect together, for one new revision and one more review |
+| The design waits for approval | It goes back to the Architect at once |
+| The design is accepted, or Solo works | Refused: use `rework RUN --note TEXT` once the draft is published |
+| A direct run that stopped | Recorded; `resume RUN` gives it to Solo first |
+
 ### Manual QA of a finished feature
 
 `bulletfarm qa RUN` starts hands-on QA against the published revision.
@@ -477,9 +495,9 @@ branch, worktree, starting commit and finished work.
 | `integrate`, work not verified | The Integrator, over the passed units | yes |
 | `solo` (direct) | Solo's gate on its finished, committed work; Solo works only if the gate refuses, or when there is no such work. No questions are asked again | yes, unless the gate passes |
 | `clarify` (direct) | Solo, without asking questions again | yes |
-| `test` (direct) | The Tester, on the passing Solo revision | yes |
+| `test` (direct) | The Tester, on the passing Solo revision; Solo first when you corrected the run since | yes |
 | `plan` or `clarify` (full) | A new Architect design revision | yes |
-| `review` | An independent review of the same design | yes |
+| `review` | An independent review of the same design; a new Architect revision when you corrected the run since | yes |
 | None: the change is published and the run was never closed (it stays in `draft`) | Nothing: resume closes the run | none |
 | None: the design was returned and the next revision was never queued (the run stays in `replanning`) | The Architect, on that revision; the revision number stays, and repeating resume queues nothing more | yes |
 | `publish` or `resolve` of an update (`bulletfarm update`), merge refused | The publication gate when the worktree holds a committed merge the gate has not refused; otherwise the Integrator or Solo finishes the merge | none, or yes |

@@ -116,14 +116,18 @@ class DesignFlow
         return {'run_id' => @run, 'phase' => 'preparing', 'design_path' => '',
                 'plan_generation' => field('plan_generation').to_i}
       end
-      @tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; dir="$(_bf_worktree_path "$2" "$3" "$4/run")" &&
-        _bf_worktree_owned "$2" "$dir" "bulletfarm/run-$4" && printf "%s" "$dir"',
-        'check-run-worktree', __dir__, @rig, @base, @run).strip
-      @spec = File.realpath(File.expand_path(field('spec_dir'), @tree))
-      raise 'spec folder escapes the run worktree' unless @spec == @tree || @spec.start_with?(@tree + '/')
-      @design = File.join(@spec, 'design.md')
+      locate_checkout
       yield
     end
+  end
+
+  def locate_checkout
+    @tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; dir="$(_bf_worktree_path "$2" "$3" "$4/run")" &&
+      _bf_worktree_owned "$2" "$dir" "bulletfarm/run-$4" && printf "%s" "$dir"',
+      'check-run-worktree', __dir__, @rig, @base, @run).strip
+    @spec = File.realpath(File.expand_path(field('spec_dir'), @tree))
+    raise 'spec folder escapes the run worktree' unless @spec == @tree || @spec.start_with?(@tree + '/')
+    @design = File.join(@spec, 'design.md')
   end
 
   def crew_policy
@@ -191,6 +195,7 @@ class DesignFlow
 
   def accept_design(expected = nil)
     design = inspect_design
+    raise 'the operator corrected what this design starts from; send it back so that it follows the correction' if corrections_pending?
     raise 'design changed since it was read; reload before approving' if expected && design.fetch('sha256') != expected
     raise 'this exact design revision has not passed independent review' unless reviewed?(design.fetch('sha256'))
     revision = commit_design(design.fetch('sha256'))
@@ -304,7 +309,15 @@ if $PROGRAM_NAME == __FILE__
       puts JSON.generate(flow.read_questions_snapshot)
       exit 0
     end
-    flows = %w[verify-clarify answer].include?(action) ? %w[full direct] : ['full']
+    if action == 'unfollowed'
+      # A read for the Architect who is about to finish (lib/receipt.sh).
+      text = flow.unfollowed_corrections(detail)
+      warn text if text
+      exit(text ? 5 : 0)
+    end
+    # Says why itself for a finished run, which with_run only refuses.
+    flow.refuse_finished_correction if action == 'correct'
+    flows = %w[verify-clarify answer correct].include?(action) ? %w[full direct] : ['full']
     result = flow.with_run(optional: action == 'read', flows: flows) do
       case action
       when 'submit' then flow.submit(detail)
@@ -320,7 +333,9 @@ if $PROGRAM_NAME == __FILE__
         request = JSON.parse(File.read(detail))
         answers = request.fetch('answers', {})
         raise 'answers must map question ids to text' unless answers.is_a?(Hash) && answers.values.all? { |v| v.is_a?(String) }
-        flow.answer(answers, request['defaults'] == true, artifact.to_s.empty? ? 'the operator' : artifact)
+        flow.answer(answers, request['defaults'] == true, artifact.to_s.empty? ? 'the operator' : artifact, request.fetch('spec', {}))
+      when 'correct'
+        flow.correct(JSON.parse(File.read(detail)), artifact.to_s.empty? ? 'the operator' : artifact)
       else raise 'unknown design action'
       end
     end

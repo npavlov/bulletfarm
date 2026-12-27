@@ -40,6 +40,19 @@ func (r designFixtureRunner) Run(ctx context.Context, args ...string) ([]byte, e
 		args = slices.Clone(args)
 		args[4] = "<edit>"
 	}
+	// So does every changed spec file.
+	args = slices.Clone(args)
+	for i, arg := range args {
+		if i == 0 || args[i-1] != "--spec" {
+			continue
+		}
+		path, file, _ := strings.Cut(arg, "=")
+		content, err := os.ReadFile(file)
+		if err != nil || string(content) != "New text\n" {
+			return nil, fmt.Errorf("unexpected spec file: %v", err)
+		}
+		args[i] = path + "=<edit>"
+	}
 	return profileFixtureRunner(r).Run(ctx, args...)
 }
 
@@ -142,6 +155,9 @@ func TestMCPOperatorActions(t *testing.T) {
 	f.Set("bulletfarm questions bf-run-1 --json", questions)
 	f.Set("bulletfarm answer bf-run-1 --answer q1=Drop it --by the operator (panel or MCP) --json", strings.Replace(questions, `"state":"waiting"`, `"state":"answered"`, 1))
 	f.Set("bulletfarm answer bf-run-1 --defaults --by the operator (panel or MCP) --json", strings.Replace(questions, `"state":"waiting"`, `"state":"answered"`, 1))
+	f.Set("bulletfarm answer bf-run-1 --defaults --spec notes/spec.md=<edit> --by the operator (panel or MCP) --json", strings.Replace(questions, `"state":"waiting"`, `"state":"answered"`, 1))
+	corrected := strings.Replace(questions, `"path":"specs/example/questions.md"`, `"path":"specs/example/questions.md","answers_revision":1,"can_correct":true,"corrections":[{"revision":1,"at":"2026-12-08T10:00:00Z","by":"operator","text":"Rows are capped."}]`, 1)
+	f.Set("bulletfarm correct bf-run-1 --answer q1=Keep it --note Rows are capped. --spec spec.md=<edit> --by the operator (panel or MCP) --json", corrected)
 	f.Set("bulletfarm dispatch specs/example --mode manual --questions assume --json", `{"run_id":"bf-new","phase":"planning","design_path":"/tmp/example/design.md","plan_generation":1,"plan_workflow":"demo-plan"}`)
 	f.Set("bulletfarm order list --json", `{"orders":[]}`)
 	f.Set("bulletfarm rig list --json", rigListing)
@@ -337,6 +353,13 @@ func TestMCPOperatorActions(t *testing.T) {
 	}
 	call("answer_run_questions", map[string]any{"id": "bf-run-1", "answers": map[string]string{"q1": "Drop it"}})
 	call("answer_run_questions", map[string]any{"id": "bf-run-1", "defaults": true})
+	call("answer_run_questions", map[string]any{"id": "bf-run-1", "defaults": true, "spec_files": []map[string]string{{"path": "notes/spec.md", "content": "New text\n"}}})
+	correctedJSON, _ := json.Marshal(call("correct_run", map[string]any{"id": "bf-run-1", "answers": map[string]string{"q1": "Keep it"}, "note": "Rows are capped.",
+		"spec_files": []map[string]string{{"path": "spec.md", "content": "New text\n"}}}).StructuredContent)
+	var correctedRead apigen.RunQuestions
+	if err := json.Unmarshal(correctedJSON, &correctedRead); err != nil || len(correctedRead.Corrections) != 1 || correctedRead.CanCorrect == nil || !*correctedRead.CanCorrect {
+		t.Fatalf("correct_run: %s, %v", correctedJSON, err)
+	}
 	call("dispatch_run", map[string]any{"spec": "specs/example", "questions": "assume"})
 	if bad, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "answer_run_questions", Arguments: map[string]any{"id": "bf-run-1"}}); err != nil || !bad.IsError {
 		t.Fatalf("an empty answer must be refused: %v, %v", bad, err)

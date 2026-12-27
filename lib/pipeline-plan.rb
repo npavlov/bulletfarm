@@ -170,6 +170,11 @@ module PipelinePlan
                 'single_agent' => ids.size == 1, 'replanned' => generation != '1'}
     expected.each { |key, value| raise "receipt #{key} disagrees with the design" unless receipt[key] == value }
     raise 'the Architect must leave dispatch to the reviewed design gate' unless receipt['dispatch'].nil?
+    # Decided under the run's lock, so a correction is either refused here to the
+    # Architect or recorded after this design was handed to its review.
+    problem = unfollowed(receipt)
+    raise problem if problem
+    update('design_answers_revision' => answers_revision) if answers_revision.positive?
     queue_design_review
   end
 
@@ -191,28 +196,34 @@ module PipelinePlan
     raise 'review verdict differs from the assigned revision' unless snapshot.fetch('sha256') == assigned['bf.design_sha256']
     raise 'completed design review requires a verdict' unless receipt['status'] == 'done' && %w[pass revise].include?(receipt['verdict'])
 
-    if receipt['verdict'] == 'revise'
+    # A correction recorded while this review ran goes to the Architect with the
+    # review's findings, in one revision. Without findings it goes alone: the
+    # reviewed design does not follow it.
+    corrected = field('phase') == 'reviewing' && corrections_pending?
+    if receipt['verdict'] == 'revise' || corrected
       raise 'a returned design is already superseded' unless field('phase') == 'reviewing'
       findings = receipt.fetch('findings')
-      raise 'revision requires material findings' unless findings.is_a?(Array) && !findings.empty?
+      raise 'revision requires material findings' unless findings.is_a?(Array) && (corrected || !findings.empty?)
       findings.each do |finding|
         raise 'finding names an unknown unit' if finding['unit_id'] && !ids.include?(finding['unit_id'])
         raise 'finding must include a concrete required change' unless finding['required_change'].is_a?(String) && !finding['required_change'].strip.empty?
       end
-      reason = ([receipt.fetch('summary')] + findings.map do |finding|
+      summary = receipt.fetch('summary')
+      summary = "The operator corrected what the design starts from while it was reviewed. The review itself passed: #{summary}" if receipt['verdict'] == 'pass'
+      reason = ([summary] + findings.map do |finding|
         location = finding['unit_id'] || finding['criterion'] || finding.fetch('area')
         "#{location}: #{finding.fetch('defect')} Required change: #{finding.fetch('required_change')}"
-      end).join("\n")
+      end + (corrected ? correction_lines(design_answers_revision) : [])).join("\n")
       # A material revision belongs to a new Architect generation, not another
       # review attempt against the rejected bytes. Halt the step before the
       # Architect's work is queued: that can outlast the gate's timeout, and
       # gc would then start another review (lib/gate-halt.rb).
-      halted = "Design revision requested: #{receipt.fetch('summary')}"
+      halted = "Design revision requested: #{summary}"
       control = GateHalt.stop(@bd, receipt.fetch('bead_id'), halted, settle: false)
       command(*@bd, 'update', control, '--set-metadata', 'gc.failure_class=hard', '--set-metadata', 'gc.outcome=fail',
               '--set-metadata', "gc.failure_reason=#{halted}") if control
       update('design_review_reason' => reason, 'design_review_verdict' => 'revise',
-             'design_review_summary' => receipt.fetch('summary'), 'design_review_receipt' => receipt_path,
+             'design_review_summary' => summary, 'design_review_receipt' => receipt_path,
              'design_review_basis' => assigned['bf.review_basis'],
              'replan_note' => reason, 'plan_generation' => generation.to_i + 1, 'phase' => 'replanning')
       queue_architect

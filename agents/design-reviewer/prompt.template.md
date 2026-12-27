@@ -24,6 +24,12 @@ substitute for the spec or design.
 
 {{ template "bulletfarm-gate-retry" . }}
 
+{{ template "bulletfarm-answers" . }}
+
+A design that follows an answer against the spec's own words is right when it
+names the replaced criterion. One that follows the spec against the answer is a
+material defect.
+
 ### A repeated review
 
 The assignment names `bf.previous_review`, the receipt of the last review, and

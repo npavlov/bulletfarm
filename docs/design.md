@@ -23,7 +23,9 @@ Two sections have fixed headings, because the panel reads them for the
 operator's decision summary: `## Summary` (what the change does, in a few
 sentences) near the top, and `## Open questions`, listing anything a person
 must settle or do before approving, most urgent first. Write "None." under
-`## Open questions` when there is nothing. A revision also starts with
+`## Open questions` when there is nothing. When an answer in `questions.md`
+replaces a criterion of the spec, name both there; the unit's criteria follow
+the answer. A revision also starts with
 `## Revision N`, saying what changed and why.
 
 ## Final work plan

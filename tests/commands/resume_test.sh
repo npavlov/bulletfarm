@@ -203,6 +203,24 @@ t_status 'resume a failed test step' 0 bf resume "$run" --json
 t_eq 'the Tester again' test/test "$(jq -r '"\(.resumed)/\(.resumed_step)"' <<< "$T_OUT")"
 t_eq 'a retest workflow is current' bulletfarm-retest "$(meta "$(meta demo-run bf.build_workflow)" gc.formula_name)"
 
+# --- The operator corrected the run after the step failed: the work that has to
+# follow the correction comes first. On a copy of the store, so no round counts.
+cp -f "$BF_FIXTURE_DB" "$S/before-correction"
+patch '.["demo-run"].metadata += {"bf.answers_revision": "1", "bf.build_workflow": "demo-direct-3"}'
+t_status 'resume a failed test step after a correction' 0 bf resume "$run" --json
+t_eq 'Solo first, then the Tester' solo/test "$(jq -r '"\(.resumed)/\(.resumed_step)"' <<< "$T_OUT")"
+cp -f "$S/before-correction" "$BF_FIXTURE_DB"
+patch '.["demo-run"].metadata += {"bf.answers_revision": "1", "bf.solo_answers_revision": "1", "bf.build_workflow": "demo-direct-3"}'
+t_status 'resume when Solo already followed it' 0 bf resume "$run" --json
+t_eq 'only the Tester' test/test "$(jq -r '"\(.resumed)/\(.resumed_step)"' <<< "$T_OUT")"
+cp -f "$S/before-correction" "$BF_FIXTURE_DB"
+patch '.["demo-run"].metadata += {"bf.flow": "full", "bf.phase": "reviewing", "bf.crew_policy": "specialists", "bf.plan_generation": "1", "bf.answers_revision": "1", "bf.review_workflow": "demo-review"} |
+  .["demo-review"] = {id: "demo-review", metadata: {"gc.formula_name": "bulletfarm-design-review"}}'
+fail_step demo-review review
+t_status 'resume a failed review of a design corrected since' 0 bf resume "$run" --json
+t_eq 'no review of the outdated design' replan/2 "$(jq -r '"\(.resumed)/\(.plan_generation)"' <<< "$T_OUT")"
+cp -f "$S/before-correction" "$BF_FIXTURE_DB"
+
 # --- A full run whose integrate step failed before its work was verified.
 patch '.["demo-run"].metadata += {"bf.flow": "full", "bf.phase": "implementing", "bf.crew_policy": "specialists",
     "bf.crew_workflows": "[\"demo-lane\"]", "bf.unit_convoy": "demo-units", "bf.build_workflow": "demo-build", "bf.plan_generation": "1"} |

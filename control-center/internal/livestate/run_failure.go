@@ -281,6 +281,8 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 		return unqueuedRevision(meta)
 	case notClosed(meta) && meta["bf.verified_head"] == meta["bf.published_head"]:
 		return closePublished()
+	case slices.Contains(reviewPhases, phase) && correctedSince(meta, "bf.design_answers_revision"):
+		return resumeOffer(apigen.RunResumeResumeStepReplan)
 	case slices.Contains(reviewPhases, phase):
 		return resumeOffer(apigen.RunResumeResumeStepReview)
 	case slices.Contains(buildPhases, phase):
@@ -295,11 +297,21 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 			return resumeOffer(apigen.RunResumeResumeStepIntegrate)
 		case (step == "solo" || step == "clarify") && flow == "direct":
 			return resumeOffer(apigen.RunResumeResumeStepSolo)
+		case step == "test" && flow == "direct" && meta["bf.solo_head"] != "" && correctedSince(meta, "bf.solo_answers_revision"):
+			return resumeOffer(apigen.RunResumeResumeStepSolo)
 		case step == "test" && flow == "direct" && meta["bf.solo_head"] != "":
 			return resumeOffer(apigen.RunResumeResumeStepTest)
 		}
 	}
 	return nil
+}
+
+// correctedSince reports a correction by the operator that the work recorded
+// under key does not follow yet (lib/corrections.rb).
+func correctedSince(meta beadFields, key string) bool {
+	now, _ := strconv.Atoi(meta["bf.answers_revision"])
+	followed, _ := strconv.Atoi(meta[key])
+	return followed < now
 }
 
 // unqueuedRevision is the resume that queues the Architect's next revision.

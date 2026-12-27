@@ -201,6 +201,13 @@ A file that fits none of these needs a new row here in the same change.
   One round; the questions and answers are committed with the design. The
   operator can skip the step at dispatch; asking is the default. The run waits
   without a live session.
+- **The operator may change a run's spec with an answer, and correct an answer
+  until the design is accepted.** Both are commits on the run branch; the spec
+  files there hold the criteria every later step uses. A correction is recorded
+  under the run's lock and is followed or refused, never lost: a design that
+  does not follow it is not reviewed or accepted. A direct run takes one only
+  after it stopped. Only regular files already in the run's spec folder can be
+  changed this way, never `questions.md` or `design.md`.
 - **Retain the feature worktree through PR/MR approval and merge.** Draft
   publication and convoy closure alone do not authorize cleanup.
 - **Gates run the project profile's commands.** A run keeps the confirmed
