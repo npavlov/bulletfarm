@@ -5,6 +5,11 @@ What changes for operators, newest version first. The version is the one
 
 ## Unreleased
 
+- **A project that tracks its own `.beads/` in git can be a rig.** Give setup a
+  separate clone: the project's files stay in git and out of the checkouts, runs
+  start from its main branch, and their PRs go there with nothing of Bullet
+  Farm's own. Needs git 2.36. `preflight` says when a rig bound on a branch of
+  its own has to be prepared before it moves to the main branch.
 - **Agents run on Opus 5.6, the cheap tier on Sonnet 5.6.** An existing city
   keeps its `providers.toml`: change the models there, see
   `docs/decisions/providers.md`.

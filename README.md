@@ -157,7 +157,7 @@ gc config show --validate --city "$demo_dir/city"
 bin/bulletfarm --help
 ```
 
-For a persistent city use `bulletfarm init`, as in the quickstart. Setup makes no commit in that repository and refuses one that tracks `.beads/` in git, because gc keeps and rewrites the rig's bead store there ([decision](docs/decisions/rig-store.md)). The quickstart uses the installed pack so the city does not depend on a disposable checkout.
+For a persistent city use `bulletfarm init`, as in the quickstart. Setup makes no commit in that repository. gc keeps the rig's bead store in its `.beads/`, so for a project that tracks `.beads/` in git, give setup a separate clone ([decision](docs/decisions/rig-store.md)). The quickstart uses the installed pack so the city does not depend on a disposable checkout.
 
 ### Requirements
 

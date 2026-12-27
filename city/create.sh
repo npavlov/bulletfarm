@@ -16,8 +16,8 @@
 #   4. stops the store servers it caused to start, leaving
 #      nothing running.
 #
-# It refuses a rig that tracks .beads/ in git and the pack's own repository,
-# and ignores <rig>/.beads/ in the rig's .git/info/exclude, so nothing it or gc
+# It refuses the pack's own repository and a rig whose tracked .beads/ is in use,
+# keeps a tracked one out of a clean checkout, and ignores <rig>/.beads/ in the rig's .git/info/exclude, so nothing it or gc
 # does changes or commits the rig's tracked files (docs/decisions/rig-store.md).
 # The rig's .gitignore gains gc's runtime entries, left uncommitted.
 #

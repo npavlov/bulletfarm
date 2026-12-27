@@ -10,6 +10,10 @@
 #   bf_store_pin    DIR    write the pin into DIR/.beads/config.yaml
 #   bf_store_pinned DIR    true when the pin is present and "on"
 #   bf_rig_tracked_beads DIR   list files under DIR/.beads/ that git tracks
+#   bf_checkout_hide_beads DIR   keep the .beads/ git tracks out of a checkout
+#   bf_rig_beads_hidden DIR    true when a rig is set up that way
+#   bf_rig_hide_problem DIR    why a rig cannot be, empty when it can
+#   bf_rig_hide_beads DIR      set it up
 #   bf_store_sync_remote DIR   print the remote DIR's store shares its issues with
 #   bf_store_drop_sync_remote DIR   remove that setting
 #   bf_store_servers DIR...        the pids of the servers of these stores
@@ -17,8 +21,8 @@
 #   bf_dolt_identity       true when Dolt has the author identity gc requires
 #
 # A rig's store lives in <rig>/.beads, where gc 1.5.1 rewrites config.yaml and
-# metadata.json. That is only acceptable while git does not track them (see
-# docs/decisions/rig-store.md).
+# metadata.json. That is only acceptable while git does not track them, or keeps
+# the tracked ones out of the checkout (see docs/decisions/rig-store.md).
 
 [ -n "${BF_BEADS_SH:-}" ] && return 0
 BF_BEADS_SH=1
@@ -60,6 +64,58 @@ bf_store_pin() {
 # DIR is not a git work tree.
 bf_rig_tracked_beads() {
   git -C "$1" ls-files -- .beads 2>/dev/null || true
+}
+
+# The tracked paths under DIR/.beads/ that are meant to be on disk.
+_bf_beads_on_disk() { git -C "$1" ls-files -v -- .beads 2>/dev/null | sed -n '/^[Ss] /!p'; }
+
+# bf_checkout_hide_beads DIR — a project may track its own .beads/. A sparse
+# checkout keeps those files in every commit and out of the directory, so nothing
+# there reads the project's store and no commit changes it. Idempotent; a
+# checkout that tracks no .beads/ stays an ordinary one.
+bf_checkout_hide_beads() {
+  [ -n "$(_bf_beads_on_disk "$1")" ] || return 0
+  git -C "$1" sparse-checkout set --no-cone '/*' '!/.beads/' >&2 && [ -z "$(_bf_beads_on_disk "$1")" ] || {
+    bf_err "could not keep the project's .beads/ out of the checkout $1"
+    return 1
+  }
+}
+
+# bf_rig_beads_hidden DIR — the rig's checkout leaves .beads/ to gc's store.
+bf_rig_beads_hidden() {
+  [ "$(git -C "$1" config --type=bool --get core.sparseCheckout 2>/dev/null)" = true ] &&
+    [ "$(git -C "$1" config --type=bool --get sparse.expectFilesOutsideOfPatterns 2>/dev/null)" = true ] &&
+    git -C "$1" sparse-checkout list 2>/dev/null | grep -Fxq '!/.beads/' &&
+    [ -z "$(_bf_beads_on_disk "$1")" ]
+}
+
+# bf_rig_hide_problem DIR — why setup must not hide the .beads/ DIR tracks. Only
+# files git can restore may leave the checkout: never a store somebody uses.
+bf_rig_hide_problem() {
+  local version
+  version="$(git version | sed -E 's/^git version ([0-9]+)\.([0-9]+).*/\1 \2/')"
+  # sparse.expectFilesOutsideOfPatterns came with git 2.36.
+  if ! awk -v v="$version" 'BEGIN { split(v, n, " "); exit !(n[1] > 2 || (n[1] == 2 && n[2] >= 36)) }'; then
+    echo "git 2.36 or later is needed to keep it apart from the rig's bead store"
+  elif [ -n "$(git -C "$1" rev-parse --show-prefix 2>/dev/null)" ]; then
+    echo "the rig is a subdirectory of its repository"
+  elif [ "$(git -C "$1" config --type=bool --get core.sparseCheckout 2>/dev/null)" = true ]; then
+    echo "this checkout has sparse checkout settings of its own"
+  elif [ -n "$(git -C "$1" status --porcelain --untracked-files=all --ignored -- .beads 2>/dev/null)" ]; then
+    echo "this checkout has a Beads store or changes of its own there"
+  else
+    case "$(git -C "$1" config --get core.hooksPath 2>/dev/null)" in
+      .beads|.beads/*|*/.beads|*/.beads/*) echo "this checkout's git hooks run from there (core.hooksPath)" ;;
+    esac
+  fi
+}
+
+# bf_rig_hide_beads DIR — hide the tracked .beads/ and tell git to expect other
+# files in its place. Before gc creates its store there: set later, git takes
+# the store's files for changes of the project's.
+bf_rig_hide_beads() {
+  bf_checkout_hide_beads "$1" &&
+    git -C "$1" config --worktree sparse.expectFilesOutsideOfPatterns true
 }
 
 # bf_store_sync_remote DIR — print sync.remote from DIR/.beads/config.yaml, in
