@@ -197,6 +197,16 @@ A file that fits none of these needs a new row here in the same change.
   One round; the questions and answers are committed with the design. The
   operator can skip the step at dispatch; asking is the default. The run waits
   without a live session.
+- **A small change to a published full run can go to one agent.** In a light
+  rework (`--light`) Solo alone changes the run branch: no Architect, design
+  review or units, and `design.md` stays as it is. The profile's checks and the
+  publication gate run as always. The operator chooses it, and every surface says
+  when a full round is needed; Solo stops with a blocked receipt when it is.
+- **An operator's rework can change an acceptance criterion.** The spec and
+  `design.md` keep the original. The change is recorded on the run
+  (`bf.criteria_changes`, `lib/criteria.rb`) and committed as
+  `criteria-changes.md` in the spec folder; the agents, the Tester and the gates
+  use the new text.
 - **Retain the feature worktree through PR/MR approval and merge.** Draft
   publication and convoy closure alone do not authorize cleanup.
 - **Gates run the project profile's commands.** A run keeps the confirmed
@@ -272,7 +282,9 @@ A file that fits none of these needs a new row here in the same change.
   person resolved is not raised again. A finding fixed and later returned is new.
   The gate decides this from the checked final receipt, its own records and the
   forge's thread state.
-- An order can run report-only (nothing posted).
+- An order can run report-only (nothing posted). Starting a review says whether
+  its findings will be posted. The verified findings of a review of a run's
+  published revision can go to that run's rework, posted or not.
 - **A review order is a gc exec order file in the city's `orders/`**, one per
   forge + repository: gc's `[order]` holds `enabled` and `interval`,
   `[review]` holds the rest, and `lib/orders.sh` is the one checker. Order

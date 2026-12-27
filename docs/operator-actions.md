@@ -28,11 +28,11 @@ optional flags and `--city DIR` or `--rig NAME` to select a project.
 | `abortRun` | `abort RUN` |
 | `retryGate` | `retry-gate RUN ITERATION` |
 | `skipGate` | `skip-gate RUN ITERATION --reason TEXT` |
-| `reworkRun` | `rework RUN --note TEXT --failing-checks` |
+| `reworkRun` | `rework RUN --note TEXT --light --criterion TEXT --becomes TEXT --failing-checks` |
 | `getRunUpdate` | `update RUN --check` |
 | `updateRun` | `update RUN` |
 | `listReviewFeedback` | `review-fixes RUN` |
-| `applyReviewFeedback` | `review-fixes RUN --snapshot DIGEST --comment ID` |
+| `applyReviewFeedback` | `review-fixes RUN --snapshot DIGEST --comment ID --finding ID --note TEXT --light` |
 | `listManualQaReports` | `qa reports RUN` |
 | `startManualQa` | `qa RUN` |
 | `getRunEnvironment` | `env status RUN` |

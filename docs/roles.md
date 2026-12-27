@@ -312,7 +312,7 @@ before implementation. It never edits or dispatches.
 **Tier.** `strong`, through the same provider mapping as every other role.
 
 **Engaged.** Once for each new Architect revision and each edited operator
-revision in Full flow. Direct flow and selected-unit rework do not invent a
+revision in Full flow. Direct flow, selected-unit rework and light rework do not invent a
 design review. A verdict names the planning generation, ordered unit IDs and
 full SHA-256 of the exact bytes reviewed.
 

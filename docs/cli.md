@@ -271,7 +271,14 @@ Harvest; the MCP tools are `get_run_checks` and `list_run_checks`. See
 the Architect or Solo the checks that fail: name, link and, when the forge
 offers a log, its end with credentials removed. The panel's **Rework with
 these…** and the `failingChecks` field of `rework_run` do the same. Nothing
-starts by itself.
+starts by itself. `--light` gives the work of a full run to
+[one agent](design.md#one-agent-or-a-full-round), and `--criterion TEXT --becomes
+TEXT` [changes an acceptance criterion](design.md#change-an-acceptance-criterion).
+
+`bulletfarm review URL` says whether the findings will be posted on the
+change or only recorded. `bulletfarm review-fixes RUN` lists the comments and
+verified findings on a run's published revision and sends the chosen ones to
+rework; see [selected findings and comments](witness.md#address-selected-findings-and-comments).
 
 `bulletfarm changes RUN` lists committed changes after the recorded immutable
 implementation baseline plus staged, unstaged and untracked files. Each file
