@@ -84,6 +84,7 @@ def queue_scout(city, name, rig, area)
     checked('git', '-C', rig, 'worktree', 'remove', checkout)
   end
   checked('git', '-C', rig, 'worktree', 'add', '--quiet', '--detach', checkout, revision)
+  checked('/bin/bash', '-c', '. "$1/lib/beads.sh"; bf_checkout_hide_beads "$2"', 'hide-beads', File.expand_path('../..', __dir__), checkout)
   run = "profile-#{SecureRandom.uuid}"
   job = File.join(area, run)
   Dir.mkdir(job)

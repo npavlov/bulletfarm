@@ -1,11 +1,14 @@
 # Contract: setup never changes what a rig's git repository tracks (bf-upa).
 # gc keeps the rig's bead store in <rig>/.beads and rewrites its files, and the
 # bd init behind `gc rig add` commits .beads/ unless git ignores it. So:
-#   - create.sh (also --render-only), init and rig add refuse a rig that tracks
-#     .beads/, and the pack's own repository, before writing anything;
+#   - the .beads/ a project tracks is kept out of a clean checkout, so gc's store
+#     has the place and git still has the project's files; create.sh (also
+#     --render-only), init and rig add refuse a checkout whose .beads/ is in use,
+#     and the pack's own repository, before writing anything;
 #   - otherwise setup ignores <rig>/.beads/ in .git/info/exclude, bd init's
 #     commit cannot happen, and only the rig's .gitignore is left modified;
-#   - preflight fails a bound rig that tracks .beads/;
+#   - preflight fails a bound rig whose tracked .beads/ is on disk, or whose target
+#     branch would bring one;
 #   - the rig store is never the Beads database a project shares through its git
 #     origin, and a rig is never named like its city.
 # gc and bd are stubs; BF_TEST_PIPELINE_LIVE=1 adds a run with the real ones.
@@ -62,6 +65,8 @@ case "$1 ${2:-}" in
     fi
     printf '\n# Gas City\n.beads/*\n!.beads/identity.toml\n/.gc/\n/.claude/\n/.agents/\n' >> "$rig/.gitignore"
     printf '\n[[rig]]\nname = "%s"\npath = "%s"\n' "$5" "$rig" >> "$city/.gc/site.toml" ;;
+  'rig list')
+    [ -z "${BF_STUB_BRANCH:-}" ] || printf '{"rigs":[{"name":"demo","default_branch":"%s"}]}\n' "$BF_STUB_BRANCH" ;;
 esac
 # Like bd init behind gc 1.5.3, a new store has the origin it saw as a remote.
 case "$*" in
@@ -89,20 +94,23 @@ new_rig() {
   git -C "$1" add . && git "${GIT_ID[@]}" -C "$1" commit -qm base || exit 1
 }
 
-# --- a rig that tracks .beads/ is refused, in every mode, before any write ------
+# --- a tracked .beads/ in use is refused, in every mode, before any write -------
 new_rig "$S/tracked"
 mkdir -p "$S/tracked/.beads"
 printf '# the project uses Beads itself\nissue-prefix: wid\n' > "$S/tracked/.beads/config.yaml"
 printf '{"database":"wid"}\n' > "$S/tracked/.beads/metadata.json"
+printf 'dolt/\n' > "$S/tracked/.beads/.gitignore"
 git -C "$S/tracked" add .beads && git "${GIT_ID[@]}" -C "$S/tracked" commit -qm beads || exit 1
+git clone -q --bare "$S/tracked" "$S/tracked.git"
+mkdir "$S/tracked/.beads/dolt"; printf 'issues\n' > "$S/tracked/.beads/dolt/data"
 before="$(state "$S/tracked")"
 exclude="$S/tracked/.git/info/exclude"
 exclude_before="$(cat "$exclude" 2>/dev/null)"
 
 t_status "render-only refuses a rig that tracks .beads/" 2 create --render-only --city "$S/c1" --rig-name demo --rig-path "$S/tracked"
-t_contains "names the conflict" "the rig tracks .beads/ in git: $S/tracked (2 files" "$T_OUT"
-t_contains "says why" "rewrites its config.yaml and metadata.json" "$T_OUT"
-t_contains "says how to proceed" "git rm -r --cached .beads" "$T_OUT"
+t_contains "names the conflict" "the rig tracks .beads/ in git: $S/tracked (3 files" "$T_OUT"
+t_contains "says why" "has a Beads store or changes of its own there" "$T_OUT"
+t_contains "says how to proceed" "bind a separate clone" "$T_OUT"
 t_eq "no city rendered" no "$([ -e "$S/c1" ] && echo yes || echo no)"
 t_status "full setup refuses it too" 2 create --city "$S/c2" --rig-name demo --rig-path "$S/tracked"
 t_eq "no city created" no "$([ -e "$S/c2" ] && echo yes || echo no)"
@@ -118,6 +126,48 @@ new_rig "$S/staged"
 mkdir -p "$S/staged/.beads"; printf 'x: 1\n' > "$S/staged/.beads/config.yaml"
 git -C "$S/staged" add .beads
 t_status "a staged .beads/ is refused" 2 create --render-only --city "$S/c4" --rig-name demo --rig-path "$S/staged"
+
+for problem in changes hooks sparse; do
+  git clone -q "$S/tracked.git" "$S/no-$problem"
+  case "$problem" in
+    changes) printf 'more: 1\n' >> "$S/no-changes/.beads/config.yaml"; why="changes of its own there" ;;
+    hooks) git -C "$S/no-hooks" config core.hooksPath .beads/hooks; why="git hooks run from there" ;;
+    sparse) git -C "$S/no-sparse" sparse-checkout set --no-cone '/*' '!/docs/'; why="sparse checkout settings of its own" ;;
+  esac
+  before="$(state "$S/no-$problem")"
+  t_status "refused: $problem" 2 create --render-only --city "$S/c5" --rig-name demo --rig-path "$S/no-$problem"
+  t_contains "says which problem: $problem" "$why" "$T_OUT"
+  t_eq "left as it was: $problem" "$before" "$(state "$S/no-$problem")"
+done
+
+# --- a clean clone keeps the project's .beads/ in git and off the disk ----------
+git clone -q "$S/tracked.git" "$S/clone"
+printf 'issue-prefix: wid\nsync:\n    remote: "git+https://example.org/wid.git"\n' > "$S/tracked/.beads/config.yaml"
+git "${GIT_ID[@]}" -C "$S/tracked" commit -qam 'share the backlog' && git -C "$S/tracked" push -q "$S/tracked.git" main
+git -C "$S/clone" pull -q
+head="$(git -C "$S/clone" rev-parse HEAD)"
+t_status "a stopped setup of a clone that tracks .beads/" 1 env BF_STUB_RIG_FAILS=1 "$BASH" "$CREATE" --city "$S/tc" --rig-name demo --rig-path "$S/clone"
+t_status "the same command finishes it" 0 create --city "$S/tc" --rig-name demo --rig-path "$S/clone"
+t_eq "HEAD unchanged" "$head" "$(git -C "$S/clone" rev-parse HEAD)"
+t_eq "git sees no change, not even in .gitignore" "" "$(git -C "$S/clone" status --porcelain=v1 --untracked-files=all)"
+t_contains "gc's store has the place" "gc.endpoint_origin: inherited_city" "$(cat "$S/clone/.beads/config.yaml")"
+t_contains "it is pinned" "dolt.auto-commit: on" "$(cat "$S/clone/.beads/config.yaml")"
+t_not_contains "it is not the project's shared database" "example.org" "$(cat "$S/clone/.beads/config.yaml")"
+for entry in /.beads/ /.gc/ /.claude/ /.agents/; do
+  t_eq "ignored in this clone: $entry" 1 "$(grep -Fxc "$entry" "$S/clone/.git/info/exclude")"
+done
+store="$(cat "$S/clone/.beads/config.yaml")"
+printf 'note: 1\n' >> "$S/tracked/.beads/config.yaml"
+git "${GIT_ID[@]}" -C "$S/tracked" commit -qam 'change a Beads setting' && git -C "$S/tracked" push -q "$S/tracked.git" main
+t_status "a pull that changes the project's .beads/" 0 git -C "$S/clone" pull -q
+t_eq "leaves the store alone" "$store" "$(cat "$S/clone/.beads/config.yaml")"
+rig_beads() { env PATH="$S/bin:/usr/bin:/bin" BF_STUB_BRANCH="${2:-}" "$BASH" "$T_ROOT/commands/preflight/run.sh" --city "$1" --rig demo --json 2>&1 | grep -o '{"name":"rig-beads"[^}]*}'; }
+t_contains "preflight accepts it" '"ok":true' "$(rig_beads "$S/tc" main)"
+t_contains "and says how it is set up" "kept out of the checkout, apart from the rig's bead store" "$(rig_beads "$S/tc" main)"
+git -C "$S/tracked" rm -rqf --cached .beads && git "${GIT_ID[@]}" -C "$S/tracked" commit -qm 'stop tracking' && git -C "$S/tracked" push -q "$S/tracked.git" main:untracked
+git -C "$S/clone" fetch -q origin untracked:refs/remotes/origin/untracked
+t_contains "preflight warns before a pull that would delete the store's files" "copy them before it" "$(rig_beads "$S/tc" untracked)"
+git -C "$S/tracked" reset -q HEAD~1
 
 # --- the pack's own repository is refused, whichever worktree or subdirectory ---
 mkdir -p "$S/pack"
@@ -257,7 +307,7 @@ t_status "a commit made by gc rig add fails setup" 1 env BF_STUB_FORCE=1 \
   "$BASH" "$CREATE" --city "$S/xc" --rig-name demo --rig-path "$S/forced"
 t_contains "says a commit was made" "gc rig add committed to the rig's current branch" "$T_OUT"
 
-# rig add refuses a rig that tracks .beads/ in an existing city.
+# rig add refuses a tracked .beads/ in use in an existing city.
 before="$(state "$S/tracked")"
 t_status "rig add refuses it" 2 "$T_ROOT/bin/bulletfarm" --city "$S/fc" rig add "$S/tracked" --yes --repo example/other
 t_contains "rig add names the conflict" "the rig tracks .beads/ in git" "$T_OUT"
@@ -271,12 +321,24 @@ t_contains "rig-beads names the problem" "FAIL  rig-beads        the rig tracks 
 t_contains "rig-beads says how to fix it" "rm -r --cached .beads" "$T_OUT"
 git -C "$S/full" rm -q --cached .beads/config.yaml
 
+# A rig bound on a branch of its own while the target branch tracks .beads/: the
+# switch would write the project's files over the store, unless prepared.
+git -C "$S/full" fetch -q "$S/tracked.git" main:refs/remotes/origin/main
+t_contains "preflight fails before the switch" '"ok":false' "$(rig_beads "$S/fc" main)"
+t_contains "and names the danger" "would overwrite the rig's bead store" "$(rig_beads "$S/fc" main)"
+fix="$(rig_beads "$S/fc" main | jq -r .fix)"
+t_status "its fix runs" 0 "$BASH" -c "$fix"
+t_contains "then it passes" '"ok":true' "$(rig_beads "$S/fc" main)"
+store="$(cat "$S/full/.beads/config.yaml")"
+t_status "the switch" 0 git -C "$S/full" checkout -q --detach origin/main
+t_eq "keeps the store" "$store" "$(cat "$S/full/.beads/config.yaml")"
+
 # --- the real gc and bd (slow; starts and stops store servers) ------------------
 if [ "${BF_TEST_PIPELINE_LIVE:-0}" = 1 ] && [ -x "$(PATH="${PATH#"$S/bin:"}" command -v gc)" ]; then
   PATH="${PATH#"$S/bin:"}"
   export GC_HOME="$S/gc-home"; mkdir -p "$GC_HOME"
   live="$S/live-city"
-  trap 't_stop_city "$live" "$S/live" "$S/lshared"; t_cleanup' EXIT
+  trap 't_stop_city "$live" "$S/live" "$S/lshared" "$S/lclone"; t_cleanup' EXIT
   new_rig "$S/live"
   head="$(git -C "$S/live" rev-parse HEAD)"
   t_status "real gc: setup succeeds" 0 create --city "$live" --rig-name demo --rig-path "$S/live"
@@ -298,7 +360,18 @@ if [ "${BF_TEST_PIPELINE_LIVE:-0}" = 1 ] && [ -x "$(PATH="${PATH#"$S/bin:"}" com
   t_eq "real gc: its store has no issue of the project" 0 "$(gc --city "$live" bd --rig second list --all --json 2>/dev/null | jq '[.[] | select(.title == "The project backlog")] | length')"
   t_eq "real gc: its store has no Dolt remote" '[]' "$(gc --city "$live" bd --rig second sql --json 'select name from dolt_remotes' 2>/dev/null | tr -d ' \n')"
   t_eq "real gc: origin's database is unchanged" "$data" "$(git ls-remote "$S/lshared.git" refs/dolt/data)"
-  t_status "real gc: tracked .beads/ refused" 2 create --city "$S/live-2" --rig-name demo --rig-path "$S/tracked"
+  # A clone of a project that tracks its Beads files, issues included.
+  printf '{"id":"wid-1","title":"The tracked backlog","status":"open","priority":2,"issue_type":"task","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}\n' > "$S/tracked/.beads/issues.jsonl"
+  git -C "$S/tracked" add .beads/issues.jsonl && git "${GIT_ID[@]}" -C "$S/tracked" commit -qm issues && git -C "$S/tracked" push -q "$S/tracked.git" main
+  git clone -q "$S/tracked.git" "$S/lclone"; tree="$(git -C "$S/lclone" ls-tree -r HEAD)"
+  t_status "real gc: a clone that tracks .beads/" 0 env PATH="$PATH" "$BASH" -c \
+    '. "$1/lib/common.sh"; . "$1/lib/rig-setup.sh"; bf_register_rig "$2" third "$3" main thr' _ "$T_ROOT" "$live" "$S/lclone"
+  t_eq "real gc: git sees no change in it" "" "$(git -C "$S/lclone" status --porcelain=v1 --untracked-files=all)"
+  t_eq "real gc: its commits are unchanged" "$tree" "$(git -C "$S/lclone" ls-tree -r HEAD)"
+  t_eq "real gc: the store starts empty" 0 "$(gc --city "$live" bd --rig third list --all --json 2>/dev/null | jq '[.[] | select(.title == "The tracked backlog")] | length')"
+  t_status "real gc: the store takes an issue" 0 gc --city "$live" bd --rig third create --title 'A run' --type task
+  t_eq "real gc: git still sees no change" "" "$(git -C "$S/lclone" status --porcelain=v1 --untracked-files=all)"
+  t_status "real gc: tracked .beads/ in use refused" 2 create --city "$S/live-2" --rig-name demo --rig-path "$S/tracked"
 else
   printf '  (BF_TEST_PIPELINE_LIVE=1 adds the real gc and bd)\n'
 fi

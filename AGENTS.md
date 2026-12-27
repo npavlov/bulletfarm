@@ -98,7 +98,11 @@ A file that fits none of these needs a new row here in the same change.
   stopped and keeps the design and the passed units.
 - **gc's files in the rig are gitignored.** gc writes `.gc/`, `.claude/` and
   `.agents/` into the rig root; setup adds them to the rig's `.gitignore`. That
-  is expected, not a violation of the rule above.
+  is expected, not a violation of the rule above. In a rig whose project tracks
+  its own `.beads/`, setup keeps those files out of the checkouts with a sparse
+  checkout and gc's entries in `info/exclude`, so a run works on the project's
+  main branch and its PR holds only the run's changes
+  (`docs/decisions/rig-store.md`).
 
 ## Models and agents
 

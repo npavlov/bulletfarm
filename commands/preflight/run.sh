@@ -284,16 +284,33 @@ EOF
 }
 check_roles
 
-# gc rewrites the rig store's files in <rig>/.beads: git must not track them.
-if [ "$RIG_OK" -eq 1 ]; then
+# gc rewrites the rig store's files in <rig>/.beads: git must not track them, or
+# must keep the tracked ones out of the checkout (lib/beads.sh).
+check_rig_beads() {
+  local tracked target upstream=""
+  target="$("$GC" --city "$CITY_DIR" rig list --json 2>/dev/null | jq -r --arg rig "$BF_RIG_NAME" \
+    '.rigs[]? | select(.name == $rig and .hq != true) | .default_branch // empty' 2>/dev/null)"
+  [ -z "$target" ] || upstream="$(git -C "$BF_RIG_DIR" ls-tree -r --name-only "refs/remotes/origin/$target" -- .beads 2>/dev/null | head -n 1)"
   tracked="$(bf_rig_tracked_beads "$BF_RIG_DIR")"
-  if [ -z "$tracked" ]; then
+  if bf_rig_beads_hidden "$BF_RIG_DIR"; then
+    if [ -n "$tracked" ] && [ -n "$target" ] && [ -z "$upstream" ] &&
+        git -C "$BF_RIG_DIR" rev-parse -q --verify "refs/remotes/origin/$target" >/dev/null 2>&1; then
+      pass rig-beads "the project's .beads/ is kept out of the checkout; origin's $target no longer tracks it, so a pull in $BF_RIG_DIR deletes the bead store's config.yaml and metadata.json: copy them before it and put them back after"
+    else
+      pass rig-beads "the project's .beads/ is kept out of the checkout, apart from the rig's bead store"
+    fi
+  elif [ -z "$tracked" ] && [ -n "$upstream" ]; then
+    # git takes the store for ignored files and would write the project's over it.
+    fail rig-beads "origin's $target tracks .beads/, and switching $BF_RIG_DIR to it would overwrite the rig's bead store" \
+      "git -C '$BF_RIG_DIR' sparse-checkout set --no-cone '/*' '!/.beads/' && git -C '$BF_RIG_DIR' config --worktree sparse.expectFilesOutsideOfPatterns true"
+  elif [ -z "$tracked" ]; then
     pass rig-beads ".beads/ is not tracked by the rig's git repository"
   else
     fail rig-beads "the rig tracks $(printf '%s\n' "$tracked" | wc -l | tr -d ' ') files under .beads/ in git, which gc rewrites" \
-      "stop tracking them (git -C '$BF_RIG_DIR' rm -r --cached .beads, then commit); see docs/decisions/rig-store.md"
+      "bind a separate clone, where setup keeps them out of the checkout, or stop tracking them (git -C '$BF_RIG_DIR' rm -r --cached .beads, then commit); see docs/decisions/rig-store.md"
   fi
-fi
+}
+[ "$RIG_OK" -ne 1 ] || check_rig_beads
 
 # --- bead stores ---------------------------------------------------------------------
 check_store() {

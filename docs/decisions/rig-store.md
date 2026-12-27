@@ -39,14 +39,33 @@ commit instead.
 
 ## Decision
 
-1. **Refuse a rig that tracks `.beads/`.** `city/create.sh` (also with
-   `--render-only`), `bulletfarm init` and `bulletfarm rig add` check the
-   rig's index before they write anything and exit 2 with the reason and the
-   way forward: stop tracking `.beads/` in that repository
-   (`git rm -r --cached .beads`, then commit) or bind another repository.
-   Isolating the store is not possible in gc 1.5.1, because there is no
-   untracked place for it. Hiding the changes from git (`skip-worktree`)
-   would still let gc adopt or reinitialize the project's own Beads store.
+1. **Keep a tracked `.beads/` out of the checkout.** gc needs the directory, and
+   the project keeps its own Beads files under the same path. A git sparse
+   checkout (`/*`, `!/.beads/`) separates them: the project's files stay in
+   every commit and are not written to disk, and gc's store takes the
+   directory. The rig can then work on the project's main branch, and a run's
+   PR goes there with the run's changes only.
+   - In the rig's checkout setup also sets
+     `sparse.expectFilesOutsideOfPatterns` (git 2.36), before gc creates the
+     store. Without it git takes the store's files for changes to the
+     project's. Pulls, merges and branch switches then leave the store alone.
+   - Every checkout of a run, a unit, Manual QA, the setup scout and
+     `profile verify` hides `.beads/` the same way, whatever its commit tracks.
+   - gc's `/.gc/`, `/.claude/` and `/.agents/` go into `info/exclude` of such a
+     rig, not into its `.gitignore`, which belongs to a branch the project uses.
+   - Setup refuses, before it writes anything (exit 2), when git cannot restore
+     what it would take away or someone uses it: a `.beads/` with files or
+     changes of its own, `core.hooksPath` pointing into it, a sparse checkout the
+     operator made, a rig in a subdirectory of its repository, or git older than
+     2.36. The way forward is a separate clone that nothing else uses.
+   - One case needs the operator: when the project stops tracking `.beads/`, git
+     deletes `config.yaml` and `metadata.json` of the store with the next pull
+     in the rig's checkout. `preflight` says so beforehand.
+
+   `skip-worktree` alone, considered earlier, hides changes but leaves the
+   project's files on disk, where gc would adopt them. A second branch setting,
+   with the PR's branch rebuilt from the run's changes, was considered too: it
+   needs its own checks, rework and update paths for a head no agent worked on.
 2. **Refuse the pack's own repository** as a rig: any worktree or
    subdirectory of the repository the running pack was loaded from (same git
    common directory). Use a scratch repository to try the pack.
@@ -63,10 +82,12 @@ commit instead.
    untracked and ignored, so gc and the pin may write it freely. The rig's
    `.gitignore` gains bd's and gc's ignore blocks and `/.gc/`, `/.claude/`,
    `/.agents/`; these are left as an unstaged working-tree change for the
-   operator to commit or keep. Nothing else in the rig changes, and setup
+   operator to commit or keep (rule 1 has the exception). Nothing else in the rig changes, and setup
    makes no commit.
 5. **Preflight reports it.** The `rig-beads` check fails while the bound rig
-   tracks anything under `.beads/`. Rigs set up before this decision carry
+   tracks anything under `.beads/` that is not kept out of its checkout, and
+   when the target branch tracks `.beads/` and the rig's checkout is not
+   prepared for it: git would write the project's files over the store. Rigs set up before this decision carry
    `bd init`'s commit; untrack `.beads/` there to pass.
 6. **The rig store is never the project's Beads database.** `bd init` clones
    the Beads database it finds on the Git origin (`refs/dolt/data`) and in any

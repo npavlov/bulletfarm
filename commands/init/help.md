@@ -16,10 +16,15 @@ Claude Code asks once whether you trust a repository's folder, and agents exit a
 that question. The summary says when it is still open and names the command to
 run once; setup never answers it for you, and preflight fails until you did.
 
-The rig must not track .beads/ in git and must not be the Bullet Farm
-repository itself: gc keeps the rig's bead store in <rig>/.beads and rewrites
-it. Setup ignores that directory in the rig's .git/info/exclude and makes no
-commit; the rig's .gitignore gains gc's entries, uncommitted. See
+gc keeps the rig's bead store in <rig>/.beads and rewrites it. Setup ignores that
+directory in the rig's .git/info/exclude and makes no commit; the rig's
+.gitignore gains gc's entries, uncommitted. The rig must not be the Bullet Farm
+repository itself.
+
+A project that tracks its own .beads/ in git needs a separate clone as the rig:
+setup keeps those files in git and out of that checkout (a sparse checkout,
+git 2.36 or later), so runs start from the project's main branch and their PRs
+go there. A checkout whose .beads/ is in use is refused. See
 docs/decisions/rig-store.md.
 
 The rig and the city need different names: gc starts no agent for a rig named
