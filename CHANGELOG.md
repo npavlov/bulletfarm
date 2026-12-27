@@ -8,6 +8,9 @@ What changes for operators, newest version first. The version is the one
 - **Agents run on Opus 5.6, the cheap tier on Sonnet 5.6.** An existing city
   keeps its `providers.toml`: change the models there, see
   `docs/decisions/providers.md`.
+- `profile show`, the panel's Project tab and MCP show what the setup scout says
+  about its proposal: tests that already fail or skip themselves, and why it is
+  blocked.
 - `resume` continues a full run whose unit was blocked or failed: the design and
   the passed units stay. A unit now starts from the verified code of the units
   it needs. Applies to runs whose units start after the upgrade.

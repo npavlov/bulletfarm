@@ -2608,6 +2608,7 @@ components:
         bead_id: { type: string }
         routed: { type: boolean, description: The scout's assignment is queued. }
         candidate: { type: boolean, description: The scout's proposal and its report are available. }
+        summary: { type: string, description: "What the scout says about its proposal, such as tests that already fail or skip themselves. Absent when its receipt does not say." }
         left_out:
           type: array
           x-go-type-skip-optional-pointer: false

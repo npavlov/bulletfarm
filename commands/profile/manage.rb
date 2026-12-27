@@ -200,13 +200,24 @@ class Profile
   # The CI's verification commands the scout left out of its proposal, or nil
   # when its receipt does not say (none yet, or written before it did).
   def left_out
-    return nil unless @job
-    receipt = File.join(@area, @job.fetch('run_id'), 'receipt.json')
-    rows = JSON.parse(File.read(receipt))['left_out'] if File.file?(receipt)
+    rows = receipt['left_out']
     return nil unless rows.is_a?(Array)
     rows.select { |row| row.is_a?(Hash) }.map { |row| %w[command source reason].map { |key| [key, row[key].to_s] }.to_h }
+  end
+
+  # What the scout says about its proposal, such as tests that already fail or
+  # skip themselves, or why it is blocked. Nil when it says nothing.
+  def summary
+    said = receipt.values_at('summary', 'blocked_reason').grep(String).map(&:strip).reject(&:empty?).uniq
+    said.join("\n\n") unless said.empty?
+  end
+
+  def receipt
+    file = File.join(@area, @job.fetch('run_id'), 'receipt.json') if @job
+    parsed = JSON.parse(File.read(file)) if file && File.file?(file)
+    parsed.is_a?(Hash) ? parsed : {}
   rescue JSON::ParserError
-    nil
+    {}
   end
 
   def state
@@ -243,7 +254,7 @@ class Profile
   def to_h(message = nil)
     parsed, invalid = parse(checker, @area, @bytes)
     discovery = if @job
-                  {bead_id: @job['bead_id'], routed: @job['routed'] == true, candidate: !@scout.nil?, left_out: left_out}.compact
+                  {bead_id: @job['bead_id'], routed: @job['routed'] == true, candidate: !@scout.nil?, summary: summary, left_out: left_out}.compact
                 end
     confirmed = ({profile: text(File.binread(installed)), profile_sha256: @confirmed_hash} if @confirmed)
     out = {state: state, source: @source, profile: text(@bytes), profile_sha256: @digest, parsed: parsed,
@@ -289,6 +300,7 @@ begin
         puts "#{r['name']}: #{r['outcome']} (#{r['duration_ms']} ms#{left})"
       end
       puts "Verification failed: #{report['failure']}" if report && report['failure']
+      puts "The scout says: #{profile.summary}" if profile.summary
       left_out = profile.left_out
       puts 'The scout found no CI verification command left out.' if left_out && left_out.empty?
       (left_out || []).each { |r| puts "Left out: #{r['command']} (#{r['source']}): #{r['reason']}" }

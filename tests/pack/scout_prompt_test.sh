@@ -10,4 +10,6 @@ t_contains "a prerequisite no worktree has is not proposed" "needs an ignored fi
 t_contains "shared local names are left alone" "Avoid a command that replaces something outside the worktree under a fixed name" "$prompt"
 t_contains "a failing test is reported first" "When a check fails on the unchanged commit, report that before anything else in the summary" "$prompt"
 t_contains "and not stepped around" "Never narrow a command so that it passes over a failing test" "$prompt"
+t_contains "steps that pass stay when a joined one cannot" "keep the others and leave out only that one, by name" "$prompt"
+t_contains "a prerequisite covers all the command uses" "\`requires\` must test everything the command uses" "$prompt"
 t_done

@@ -2027,6 +2027,8 @@ export interface components {
             routed: boolean;
             /** @description The scout's proposal and its report are available. */
             candidate: boolean;
+            /** @description What the scout says about its proposal, such as tests that already fail or skip themselves. Absent when its receipt does not say. */
+            summary?: string;
             /** @description The CI's verification commands the scout did not propose. Absent when its receipt does not say; empty when it left none out. */
             left_out?: components["schemas"]["ProfileLeftOut"][];
         };

@@ -40,7 +40,8 @@ profile lacks fails in the CI only after the draft is published. For each one:
 - Propose it as a regular command when it answers one of the profile's
   operations. An operation has one command string: when the CI runs several
   for one operation, use the project's own target that covers them, or join
-  them with `&&`.
+  them with `&&`. When one of the joined steps cannot be proposed, keep the
+  others and leave out only that one, by name: that is not narrowing.
 - Propose any other check, such as a static security analysis or a
   vulnerability scan, as a `[final_checks.NAME]` table, with no `requires`
   when it needs only its tool and the source tree.
@@ -67,7 +68,10 @@ check, and must be able to pass. For each one:
 - **Prerequisites a worktree can meet.** Commands and `requires` run in a new
   worktree of tracked files, without the operator's shell variables. One that
   needs an ignored file such as `.env`, or a variable a person exports, never
-  passes there: do not propose it. Use the project's tracked defaults or
+  passes there: do not propose it. `requires` must test everything the command
+  uses: `docker buildx version`, not `docker info`, for a buildx build. A check
+  that the verification below reports `unavailable` or failed for a missing
+  program, plugin or module goes to `left_out` too. Use the project's tracked defaults or
   examples when it has them; otherwise put the check in `left_out` and name
   what is missing.
 - **Shared local names.** Several runs share this machine with the operator.

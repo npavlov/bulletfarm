@@ -2459,6 +2459,9 @@ type ProfileDiscovery struct {
 
 	// Routed The scout's assignment is queued.
 	Routed bool `json:"routed"`
+
+	// Summary What the scout says about its proposal, such as tests that already fail or skip themselves. Absent when its receipt does not say.
+	Summary string `json:"summary,omitempty"`
 }
 
 // ProfileEdit defines model for ProfileEdit.
