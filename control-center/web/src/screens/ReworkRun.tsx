@@ -4,7 +4,7 @@ import type { components } from "../api/schema";
 import { Banner, Button, Checkbox, Dialog, Field, Loader, Stack, TagInput, Text, TextField, useToast } from "../design-system";
 import { parseDesign } from "./designPlan";
 import { CriteriaFields, ReworkRoundChoice } from "./ReworkScope";
-import { criteriaChanges, type CriteriaEdits, type ReworkRound } from "./reworkScopeData";
+import { criteriaChanges, criteriaMissing, type CriteriaEdits, type ReworkRound } from "./reworkScopeData";
 import { postJson, runPath, runRequest } from "./runApi";
 
 type Design = components["schemas"]["DesignActionResult"];
@@ -52,7 +52,7 @@ export function ReworkDialog({ run, title = run, full, criteria = [], failing = 
   const [includeChecks, setIncludeChecks] = useState(withChecks);
   const [units, setUnits] = useState<string[]>([]);
   const [round, setRound] = useState<ReworkRound>("full");
-  const [edits, setEdits] = useState<CriteriaEdits>({});
+  const [edits, setEdits] = useState<CriteriaEdits>();
   const light = full && round === "light";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem>();
@@ -63,7 +63,7 @@ export function ReworkDialog({ run, title = run, full, criteria = [], failing = 
     }
     const changes = criteriaChanges(edits);
     if (!changes) {
-      setError({ message: "Enter a new text for each criterion you change." });
+      setError({ message: criteriaMissing });
       return;
     }
     setBusy(true);

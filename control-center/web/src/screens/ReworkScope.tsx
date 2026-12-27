@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { components } from "../api/schema";
 import { Checkbox, Field, SegmentedControl, Stack, Text, TextField } from "../design-system";
 import type { CriteriaEdits, ReworkRound } from "./reworkScopeData";
@@ -31,18 +30,17 @@ export function CriteriaFields({ criteria, edits, onChange, disabled }: {
   onChange(edits: CriteriaEdits): void;
   disabled?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const texts = [...new Set(criteria.map(item => item.criterion))];
   if (texts.length === 0) return null;
   function toggle(text: string, checked: boolean) {
-    const rest = Object.fromEntries(Object.entries(edits).filter(([original]) => original !== text));
+    const rest = Object.fromEntries(Object.entries(edits ?? {}).filter(([original]) => original !== text));
     onChange(checked ? { ...rest, [text]: text } : rest);
   }
   return <Stack gap={2}>
-    <Checkbox label="This changes an acceptance criterion" disabled={disabled} checked={open}
+    <Checkbox label="This changes an acceptance criterion" disabled={disabled} checked={edits !== undefined}
       hint="The original stays readable. The agents, the Tester and the final gate use the new text."
-      onChange={checked => { setOpen(checked); if (!checked) onChange({}); }} />
-    {open && <Field kind="group" label="Criteria to change"><Stack gap={2}>
+      onChange={checked => onChange(checked ? {} : undefined)} />
+    {edits && <Field kind="group" label="Criteria to change"><Stack gap={2}>
       {texts.map(text => <Stack key={text} gap={2}>
         <Checkbox label={text} checked={text in edits} disabled={disabled} onChange={checked => toggle(text, checked)} />
         {text in edits && <TextField type="multiline" rows={2} label={`New text of: ${text}`} value={edits[text] ?? ""} required disabled={disabled}

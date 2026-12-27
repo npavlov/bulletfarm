@@ -5,7 +5,7 @@ import {
   Banner, Button, Checkbox, ConfirmDialog, EmptyState, Field, KeyValue, Link, Loader, Mono, Panel, Stack, Text, TextField, useToast,
 } from "../design-system";
 import { CriteriaFields, ReworkRoundChoice } from "./ReworkScope";
-import { criteriaChanges, type CriteriaEdits, type ReworkRound } from "./reworkScopeData";
+import { criteriaChanges, criteriaMissing, type CriteriaEdits, type ReworkRound } from "./reworkScopeData";
 import { postJson, runPath, runRequest } from "./runApi";
 import { humanize, shortSha } from "./runWords";
 
@@ -49,7 +49,7 @@ export function ReviewFeedback({ run, title = run, full = false, criteria = [], 
   const [selected, setSelected] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [round, setRound] = useState<ReworkRound>("light");
-  const [edits, setEdits] = useState<CriteriaEdits>({});
+  const [edits, setEdits] = useState<CriteriaEdits>();
   const [error, setError] = useState<Problem>();
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
@@ -92,7 +92,7 @@ export function ReviewFeedback({ run, title = run, full = false, criteria = [], 
   async function apply() {
     if (!review || !chosen) return;
     if (!changes) {
-      setDialogError({ message: "Enter a new text for each criterion you change." });
+      setDialogError({ message: criteriaMissing });
       return;
     }
     setBusy(true);

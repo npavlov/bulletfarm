@@ -90,10 +90,14 @@ it("sends findings that were never posted to one agent, with a note and a change
   expect(dialog).toHaveTextContent(/Choose the full round when the change needs a new or different unit/);
   await user.type(within(dialog).getByRole("textbox", { name: /Note/ }), "Keep the default.");
   await user.click(within(dialog).getByRole("checkbox", { name: "This changes an acceptance criterion" }));
+  await user.click(within(dialog).getByRole("button", { name: "Send to rework" }));
+  // Saying that a criterion changes and naming none is not sent as no change.
+  expect(within(dialog).getByText("Choose each criterion you change and enter its new text.")).toBeVisible();
+  expect(fetch).toHaveBeenCalledTimes(1);
   await user.click(within(dialog).getByRole("checkbox", { name: "Read a value" }));
   const text = within(dialog).getByRole("textbox", { name: /New text of: Read a value/ });
   await user.click(within(dialog).getByRole("button", { name: "Send to rework" }));
-  expect(within(dialog).getByText("Enter a new text for each criterion you change.")).toBeVisible();
+  expect(within(dialog).getByText("Choose each criterion you change and enter its new text.")).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(1);
   await user.clear(text);
   await user.type(text, "Read two values");
