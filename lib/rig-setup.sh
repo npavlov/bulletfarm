@@ -217,11 +217,20 @@ bf_register_rig() {
   bf_store_pin "$rig" || return 1
   if [ "$ignore_clean" -eq 1 ]; then
     # Such a rig works on a branch the project itself uses, whose .gitignore has
-    # no place for gc's entries: they are local to this clone like the store.
+    # no place for the entries of gc and bd: they become local to this clone like
+    # the store, whose own rule covers what they say about .beads/.
+    if [ -f "$ignore" ]; then
+      while IFS= read -r entry; do
+        case "$entry" in ''|'#'*|'!'*|.beads/*|/.beads/*) continue ;; esac
+        git -C "$rig" show HEAD:.gitignore 2>/dev/null | grep -Fxq -e "$entry" && continue
+        bf_rig_exclude "$rig" "$entry" 'gc and bd keep files of their own here' || return 1
+      done < "$ignore"
+    fi
     if [ -n "$(git -C "$rig" ls-files -- .gitignore)" ]; then git -C "$rig" checkout -q -- .gitignore || return 1
     else rm -f "$ignore"; fi
-    for entry in .gc/ .claude/ .agents/; do
-      bf_rig_exclude "$rig" "/$entry" 'gc keeps files of its own here' || return 1
+    # An adopted store gets no new entries, so name what is always there.
+    for entry in .gc/ .claude/ .agents/ .beads.gate.lock; do
+      bf_rig_exclude "$rig" "/$entry" 'gc and bd keep files of their own here' || return 1
     done
     rm -f "$city/$BF_SETUP_MARKER"
     return

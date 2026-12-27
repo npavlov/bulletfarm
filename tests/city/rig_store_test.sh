@@ -57,7 +57,8 @@ case "$1 ${2:-}" in
     printf 'issue_prefix: demo\ngc.endpoint_origin: inherited_city\n' > "$rig/.beads/config.yaml"
     [ -z "$seen" ] || printf 'sync:\n    remote: "%s"\n' "$seen" >> "$rig/.beads/config.yaml"
     printf '{}\n' > "$rig/.beads/metadata.json"
-    printf '\n# Beads / Dolt files (added by bd init)\n.dolt/\n' >> "$rig/.gitignore"
+    : > "$rig/.beads.gate.lock"
+    printf '\n# Beads / Dolt files (added by bd init)\n.dolt/\n.beads.gate.lock\n' >> "$rig/.gitignore"
     add=(add); [ "${BF_STUB_FORCE:-0}" = 1 ] && add=(add -f)
     if git -C "$rig" "${add[@]}" .beads/ .gitignore 2>/dev/null; then
       git -C "$rig" -c user.name=bd -c user.email=bd@example.invalid -c core.hooksPath= \
@@ -332,6 +333,11 @@ t_contains "then it passes" '"ok":true' "$(rig_beads "$S/fc" main)"
 store="$(cat "$S/full/.beads/config.yaml")"
 t_status "the switch" 0 git -C "$S/full" checkout -q --detach origin/main
 t_eq "keeps the store" "$store" "$(cat "$S/full/.beads/config.yaml")"
+git -C "$S/full" checkout -q -- .gitignore; git -C "$S/full" remote add origin "$S/tracked.git"
+printf '{}\n' > "$S/full/.beads/metadata.json"
+( . "$T_ROOT/lib/rig-setup.sh"; bf_register_rig "$S/fc" moved "$S/full" main ) > "$S/moved.log" 2>&1
+t_eq "binding it again" 0 $?
+t_eq "moves gc's ignore entries out of the project's .gitignore" "A  NOTES" "$(git -C "$S/full" status --porcelain=v1 --untracked-files=all)"
 
 # --- the real gc and bd (slow; starts and stops store servers) ------------------
 if [ "${BF_TEST_PIPELINE_LIVE:-0}" = 1 ] && [ -x "$(PATH="${PATH#"$S/bin:"}" command -v gc)" ]; then

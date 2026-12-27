@@ -51,8 +51,8 @@ commit instead.
      project's. Pulls, merges and branch switches then leave the store alone.
    - Every checkout of a run, a unit, Manual QA, the setup scout and
      `profile verify` hides `.beads/` the same way, whatever its commit tracks.
-   - gc's `/.gc/`, `/.claude/` and `/.agents/` go into `info/exclude` of such a
-     rig, not into its `.gitignore`, which belongs to a branch the project uses.
+   - What gc and bd add to `.gitignore` goes into `info/exclude` of such a rig
+     instead: its `.gitignore` belongs to a branch the project uses.
    - Setup refuses, before it writes anything (exit 2), when git cannot restore
      what it would take away or someone uses it: a `.beads/` with files or
      changes of its own, `core.hooksPath` pointing into it, a sparse checkout the
@@ -61,6 +61,12 @@ commit instead.
    - One case needs the operator: when the project stops tracking `.beads/`, git
      deletes `config.yaml` and `metadata.json` of the store with the next pull
      in the rig's checkout. `preflight` says so beforehand.
+
+   A rig bound earlier on a branch of its own, one without `.beads/`, moves to
+   the main branch like this: stop the city, run the commands `preflight` names
+   for `rig-beads`, check out the main branch in the rig, then `bulletfarm rig
+   remove NAME` and `bulletfarm rig add PATH --default-branch main`, which keeps
+   the bead store and moves gc's ignore entries.
 
    `skip-worktree` alone, considered earlier, hides changes but leaves the
    project's files on disk, where gc would adopt them. A second branch setting,
