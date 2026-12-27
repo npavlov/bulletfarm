@@ -104,6 +104,7 @@ t_eq 'unsaved preview names the draft and its changes' 'review-draft/preview/7' 
   "$(printf '%s' "$T_OUT" | jq -r '"\(.order)/\(.status)/\(.changes | map(.number) | join(","))"')"
 t_eq 'unsaved preview writes no order file' 'review-demo.toml' "$(ls "$city/orders" | tr '\n' ' ' | sed 's/ $//')"
 t_status 'unsaved preview creates no intake' 0 jq -e '.sources|length==0' "$BF_SWEEP_STATE"
+rm -f "$BF_FAKE_STATE"/seq.*
 t_status 'the text preview says where findings go' 0 "$T_ROOT/bin/bulletfarm" --city "$city" review --order review-draft --settings "$unsaved" --dry-run
 t_contains 'only recorded without mode post' 'Findings: only recorded, nothing is posted on the change' "$T_OUT"
 t_status 'invalid unsaved settings are a usage error' 2 manual --dry-run --settings '{"forge":"github","repository":"not-a-repository"}'
