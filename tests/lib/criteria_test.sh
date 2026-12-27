@@ -19,7 +19,9 @@ report() { criteria "Criteria.problem(changes, {'acceptance' => [{'criterion' =>
 t_eq 'the new text is accepted' '' "$(report 'Read three values')"
 t_contains 'the old one is refused with the new one' 'verify and report it as "Read three values"' "$(report 'Read a value')"
 t_contains 'a missing one is named' 'does not report the changed criterion "Read three values"' "$(report 'Write a value')"
-t_eq 'evidence of the old text is dropped' 'Write a value' "$(criteria "Criteria.without_replaced(changes, {'acceptance' => [{'criterion' => 'Read a value'}, {'criterion' => 'Write a value'}]})['acceptance'].map { |a| a['criterion'] }.join('|')")"
+# In a variable: bash 3.2 expands braces inside nested quotes.
+both='Criteria.without_replaced(changes, {"acceptance" => [{"criterion" => "Read a value"}, {"criterion" => "Write a value"}]})["acceptance"].map { |a| a["criterion"] }.join("|")'
+t_eq 'evidence of the old text is dropped' 'Write a value' "$(criteria "$both")"
 
 known="[{'criterion' => 'Read a value', 'unit' => 'io'}, {'criterion' => 'Show it', 'unit' => 'view'}]"
 check() { criteria "begin; Criteria.check([$1], $known, $2).inspect; rescue RuntimeError => e; e.message; end"; }
