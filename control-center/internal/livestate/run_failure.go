@@ -293,7 +293,7 @@ func failureResume(meta beadFields, f *apigen.RunFailure) *apigen.RunResume {
 			return resumeOffer(apigen.RunResumeResumeStepPublish)
 		case step == "integrate" && flow == "full" && meta["bf.crew_policy"] == "specialists":
 			return resumeOffer(apigen.RunResumeResumeStepIntegrate)
-		case (step == "solo" || step == "clarify") && flow == "direct":
+		case (step == "solo" || step == "clarify") && (flow == "direct" || lightRound(meta)):
 			return resumeOffer(apigen.RunResumeResumeStepSolo)
 		case step == "test" && flow == "direct" && meta["bf.solo_head"] != "":
 			return resumeOffer(apigen.RunResumeResumeStepTest)

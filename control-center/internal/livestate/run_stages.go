@@ -259,6 +259,12 @@ func fullStages(detail *apigen.RunDetail, root runBead, related []runBead) []api
 		}
 	}
 	integrate := apigen.RunStage{Id: "integrate", Label: "Integrate"}
+	light := lightRound(meta) && phase != "draft"
+	if light {
+		implement.Detail = "one agent"
+		test.State, test.Detail = stageSkipped, "light rework"
+		integrate.State, integrate.Detail = stageSkipped, "light rework"
+	}
 
 	early := fullDesign
 	if asking {
@@ -283,7 +289,7 @@ func fullStages(detail *apigen.RunDetail, root runBead, related []runBead) []api
 		plan.at = units.position()
 	case "rework_queuing":
 		plan.at = fullImplement
-		if raw := meta["bf.rework_units"]; raw == "" || raw == "[]" {
+		if raw := meta["bf.rework_units"]; !light && (raw == "" || raw == "[]") {
 			plan.at = early
 		}
 		plan.note = "rework queued"

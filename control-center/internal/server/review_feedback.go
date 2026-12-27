@@ -33,7 +33,7 @@ func (a *api) ListReviewFeedback(ctx context.Context, req apigen.ListReviewFeedb
 
 func (a *api) ApplyReviewFeedback(ctx context.Context, req apigen.ApplyReviewFeedbackRequestObject) (apigen.ApplyReviewFeedbackResponseObject, error) {
 	if req.Body == nil {
-		return apigen.ApplyReviewFeedback409JSONResponse{Error: "invalid_feedback", Message: "Select at least one comment."}, nil
+		return apigen.ApplyReviewFeedback409JSONResponse{Error: "invalid_feedback", Message: "Select at least one comment or finding."}, nil
 	}
 	source, ok := a.source.(reviewFeedbackSource)
 	if !ok {
