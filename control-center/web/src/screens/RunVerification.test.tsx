@@ -118,3 +118,12 @@ it("explains an empty verification history", () => {
   renderWithToasts(<RunVerification run="feature-one" onChange={vi.fn()} detail={{ run, units: [] }} />);
   expect(screen.getByRole("heading", { name: "No checks yet" })).toBeVisible();
 });
+
+it("lists the acceptance criteria the operator changed with their originals", () => {
+  renderWithToasts(<RunVerification run="feature-one" onChange={vi.fn()} detail={{ run, units: [],
+    criteriaChanges: [{ original: "Every row is exported", changed: "The first 500 rows are exported", round: 2 }],
+    verification: { head: "abc", commands: [], criteria: [], manualQa: [] } }} />);
+  const row = within(screen.getByRole("region", { name: "Changed acceptance criteria" })).getAllByRole("row")[1];
+  expect(row).toHaveTextContent("Every row is exported");
+  expect(row).toHaveTextContent("The first 500 rows are exported");
+});

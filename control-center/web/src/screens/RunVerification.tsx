@@ -10,6 +10,7 @@ type Gate = NonNullable<Detail["gates"]>[number];
 type GateRow = Gate & { id: string; key: string; name: string };
 type Verified = NonNullable<Detail["verification"]>;
 type VerifiedRow = Verified["commands"][number] & { id: string };
+type ChangedCriterion = NonNullable<Detail["criteriaChanges"]>[number];
 type CriterionRow = NonNullable<Verified["criteria"]>[number] & { id: string };
 
 function rowKey(gate: Gate): string {
@@ -57,7 +58,7 @@ function verifiedBy(row: CriterionRow) {
 }
 
 /** What the final gate verified on the run branch before publishing, and what it left to Manual QA. */
-function FinalVerification({ verification }: { verification: Verified }) {
+function FinalVerification({ verification, changes = [] }: { verification: Verified; changes?: ChangedCriterion[] }) {
   const rows: VerifiedRow[] = verification.commands.map(command => ({ ...command, id: command.name }));
   const criteria: CriterionRow[] | undefined = verification.criteria?.map((item, index) => ({ ...item, id: `criterion-${index}` }));
   // With criteria recorded, the ones left to Manual QA are in their own table.
@@ -85,6 +86,12 @@ function FinalVerification({ verification }: { verification: Verified }) {
         { key: "criterionState", label: "Result", render: row => { const word = criterionStateWord(row.criterionState); return <Pill tone={word.tone}>{word.word}</Pill>; } },
         { key: "verifiedBy", label: "Verified by, or why not", render: verifiedBy },
       ]} /> : <Text variant="small">What verified each acceptance criterion was not recorded for this run.</Text>}
+      {changes.length > 0 && <DataTable label="Changed acceptance criteria" density="compact"
+        rows={changes.map((change, index) => ({ ...change, id: `change-${index}` }))} columns={[
+          { key: "original", label: "Original criterion" },
+          { key: "changed", label: "Changed by you to" },
+          { key: "round", label: "Rework", numeric: true },
+        ]} />}
       {left.length > 0 && <DataTable label="Left to Manual QA" density="compact" rows={left} columns={[
         { key: "criterion", label: "Left to Manual QA" },
         { key: "reason", label: "Why" },
@@ -106,7 +113,7 @@ export function RunVerification({ run, detail, onChange }: { run: string; detail
   });
   const verification = detail.verification;
   if (gates.length === 0) {
-    if (verification) return <FinalVerification verification={verification} />;
+    if (verification) return <FinalVerification verification={verification} changes={detail.criteriaChanges} />;
     return <EmptyState title="No checks yet">Gate attempts appear here once a unit's checks run, with their output and any decision they wait for.</EmptyState>;
   }
   const rounds = new Set(gates.filter(gate => (gate.round ?? 1) > 1).map(gate => `${gate.unit || ""}/${gate.step}`));
@@ -117,7 +124,7 @@ export function RunVerification({ run, detail, onChange }: { run: string; detail
   }
   const firstPending = gates.find(gate => gate.controlId);
   return <Stack>
-    {verification && <FinalVerification verification={verification} />}
+    {verification && <FinalVerification verification={verification} changes={detail.criteriaChanges} />}
     {[...groups.entries()].map(([unit, unitGates], index) => {
       const title = unit ? `Unit ${unit}` : "Run checks";
       const rows: GateRow[] = unitGates.map(gate => ({ ...gate, key: rowKey(gate), id: rowKey(gate), name: gateName(gate, rounds) }));

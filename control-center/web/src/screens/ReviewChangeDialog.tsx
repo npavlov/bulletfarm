@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { components } from "../api/schema";
 import { json, problem, requestJSON } from "../api/client";
 import { Banner, Button, Checkbox, ConfirmDialog, Dialog, Link, Row, Stack, Text, TextField, useToast } from "../design-system";
-import { reviewAgainWords, wholeChangeLabel } from "./automationWords";
+import { postsFindingsWords, reviewAgainWords, wholeChangeLabel } from "./automationWords";
 
 type Result = components["schemas"]["ReviewDispatchResult"];
 type Existing = components["schemas"]["ReviewExistingRun"];
@@ -14,7 +14,13 @@ type Existing = components["schemas"]["ReviewExistingRun"];
  * A change already reviewed is skipped with that run named. Reviewing it
  * again (force) repeats work that exists, so it is confirmed first.
  */
-export function ReviewChangeDialog({ order, repository, onClose }: { order: string; repository: string; onClose: () => void }) {
+export function ReviewChangeDialog({ order, repository, posts, onClose }: {
+  order: string;
+  repository: string;
+  /** Whether the automation posts findings on the change, or only records them. */
+  posts?: boolean;
+  onClose: () => void;
+}) {
   const toast = useToast();
   const [change, setChange] = useState("");
   const [force, setForce] = useState(false);
@@ -68,13 +74,13 @@ export function ReviewChangeDialog({ order, repository, onClose }: { order: stri
         onClick={() => force ? setConfirming({}) : void submit(false)}>{force ? "Review again…" : "Start review"}</Button>
     </>}>
     <Stack>
-      <Text variant="muted">Preview lists the changes in {repository} this automation would review, without spending tokens. Start review reviews the change you name now and spends tokens.</Text>
+      <Text variant="muted">Preview lists the changes in {repository} this automation would review, without spending tokens. Start review reviews the change you name now and spends tokens. {postsFindingsWords(posts)}</Text>
       <TextField label="Change number or URL" hint="Leave blank and choose Preview to see what the automation would select."
         value={change} onChange={setChange} />
       <Checkbox label="Review again even if already reviewed" checked={force} disabled={!target} onChange={setForce} />
       {error && <Banner tone="bad" focusOnChange detail={error.detail}>{error.message}</Banner>}
       {result && <Stack gap={2}>
-        <Text>{summary}</Text>
+        <Text>{[summary, result.changes.length > 0 && postsFindingsWords(result.postsFindings)].filter(Boolean).join(" ")}</Text>
         {existing && <Row gap={2}>
           <Button size="sm" href={"#/runs/" + encodeURIComponent(existing.runId)}>Open run {existing.runId}</Button>
           {!existing.active && <Button size="sm" onClick={() => setConfirming({ existing })}>Review again…</Button>}

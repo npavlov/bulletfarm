@@ -45,3 +45,14 @@ it("says why a failed review has no findings, before any sweep closes its bead",
   expect(screen.getByText(/ended without a result/)).toBeVisible();
   expect(screen.queryByText(/still working/)).toBeNull();
 });
+
+it("leads to the rework of the run that published the reviewed revision, and says when it moved on", () => {
+  const finding = { path: "store.go", line: 3, side: "new" as const, severity: "high", confidence: "high", claim: "The guard is gone.", evidence: "Read it.", suggestedFix: "Restore it." };
+  const detail = (featurePublishedHead: string) => ({ run: { ...run, status: "closed" }, units: [],
+    review: { ...review, headSha: "abc", verdict: "changes_requested", posted: false, findings: [finding], featureRunId: "demo-1", featurePublishedHead } });
+  const { rerender } = render(<ReviewFindings detail={detail("abc")} />);
+  expect(screen.getByRole("link", { name: "Choose findings for rework…" })).toHaveAttribute("href", "#/runs/demo-1/feedback");
+  rerender(<ReviewFindings detail={detail("def")} />);
+  expect(screen.queryByRole("link", { name: "Choose findings for rework…" })).toBeNull();
+  expect(screen.getByText(/Run demo-1 has published another revision since this review/)).toBeVisible();
+});

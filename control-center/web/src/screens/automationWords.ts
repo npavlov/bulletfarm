@@ -72,6 +72,13 @@ export function triggerWords(kind: AutomationKind, order: ReviewOrder | QaOrder)
   return [`New or updated PR/MR`, ...filters, everyWords(order.interval)].join(" · ");
 }
 
+/** Where a review's findings go, said before and after it starts. Empty when the automation's mode is not known. */
+export function postsFindingsWords(posts: boolean | undefined): string {
+  if (posts === undefined) return "";
+  return posts ? "Its findings will be posted on the change."
+    : "Its findings are only recorded here: nothing is posted on the change.";
+}
+
 /** "Posts findings" or "Report only". */
 export function reviewModeWords(mode: string | undefined): string {
   return mode === "post" ? "Posts findings" : "Report only";

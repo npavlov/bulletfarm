@@ -193,6 +193,7 @@ export function AutomationDetail({ name, view }: { name: string; view: View }) {
     {target && dialog === "run" && <RunNowDialog target={target} onClose={() => setDialog(undefined)} onSwept={list.refresh} />}
     {target && dialog === "remove" && <RemoveAutomationDialog target={target} onClose={() => setDialog(undefined)}
       onRemoved={() => navigate("automations/rules")} />}
-    {target && dialog === "review" && <ReviewChangeDialog order={name} repository={repositoryName(target.order)} onClose={() => setDialog(undefined)} />}
+    {target && dialog === "review" && <ReviewChangeDialog order={name} repository={repositoryName(target.order)}
+      posts={(target.order as ReviewOrder).mode === "post"} onClose={() => setDialog(undefined)} />}
   </Stack>;
 }

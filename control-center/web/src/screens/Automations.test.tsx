@@ -303,6 +303,8 @@ it("previews and starts a review of one change from the row menu", async () => {
   const dialog = await screen.findByRole("dialog", { name: "Review a change" });
   expect(within(dialog).getByRole("button", { name: "Start review" })).toBeDisabled();
   expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
+  // Where the findings go is said before anything starts.
+  expect(dialog).toHaveTextContent("Its findings are only recorded here: nothing is posted on the change.");
   await user.click(within(dialog).getByRole("button", { name: "Preview" }));
   expect(await within(dialog).findByText("1 eligible change.")).toBeVisible();
   await user.type(within(dialog).getByRole("textbox", { name: /Change number/ }), "7");
