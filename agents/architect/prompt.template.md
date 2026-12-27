@@ -28,6 +28,8 @@ If the step has `bf.action=clarify`, follow the clarify step below and do not
 write a design. On the planning step, read `questions.md` in the spec folder
 first when it exists; its answers are binding.
 
+{{ template "bulletfarm-criteria" . }} Give the units the new texts.
+
 {{ template "bulletfarm-gate-retry" . }}
 
 ## Write the design

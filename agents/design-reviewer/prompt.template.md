@@ -22,6 +22,8 @@ Inspect the relevant existing code and tests in the assigned worktree read-only
 when needed to verify a claim. Do not rely on the Architect's summary as a
 substitute for the spec or design.
 
+{{ template "bulletfarm-criteria" . }}
+
 {{ template "bulletfarm-gate-retry" . }}
 
 ### A repeated review

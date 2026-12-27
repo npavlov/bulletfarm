@@ -31,7 +31,7 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
   # words (lib/panel-words.jq); a direct run has no design approval.
   jq -r -L "$dir/../../lib" 'include "panel-words";
     "\(.run.id)  \(.run.title)  [\(rw_phase(.run; .) | rw_word)\(if .checks.checksState | IN("failed", "running", "unknown") then ", \(.checks.checksState | rw_checks_word | ascii_downcase)" else "" end)]",
-    (if .flow then "Flow: \(.flow | rw_flow_word)" else empty end),
+    (if .flow then "Flow: \(.flow | rw_flow_word)\(if .run.lightRework then ", light rework by Solo" else "" end)" else empty end),
     (if .mode and .flow == "full" then "Design approval: \(.mode | rw_mode_word)" else empty end),
     (if (.stages // []) | length > 0 then "Stages: " + ([.stages[] | .label + " " +
       ({done: "✓", current: "▶ now", waiting: "◆ you", blocked: "✗ blocked", failed: "✗ failed", pending: "·", skipped: "– skipped"}[.state] // .state) +
@@ -61,7 +61,11 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; else
       (.review.failureReason // empty | "Failure: \(.)"),
       (if .review.posted != null then "Posted: \(.review.posted)" else empty end),
       (.review.findings[]? | "Finding  \(.severity)/\(.confidence)\({new: "  New", open: "  Still open", resolved: "  Resolved by a person"}[.followUp // ""] // "")  \(.path):\(.line)  \(.claim)\(if .impact then "\n  Impact: \(.impact)" else "" end)\n  Evidence: \(.evidence)\n  Suggested fix: \(.suggestedFix)"),
+      (.review | select(.featureRunId and (.findings | length > 0)) | if .featurePublishedHead == .headSha
+        then "Rework: bulletfarm review-fixes \(.featureRunId)  lists these findings to choose from, posted or not"
+        else "Rework: run \(.featureRunId) has published another revision since; review the change again to send findings" end),
       (.review.fixedFindings[]? | "Fixed  \(.severity)  \(.path):\(.line)  \(.claim)") else empty end),
+    (.criteriaChanges[]? | "Changed criterion  \(.changed)  (rework \(.round))\n  Original: \(.original)"),
     (.verification // empty | "Verification on \(.head[0:12]):",
       (.commands[] | "Check  \(.checkResult)  \(.name)\(if .advisory then " (advisory)" else "" end)  \(.command)\(if .checkResult == "failed" and .exitCode != null then "  (exit \(.exitCode))" else "" end)",
         (if .verifies then "  Verifies: \(.verifies)" else empty end), (if .reason then "  \(.reason)" else empty end)),

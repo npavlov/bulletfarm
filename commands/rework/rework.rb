@@ -3,6 +3,7 @@ require_relative '../../lib/design-flow'
 require_relative '../../lib/change-checks'
 require_relative '../../lib/run-round'
 require_relative '../../lib/run-publication'
+require_relative '../../lib/criteria'
 
 class Rework < DesignFlow
   include ChangeChecks
@@ -26,7 +27,11 @@ class Rework < DesignFlow
     ', 'rework-worktree', File.join(__dir__, '../../lib'), @rig, @base, @run, sha).strip
   end
 
-  def reopen(note, units, expected_head: nil)
+  # LIGHT: one agent (Solo) does the work on the run branch, with no Architect,
+  # design review or units. A direct run works that way in every round.
+  # CRITERIA: [original, changed] pairs, the acceptance criteria NOTE changes.
+  def reopen(note, units, expected_head: nil, light: false, criteria: [])
+    raise 'choose either one agent on the run branch or design units' if light && !units.empty?
     raise 'supply a nonblank rework note of at most 16 KiB' unless note.is_a?(String) && /\S/.match?(note) && note.bytesize <= 16_384
     raise 'expected distinct valid unit IDs' unless units.uniq.size == units.size && units.all? { |u| /\A[a-z0-9][a-z0-9-]*\z/.match?(u) }
     lock_dir = File.join(@city, '.gc/bulletfarm/run-locks', @name)
@@ -38,7 +43,8 @@ class Rework < DesignFlow
       raise 'expected a pipeline convoy on this rig' unless @item['issue_type']=='convoy' && @meta['bf.rig']==@name && %w[full direct].include?(field('flow'))
       settle_publication
       raise 'published revision changed; read it again' if expected_head && expected_head != field('published_head')
-      same = @meta['bf.rework_note'] == note && @meta['bf.rework_units'].to_s == JSON.generate(units)
+      light &&= field('flow') == 'full'
+      same = same_request?(@meta, @meta['bf.rework_generation'], note, units, light, criteria)
       if @item['status'] != 'closed'
         raise 'this run already has work in progress' unless same
         return resume_work
@@ -58,10 +64,19 @@ class Rework < DesignFlow
         missing = units - accepted.fetch('plan').fetch('units').map { |u| u.fetch('id') }
         raise "unknown design unit: #{missing.join(', ')}" unless missing.empty?
       end
+      raise 'accepted design differs from the published worktree' if light && accepted_digest != field('design_sha256')
+      criteria = Criteria.check(criteria, recorded_criteria, units)
+      check_criteria_file unless criteria.empty?
       epoch = RunRound.next_rework(@meta)
       attrs = {'bf.rework_generation'=>epoch, 'bf.rework_base'=>sha,'bf.rework_note'=>note,'bf.rework_units'=>JSON.generate(units),
         'bf.replan_note'=>note, 'bf.implementation_base'=>sha, 'bf.phase'=>'rework_queuing',
-        'bf.plan_generation'=>field('flow') == 'full' && units.empty? ? RunRound.next_plan(@meta) : field('plan_generation').to_i}
+        'bf.plan_generation'=>field('flow') == 'full' && units.empty? && !light ? RunRound.next_plan(@meta) : field('plan_generation').to_i}
+      attrs['bf.rework_light'] = 'true' if light
+      unless criteria.empty?
+        at = Time.now.utc.iso8601
+        attrs[Criteria::KEY] = JSON.generate(Criteria.changes(@meta) +
+          criteria.map { |original, changed| {'original' => original, 'changed' => changed, 'round' => epoch, 'at' => at} })
+      end
       # Keep each note, selected units and starting revision on its own durable
       # record. This also makes a retry after partial setup recoverable.
       audit = "#{@run}-rework-#{epoch}"
@@ -74,10 +89,14 @@ class Rework < DesignFlow
                 '--metadata',JSON.generate(evidence))
       elsif old.first.fetch('metadata')['bf.kind'] != 'rework_request' || old.first.fetch('metadata')['bf.rework_base'] != sha
         raise 'existing rework record belongs to another request'
-      elsif old.first.fetch('metadata')['bf.rework_note'] != note || old.first.fetch('metadata')['bf.rework_units'] != JSON.generate(units)
-        raise 'resume the existing rework request with its recorded note and units'
+      elsif !same_request?(old.first.fetch('metadata'), epoch, note, units, light, criteria)
+        raise 'resume the existing rework request with its recorded note, units, agent and criteria'
       end
-      obsolete = (previous.map { |key| "bf.#{key}" } << RunRound::NOTE).select { |key| @meta.key?(key) }
+      # Solo's receipt of a light rework still speaks for the units this round
+      # leaves alone.
+      previous -= ['solo_receipt'] if field('flow') == 'full' && !units.empty?
+      obsolete = (previous.map { |key| "bf.#{key}" } << RunRound::NOTE << 'bf.criteria_commit').select { |key| @meta.key?(key) }
+      obsolete << 'bf.rework_light' if @meta.key?('bf.rework_light') && !light
       obsolete.each { |key| attrs[key] = nil }
       command(*@bd, 'update', @run, '--status','open','--metadata',JSON.generate(attrs))
       @meta.merge!(attrs)
@@ -85,12 +104,46 @@ class Rework < DesignFlow
     end
   end
 
+  # Whether META records this very request, so that repeating it goes on with it.
+  def same_request?(meta, round, note, units, light, criteria)
+    asked = criteria.map { |pair| pair.map { |text| Criteria.key(text) } }
+    meta['bf.rework_note'] == note && meta['bf.rework_units'].to_s == JSON.generate(units) &&
+      (meta['bf.rework_light'].to_s == 'true') == light &&
+      Criteria.pairs(meta, round).map { |pair| pair.map { |text| Criteria.key(text) } } == asked
+  end
+
+  # The criteria the final gate recorded for the published revision.
+  def recorded_criteria
+    JSON.parse(@meta['bf.verification'].to_s.empty? ? '{}' : @meta['bf.verification'])['criteria'] || []
+  end
+
+  def accepted_digest
+    File.file?(@design) && !File.symlink?(@design) && Digest::SHA256.file(@design).hexdigest
+  end
+
+  def check_criteria_file
+    path = File.join(@spec, Criteria::FILE)
+    raise "the spec folder has its own #{Criteria::FILE}; rename it on the run branch first" if
+      File.symlink?(path) || File.exist?(path) && !(File.file?(path) && File.read(path, encoding: 'UTF-8').start_with?(Criteria::TITLE))
+  end
+
+  # criteria-changes.md reaches the run branch before any agent starts.
+  def commit_criteria
+    changes = Criteria.changes(@meta)
+    return if Criteria.pairs(@meta, field('rework_generation')).empty? || !@meta['bf.criteria_commit'].to_s.empty?
+    check_criteria_file
+    path = File.join(@spec, Criteria::FILE)
+    bytes = Criteria.render(changes)
+    File.binwrite(path, bytes)
+    update('criteria_commit' => commit_file(path, bytes, "Record changed acceptance criteria for #{@run}"))
+  end
+
   # Rework with the checks that fail on the published revision added to the
   # operator's note. The head they were read for is the one reopened.
-  def reopen_with_failing_checks(note, units)
+  def reopen_with_failing_checks(note, units, **options)
     raise 'supply a nonblank rework note of at most 16 KiB' unless note.is_a?(String) && /\S/.match?(note)
     full = note_with_failing_checks(note)
-    reopen(full, units, expected_head: field('published_head'))
+    reopen(full, units, expected_head: field('published_head'), **options)
   end
 
   def resume_work
@@ -102,7 +155,8 @@ class Rework < DesignFlow
     return release_crew if field('phase') == 'implementing' && @meta['bf.crew_start']
     selected = JSON.parse(field('rework_units'))
     return state unless field('phase') == 'rework_queuing' || (field('phase') == 'approved' && !selected.empty?)
-    if field('flow') == 'direct'
+    commit_criteria
+    if solo_works?
       queue_direct
     elsif selected.empty?
       queue_architect
@@ -113,18 +167,42 @@ class Rework < DesignFlow
   end
 end
 
+# The options a rework takes from every verb that starts one.
+module ReworkOptions
+  def self.add(parser, options)
+    options.merge!(light: false, criteria: [])
+    parser.on('--light') { options[:light] = true }
+    parser.on('--criterion TEXT') do |text|
+      raise OptionParser::InvalidArgument, 'every --criterion needs its --becomes' if options[:criteria].any? { |pair| pair.size == 1 }
+      options[:criteria] << [text]
+    end
+    parser.on('--becomes TEXT') do |text|
+      raise OptionParser::InvalidArgument, '--becomes follows the --criterion it changes' unless options[:criteria].last&.size == 1
+      options[:criteria].last << text
+    end
+  end
+
+  def self.check(options)
+    raise OptionParser::InvalidArgument, 'every --criterion needs its --becomes' if options[:criteria].any? { |pair| pair.size == 1 }
+    options
+  end
+end
+
 if $PROGRAM_NAME == __FILE__
   begin
     city, name, rig, base, json = ARGV.shift(5)
-    units, note, checks = [], nil, false
+    units, note, checks, options = [], nil, false, {}
     OptionParser.new do |p|
       p.on('--note NOTE') { |v| note = v }
       p.on('--unit UNIT') { |v| units << v }
       p.on('--failing-checks') { checks = true }
+      ReworkOptions.add(p, options)
     end.parse!(ARGV)
     raise OptionParser::InvalidArgument, 'expected a source run' unless ARGV.size == 1
+    raise OptionParser::InvalidArgument, 'choose either --light or --unit' if options[:light] && !units.empty?
+    ReworkOptions.check(options)
     rework = Rework.new(city,name,rig,base,ARGV.first)
-    out = checks ? rework.reopen_with_failing_checks(note, units.sort) : rework.reopen(note, units.sort)
+    out = checks ? rework.reopen_with_failing_checks(note, units.sort, **options) : rework.reopen(note, units.sort, **options)
     puts(json == '1' ? JSON.generate(out) : "Run #{out.fetch('run_id')}: #{out.fetch('phase')}")
   rescue OptionParser::ParseError => e
     warn "rework: #{e.message}"; exit 2

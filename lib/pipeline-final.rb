@@ -6,6 +6,7 @@ require_relative 'gate-halt'
 require_relative 'project-command'
 require_relative 'local-paths'
 require_relative 'verification'
+require_relative 'criteria'
 require_relative 'run-round'
 require_relative 'run-publication'
 
@@ -113,7 +114,8 @@ class RunGate < DesignFlow
   # The planned acceptance criteria and the receipts that say what verified
   # them: Solo's and the Tester's of a direct run, or each design unit's from
   # the latest round that built it (a rework may have built only some units;
-  # an aborted one left nothing in the run).
+  # an aborted one left nothing in the run). Solo's receipt of a light rework
+  # adds to its units'. Criteria count in the text the operator last gave them.
   def acceptance_receipts
     @acceptance_receipts ||= if field('flow') == 'direct'
       files = [['solo', @meta['bf.solo_receipt']]]
@@ -123,8 +125,9 @@ class RunGate < DesignFlow
       units = accepted_plan.fetch('units')
       rows = JSON.parse(command(*@bd, 'list', '--all', '--limit', '0', '--metadata-field', "bf.run_id=#{@run}", '--json'))
       built = rows.map { |row| row.fetch('metadata', {}) || {} }.select { |m| m['bf.unit_id'] && m['bf.unit_paths'] && !RunRound.discarded?(m, @meta) }.group_by { |m| m['bf.unit_id'] }
+      changes = Criteria.changes(@meta)
       planned = units.flat_map do |u|
-        (u.fetch('acceptance') + u.fetch('security_acceptance', [])).map { |criterion| {unit: u.fetch('id'), criterion: criterion} }
+        (u.fetch('acceptance') + u.fetch('security_acceptance', [])).map { |criterion| {unit: u.fetch('id'), criterion: Criteria.current(changes, criterion)} }
       end
       receipts = units.flat_map do |u|
         unit = u.fetch('id')
@@ -132,14 +135,39 @@ class RunGate < DesignFlow
         hand = receipt_source(m.fetch('bf.implementation_role', 'implementer'), unit, m['bf.implementer_receipt'])
         [hand, (receipt_source('tester', unit, m['bf.tester_receipt']) if m['bf.tester'].to_s == 'true')].compact
       end
-      [planned, receipts]
+      receipts.each { |source| source[:receipt] = Criteria.without_replaced(changes, source[:receipt]) }
+      [planned, receipts + light_receipts(planned)]
     end
   end
 
-  # An update merged other people's work under the implemented design: its
-  # units keep their criteria, while the paths they list may have moved.
+  # Solo names criteria, not units: its receipt speaks for each unit whose
+  # criteria it reports.
+  def light_receipts(planned)
+    solo = receipt_source('solo', nil, @meta['bf.solo_receipt']) or return []
+    planned.group_by { |p| p[:unit] }.map do |unit, criteria|
+      keys = criteria.map { |p| Criteria.key(p[:criterion]) }
+      entries = solo[:receipt].fetch('acceptance', []).select { |entry| keys.include?(Criteria.key(entry['criterion'])) }
+      solo.merge(unit: unit, receipt: solo[:receipt].merge('acceptance' => entries)) unless entries.empty?
+    end.compact
+  end
+
+  # The operator's changes of acceptance criteria hold for the agent, the
+  # Tester and this gate alike.
+  def verify_criteria(role, receipt)
+    changes = Criteria.changes(@meta)
+    return if changes.empty?
+    file = File.join(@spec, Criteria::FILE)
+    reject("#{Criteria::FILE} records the operator's decisions; restore it") unless
+      File.file?(file) && !File.symlink?(file) && File.read(file, encoding: 'UTF-8') == Criteria.render(changes)
+    problem = Criteria.problem(changes, receipt) if %w[solo tester].include?(role)
+    reject(problem) if problem
+  end
+
+  # An update merged other people's work under the implemented design, and a
+  # light rework builds no unit: the units keep their criteria, while the paths
+  # they list may have moved.
   def accepted_plan
-    return inspect_design.fetch('plan') unless updating?
+    return inspect_design.fetch('plan') unless updating? || light_rework?
     JSON.parse(command('/bin/bash', File.join(__dir__, 'plan.sh'), 'accepted', @city, @name, @tree, @spec, crew_policy, @run))
   end
 
@@ -361,13 +389,17 @@ class RunGate < DesignFlow
     end
     reject(problem) if problem
     head = command('git', '-C', @tree, 'rev-parse', 'HEAD').strip
-    verify_head(field('implementation_base'), 'run branch no longer contains its assigned base') if field('flow') == 'direct'
+    verify_head(field('implementation_base'), 'run branch no longer contains its assigned base') if solo_works?
+    verify_criteria(role, receipt)
     if role == 'solo'
       receipt.fetch('commits').each { |c| verify_head(c.fetch('sha'), 'reported Solo commit is missing') }
-      # Recording clarifying questions moves the branch too; that is not work.
+      # Recording clarifying questions or changed criteria moves the branch
+      # too; that is not work.
       reject('Solo must implement the spec on the run branch') if
-        [field('implementation_base'), @meta['bf.questions_commit']].include?(head)
-      if field('tester').to_s == 'true'
+        [field('implementation_base'), @meta['bf.questions_commit'], @meta['bf.criteria_commit']].include?(head)
+      reject('the approved design was changed; a light rework keeps design.md, and a new design needs a full round') if
+        light_rework? && !(File.file?(@design) && Digest::SHA256.file(@design).hexdigest == field('design_sha256'))
+      if solo_tested?
         full_checks(head)
         update('solo_head' => head, 'solo_receipt' => file)
         update('phase' => 'testing')

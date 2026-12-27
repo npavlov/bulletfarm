@@ -20,7 +20,9 @@ A finished feature also says how many commits its target branch is ahead,
 whether they change the run's files, that the verification belongs to the older
 base, and whether `bulletfarm update` can start. It is read when you ask;
 unknown comes with the reason.
-A failed Code Review names what ended it on its Failure line.
+Acceptance criteria you changed in a rework are listed with their originals.
+A failed Code Review names what ended it on its Failure line. One of a run's
+own draft names the `review-fixes` command that sends its findings to rework.
 Include type-specific plans, evidence and verified findings, plus units,
 recorded gate attempts, token total and published PR or MR when applicable.
 The control center service can be stopped. Use --progress-only to skip reading

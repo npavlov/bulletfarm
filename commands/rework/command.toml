@@ -1,4 +1,4 @@
-description = "Reopen a finished feature with feedback or selected design units"
+description = "Reopen a finished feature with feedback, for the whole pipeline, chosen design units or one agent"
 
 [bulletfarm]
 json = true

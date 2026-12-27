@@ -1,5 +1,5 @@
 formula = "bulletfarm-direct"
-description = "Clarify, then implement one specification on the isolated run branch."
+description = "Clarify, then implement one specification on the isolated run branch. A light rework of a full run uses the same steps for one small change."
 
 [requires]
 formula_compiler = ">=2.0.0"
@@ -73,7 +73,7 @@ metadata = { "gc.run_target" = "{{parking}}" }
 id = "solo"
 title = "Implement the specification for {{run_id}}"
 needs = ["clarify", "answers", "handoff"]
-description = "Implement the whole specification in {{spec_dir}} on the assigned run branch, then write the Solo receipt. Read questions.md in the spec folder first when it exists."
+description = "Implement the whole specification in {{spec_dir}} on the assigned run branch, then write the Solo receipt. Read questions.md in the spec folder first when it exists. When the run convoy has bf.rework_light, make only the change its bf.rework_note asks for."
 metadata = { "gc.scope_ref" = "direct", "gc.scope_role" = "member", "gc.on_fail" = "abort_scope", "gc.run_target" = "{{solo}}", "bf.role" = "solo", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.flow" = "direct" }
 
 [steps.check]

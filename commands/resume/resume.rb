@@ -92,7 +92,7 @@ class RunResume < DesignFlow
       end
       return 'publish' if %w[integrate solo test publish].include?(step) && !@meta['bf.verified_head'].to_s.empty?
       return 'integrate' if step == 'integrate' && field('flow') == 'full'
-      return 'solo' if %w[clarify solo].include?(step) && field('flow') == 'direct'
+      return 'solo' if %w[clarify solo].include?(step) && solo_works?
       return 'test' if step == 'test' && field('flow') == 'direct'
       raise "the #{step} step cannot be resumed; abort the run and dispatch the spec again"
     end

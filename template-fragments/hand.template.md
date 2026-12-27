@@ -21,6 +21,7 @@ Only later commits are this unit's work. Do not merge another unit's branch;
 if code a needed unit should provide is missing, report a blocked receipt.
 
 Read the source run’s `bf.rework_note` when present and address that operator feedback.
+{{ template "bulletfarm-criteria" . }}
 When the assignment has a `bf.resume_note`, an operator resumed this unit after
 it stopped: read what stopped it and the receipt it names, keep the work already
 committed and finish what is missing.

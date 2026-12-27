@@ -22,7 +22,7 @@ required = true
 [[steps]]
 id = "test"
 title = "Test the feature for {{run_id}}"
-description = "Read the run's passing Solo head, then test the feature in {{worktree}} against {{spec_dir}}."
+description = "Read the run's passing Solo head, then test the feature in {{worktree}} against {{spec_dir}}. A criterion changed in its criteria-changes.md, when that file exists, holds in its new text only: test it and report it so."
 metadata = { "gc.run_target" = "{{tester}}", "bf.role" = "tester", "bf.run_id" = "{{run_id}}", "bf.worktree" = "{{worktree}}", "bf.spec_dir" = "{{spec_dir}}", "bf.receipt_dir" = "{{receipt_dir}}", "bf.flow" = "direct" }
 
 [steps.check]
