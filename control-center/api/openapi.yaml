@@ -1545,7 +1545,7 @@ paths:
     post:
       operationId: answerRunQuestions
       tags: [runs]
-      summary: Answer the clarifying questions and release the run.
+      summary: Answer the clarifying questions, with changes to the spec they call for, and release the run.
       requestBody:
         required: true
         content:
@@ -1559,6 +1559,31 @@ paths:
               schema: { $ref: "#/components/schemas/RunQuestions" }
         "400":
           description: Invalid input or the run is not waiting for answers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          $ref: "#/components/responses/UpstreamError"
+  /api/v1/runs/{runId}/corrections:
+    parameters:
+      - { name: runId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: correctRun
+      tags: [runs]
+      summary: Correct an answer, add a fact or change the spec of a run whose design is not accepted yet, or of a direct run that stopped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunCorrection" }
+      responses:
+        "200":
+          description: Questions with the recorded correction.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunQuestions" }
+        "400":
+          description: Invalid input, or the run takes no correction now; the message names what does.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1595,10 +1620,13 @@ paths:
     get:
       operationId: listReviewFeedback
       tags: [runs]
-      summary: Read authored comments on the run's original published change.
+      summary: Read what reviewers said about the run's published revision.
+      description: >-
+        The authored comments on its change, and the verified findings of its finished Code Reviews of
+        that revision, posted to the forge or only recorded.
       responses:
         "200":
-          description: Comments bound to the open change and its revision.
+          description: Comments and findings bound to the open change and its revision.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ReviewFeedback" }
@@ -1617,7 +1645,10 @@ paths:
     post:
       operationId: applyReviewFeedback
       tags: [runs]
-      summary: Send selected comments to the pipeline as rework.
+      summary: Send selected comments and Code Review findings to the run as rework.
+      description: >-
+        The agent gets each finding in full. With light one agent does the work on the run branch. The
+        checks and the publication gate run as always, and the same change is updated.
       requestBody:
         required: true
         content:
@@ -1642,7 +1673,7 @@ paths:
     post:
       operationId: reworkRun
       tags: [runs]
-      summary: Reopen a published run with feedback and optional design units.
+      summary: Reopen a published run with feedback, for the whole pipeline, chosen design units or one agent.
       requestBody:
         required: true
         content:
@@ -2314,7 +2345,7 @@ components:
         models: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
     ReviewFeedback:
       type: object
-      required: [runId, changeUrl, headSha, snapshot, comments]
+      required: [runId, changeUrl, headSha, snapshot, comments, findings]
       properties:
         runId: { type: string }
         changeUrl: { type: string }
@@ -2333,16 +2364,69 @@ components:
               line: { type: integer }
               resolved: { type: boolean }
               outdated: { type: boolean }
+              findingId: { type: string, description: "The entry of findings this comment was posted for." }
+        findings:
+          type: array
+          description: >-
+            Verified findings of the finished Code Reviews of the published revision, the newest review
+            first. A review of another revision has none here.
+          items: { $ref: "#/components/schemas/ReviewFeedbackFinding" }
+    ReviewFeedbackFinding:
+      allOf:
+        - $ref: "#/components/schemas/ReviewFinding"
+        - type: object
+          required: [id, reviewId, posted]
+          properties:
+            id: { type: string, description: "REVIEW:N, the Nth finding of the review run." }
+            reviewId: { type: string, description: The Code Review run that verified it. }
+            posted: { type: boolean, description: "Whether the review posted it to the forge; otherwise it is only recorded." }
     ReviewFeedbackSelection:
       type: object
-      required: [snapshot, comments]
+      description: Select at least one comment or finding.
+      required: [snapshot]
       properties:
         snapshot: { type: string, pattern: "^[a-f0-9]{64}$" }
         comments:
           type: array
-          minItems: 1
           uniqueItems: true
           items: { type: string }
+        findings:
+          type: array
+          uniqueItems: true
+          description: IDs from the feedback's findings.
+          items: { type: string }
+        note: { type: string, maxLength: 8192, description: The operator's own short note to the agent. }
+        light: { $ref: "#/components/schemas/LightRework" }
+        criteria:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/CriterionChange" }
+    LightRework:
+      type: boolean
+      description: >-
+        One agent (Solo) makes the change on the run branch: no Architect, design review or units. For a
+        small change the design already covers. Leave it out, for a full round, when the change needs a new
+        or different unit, changes an interface or data shape the design settles, needs a decision the
+        design does not contain, or needs independent review or testing. A direct run works this way in
+        every round. Not with units.
+    CriterionChange:
+      type: object
+      description: >-
+        An acceptance criterion the operator changes. The spec and design.md keep the original;
+        criteria-changes.md on the run branch records both, and the agents, the Tester and the final gate
+        use the new text.
+      required: [original, changed]
+      properties:
+        original: { type: string, minLength: 1, description: "The criterion as the run's verification lists it." }
+        changed: { type: string, minLength: 1, maxLength: 2000, description: The text that holds from now on. }
+    ChangedCriterion:
+      allOf:
+        - $ref: "#/components/schemas/CriterionChange"
+        - type: object
+          required: [round]
+          properties:
+            round: { type: integer, description: The rework that changed it. }
+            at: { type: string, format: date-time, x-go-type: string }
     ReworkRequest:
       type: object
       required: [note]
@@ -2358,6 +2442,11 @@ components:
             Also give the agent the CI checks that fail on the published revision: name, link and, when
             the forge offers a log, its end with credentials removed. Refused when none failed or they
             cannot be read.
+        light: { $ref: "#/components/schemas/LightRework" }
+        criteria:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/CriterionChange" }
     RunOffer:
       type: object
       description: Whether an action can start now, and the reason when it cannot.
@@ -2608,6 +2697,7 @@ components:
         bead_id: { type: string }
         routed: { type: boolean, description: The scout's assignment is queued. }
         candidate: { type: boolean, description: The scout's proposal and its report are available. }
+        summary: { type: string, description: "What the scout says about its proposal, such as tests that already fail or skip themselves. Absent when its receipt does not say." }
         left_out:
           type: array
           x-go-type-skip-optional-pointer: false
@@ -2981,8 +3071,9 @@ components:
         question: { type: string }
         why: { type: string, description: How the answer changes the design. }
         default: { type: string, description: What the agent assumes if the operator accepts the defaults. }
-        answer: { type: string, nullable: true }
+        answer: { type: string, nullable: true, description: The answer that counts now. }
         answer_source: { type: string, enum: [operator, default], nullable: true }
+        original_answer: { type: string, nullable: true, description: The answer the run was released with, when it was corrected since. }
     RunQuestions:
       type: object
       required: [run_id, phase, flow, mode, state, questions, path]
@@ -3000,9 +3091,46 @@ components:
         answered_by: { type: string, nullable: true }
         questions: { type: array, items: { $ref: "#/components/schemas/ClarifyingQuestion" } }
         path: { type: string, description: Spec-relative path of questions.md in the run branch. }
+        answers_revision: { type: integer, x-go-type-skip-optional-pointer: false, description: Number of the last correction; 0 without any. }
+        corrections: { type: array, items: { $ref: "#/components/schemas/RecordedCorrection" } }
+        spec_changes: { type: array, items: { type: string }, description: Spec files the operator changed together with the answers. }
+        can_correct: { type: boolean, x-go-type-skip-optional-pointer: false, description: Whether correctRun takes a correction now. }
+        cannot_correct_reason: { type: string, nullable: true, description: "Why not, naming the action that helps." }
+        spec_files: { type: array, items: { $ref: "#/components/schemas/SpecFile" }, description: The run's spec files that answerRunQuestions or correctRun can change now; empty when neither can. }
+    RecordedCorrection:
+      type: object
+      description: One thing the operator corrected. It has question and text, text alone (a fact), or spec.
+      required: [revision, at, by]
+      properties:
+        revision: { type: integer, description: Corrections made together share a revision. }
+        at: { type: string }
+        by: { type: string }
+        question: { type: string }
+        text: { type: string }
+        spec: { type: string, description: The spec file that was changed. }
+    SpecFile:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string, description: Path in the run's spec folder. }
+        content: { type: string, x-go-type-skip-optional-pointer: false, description: "The file's text in the run; left out for a file that is not text or is too large to edit here." }
+    SpecFileEdit:
+      type: object
+      required: [path, content]
+      properties:
+        path: { type: string, minLength: 1, description: "Path of an existing file in the run's spec folder, as spec_files names it; not questions.md or design.md." }
+        content: { type: string, minLength: 1, description: Complete new text of the file. }
+    RunCorrection:
+      type: object
+      description: At least one of the fields is needed.
+      properties:
+        answers: { type: object, additionalProperties: { type: string }, description: "Question id (q1..q5) to the corrected answer; only the questions to correct." }
+        note: { type: string, description: A fact the Architect or Solo has to follow. }
+        spec_files: { type: array, items: { $ref: "#/components/schemas/SpecFileEdit" }, description: Spec files to change on the run branch. }
     QuestionAnswers:
       type: object
       properties:
+        spec_files: { type: array, items: { $ref: "#/components/schemas/SpecFileEdit" }, description: Spec files to change on the run branch together with the answers. }
         answers: { type: object, additionalProperties: { type: string }, description: "Question id (q1..q5) to answer text." }
         defaults: { type: boolean, default: false, description: Questions left unanswered take the agent's proposed default. }
     DesignActionResult:
@@ -3091,6 +3219,7 @@ components:
         unitIds:
           type: array
           items: { type: string }
+        lightRework: { type: boolean, description: "The open round is a light rework of a full run: Solo alone works on the run branch." }
         stages:
           type: array
           description: >-
@@ -3148,6 +3277,10 @@ components:
           allOf: [{ $ref: "#/components/schemas/RunVerificationRecord" }]
           x-go-type-skip-optional-pointer: false
           description: What the final gate verified on the run branch; present once it ran its checks.
+        criteriaChanges:
+          type: array
+          description: Acceptance criteria the operator changed in a rework, in the order they were changed, each with its original.
+          items: { $ref: "#/components/schemas/ChangedCriterion" }
         runningAgents: { type: integer, description: How many agent sessions hold a step of this run now; listRunAgents names them. }
         nextAction:
           $ref: "#/components/schemas/RunNextAction"
@@ -3474,6 +3607,8 @@ components:
         coverageReason: { type: string, description: Why a review after an earlier one covers the whole change. }
         previousRunId: { type: string, description: "The earlier review whose findings this one checks, when coverage is changes." }
         previousHeadSha: { type: string }
+        featureRunId: { type: string, description: "The run of this rig that published the reviewed change. Left out while the review runs and when it verified nothing." }
+        featurePublishedHead: { type: string, description: "The revision that run has published now. Its rework takes this review's findings only while it is headSha." }
         lanes: { type: array, items: { type: string } }
         findings: { type: array, description: "Every verified finding in full, the most severe first, also those the forge got as one line of the summary.", items: { $ref: "#/components/schemas/ReviewFinding" } }
         fixedFindings: { type: array, description: "The earlier review's findings that this one found fixed, at their lines of the earlier head.", items: { $ref: "#/components/schemas/ReviewFinding" } }
@@ -3562,6 +3697,7 @@ components:
         order: { type: string }
         status: { type: string, enum: [started, preview, skipped] }
         reason: { type: string, description: "Why nothing started. A skip because of an earlier review names its run, also given in existing." }
+        postsFindings: { type: boolean, x-go-type-skip-optional-pointer: false, description: "Whether the review posts its findings on the change, by the automation's mode; otherwise it only records them. Also in a preview." }
         changes:
           type: array
           items:

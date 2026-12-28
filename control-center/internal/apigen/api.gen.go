@@ -801,6 +801,45 @@ func (e ReviewDispatchResultStatus) Valid() bool {
 	}
 }
 
+// Defines values for ReviewFeedbackFindingFollowUp.
+const (
+	ReviewFeedbackFindingFollowUpNew      ReviewFeedbackFindingFollowUp = "new"
+	ReviewFeedbackFindingFollowUpOpen     ReviewFeedbackFindingFollowUp = "open"
+	ReviewFeedbackFindingFollowUpResolved ReviewFeedbackFindingFollowUp = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the ReviewFeedbackFindingFollowUp enum.
+func (e ReviewFeedbackFindingFollowUp) Valid() bool {
+	switch e {
+	case ReviewFeedbackFindingFollowUpNew:
+		return true
+	case ReviewFeedbackFindingFollowUpOpen:
+		return true
+	case ReviewFeedbackFindingFollowUpResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewFeedbackFindingSide.
+const (
+	ReviewFeedbackFindingSideNew ReviewFeedbackFindingSide = "new"
+	ReviewFeedbackFindingSideOld ReviewFeedbackFindingSide = "old"
+)
+
+// Valid indicates whether the value is a known member of the ReviewFeedbackFindingSide enum.
+func (e ReviewFeedbackFindingSide) Valid() bool {
+	switch e {
+	case ReviewFeedbackFindingSideNew:
+		return true
+	case ReviewFeedbackFindingSideOld:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewFindingFollowUp.
 const (
 	ReviewFindingFollowUpNew      ReviewFindingFollowUp = "new"
@@ -1911,6 +1950,20 @@ type ChangeCheck struct {
 // ChangeCheckChangeCheckState defines model for ChangeCheck.ChangeCheckState.
 type ChangeCheckChangeCheckState string
 
+// ChangedCriterion defines model for ChangedCriterion.
+type ChangedCriterion struct {
+	At string `json:"at,omitempty"`
+
+	// Changed The text that holds from now on.
+	Changed string `json:"changed"`
+
+	// Original The criterion as the run's verification lists it.
+	Original string `json:"original"`
+
+	// Round The rework that changed it.
+	Round int `json:"round"`
+}
+
 // ChecksState passed: at least one check passed and every other passed or was skipped. failed: a check the project does not allow to fail failed. none: the forge reports no check for the revision. unknown: the forge could not be read, or reported a state that is not known.
 type ChecksState string
 
@@ -1983,13 +2036,17 @@ type CityUpgradeRequest struct {
 
 // ClarifyingQuestion defines model for ClarifyingQuestion.
 type ClarifyingQuestion struct {
+	// Answer The answer that counts now.
 	Answer       string                         `json:"answer,omitempty"`
 	AnswerSource ClarifyingQuestionAnswerSource `json:"answer_source,omitempty"`
 
 	// Default What the agent assumes if the operator accepts the defaults.
-	Default  string `json:"default"`
-	Id       string `json:"id"`
-	Question string `json:"question"`
+	Default string `json:"default"`
+	Id      string `json:"id"`
+
+	// OriginalAnswer The answer the run was released with
+	OriginalAnswer string `json:"original_answer,omitempty"`
+	Question       string `json:"question"`
 
 	// Why How the answer changes the design.
 	Why string `json:"why"`
@@ -2003,6 +2060,15 @@ type ConfirmedProfile struct {
 	// Profile The profile.toml that gates run.
 	Profile       string `json:"profile"`
 	ProfileSha256 string `json:"profile_sha256"`
+}
+
+// CriterionChange An acceptance criterion the operator changes. The spec and design.md keep the original; criteria-changes.md on the run branch records both, and the agents, the Tester and the final gate use the new text.
+type CriterionChange struct {
+	// Changed The text that holds from now on.
+	Changed string `json:"changed"`
+
+	// Original The criterion as the run's verification lists it.
+	Original string `json:"original"`
 }
 
 // DatabaseObject defines model for DatabaseObject.
@@ -2242,6 +2308,9 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// LightRework One agent (Solo) makes the change on the run branch: no Architect, design review or units. For a small change the design already covers. Leave it out, for a full round, when the change needs a new or different unit, changes an interface or data shape the design settles, needs a decision the design does not contain, or needs independent review or testing. A direct run works this way in every round. Not with units.
+type LightRework = bool
+
 // MaintenanceState defines model for MaintenanceState.
 type MaintenanceState struct {
 	BackupCount      int64      `json:"backupCount"`
@@ -2459,6 +2528,9 @@ type ProfileDiscovery struct {
 
 	// Routed The scout's assignment is queued.
 	Routed bool `json:"routed"`
+
+	// Summary What the scout says about its proposal, such as tests that already fail or skip themselves. Absent when its receipt does not say.
+	Summary string `json:"summary,omitempty"`
 }
 
 // ProfileEdit defines model for ProfileEdit.
@@ -2706,6 +2778,9 @@ type QuestionAnswers struct {
 
 	// Defaults Questions left unanswered take the agent's proposed default.
 	Defaults bool `json:"defaults,omitempty"`
+
+	// SpecFiles Spec files to change on the run branch together with the answers.
+	SpecFiles []SpecFileEdit `json:"spec_files,omitempty"`
 }
 
 // Readiness The doctor and preflight checks, run on demand and held in memory by the control center.
@@ -2778,6 +2853,20 @@ type ReadinessSourceId string
 // could not run (bad usage, city not found, gc failed), see `detail`.
 type ReadinessState string
 
+// RecordedCorrection One thing the operator corrected. It has question and text, text alone (a fact), or spec.
+type RecordedCorrection struct {
+	At       string `json:"at"`
+	By       string `json:"by"`
+	Question string `json:"question,omitempty"`
+
+	// Revision Corrections made together share a revision.
+	Revision int `json:"revision"`
+
+	// Spec The spec file that was changed.
+	Spec string `json:"spec,omitempty"`
+	Text string `json:"text,omitempty"`
+}
+
 // ReviewDispatchRequest defines model for ReviewDispatchRequest.
 type ReviewDispatchRequest struct {
 	// Change Pull/merge request URL or a positive change number.
@@ -2818,6 +2907,9 @@ type ReviewDispatchResult struct {
 	Existing *ReviewExistingRun `json:"existing,omitempty"`
 	Order    string             `json:"order"`
 
+	// PostsFindings Whether the review posts its findings on the change, by the automation's mode; otherwise it only records them. Also in a preview.
+	PostsFindings *bool `json:"postsFindings,omitempty"`
+
 	// Reason Why nothing started. A skip because of an earlier review names its run, also given in existing.
 	Reason string                     `json:"reason,omitempty"`
 	Status ReviewDispatchResultStatus `json:"status"`
@@ -2851,23 +2943,72 @@ type ReviewExistingRun struct {
 type ReviewFeedback struct {
 	ChangeUrl string `json:"changeUrl"`
 	Comments  []struct {
-		Author   string `json:"author"`
-		Body     string `json:"body"`
-		Id       string `json:"id"`
-		Line     int    `json:"line,omitempty"`
-		Outdated bool   `json:"outdated,omitempty"`
-		Path     string `json:"path,omitempty"`
-		Resolved bool   `json:"resolved,omitempty"`
+		Author string `json:"author"`
+		Body   string `json:"body"`
+
+		// FindingId The entry of findings this comment was posted for.
+		FindingId string `json:"findingId,omitempty"`
+		Id        string `json:"id"`
+		Line      int    `json:"line,omitempty"`
+		Outdated  bool   `json:"outdated,omitempty"`
+		Path      string `json:"path,omitempty"`
+		Resolved  bool   `json:"resolved,omitempty"`
 	} `json:"comments"`
-	HeadSha  string `json:"headSha"`
-	RunId    string `json:"runId"`
-	Snapshot string `json:"snapshot"`
+
+	// Findings Verified findings of the finished Code Reviews of the published revision, the newest review first. A review of another revision has none here.
+	Findings []ReviewFeedbackFinding `json:"findings"`
+	HeadSha  string                  `json:"headSha"`
+	RunId    string                  `json:"runId"`
+	Snapshot string                  `json:"snapshot"`
 }
 
-// ReviewFeedbackSelection defines model for ReviewFeedbackSelection.
+// ReviewFeedbackFinding defines model for ReviewFeedbackFinding.
+type ReviewFeedbackFinding struct {
+	Claim      string `json:"claim"`
+	Confidence string `json:"confidence"`
+	Evidence   string `json:"evidence"`
+
+	// FollowUp After an earlier review: new since it, still open from it, or still there although a person resolved its thread on the forge, so it was not raised again. Left out of a review that has nothing to compare with.
+	FollowUp ReviewFeedbackFindingFollowUp `json:"followUp,omitempty"`
+
+	// Id REVIEW:N, the Nth finding of the review run.
+	Id string `json:"id"`
+
+	// Impact Who or what the defect affects and how.
+	Impact string `json:"impact,omitempty"`
+	Line   int    `json:"line,omitempty"`
+	Path   string `json:"path,omitempty"`
+
+	// Posted Whether the review posted it to the forge; otherwise it is only recorded.
+	Posted bool `json:"posted"`
+
+	// ReviewId The Code Review run that verified it.
+	ReviewId     string                    `json:"reviewId"`
+	Severity     string                    `json:"severity"`
+	Side         ReviewFeedbackFindingSide `json:"side,omitempty"`
+	SuggestedFix string                    `json:"suggestedFix"`
+}
+
+// ReviewFeedbackFindingFollowUp After an earlier review: new since it, still open from it, or still there although a person resolved its thread on the forge, so it was not raised again. Left out of a review that has nothing to compare with.
+type ReviewFeedbackFindingFollowUp string
+
+// ReviewFeedbackFindingSide defines model for ReviewFeedbackFinding.Side.
+type ReviewFeedbackFindingSide string
+
+// ReviewFeedbackSelection Select at least one comment or finding.
 type ReviewFeedbackSelection struct {
-	Comments []string `json:"comments"`
-	Snapshot string   `json:"snapshot"`
+	Comments []string          `json:"comments,omitempty"`
+	Criteria []CriterionChange `json:"criteria,omitempty"`
+
+	// Findings IDs from the feedback's findings.
+	Findings []string `json:"findings,omitempty"`
+
+	// Light One agent (Solo) makes the change on the run branch: no Architect, design review or units. For a small change the design already covers. Leave it out, for a full round, when the change needs a new or different unit, changes an interface or data shape the design settles, needs a decision the design does not contain, or needs independent review or testing. A direct run works this way in every round. Not with units.
+	Light LightRework `json:"light,omitempty"`
+
+	// Note The operator's own short note to the agent.
+	Note     string `json:"note,omitempty"`
+	Snapshot string `json:"snapshot"`
 }
 
 // ReviewFinding defines model for ReviewFinding.
@@ -3009,6 +3150,12 @@ type ReviewRun struct {
 	// FailureReason Why the review ended without a result: the blocked receipt's reason, or the step that failed and its error. Left out of a review that has not failed.
 	FailureReason string `json:"failureReason,omitempty"`
 
+	// FeaturePublishedHead The revision that run has published now. Its rework takes this review's findings only while it is headSha.
+	FeaturePublishedHead string `json:"featurePublishedHead,omitempty"`
+
+	// FeatureRunId The run of this rig that published the reviewed change. Left out while the review runs and when it verified nothing.
+	FeatureRunId string `json:"featureRunId,omitempty"`
+
 	// Findings Every verified finding in full, the most severe first, also those the forge got as one line of the summary.
 	Findings []ReviewFinding `json:"findings"`
 
@@ -3033,10 +3180,15 @@ type ReviewRunForge string
 
 // ReworkRequest defines model for ReworkRequest.
 type ReworkRequest struct {
+	Criteria []CriterionChange `json:"criteria,omitempty"`
+
 	// FailingChecks Also give the agent the CI checks that fail on the published revision: name, link and, when the forge offers a log, its end with credentials removed. Refused when none failed or they cannot be read.
-	FailingChecks bool     `json:"failingChecks,omitempty"`
-	Note          string   `json:"note"`
-	Units         []string `json:"units,omitempty"`
+	FailingChecks bool `json:"failingChecks,omitempty"`
+
+	// Light One agent (Solo) makes the change on the run branch: no Architect, design review or units. For a small change the design already covers. Leave it out, for a full round, when the change needs a new or different unit, changes an interface or data shape the design settles, needs a decision the design does not contain, or needs independent review or testing. A direct run works this way in every round. Not with units.
+	Light LightRework `json:"light,omitempty"`
+	Note  string      `json:"note"`
+	Units []string    `json:"units,omitempty"`
 }
 
 // Rig defines model for Rig.
@@ -3116,6 +3268,9 @@ type Run struct {
 
 	// Kind The run track, or legacy when its metadata is unavailable.
 	Kind RunKind `json:"kind,omitempty"`
+
+	// LightRework The open round is a light rework of a full run: Solo alone works on the run branch.
+	LightRework bool `json:"lightRework,omitempty"`
 
 	// NextAction Confirmed gc/beads state; never inferred from inactivity.
 	NextAction RunNextAction `json:"nextAction,omitempty"`
@@ -3324,6 +3479,18 @@ type RunChecksSummary struct {
 	RunId  string `json:"runId"`
 }
 
+// RunCorrection At least one of the fields is needed.
+type RunCorrection struct {
+	// Answers Question id (q1..q5) to the corrected answer; only the questions to correct.
+	Answers map[string]string `json:"answers,omitempty"`
+
+	// Note A fact the Architect or Solo has to follow.
+	Note string `json:"note,omitempty"`
+
+	// SpecFiles Spec files to change on the run branch.
+	SpecFiles []SpecFileEdit `json:"spec_files,omitempty"`
+}
+
 // RunCriterion defines model for RunCriterion.
 type RunCriterion struct {
 	Criterion string `json:"criterion"`
@@ -3363,6 +3530,9 @@ type RunDetail struct {
 
 	// CacheReadTokens The part of tokens read from the prompt cache: context sent again, at a fraction of the price. The rest is new.
 	CacheReadTokens *int64 `json:"cacheReadTokens,omitempty"`
+
+	// CriteriaChanges Acceptance criteria the operator changed in a rework, in the order they were changed, each with its original.
+	CriteriaChanges []ChangedCriterion `json:"criteriaChanges,omitempty"`
 
 	// Design Current design.md content when the run has one.
 	Design string `json:"design,omitempty"`
@@ -3546,7 +3716,17 @@ type RunOffer struct {
 type RunQuestions struct {
 	AnsweredAt string `json:"answered_at,omitempty"`
 	AnsweredBy string `json:"answered_by,omitempty"`
-	AskedAt    string `json:"asked_at,omitempty"`
+
+	// AnswersRevision Number of the last correction; 0 without any.
+	AnswersRevision *int   `json:"answers_revision,omitempty"`
+	AskedAt         string `json:"asked_at,omitempty"`
+
+	// CanCorrect Whether correctRun takes a correction now.
+	CanCorrect *bool `json:"can_correct,omitempty"`
+
+	// CannotCorrectReason Why not, naming the action that helps.
+	CannotCorrectReason string               `json:"cannot_correct_reason,omitempty"`
+	Corrections         []RecordedCorrection `json:"corrections,omitempty"`
 
 	// Flow full or direct.
 	Flow string `json:"flow"`
@@ -3565,6 +3745,12 @@ type RunQuestions struct {
 	// Role The role that asked (architect or solo).
 	Role  string `json:"role,omitempty"`
 	RunId string `json:"run_id"`
+
+	// SpecChanges Spec files the operator changed together with the answers.
+	SpecChanges []string `json:"spec_changes,omitempty"`
+
+	// SpecFiles The run's spec files that answerRunQuestions or correctRun can change now; empty when neither can.
+	SpecFiles []SpecFile `json:"spec_files,omitempty"`
 
 	// State none: no questions or the step was skipped; waiting: the run holds for answers.
 	State   RunQuestionsState `json:"state"`
@@ -3810,6 +3996,24 @@ type ServiceContextRigSelection string
 
 // SettingSource Where a session's model or effort was read: `recorded` from the harness transcript's responses (Claude Code's effort, Codex's turn_context), `configured` from the command gc launched the session with. Absent when the value is unknown.
 type SettingSource string
+
+// SpecFile defines model for SpecFile.
+type SpecFile struct {
+	// Content The file's text in the run; left out for a file that is not text or is too large to edit here.
+	Content *string `json:"content,omitempty"`
+
+	// Path Path in the run's spec folder.
+	Path string `json:"path"`
+}
+
+// SpecFileEdit defines model for SpecFileEdit.
+type SpecFileEdit struct {
+	// Content Complete new text of the file.
+	Content string `json:"content"`
+
+	// Path Path of an existing file in the run's spec folder, as spec_files names it; not questions.md or design.md.
+	Path string `json:"path"`
+}
 
 // StaleWorktree defines model for StaleWorktree.
 type StaleWorktree struct {
@@ -4173,6 +4377,9 @@ type DispatchRunJSONRequestBody = RunDispatch
 // AnswerRunQuestionsJSONRequestBody defines body for AnswerRunQuestions for application/json ContentType.
 type AnswerRunQuestionsJSONRequestBody = QuestionAnswers
 
+// CorrectRunJSONRequestBody defines body for CorrectRun for application/json ContentType.
+type CorrectRunJSONRequestBody = RunCorrection
+
 // EditRunDesignJSONRequestBody defines body for EditRunDesign for application/json ContentType.
 type EditRunDesignJSONRequestBody = DesignEdit
 
@@ -4367,7 +4574,7 @@ type ServerInterface interface {
 	// List the agents that work or worked for one run.
 	// (GET /api/v1/runs/{runId}/agents)
 	ListRunAgents(w http.ResponseWriter, r *http.Request, runId string)
-	// Answer the clarifying questions and release the run.
+	// Answer the clarifying questions, with changes to the spec they call for, and release the run.
 	// (POST /api/v1/runs/{runId}/answers)
 	AnswerRunQuestions(w http.ResponseWriter, r *http.Request, runId string)
 	// Recheck and approve the current design. Only a revision that passed independent review can be approved.
@@ -4379,6 +4586,9 @@ type ServerInterface interface {
 	// The project's CI results for the revision a feature run published.
 	// (GET /api/v1/runs/{runId}/checks)
 	GetRunChecks(w http.ResponseWriter, r *http.Request, runId string, params GetRunChecksParams)
+	// Correct an answer, add a fact or change the spec of a run whose design is not accepted yet, or of a direct run that stopped.
+	// (POST /api/v1/runs/{runId}/corrections)
+	CorrectRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(w http.ResponseWriter, r *http.Request, runId string)
@@ -4412,13 +4622,13 @@ type ServerInterface interface {
 	// Continue a feature run from where it stopped, keeping its finished work.
 	// (POST /api/v1/runs/{runId}/resume)
 	ResumeRun(w http.ResponseWriter, r *http.Request, runId string)
-	// Read authored comments on the run's original published change.
+	// Read what reviewers said about the run's published revision.
 	// (GET /api/v1/runs/{runId}/review-feedback)
 	ListReviewFeedback(w http.ResponseWriter, r *http.Request, runId string)
-	// Send selected comments to the pipeline as rework.
+	// Send selected comments and Code Review findings to the run as rework.
 	// (POST /api/v1/runs/{runId}/review-feedback)
 	ApplyReviewFeedback(w http.ResponseWriter, r *http.Request, runId string)
-	// Reopen a published run with feedback and optional design units.
+	// Reopen a published run with feedback, for the whole pipeline, chosen design units or one agent.
 	// (POST /api/v1/runs/{runId}/rework)
 	ReworkRun(w http.ResponseWriter, r *http.Request, runId string)
 	// Return the design to the Architect with a note.
@@ -6260,6 +6470,39 @@ func (siw *ServerInterfaceWrapper) GetRunChecks(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// CorrectRun operation middleware
+func (siw *ServerInterfaceWrapper) CorrectRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "runId" -------------
+	var runId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", r.PathValue("runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, DeviceCookieScopes, []string{})
+
+	ctx = context.WithValue(ctx, DeviceBearerScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CorrectRun(w, r, runId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRunDesign operation middleware
 func (siw *ServerInterfaceWrapper) GetRunDesign(w http.ResponseWriter, r *http.Request) {
 
@@ -7266,6 +7509,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/approve", wrapper.ApproveRunDesign)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/changes", wrapper.GetRunChanges)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/checks", wrapper.GetRunChecks)
+	m.HandleFunc("POST "+options.BaseURL+"/api/v1/runs/{runId}/corrections", wrapper.CorrectRun)
 	m.HandleFunc("GET "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.GetRunDesign)
 	m.HandleFunc("PUT "+options.BaseURL+"/api/v1/runs/{runId}/design", wrapper.EditRunDesign)
 	m.HandleFunc("DELETE "+options.BaseURL+"/api/v1/runs/{runId}/environment", wrapper.StopRunEnvironment)
@@ -9228,6 +9472,42 @@ func (response GetRunChecks502JSONResponse) VisitGetRunChecksResponse(w http.Res
 	return json.NewEncoder(w).Encode(response)
 }
 
+type CorrectRunRequestObject struct {
+	RunId string `json:"runId"`
+	Body  *CorrectRunJSONRequestBody
+}
+
+type CorrectRunResponseObject interface {
+	VisitCorrectRunResponse(w http.ResponseWriter) error
+}
+
+type CorrectRun200JSONResponse RunQuestions
+
+func (response CorrectRun200JSONResponse) VisitCorrectRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CorrectRun400JSONResponse Error
+
+func (response CorrectRun400JSONResponse) VisitCorrectRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CorrectRun502JSONResponse struct{ UpstreamErrorJSONResponse }
+
+func (response CorrectRun502JSONResponse) VisitCorrectRunResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetRunDesignRequestObject struct {
 	RunId string `json:"runId"`
 }
@@ -10203,7 +10483,7 @@ type StrictServerInterface interface {
 	// List the agents that work or worked for one run.
 	// (GET /api/v1/runs/{runId}/agents)
 	ListRunAgents(ctx context.Context, request ListRunAgentsRequestObject) (ListRunAgentsResponseObject, error)
-	// Answer the clarifying questions and release the run.
+	// Answer the clarifying questions, with changes to the spec they call for, and release the run.
 	// (POST /api/v1/runs/{runId}/answers)
 	AnswerRunQuestions(ctx context.Context, request AnswerRunQuestionsRequestObject) (AnswerRunQuestionsResponseObject, error)
 	// Recheck and approve the current design. Only a revision that passed independent review can be approved.
@@ -10215,6 +10495,9 @@ type StrictServerInterface interface {
 	// The project's CI results for the revision a feature run published.
 	// (GET /api/v1/runs/{runId}/checks)
 	GetRunChecks(ctx context.Context, request GetRunChecksRequestObject) (GetRunChecksResponseObject, error)
+	// Correct an answer, add a fact or change the spec of a run whose design is not accepted yet, or of a direct run that stopped.
+	// (POST /api/v1/runs/{runId}/corrections)
+	CorrectRun(ctx context.Context, request CorrectRunRequestObject) (CorrectRunResponseObject, error)
 	// Read the design currently available for review.
 	// (GET /api/v1/runs/{runId}/design)
 	GetRunDesign(ctx context.Context, request GetRunDesignRequestObject) (GetRunDesignResponseObject, error)
@@ -10248,13 +10531,13 @@ type StrictServerInterface interface {
 	// Continue a feature run from where it stopped, keeping its finished work.
 	// (POST /api/v1/runs/{runId}/resume)
 	ResumeRun(ctx context.Context, request ResumeRunRequestObject) (ResumeRunResponseObject, error)
-	// Read authored comments on the run's original published change.
+	// Read what reviewers said about the run's published revision.
 	// (GET /api/v1/runs/{runId}/review-feedback)
 	ListReviewFeedback(ctx context.Context, request ListReviewFeedbackRequestObject) (ListReviewFeedbackResponseObject, error)
-	// Send selected comments to the pipeline as rework.
+	// Send selected comments and Code Review findings to the run as rework.
 	// (POST /api/v1/runs/{runId}/review-feedback)
 	ApplyReviewFeedback(ctx context.Context, request ApplyReviewFeedbackRequestObject) (ApplyReviewFeedbackResponseObject, error)
-	// Reopen a published run with feedback and optional design units.
+	// Reopen a published run with feedback, for the whole pipeline, chosen design units or one agent.
 	// (POST /api/v1/runs/{runId}/rework)
 	ReworkRun(ctx context.Context, request ReworkRunRequestObject) (ReworkRunResponseObject, error)
 	// Return the design to the Architect with a note.
@@ -11991,6 +12274,39 @@ func (sh *strictHandler) GetRunChecks(w http.ResponseWriter, r *http.Request, ru
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRunChecksResponseObject); ok {
 		if err := validResponse.VisitGetRunChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CorrectRun operation middleware
+func (sh *strictHandler) CorrectRun(w http.ResponseWriter, r *http.Request, runId string) {
+	var request CorrectRunRequestObject
+
+	request.RunId = runId
+
+	var body CorrectRunJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CorrectRun(ctx, request.(CorrectRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CorrectRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CorrectRunResponseObject); ok {
+		if err := validResponse.VisitCorrectRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

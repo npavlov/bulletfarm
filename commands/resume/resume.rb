@@ -84,7 +84,8 @@ class RunResume < DesignFlow
     when 'plan_workflow'
       raise 'a direct run has no design to plan' unless field('flow') == 'full'
       'replan'
-    when 'review_workflow' then 'review'
+    # A review of a design the operator corrected since would be spent in vain.
+    when 'review_workflow' then corrections_pending? ? 'replan' : 'review'
     else
       if field('phase') == 'updating'
         return 'publish' if repaired_by_hand? || !@meta['bf.verified_head'].to_s.empty?
@@ -92,8 +93,10 @@ class RunResume < DesignFlow
       end
       return 'publish' if %w[integrate solo test publish].include?(step) && !@meta['bf.verified_head'].to_s.empty?
       return 'integrate' if step == 'integrate' && field('flow') == 'full'
-      return 'solo' if %w[clarify solo].include?(step) && field('flow') == 'direct'
-      return 'test' if step == 'test' && field('flow') == 'direct'
+      return 'solo' if %w[clarify solo].include?(step) && solo_works?
+      # Solo's receipt lists the criteria the Tester and the draft go by, so a
+      # correction made since goes to Solo first.
+      return corrected_since_solo? ? 'solo' : 'test' if step == 'test' && field('flow') == 'direct'
       raise "the #{step} step cannot be resumed; abort the run and dispatch the spec again"
     end
   end
@@ -194,8 +197,10 @@ class RunResume < DesignFlow
     release_solo(field('build_workflow'), path)
   end
 
-  # The receipt of Solo's last attempt, when its gate alone can decide.
+  # The receipt of Solo's last attempt, when its gate alone can decide. Work the
+  # operator corrected the spec or an answer on top of is Solo's again.
   def finished_work(root)
+    return if corrected_since_solo? && command('git', '-C', @tree, 'rev-parse', 'HEAD').strip == @meta['bf.questions_commit']
     attempt = attempts(workflow_steps(root), 'solo').last or return
     path = File.join(receipts, "#{attempt.fetch('id')}.json")
     receipt = read_receipt(path)
@@ -287,6 +292,7 @@ class RunResume < DesignFlow
     when 'replan'
       note = "Resume after the failed #{step} step of the previous design revision."
       note += " #{reason}" unless reason.empty?
+      note = ([note] + correction_lines(design_answers_revision)).join("\n") if corrections_pending?
       update('replan_note' => note, 'plan_generation' => Integer(field('plan_generation')) + 1,
              'design_reviewed_sha256' => '', 'phase' => 'replanning')
       queue_architect

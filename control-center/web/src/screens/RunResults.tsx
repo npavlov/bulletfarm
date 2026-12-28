@@ -38,7 +38,14 @@ export function ReviewFindings({ detail }: { detail: Detail }) {
   const phase = phaseWord(runPhase(detail.run, detail));
   const rows = findings.map((finding, index) => ({ ...finding, id: findingId(finding, index), location: `${finding.path || "Summary"}:${finding.line || "—"}` }));
   const shown = rows.find(row => row.id === selected);
-  return <Panel title="Findings"><Stack>
+  // A run takes the findings of its published revision only.
+  const feature = review.featureRunId;
+  const current = Boolean(feature) && review.featurePublishedHead === review.headSha;
+  return <Panel title="Findings" actions={feature && current && review.findings.length > 0
+    ? <Button size="sm" href={`#/runs/${encodeURIComponent(feature)}/feedback`}>Choose findings for rework…</Button> : undefined}><Stack>
+    {feature && !current && review.findings.length > 0 && <Text variant="muted">
+      Run {feature} has published another revision since this review, so these findings cannot go to its rework. Review the change again.
+    </Text>}
     <KeyValue items={[
       ...(review.failureReason ? [{ label: "Failure", value: review.failureReason }] : []),
       ...(review.verdict ? [{ label: "Verdict", value: verdictWord(review.verdict) }] : []),

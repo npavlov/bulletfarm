@@ -83,6 +83,9 @@ func (c *Client) reviewRun(ctx context.Context, root runBead, projection runProj
 	if err := c.enrichFromRoot(ctx, &detail, projection, &root, records); err != nil {
 		return apigen.RunDetail{}, err
 	}
+	if projection != runUnitsOnly {
+		c.setReviewedFeature(ctx, detail.Review, root.Meta)
+	}
 	return detail, nil
 }
 

@@ -178,20 +178,30 @@ its summary names the earlier head. They also show which findings are new, still
 open or resolved by a person (`followUp`), and which earlier ones are fixed
 (`fixedFindings`).
 
-## Address selected review comments
+## Address selected findings and comments
 
-For a published pipeline run, read its PR or MR comments with
-`bulletfarm review-fixes RUN`. The result includes a snapshot digest and a
-stable ID for each comment, including findings posted by Code Review. To send
-specific feedback to the original pipeline, run:
+For a published pipeline run, `bulletfarm review-fixes RUN` lists the comments on
+its PR or MR and the verified findings of the finished Code Reviews of its
+published revision, whether the review posted them or only recorded them. Each has
+a stable ID (a finding's is `REVIEW:N`), and the result has a snapshot digest. To
+send some of them to the original pipeline, run:
 
-    bulletfarm review-fixes RUN --snapshot DIGEST --comment ID --comment ANOTHER_ID
+    bulletfarm review-fixes RUN --snapshot DIGEST --finding REVIEW:N --comment ID --light --note TEXT
 
-The run's Rework panel and the MCP tools `list_review_feedback` and
-`apply_review_feedback` provide the same selection. When the change head
-or discussion changes, read the comments again to confirm the selection.
-The operator's selection is retained with the rework request. The Architect
-or Solo receives only the explicitly selected comment text, author and location;
+The run's Draft & feedback tab and the MCP tools `list_review_feedback` and
+`apply_review_feedback` provide the same selection; a review's Findings tab leads
+there. When the change head, the discussion or the reviews change, read them again
+to confirm the selection. Findings of a review of another revision are refused:
+review the published one again.
+
+`--light` gives the work to one agent on the run branch;
+[when to choose a full round](design.md#one-agent-or-a-full-round) says when it is
+the wrong choice. The note can also
+[change an acceptance criterion](design.md#change-an-acceptance-criterion).
+
+The operator's selection is retained with the rework request. The agent
+receives each selected finding in full: file and line, impact, evidence and
+suggested fix. Of the comments it receives only the selected text, author and location;
 for a Code Review summary also the findings it lists on one line, in full, from the
 record of the review that posted it;
 unselected review audit material is never added as automatic rework context. The regular

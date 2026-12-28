@@ -39,13 +39,19 @@ func (c *Client) ListReviewFeedback(ctx context.Context, id string) (apigen.Revi
 	if err == nil && (result.RunId != id || !feedbackDigest.MatchString(result.Snapshot) || result.Comments == nil) {
 		err = asUpstream("review-fixes", errors.New("invalid feedback snapshot"))
 	}
+	if result.Findings == nil {
+		result.Findings = []apigen.ReviewFeedbackFinding{}
+	}
 	return result, err
 }
 
 func (c *Client) ApplyReviewFeedback(ctx context.Context, id string, selection apigen.ReviewFeedbackSelection) (apigen.DesignActionResult, error) {
 	var result apigen.DesignActionResult
-	if !feedbackDigest.MatchString(selection.Snapshot) || len(selection.Comments) == 0 {
-		return result, rejected(ErrReviewFeedback, "supply the snapshot and selected comment IDs")
+	if !feedbackDigest.MatchString(selection.Snapshot) || len(selection.Comments)+len(selection.Findings) == 0 {
+		return result, rejected(ErrReviewFeedback, "supply the snapshot and the selected comment or finding IDs")
+	}
+	if len(selection.Note) > 8192 {
+		return result, rejected(ErrReviewFeedback, "a note takes at most 8 KiB")
 	}
 	flags := []string{"--snapshot", selection.Snapshot}
 	seen := map[string]bool{}
@@ -56,6 +62,21 @@ func (c *Client) ApplyReviewFeedback(ctx context.Context, id string, selection a
 		seen[comment] = true
 		flags = append(flags, "--comment", comment)
 	}
+	for _, finding := range selection.Findings {
+		if seen[finding] || !findingID.MatchString(finding) {
+			return result, rejected(ErrReviewFeedback, "invalid or repeated finding ID")
+		}
+		seen[finding] = true
+		flags = append(flags, "--finding", finding)
+	}
+	if strings.TrimSpace(selection.Note) != "" {
+		flags = append(flags, "--note="+selection.Note)
+	}
+	options, problem := reworkFlags(selection.Light, selection.Criteria)
+	if problem != "" {
+		return result, rejected(ErrReviewFeedback, problem)
+	}
+	flags = append(flags, options...)
 	ctx = gcexec.WithTimeout(ctx, workflowTimeout)
 	err := c.reviewFeedbackCommand(ctx, id, "Could not send the selected feedback to rework", &result, flags...)
 	if err == nil && (result.RunId != id || result.Phase == "") {

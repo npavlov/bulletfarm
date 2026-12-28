@@ -92,6 +92,7 @@ t_contains 'accepted default committed' 'Answer (accepted default): Default 2' "
 t_eq 'worktree clean after answering' '' "$(git -C "$tree" status --porcelain)"
 t_status 'a second answer is refused' 1 bf answer "$run" --defaults --json
 t_contains 'explains why' 'not waiting for answers' "$T_OUT"
+t_contains 'and names the verb that corrects one' "bulletfarm correct $run" "$T_OUT"
 
 # --- Direct flow: Solo asks with the same contract.
 git -C "$tree" reset -q --hard "$seed"
@@ -101,6 +102,72 @@ t_eq 'direct run waits for answers' awaiting_answers "$(meta demo-run bf.phase)"
 t_status 'accept every default' 0 bf answer "$run" --defaults --json
 t_eq 'direct phase restored' implementing "$(meta demo-run bf.phase)"
 t_eq 'direct answers step closed' closed "$(status_of wf-answers)"
+
+# --- An answer that changes a criterion changes the run's spec with it.
+printf 'Example fixture outside the spec folder.\n' > "$T_SCRATCH/outside.md"
+git -C "$tree" reset -q --hard "$seed"
+mkdir -p "$spec/criteria"
+printf 'The file uses commas.\n' > "$spec/criteria/format.md"
+printf '#!/bin/sh\n' > "$spec/check.sh" && chmod +x "$spec/check.sh"
+ln -s ../../../../outside.md "$spec/linked.md"
+ln -s criteria "$spec/linked"
+printf 'Design\n' > "$spec/design.md"
+git -C "$tree" add . && git -C "$tree" -c user.name=Example -c user.email=fixture@example.invalid commit -qm 'More spec'
+base_commit="$(git -C "$tree" rev-parse HEAD)"
+new="$T_SCRATCH/new.md"; printf 'The file uses semicolons.\n' > "$new"
+ask() { git -C "$tree" reset -q --hard "$base_commit" && git -C "$tree" clean -fdq; reset_db "$1" "$2"; receipt "$3" 1; verify >/dev/null 2>&1; asked_at="$(git -C "$tree" rev-parse HEAD)"; }
+for flow in full:planning:architect direct:implementing:solo; do
+  IFS=: read -r f phase role <<< "$flow"
+  ask "$f" "$phase" "$role"
+  t_status "$f: the questions list the files that can be changed" 0 bf questions "$run" --json
+  t_eq "$f: only regular files of the spec folder, not the pipeline's own" 'check.sh criteria/format.md spec.md' "$(jq -r '[.spec_files[].path] | join(" ")' <<< "$T_OUT")"
+  t_eq "$f: with their text" 'The file uses commas.' "$(jq -r '.spec_files[] | select(.path == "criteria/format.md").content' <<< "$T_OUT")"
+  t_status "$f: answer and change the spec" 0 bf answer "$run" --answer 'q1=Use semicolons' --spec "criteria/format.md=$new" --spec "check.sh=$new" --json
+  t_eq "$f: the change is on the run branch" 'The file uses semicolons.' "$(git -C "$tree" show HEAD:specs/export/criteria/format.md)"
+  t_eq "$f: answers and spec are one commit" "$asked_at" "$(git -C "$tree" rev-parse HEAD^)"
+  t_eq "$f: which the run records" "$(git -C "$tree" rev-parse HEAD)" "$(meta demo-run bf.questions_commit)"
+  t_eq "$f: the next step reads it in the checkout" 'The file uses semicolons.' "$(cat "$spec/criteria/format.md")"
+  t_eq "$f: the checkout is clean" '' "$(git -C "$tree" status --porcelain)"
+  t_contains "$f: a file keeps its mode" 100755 "$(git -C "$tree" ls-tree HEAD specs/export/check.sh)"
+  t_contains "$f: questions.md names the changed files" 'criteria/format.md, check.sh' "$(cat "$spec/questions.md")"
+  t_contains "$f: the findings of the clarify step are kept" 'Records are read in export/records.go.' "$(cat "$spec/questions.md")"
+  t_eq "$f: the run was released, not started again" "closed/$phase" "$(status_of wf-answers)/$(meta demo-run bf.phase)"
+done
+t_eq 'the target branch keeps its spec' 'Export records as CSV.' "$(cat "$rig/specs/export/spec.md")"
+
+# --- Nothing outside the spec folder can be reached, and a refusal writes nothing.
+ask full planning architect
+refused() { # NAME SPEC NEEDLE
+  t_status "$1" 1 bf answer "$run" --answer 'q1=Yes' --spec "$2" --json
+  t_contains "$1: says why" "$3" "$T_OUT"
+  t_eq "$1: nothing committed, still waiting" "$asked_at/open" "$(git -C "$tree" rev-parse HEAD)/$(status_of wf-answers)"
+}
+refused 'a path that leads out' "../../../../../outside.md=$new" "not a file of this run's spec folder"
+refused 'an absolute path' "$T_SCRATCH/outside.md=$new" "not a file of this run's spec folder"
+refused 'a dotted path to a real file' "criteria/../spec.md=$new" "not a file of this run's spec folder"
+refused 'a symbolic link' "linked.md=$new" "not a file of this run's spec folder"
+refused 'a path through a linked folder' "linked/format.md=$new" "not a file of this run's spec folder"
+refused 'a new file' "extra.md=$new" "not a file of this run's spec folder"
+refused 'questions.md' "questions.md=$new" 'written by the pipeline'
+refused 'design.md in another spelling' "Design.md=$new" 'written by the pipeline'
+refused 'the changed criteria' "criteria-changes.md=$new" 'written by the pipeline'
+: > "$T_SCRATCH/empty.md"; printf '\377\376' > "$T_SCRATCH/binary.md"
+refused 'an empty text' "spec.md=$T_SCRATCH/empty.md" 'is empty'
+refused 'a binary text' "spec.md=$T_SCRATCH/binary.md" 'must be UTF-8'
+refused 'a missing source' "spec.md=$T_SCRATCH/nowhere.md" 'cannot read'
+echo 'Unfinished edit' >> "$spec/spec.md"
+refused 'an uncommitted edit is not overwritten' "spec.md=$new" 'uncommitted changes'
+git -C "$tree" checkout -q -- specs/export/spec.md
+# The committed file, then its folder, was replaced by a link in the checkout.
+mv -f "$spec/spec.md" "$T_SCRATCH/kept.md" && ln -s "$T_SCRATCH/outside.md" "$spec/spec.md"
+refused 'a file replaced by a link' "spec.md=$new" 'symbolic link'
+unlink "$spec/spec.md" && mv -f "$T_SCRATCH/kept.md" "$spec/spec.md"
+mv "$spec/criteria" "$T_SCRATCH/kept" && ln -s "$T_SCRATCH" "$spec/criteria" && cp -f "$T_SCRATCH/outside.md" "$T_SCRATCH/format.md"
+refused 'a folder replaced by a link' "criteria/format.md=$new" 'symbolic link'
+unlink "$spec/criteria" && mv "$T_SCRATCH/kept" "$spec/criteria"
+t_eq 'the file outside is untouched' 'Example fixture outside the spec folder.' "$(cat "$T_SCRATCH/outside.md")"
+t_status 'malformed --spec is a usage error' 2 bf answer "$run" --defaults --spec nonsense
+t_status 'the answer is still accepted afterwards' 0 bf answer "$run" --answer 'q1=Yes' --json
 
 # --- Contract violations are retried, not recorded.
 reset_db full planning; receipt solo 1

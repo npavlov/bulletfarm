@@ -28,6 +28,7 @@
       "description": "The unit ids of design.md's units section, in the order written. The gate parses design.md and requires the same set."
     },
     "single_agent": { "type": "boolean", "description": "True when one Hand implements the whole spec (exactly one unit)." },
+    "answers_revision": { "type": "integer", "minimum": 0, "description": "The revision of the operator's corrections in questions.md this design follows; 0 or left out when it names none. The gate refuses a design that follows an older one." },
     "questions": {
       "type": "array",
       "items": { "type": "string", "minLength": 1 },

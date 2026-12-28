@@ -2,6 +2,7 @@
 # Pipeline helpers. Each success prints the absolute assigned worktree path.
 _bf_worktree_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_bf_worktree_lib/common.sh"
+. "$_bf_worktree_lib/beads.sh"
 
 _bf_worktree_id() {
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { bf_err "worktree: invalid id: $1"; return 2; }
@@ -44,7 +45,14 @@ _bf_worktree_add() {
     # Another worker may have created the same assignment in the meantime.
     _bf_worktree_owned "$rig" "$target" "$branch" || return 1
   fi
-  printf '%s\n' "$target"
+  _bf_worktree_ready "$target"
+}
+
+# _bf_worktree_ready TARGET — print an assigned checkout's path once the
+# project's own .beads/ is out of it. Also for one an interrupted call left.
+_bf_worktree_ready() {
+  bf_checkout_hide_beads "$1" || return 1
+  printf '%s\n' "$1"
 }
 
 # _bf_worktree_restore RIG TARGET BRANCH COMMIT — as _bf_worktree_add, for a run
@@ -67,7 +75,7 @@ _bf_worktree_restore() {
   # git refuses a branch registered at a directory that no longer exists.
   git -C "$rig" worktree prune || return 1
   git -C "$rig" worktree add "$target" "$branch" >&2 || _bf_worktree_owned "$rig" "$target" "$branch" || return 1
-  printf '%s\n' "$target"
+  _bf_worktree_ready "$target"
 }
 
 # bf_worktree_run RIG BASE RUN DEFAULT_BRANCH START_COMMIT
@@ -88,8 +96,8 @@ bf_worktree_run() {
       bf_err "worktree: run $run does not contain its recorded starting commit"
       return 1
     }
-    printf '%s\n' "$target"
-    return 0
+    _bf_worktree_ready "$target"
+    return
   fi
   _bf_worktree_restore "$rig" "$target" "$branch" "$commit"
 }
@@ -103,7 +111,7 @@ bf_worktree_unit() {
   _bf_worktree_owned "$rig" "$parent" "bulletfarm/run-$run" || { bf_err "worktree: missing run $run"; return 1; }
   target="$(_bf_worktree_path "$rig" "$base" "$run/units/$unit")" || return 1
   branch="bulletfarm/unit-$run/$unit"
-  if _bf_worktree_owned "$rig" "$target" "$branch"; then printf '%s\n' "$target"; return 0; fi
+  if _bf_worktree_owned "$rig" "$target" "$branch"; then _bf_worktree_ready "$target"; return; fi
   commit="$(git -C "$parent" rev-parse --verify 'HEAD^{commit}')" || return 1
   _bf_worktree_restore "$rig" "$target" "$branch" "$commit"
 }

@@ -54,7 +54,20 @@ end
 def work(step, role)
   raise "resuming the publication started #{role} work" if @resumed
   return clarify(step, role) if step.fetch('metadata')['bf.action'] == 'clarify'
+  raise "#{role} worked in a light rework" if @light && role != 'solo'
   case role
+  when 'solo'
+    raise 'Solo worked in a full round' unless @light
+    git = ['git','-C',@tree]
+    raise 'the changed criterion was not committed first' unless File.read(File.join(@spec,'criteria-changes.md')).include?("> #{CHANGED}")
+    File.write(File.join(@tree,'src/second'),"Light second\n")
+    cmd(*git,'add','--','src/second')
+    cmd(*git,'commit','-qm','Show the second field as text')
+    finish(step,role,{'worktree'=>@tree,'branch'=>"bulletfarm/run-#{@run}",
+      'commits'=>[{'sha'=>cmd(*git,'rev-parse','HEAD'),'subject'=>'Show the second field as text'}],
+      'files'=>[{'path'=>'src/second','status'=>'modified'}],
+      'commands'=>[{'name'=>'test','command'=>'test -f specs/report/source.md','exit_code'=>0}],
+      'acceptance'=>[{'criterion'=>CHANGED,'met'=>true,'evidence'=>'Read it as text.','commands'=>['test'],'test_ids'=>['second-text']}]})
   when 'architect'
     raise 'the Architect designed before its questions were asked' unless @asked
     raise 'the Architect designed before the operator answered' unless @answered
@@ -66,8 +79,18 @@ def work(step, role)
     @units.last.merge!('role'=>'security','tester'=>false,'security_acceptance'=>['Reject a malformed second field without exposing stored data.'])
     design = File.join(@spec,'design.md')
     File.write(design, "Implement two record fields and expose them separately.\n\n```bulletfarm-plan\n#{JSON.generate(plan)}\n```\n")
-    finish(step,role,{'mode'=>'manual','spec_dir'=>@spec,'design_path'=>design,'design_sha256'=>Digest::SHA256.file(design).hexdigest,
-                      'unit_ids'=>%w[first second],'single_agent'=>false,'replanned'=>false,'questions'=>[],'dispatch'=>nil})
+    receipt = {'mode'=>'manual','spec_dir'=>@spec,'design_path'=>design,'design_sha256'=>Digest::SHA256.file(design).hexdigest,
+               'unit_ids'=>%w[first second],'single_agent'=>false,'replanned'=>false,'questions'=>[],'dispatch'=>nil}
+    # The operator corrects an answer while the design is being written: a design
+    # that does not follow the correction cannot be finished.
+    cmd(*CLI,'correct',@run,'--answer','q1=Optional; reject every malformed value.','--json')
+    begin
+      finish(step,role,receipt)
+      raise ScriptError, 'a design from before the correction was finished'
+    rescue RuntimeError => e
+      raise unless e.message.include?('reject every malformed value') && e.message.include?('answers_revision 1')
+    end
+    finish(step,role,receipt.merge('answers_revision'=>1))
   when 'design-reviewer'
     raise 'implementation started before independent review' unless @tips.empty?
     assignment = rows('show', step.fetch('metadata').fetch('bf.review_assignment')).first.fetch('metadata')
@@ -132,6 +155,7 @@ def work(step, role)
   end
 end
 
+CHANGED = 'Read second as text'
 settings = JSON.parse(cmd(*CLI,'dispatch','specs/report','--mode','manual','--json'))
 @run = settings.fetch('run_id')
 @tree = File.dirname(File.dirname(File.dirname(settings.fetch('design_path'))))
@@ -148,14 +172,17 @@ if RESUME
   ENV.delete('BULLETFARM_FORGE_REPO')
   cmd(*BD, 'update', @run, '--set-metadata', 'bf.forge_repo=')
 end
-deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 480
+deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 600
 loop do
   raise 'timed out driving the native workflow' if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
   run = rows('show',@run).first
   phase = run.fetch('metadata').fetch('bf.phase')
   if phase == 'awaiting_answers'
     raise 'asked twice' if @answered
-    answered = JSON.parse(cmd(*CLI,'answer',@run,'--answer','q1=Optional; reject only malformed values.','--json'))
+    # The answer changes what the spec asks for, so the spec changes with it.
+    changed = File.join(File.dirname(CITY), 'changed-source.md')
+    File.write(changed, "Report includes both fields. The second one is optional.\n")
+    answered = JSON.parse(cmd(*CLI,'answer',@run,'--answer','q1=Optional; reject only malformed values.','--spec',"source.md=#{changed}",'--json'))
     raise 'answer was not recorded' unless answered['state'] == 'answered' && answered['questions'].first['answer'].start_with?('Optional')
     raise 'questions.md was not committed' unless cmd('git','-C',@tree,'show',"HEAD:#{File.join(File.basename(File.dirname(@spec)), File.basename(@spec))}/questions.md").include?('Optional')
     @answered = true
@@ -196,6 +223,10 @@ loop do
   if phase == 'draft' && run['status'] == 'closed' && outcome == 'pass'
     remote = cmd('git','-C',RIG,'ls-remote','origin',"refs/heads/bulletfarm/run-#{@run}").split.first
     raise 'published a different revision' unless remote == cmd('git','-C',@tree,'rev-parse','HEAD')
+    published = "HEAD:#{@spec.delete_prefix(@tree + '/')}"
+    raise 'the published spec is not the changed one' unless cmd('git','-C',@tree,'show',"#{published}/source.md").include?('The second one is optional.')
+    questions = cmd('git','-C',@tree,'show',"#{published}/questions.md")
+    raise 'questions.md lacks an answer or its correction' unless questions.include?('reject only malformed values') && questions.include?('reject every malformed value')
     raise 'missing draft link' unless run.fetch('metadata').fetch('bf.pr_url').end_with?('/pull/10')
     if RESUME
       raise 'the draft was not published by the resumed publication' unless @resumed &&
@@ -212,10 +243,11 @@ loop do
     raise 'the description does not state the published revision and its criteria' unless
       sent.include?("ran these commands on #{remote[0, 12]}") && sent.include?('- Verified: Read first (unit `first`) — by `test`')
     raise 'the refresh changed the rest of the description' if @rework && !sent.start_with?("See the linked issue.\n\n<!-- bulletfarm-verification -->\n")
-    break if @rework
-    @rework = true
-    @tested = []
-    @tips = {}
+    if @light
+      raise 'the changed criterion was not verified by Solo in its new text' unless
+        sent.include?("- Verified: #{CHANGED} (unit `second`) — by `test`: `second-text` (Solo)") && !sent.match?(/: Read second \(/)
+      break
+    end
     # The fake change is still open on the same branch at the published SHA.
     forge = File.join(File.dirname(CITY), 'forge-responses')
     original = File.read(File.join(forge, 'pr-created.http')).split(/\r?\n\r?\n/, 2)
@@ -223,6 +255,18 @@ loop do
     change.fetch('head').merge!('ref'=>"bulletfarm/run-#{@run}", 'sha'=>remote)
     File.write(File.join(forge, 'current-pr.http'), "HTTP/2.0 200 OK\nContent-Type: application/json\n\n#{JSON.generate(change)}")
     File.open(File.join(forge, 'routes'), 'a') { |f| f.puts("GET repos/example-org/widgets/pulls/10 current-pr.http") }
+    if @rework
+      # The third round: one agent, with a note that changes a criterion.
+      light = [*CLI,'rework',@run,'--light','--note','Show it as text.','--criterion','Read second','--becomes',CHANGED,'--json']
+      result = JSON.parse(cmd(*light))
+      raise 'light rework did not start' unless result['phase'] == 'implementing' && result['workflow_id'] != workflow
+      raise 'retry created another workflow' unless JSON.parse(cmd(*light))['workflow_id'] == result['workflow_id']
+      @light = true
+      next
+    end
+    @rework = true
+    @tested = []
+    @tips = {}
     result = JSON.parse(cmd(*CLI,'rework',@run,'--note','Improve the second field.','--unit','second','--json'))
     raise 'selected rework did not start' unless result['phase'] == 'implementing' && result['workflow_id'] != workflow
     retry_result = JSON.parse(cmd(*CLI,'rework',@run,'--note','Improve the second field.','--unit','second','--json'))
@@ -235,7 +279,7 @@ loop do
     m = item.fetch('metadata', {})
     target = m['gc.routed_to'].to_s
     role = target.delete_prefix('fixture/bulletfarm.')
-    if %w[architect design-reviewer backend frontend fullstack security tester integrator].include?(role) && m['gc.attempt']
+    if %w[architect design-reviewer backend frontend fullstack security tester integrator solo].include?(role) && m['gc.attempt']
       work(item,role)
       activity = true
     elsif target.end_with?('core.control-dispatcher') && %w[ralph workflow-finalize drain check scope-check].include?(m['gc.kind'])

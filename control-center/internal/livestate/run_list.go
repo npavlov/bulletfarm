@@ -172,6 +172,7 @@ func applyRunType(run *apigen.Run, row featureConvoy) {
 		run.Flow = meta["bf.flow"]
 		run.Phase = meta["bf.phase"]
 		run.PublishedHead = meta["bf.published_head"]
+		run.LightRework = row.Status != "closed" && lightRound(meta)
 		run.Source = firstNonempty(meta["bf.spec_ref"], meta["bf.spec_dir"])
 		if strings.HasPrefix(run.Source, "https://") || strings.HasPrefix(run.Source, "http://") {
 			run.SourceUrl = run.Source

@@ -421,6 +421,7 @@ export function nextStep(run: Run, detail: Detail | undefined, asker = "Architec
     case "implementing":
       return flow === "direct"
         ? auto("Solo", "Solo is implementing the spec.")
+        : run.lightRework ? auto("Solo", "Solo is making the requested change on the run branch.")
         : auto("Hands", `The hands are implementing the design's units${units}.`);
     case "testing":
       return auto("Tester", "The Tester is checking the feature against the spec's acceptance criteria.");

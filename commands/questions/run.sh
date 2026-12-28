@@ -14,4 +14,7 @@ if [ "$BF_JSON" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
 printf '%s\n' "$result" | jq -r '
   "Run \(.run_id): questions \(.state) (\(.questions | length) asked, mode \(.mode))",
   (.questions[] | "\n\(.id). \(.question)\n   Why: \(.why)\n   Default: \(.default)" +
-     (if .answer then "\n   Answer\(if .answer_source == "default" then " (default)" else "" end): \(.answer)" else "\n   Answer: waiting" end))'
+     (if .answer then "\n   Answer\(if .answer_source == "default" then " (default)" else "" end): \(.answer)" else "\n   Answer: waiting" end) +
+     (if .original_answer then "\n   Corrected; it was: \(.original_answer)" else "" end)),
+  (.corrections[] | select(.question | not) | if .spec then "\nSpec file changed: \(.spec)" else "\nFact: \(.text)" end),
+  (if (.spec_changes | length) > 0 then "\nSpec changed with the answers: \(.spec_changes | join(", "))" else empty end)'

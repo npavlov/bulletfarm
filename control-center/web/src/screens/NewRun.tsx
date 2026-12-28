@@ -20,7 +20,7 @@ import {
   TextField,
   type RunTypeCardKind,
 } from "../design-system";
-import { reviewAgainWords, wholeChangeLabel } from "./automationWords";
+import { postsFindingsWords, reviewAgainWords, wholeChangeLabel } from "./automationWords";
 import { profilePath } from "./ProjectProfile";
 import { readDefaultRunMode } from "./runPreferences";
 
@@ -185,6 +185,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
   // A pasted URL names its repository: the automation watching it reviews it, as with `bulletfarm review URL`.
   const pastedTarget = !selectedOrder && pastedUrl ? parseChangeUrl(change) : undefined;
   const matchedOrder = pastedTarget && !("problem" in pastedTarget) ? watchingOrder(orders, pastedTarget) : undefined;
+  const reviewer = selectedOrder ?? matchedOrder;
   const canReview = kind === "feature" ? Boolean(spec.trim()) && !unconfirmed
     : kind === "qa" ? Boolean(selectedFeature)
       : kind === "review" ? Boolean(change.trim()) && !changeError : false;
@@ -433,6 +434,7 @@ export function NewRun({ onClose, onStarted }: { onClose: () => void; onStarted:
               { label: "Automation", value: selectedOrder ? `${selectedOrder.name} — ${selectedOrder.repository}`
                 : matchedOrder ? `${matchedOrder.name} — ${matchedOrder.repository} (watches this repository)` : "The one that watches this repository" },
               { label: "Pull or merge request", value: change.trim(), data: true },
+              ...(reviewer ? [{ label: "Findings", value: postsFindingsWords(reviewer.mode === "post") }] : []),
               ...(existing && force ? [{ label: "Review again", value: `Yes, after run ${existing.runId}` }] : []),
             ]} />
           </>

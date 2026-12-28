@@ -29,6 +29,17 @@ Read every part of the spec, including the original source linked from
 `design.md` and the Hands' handoff for context. In the direct flow use the
 spec and solo's handoff. The spec's acceptance criteria apply in both flows.
 
+{{ template "bulletfarm-answers" . }}
+
+Before you test, compare the criteria you are to verify with `questions.md`. In
+the full flow the unit's criteria may already follow an answer where the spec's
+own text does not: test the unit's criteria, and say so in the summary. When an
+answer contradicts a criterion you are to verify, do not test the old text and
+do not choose between them: write a blocked receipt whose `blocked_reason`
+quotes the criterion and the answer and asks the operator which one holds. In
+the direct flow add that `bulletfarm correct RUN --spec PATH=FILE` corrects the
+spec and `bulletfarm resume RUN` continues the run.
+
 {{ template "bulletfarm-gate-retry" . }}
 
 ## Exercise the implemented feature

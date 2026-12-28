@@ -41,6 +41,13 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   city="$2"; rig="$3"; role="$4"; file="$5"; run="$6"; bead="$7"; attempt="$8"
   rc=0
   bf_receipt_check "$role" "$file" "$run" "$bead" "$attempt" || rc=$?
+  if [ "$rc" = 0 ] && [ "$role" = architect ]; then
+    # The operator corrected an answer while the design was written: the agent
+    # hears it while it still works, and its step stays open. When this cannot
+    # tell, the planning gate decides (lib/corrections.rb).
+    ruby --disable-gems "$BF_RECEIPT_LIB/design-flow.rb" unfollowed "$city" "$rig" '' '' "$run" "$file"
+    [ "$?" != 5 ] || exit 1
+  fi
   gc_bd=("${GC_BIN:-gc}" --city "$city" --rig "$rig" bd)
   case "$rc" in
     3)

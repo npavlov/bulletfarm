@@ -249,6 +249,9 @@ begin
     abort 'cannot create profile verification worktree' unless
       system('git', '-C', rig, 'worktree', 'add', '--quiet', '--detach', checkout, revision.strip)
     begin
+      # The checks see what a run's checkout has.
+      abort 'cannot prepare the profile verification worktree' unless
+        system('/bin/bash', '-c', '. "$1/beads.sh"; bf_checkout_hide_beads "$2"', 'hide-beads', __dir__, checkout)
       ENV.replace(inside)
       results = if profile.key?('environment')
                   PreviewIsolation.with_instance(scratch, File.join(scratch, 'ports'), 'verify', profile['environment']['url']) do |environment|

@@ -93,6 +93,11 @@ begin
     result.fetch(:changes).each do |item|
       puts "##{item.fetch(:number)} #{item.fetch(:title)} #{item[:runId] ? 'run ' + item[:runId] : item.fetch(:url)}"
     end
+    unless result[:postsFindings].nil? || result.fetch(:changes).empty?
+      puts result[:postsFindings] ? 'Findings: posted on the change by the review.' :
+        "Findings: only recorded, nothing is posted on the change (the order's mode is report). " \
+        'bulletfarm show RUN lists them, and bulletfarm review-fixes sends those of a run\'s own draft to rework.'
+    end
     puts "Existing run: #{result[:existing].fetch(:runId)}" if result[:existing]
   end
 rescue UsageError, OrderRigError => e

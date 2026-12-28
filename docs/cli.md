@@ -271,7 +271,14 @@ Harvest; the MCP tools are `get_run_checks` and `list_run_checks`. See
 the Architect or Solo the checks that fail: name, link and, when the forge
 offers a log, its end with credentials removed. The panel's **Rework with
 these…** and the `failingChecks` field of `rework_run` do the same. Nothing
-starts by itself.
+starts by itself. `--light` gives the work of a full run to
+[one agent](design.md#one-agent-or-a-full-round), and `--criterion TEXT --becomes
+TEXT` [changes an acceptance criterion](design.md#change-an-acceptance-criterion).
+
+`bulletfarm review URL` says whether the findings will be posted on the
+change or only recorded. `bulletfarm review-fixes RUN` lists the comments and
+verified findings on a run's published revision and sends the chosen ones to
+rework; see [selected findings and comments](witness.md#address-selected-findings-and-comments).
 
 `bulletfarm changes RUN` lists committed changes after the recorded immutable
 implementation baseline plus staged, unstaged and untracked files. Each file
@@ -300,6 +307,24 @@ proposed defaults; `bulletfarm answer RUN --answer q1=TEXT [--answer q2=TEXT]
 proposed default). Answers are committed in the spec folder's `questions.md`.
 The run's Progress view and the `get_run_questions` and
 `answer_run_questions` MCP tools do the same.
+
+When an answer changes what the spec asks for, change the spec in the same
+command: `--spec PATH=FILE` replaces a file of the run's spec folder. The change
+is committed with the answers on the run branch, and the code, the Tester and
+the final gate go by it. Only files the folder already has can be changed, not
+`questions.md`, `design.md` or anything behind a symbolic link.
+
+`bulletfarm correct RUN [--answer q1=TEXT] [--note TEXT] [--spec PATH=FILE]`
+corrects an answer later, adds a fact, or changes the spec. The panel's
+**Correct…** and the `correct_run` MCP tool do the same.
+
+| The run | What a correction does |
+|---|---|
+| The Architect writes the design | The design is refused until it follows the correction; no review is spent on the outdated one |
+| The design is in review | The review finishes; its findings and the correction go to the Architect together, for one new revision and one more review |
+| The design waits for approval | It goes back to the Architect at once |
+| The design is accepted, or Solo works | Refused: use `rework RUN --note TEXT` once the draft is published |
+| A direct run that stopped | Recorded; `resume RUN` gives it to Solo first |
 
 ### Manual QA of a finished feature
 
@@ -477,9 +502,9 @@ branch, worktree, starting commit and finished work.
 | `integrate`, work not verified | The Integrator, over the passed units | yes |
 | `solo` (direct) | Solo's gate on its finished, committed work; Solo works only if the gate refuses, or when there is no such work. No questions are asked again | yes, unless the gate passes |
 | `clarify` (direct) | Solo, without asking questions again | yes |
-| `test` (direct) | The Tester, on the passing Solo revision | yes |
+| `test` (direct) | The Tester, on the passing Solo revision; Solo first when you corrected the run since | yes |
 | `plan` or `clarify` (full) | A new Architect design revision | yes |
-| `review` | An independent review of the same design | yes |
+| `review` | An independent review of the same design; a new Architect revision when you corrected the run since | yes |
 | None: the change is published and the run was never closed (it stays in `draft`) | Nothing: resume closes the run | none |
 | None: the design was returned and the next revision was never queued (the run stays in `replanning`) | The Architect, on that revision; the revision number stays, and repeating resume queues nothing more | yes |
 | `publish` or `resolve` of an update (`bulletfarm update`), merge refused | The publication gate when the worktree holds a committed merge the gate has not refused; otherwise the Integrator or Solo finishes the merge | none, or yes |

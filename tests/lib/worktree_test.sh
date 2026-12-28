@@ -74,4 +74,31 @@ stray="$(git -C "$rig" -c user.name=Demo -c user.email=demo@example.test commit-
 git -C "$rig" branch bulletfarm/run-run-c "$stray"
 t_status "an unrelated branch of that name is refused" 1 bf_worktree_run "$rig" "$T_SCRATCH/recovered" run-c main "$start"
 t_contains "naming it" "existing branch bulletfarm/run-run-c is unrelated" "$T_OUT"
+# A project that tracks its own .beads/ (bf-1rk.3.85): no checkout of a run has it
+# on disk, and every commit still carries it.
+id=(-c user.name=Demo -c user.email=demo@example.test)
+tracked="$T_SCRATCH/tracked"
+git init -q -b main "$tracked" && mkdir "$tracked/.beads" || exit 1
+printf 'issue-prefix: wid\n' > "$tracked/.beads/config.yaml"; printf 'widget\n' > "$tracked/README"
+git -C "$tracked" add . && git "${id[@]}" -C "$tracked" commit -qm base || exit 1
+start="$(git -C "$tracked" rev-parse HEAD)"; project="$(git -C "$tracked" rev-parse HEAD:.beads)"
+run="$(bf_worktree_run "$tracked" "$T_SCRATCH/hidden" run-c main "$start")" || exit 1
+unit="$(bf_worktree_unit "$tracked" "$T_SCRATCH/hidden" run-c api)" || exit 1
+for tree in "$run" "$unit"; do
+  t_status "no .beads/ in ${tree##*/}" 1 test -e "$tree/.beads"
+  t_eq "nothing to commit in ${tree##*/}" "" "$(git -C "$tree" status --porcelain --untracked-files=all)"
+done
+printf 'code\n' > "$unit/code"; git -C "$unit" add -A && git "${id[@]}" -C "$unit" commit -qm code
+t_eq "a commit carries the project's .beads/ unchanged" "$project" "$(git -C "$unit" rev-parse HEAD:.beads)"
+t_eq "and holds only the work" code "$(git -C "$unit" diff --name-only "$start" HEAD)"
+printf 'more: 1\n' >> "$tracked/.beads/config.yaml"; git "${id[@]}" -C "$tracked" commit -qam 'change a setting'
+t_status "the target branch merges" 0 git "${id[@]}" -C "$unit" merge -q --no-edit main
+t_eq "with its .beads/" "$(git -C "$tracked" rev-parse main:.beads)" "$(git -C "$unit" rev-parse HEAD:.beads)"
+t_status "still none on disk" 1 test -e "$unit/.beads"
+rm -rf "$T_SCRATCH/hidden/run-c/units"
+unit="$(bf_worktree_unit "$tracked" "$T_SCRATCH/hidden" run-c api)" || exit 1
+t_status "none in a checkout made again" 1 test -e "$unit/.beads"
+t_eq "the project's own checkout keeps its files" "" "$(git -C "$tracked" status --porcelain)"
+t_status "and has them on disk" 0 test -f "$tracked/.beads/config.yaml"
+
 t_done

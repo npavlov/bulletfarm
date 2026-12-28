@@ -1064,8 +1064,27 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer the clarifying questions and release the run. */
+        /** Answer the clarifying questions, with changes to the spec they call for, and release the run. */
         post: operations["answerRunQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{runId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct an answer, add a fact or change the spec of a run whose design is not accepted yet, or of a direct run that stopped. */
+        post: operations["correctRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1100,10 +1119,16 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read authored comments on the run's original published change. */
+        /**
+         * Read what reviewers said about the run's published revision.
+         * @description The authored comments on its change, and the verified findings of its finished Code Reviews of that revision, posted to the forge or only recorded.
+         */
         get: operations["listReviewFeedback"];
         put?: never;
-        /** Send selected comments to the pipeline as rework. */
+        /**
+         * Send selected comments and Code Review findings to the run as rework.
+         * @description The agent gets each finding in full. With light one agent does the work on the run branch. The checks and the publication gate run as always, and the same change is updated.
+         */
         post: operations["applyReviewFeedback"];
         delete?: never;
         options?: never;
@@ -1122,7 +1147,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reopen a published run with feedback and optional design units. */
+        /** Reopen a published run with feedback, for the whole pipeline, chosen design units or one agent. */
         post: operations["reworkRun"];
         delete?: never;
         options?: never;
@@ -1772,17 +1797,53 @@ export interface components {
                 line?: number;
                 resolved?: boolean;
                 outdated?: boolean;
+                /** @description The entry of findings this comment was posted for. */
+                findingId?: string;
             }[];
+            /** @description Verified findings of the finished Code Reviews of the published revision, the newest review first. A review of another revision has none here. */
+            findings: components["schemas"]["ReviewFeedbackFinding"][];
         };
+        ReviewFeedbackFinding: components["schemas"]["ReviewFinding"] & {
+            /** @description REVIEW:N, the Nth finding of the review run. */
+            id: string;
+            /** @description The Code Review run that verified it. */
+            reviewId: string;
+            /** @description Whether the review posted it to the forge; otherwise it is only recorded. */
+            posted: boolean;
+        };
+        /** @description Select at least one comment or finding. */
         ReviewFeedbackSelection: {
             snapshot: string;
-            comments: string[];
+            comments?: string[];
+            /** @description IDs from the feedback's findings. */
+            findings?: string[];
+            /** @description The operator's own short note to the agent. */
+            note?: string;
+            light?: components["schemas"]["LightRework"];
+            criteria?: components["schemas"]["CriterionChange"][];
+        };
+        /** @description One agent (Solo) makes the change on the run branch: no Architect, design review or units. For a small change the design already covers. Leave it out, for a full round, when the change needs a new or different unit, changes an interface or data shape the design settles, needs a decision the design does not contain, or needs independent review or testing. A direct run works this way in every round. Not with units. */
+        LightRework: boolean;
+        /** @description An acceptance criterion the operator changes. The spec and design.md keep the original; criteria-changes.md on the run branch records both, and the agents, the Tester and the final gate use the new text. */
+        CriterionChange: {
+            /** @description The criterion as the run's verification lists it. */
+            original: string;
+            /** @description The text that holds from now on. */
+            changed: string;
+        };
+        ChangedCriterion: components["schemas"]["CriterionChange"] & {
+            /** @description The rework that changed it. */
+            round: number;
+            /** Format: date-time */
+            at?: string;
         };
         ReworkRequest: {
             note: string;
             units?: string[];
             /** @description Also give the agent the CI checks that fail on the published revision: name, link and, when the forge offers a log, its end with credentials removed. Refused when none failed or they cannot be read. */
             failingChecks?: boolean;
+            light?: components["schemas"]["LightRework"];
+            criteria?: components["schemas"]["CriterionChange"][];
         };
         /** @description Whether an action can start now, and the reason when it cannot. */
         RunOffer: {
@@ -2027,6 +2088,8 @@ export interface components {
             routed: boolean;
             /** @description The scout's proposal and its report are available. */
             candidate: boolean;
+            /** @description What the scout says about its proposal, such as tests that already fail or skip themselves. Absent when its receipt does not say. */
+            summary?: string;
             /** @description The CI's verification commands the scout did not propose. Absent when its receipt does not say; empty when it left none out. */
             left_out?: components["schemas"]["ProfileLeftOut"][];
         };
@@ -2405,9 +2468,12 @@ export interface components {
             why: string;
             /** @description What the agent assumes if the operator accepts the defaults. */
             default: string;
+            /** @description The answer that counts now. */
             answer?: string | null;
             /** @enum {string|null} */
             answer_source?: "operator" | "default" | null;
+            /** @description The answer the run was released with */
+            original_answer?: string | null;
         };
         RunQuestions: {
             run_id: string;
@@ -2432,8 +2498,55 @@ export interface components {
             questions: components["schemas"]["ClarifyingQuestion"][];
             /** @description Spec-relative path of questions.md in the run branch. */
             path: string;
+            /** @description Number of the last correction; 0 without any. */
+            answers_revision?: number;
+            corrections?: components["schemas"]["RecordedCorrection"][];
+            /** @description Spec files the operator changed together with the answers. */
+            spec_changes?: string[];
+            /** @description Whether correctRun takes a correction now. */
+            can_correct?: boolean;
+            /** @description Why not, naming the action that helps. */
+            cannot_correct_reason?: string | null;
+            /** @description The run's spec files that answerRunQuestions or correctRun can change now; empty when neither can. */
+            spec_files?: components["schemas"]["SpecFile"][];
+        };
+        /** @description One thing the operator corrected. It has question and text, text alone (a fact), or spec. */
+        RecordedCorrection: {
+            /** @description Corrections made together share a revision. */
+            revision: number;
+            at: string;
+            by: string;
+            question?: string;
+            text?: string;
+            /** @description The spec file that was changed. */
+            spec?: string;
+        };
+        SpecFile: {
+            /** @description Path in the run's spec folder. */
+            path: string;
+            /** @description The file's text in the run; left out for a file that is not text or is too large to edit here. */
+            content?: string;
+        };
+        SpecFileEdit: {
+            /** @description Path of an existing file in the run's spec folder, as spec_files names it; not questions.md or design.md. */
+            path: string;
+            /** @description Complete new text of the file. */
+            content: string;
+        };
+        /** @description At least one of the fields is needed. */
+        RunCorrection: {
+            /** @description Question id (q1..q5) to the corrected answer; only the questions to correct. */
+            answers?: {
+                [key: string]: string;
+            };
+            /** @description A fact the Architect or Solo has to follow. */
+            note?: string;
+            /** @description Spec files to change on the run branch. */
+            spec_files?: components["schemas"]["SpecFileEdit"][];
         };
         QuestionAnswers: {
+            /** @description Spec files to change on the run branch together with the answers. */
+            spec_files?: components["schemas"]["SpecFileEdit"][];
             /** @description Question id (q1..q5) to answer text. */
             answers?: {
                 [key: string]: string;
@@ -2517,6 +2630,8 @@ export interface components {
             /** @description Exact published feature revision available to Manual QA. */
             publishedHead?: string;
             unitIds?: string[];
+            /** @description The open round is a light rework of a full run: Solo alone works on the run branch. */
+            lightRework?: boolean;
             /** @description In the open runs list only: the run's lifecycle stages, derived as the run detail derives its `stages`, from the run bead, its unit records, its failed step and its pending gate. Each stage's state matches the detail; a detail qualifier that needs gate output or a report file is left out. Omitted for legacy runs, in the Harvest and inside a RunDetail, which carries its own `stages`. */
             stages?: components["schemas"]["RunStage"][];
         };
@@ -2565,6 +2680,8 @@ export interface components {
             publishedHead?: string;
             /** @description What the final gate verified on the run branch; present once it ran its checks. */
             verification?: components["schemas"]["RunVerificationRecord"];
+            /** @description Acceptance criteria the operator changed in a rework, in the order they were changed, each with its original. */
+            criteriaChanges?: components["schemas"]["ChangedCriterion"][];
             /** @description How many agent sessions hold a step of this run now; listRunAgents names them. */
             runningAgents?: number;
             nextAction?: components["schemas"]["RunNextAction"];
@@ -2855,6 +2972,10 @@ export interface components {
             /** @description The earlier review whose findings this one checks, when coverage is changes. */
             previousRunId?: string;
             previousHeadSha?: string;
+            /** @description The run of this rig that published the reviewed change. Left out while the review runs and when it verified nothing. */
+            featureRunId?: string;
+            /** @description The revision that run has published now. Its rework takes this review's findings only while it is headSha. */
+            featurePublishedHead?: string;
             lanes: string[];
             /** @description Every verified finding in full, the most severe first, also those the forge got as one line of the summary. */
             findings: components["schemas"]["ReviewFinding"][];
@@ -2957,6 +3078,8 @@ export interface components {
             status: "started" | "preview" | "skipped";
             /** @description Why nothing started. A skip because of an earlier review names its run, also given in existing. */
             reason?: string;
+            /** @description Whether the review posts its findings on the change, by the automation's mode; otherwise it only records them. Also in a preview. */
+            postsFindings?: boolean;
             changes: {
                 number: number;
                 title: string;
@@ -5457,6 +5580,42 @@ export interface operations {
             502: components["responses"]["UpstreamError"];
         };
     };
+    correctRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCorrection"];
+            };
+        };
+        responses: {
+            /** @description Questions with the recorded correction. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunQuestions"];
+                };
+            };
+            /** @description Invalid input, or the run takes no correction now; the message names what does. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: components["responses"]["UpstreamError"];
+        };
+    };
     sendBackRunDesign: {
         parameters: {
             query?: never;
@@ -5504,7 +5663,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Comments bound to the open change and its revision. */
+            /** @description Comments and findings bound to the open change and its revision. */
             200: {
                 headers: {
                     [name: string]: unknown;

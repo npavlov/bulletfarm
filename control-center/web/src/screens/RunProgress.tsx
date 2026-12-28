@@ -16,6 +16,7 @@ function facts(detail: Detail, tokensHref?: string, branch?: UpdateStatus): KeyV
   const items: KeyValueItem[] = [{ label: "Type", value: kindWords[kind] }];
   if (kind === "feature") {
     if (detail.flow) items.push({ label: "Flow", value: detail.flow === "direct" ? "Direct (Solo implements the spec)" : `${flowWord(detail.flow)} (Architect, then hands)` });
+    if (run.lightRework) items.push({ label: "This round", value: "Light rework (Solo on the run branch)" });
     // Direct flow has no design, so no design approval.
     if (detail.mode && detail.flow !== "direct") items.push({ label: "Design approval", value: modeWord(detail.mode) });
     if (run.source) items.push({ label: "Spec", value: run.sourceUrl ? <Link href={run.sourceUrl}>{run.source}</Link> : <Mono>{run.source}</Mono> });

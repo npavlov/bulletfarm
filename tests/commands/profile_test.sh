@@ -124,9 +124,13 @@ t_eq "scout has an isolated checkout" yes "$([ -f "$area/inspection/seed" ] && e
 # What the scout left out of the CI is shown with its proposal.
 t_status "no receipt, nothing claimed" 0 cli_json show --json
 t_eq "left out unknown before the receipt" null "$(jq -c '.discovery.left_out' <<< "$T_OUT")"
+t_eq "and nothing said" null "$(jq -c '.discovery.summary' <<< "$T_OUT")"
 job="$area/$(jq -r .run_id "$area/scout.json")"
-jq -n '{status: "done", left_out: [{command: "make image-scan", source: ".github/workflows/ci.yml", reason: "Scans the published image"}]}' > "$job/receipt.json"
+jq -n '{status: "done", summary: "TESTS ALREADY FAIL on abc123: make test.", left_out: [{command: "make image-scan", source: ".github/workflows/ci.yml", reason: "Scans the published image"}]}' > "$job/receipt.json"
 t_status "show the proposal" 0 cli show
+t_contains "says what the scout found" 'The scout says: TESTS ALREADY FAIL on abc123: make test.' "$T_OUT"
 t_contains "names the command, source and reason" 'Left out: make image-scan (.github/workflows/ci.yml): Scans the published image' "$T_OUT"
-t_eq "the panel reads the same" 'make image-scan' "$(cli_json show --json | jq -r '.discovery.left_out[0].command')"
+t_eq "the panel reads the same" 'make image-scan TESTS ALREADY FAIL on abc123: make test.' "$(cli_json show --json | jq -r '.discovery | "\(.left_out[0].command) \(.summary)"')"
+jq -n '{status: "blocked", summary: "", blocked_reason: "No Go toolchain"}' > "$job/receipt.json"
+t_eq "a blocked scout says why" 'No Go toolchain' "$(cli_json show --json | jq -r '.discovery.summary')"
 t_done

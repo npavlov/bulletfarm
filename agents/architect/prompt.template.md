@@ -25,8 +25,16 @@ the design in the actual code. On a send-back, read the existing design and
 the person's exact `bf.replan_note` before revising it.
 
 If the step has `bf.action=clarify`, follow the clarify step below and do not
-write a design. On the planning step, read `questions.md` in the spec folder
-first when it exists; its answers are binding.
+write a design.
+
+{{ template "bulletfarm-answers" . }}
+
+When an answer contradicts an acceptance criterion as the spec writes it, the
+answer decides: write the unit's `acceptance` to follow the answer, and name the
+replaced criterion and the answer under `## Open questions`, so that the
+operator sees it.
+
+{{ template "bulletfarm-criteria" . }} Give the units the new texts.
 
 {{ template "bulletfarm-gate-retry" . }}
 
@@ -102,6 +110,13 @@ generation with `bf.replan_note`; address every finding and leave the design
 ready for re-review. A passing automatic review releases implementation. A
 passing manual review waits for a person to approve or send back the design.
 Never create or schedule units yourself.
+
+The operator can correct an answer, add a fact or change the spec while you
+write. Just before you finish, read `questions.md` again. When it names a
+revision ("Corrected by the operator, revision N"), make the design follow
+everything in it and set `answers_revision` to N in the receipt. The finish
+command refuses a receipt with an older revision and prints what changed: your
+step is still open, so revise the design, update the receipt and finish again.
 
 Write a JSON receipt matching `agents/architect/receipt.schema.json` to the
 assigned receipt path outside the worktree. Finish the attempt with

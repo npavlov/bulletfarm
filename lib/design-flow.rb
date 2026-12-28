@@ -116,14 +116,18 @@ class DesignFlow
         return {'run_id' => @run, 'phase' => 'preparing', 'design_path' => '',
                 'plan_generation' => field('plan_generation').to_i}
       end
-      @tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; dir="$(_bf_worktree_path "$2" "$3" "$4/run")" &&
-        _bf_worktree_owned "$2" "$dir" "bulletfarm/run-$4" && printf "%s" "$dir"',
-        'check-run-worktree', __dir__, @rig, @base, @run).strip
-      @spec = File.realpath(File.expand_path(field('spec_dir'), @tree))
-      raise 'spec folder escapes the run worktree' unless @spec == @tree || @spec.start_with?(@tree + '/')
-      @design = File.join(@spec, 'design.md')
+      locate_checkout
       yield
     end
+  end
+
+  def locate_checkout
+    @tree = command('/bin/bash', '-c', '. "$1/worktree.sh"; dir="$(_bf_worktree_path "$2" "$3" "$4/run")" &&
+      _bf_worktree_owned "$2" "$dir" "bulletfarm/run-$4" && printf "%s" "$dir"',
+      'check-run-worktree', __dir__, @rig, @base, @run).strip
+    @spec = File.realpath(File.expand_path(field('spec_dir'), @tree))
+    raise 'spec folder escapes the run worktree' unless @spec == @tree || @spec.start_with?(@tree + '/')
+    @design = File.join(@spec, 'design.md')
   end
 
   def crew_policy
@@ -141,6 +145,22 @@ class DesignFlow
   def inspect_design(candidate = nil)
     JSON.parse(command('/bin/bash', File.join(__dir__, 'plan.sh'), 'inspect',
       @city, @name, @tree, @spec, crew_policy, @run, *[candidate].compact))
+  end
+
+  # One agent makes a small change to a published full run on its run branch
+  # (`bulletfarm rework --light`): no Architect, design review or units.
+  def light_rework?
+    @meta['bf.rework_light'].to_s == 'true'
+  end
+
+  # Solo works on the run branch: every direct run, and a light rework.
+  def solo_works?
+    field('flow') == 'direct' || light_rework?
+  end
+
+  # A Tester follows Solo. The Testers of a full run belong to its units.
+  def solo_tested?
+    field('flow') == 'direct' && field('tester').to_s == 'true'
   end
 
   def gate
@@ -166,10 +186,16 @@ class DesignFlow
   def commit_design(expected_digest)
     bytes = File.binread(@design)
     raise 'design changed during validation; retry' unless Digest::SHA256.hexdigest(bytes) == expected_digest
+    # Commit the very bytes that passed validation.
+    commit_file(@design, bytes, "Accept design for #{@run}")
+  end
+
+  # Commit BYTES as the file at PATH on the run branch and return the branch's
+  # head, which stays when it already has them. A private index keeps an
+  # unrelated staged change out of the commit.
+  def commit_file(path, bytes, message)
     git = ['git', '-C', @tree]
-    relative = @design.delete_prefix(@tree + '/')
-    # Use a private index so an unrelated staged change never enters this
-    # commit. Commit the very bytes that passed validation.
+    relative = path.delete_prefix(@tree + '/')
     old = command(*git, 'rev-parse', 'HEAD').strip
     blob = command(*git, 'hash-object', '-w', '--stdin', input: bytes).strip
     require 'tmpdir'
@@ -180,7 +206,7 @@ class DesignFlow
       tree = command(index, *git, 'write-tree').strip
       if tree != command(*git, 'rev-parse', "#{old}^{tree}").strip
         commit = command(*git, '-c', 'user.name=Bullet Farm', '-c', 'user.email=noreply@users.noreply.github.com',
-          'commit-tree', tree, '-p', old, '-m', "Accept design for #{@run}").strip
+          'commit-tree', tree, '-p', old, '-m', message).strip
         command(*git, 'update-ref', "refs/heads/#{@branch}", commit, old)
         old = commit
       end
@@ -191,6 +217,7 @@ class DesignFlow
 
   def accept_design(expected = nil)
     design = inspect_design
+    raise 'the operator corrected what this design starts from; send it back so that it follows the correction' if corrections_pending?
     raise 'design changed since it was read; reload before approving' if expected && design.fetch('sha256') != expected
     raise 'this exact design revision has not passed independent review' unless reviewed?(design.fetch('sha256'))
     revision = commit_design(design.fetch('sha256'))
@@ -304,7 +331,15 @@ if $PROGRAM_NAME == __FILE__
       puts JSON.generate(flow.read_questions_snapshot)
       exit 0
     end
-    flows = %w[verify-clarify answer].include?(action) ? %w[full direct] : ['full']
+    if action == 'unfollowed'
+      # A read for the Architect who is about to finish (lib/receipt.sh).
+      text = flow.unfollowed_corrections(detail)
+      warn text if text
+      exit(text ? 5 : 0)
+    end
+    # Says why itself for a finished run, which with_run only refuses.
+    flow.refuse_finished_correction if action == 'correct'
+    flows = %w[verify-clarify answer correct].include?(action) ? %w[full direct] : ['full']
     result = flow.with_run(optional: action == 'read', flows: flows) do
       case action
       when 'submit' then flow.submit(detail)
@@ -320,7 +355,9 @@ if $PROGRAM_NAME == __FILE__
         request = JSON.parse(File.read(detail))
         answers = request.fetch('answers', {})
         raise 'answers must map question ids to text' unless answers.is_a?(Hash) && answers.values.all? { |v| v.is_a?(String) }
-        flow.answer(answers, request['defaults'] == true, artifact.to_s.empty? ? 'the operator' : artifact)
+        flow.answer(answers, request['defaults'] == true, artifact.to_s.empty? ? 'the operator' : artifact, request.fetch('spec', {}))
+      when 'correct'
+        flow.correct(JSON.parse(File.read(detail)), artifact.to_s.empty? ? 'the operator' : artifact)
       else raise 'unknown design action'
       end
     end

@@ -5,9 +5,40 @@ What changes for operators, newest version first. The version is the one
 
 ## Unreleased
 
+- **A project that tracks its own `.beads/` in git can be a rig.** Give setup a
+  separate clone: the project's files stay in git and out of the checkouts, runs
+  start from its main branch, and their PRs go there with nothing of Bullet
+  Farm's own. Needs git 2.36. `preflight` says when a rig bound on a branch of
+  its own has to be prepared before it moves to the main branch.
+- **A small change to a published full run can go to one agent.** `rework --light`
+  and `review-fixes --light` have Solo make it on the run branch, with no Architect,
+  design review or units; the checks and the publication gate run as always and the
+  same draft is updated. The panel's rework dialogs and MCP offer the same choice
+  and say when a full round is needed. Without it rework works as before.
+- `review-fixes`, the run's Draft & feedback tab and MCP offer the verified findings
+  of a Code Review of the published revision, posted or only recorded, next to the
+  comments. The agent gets each one in full, with an optional note of yours.
+- A rework can change an acceptance criterion (`--criterion TEXT --becomes TEXT`).
+  The original stays readable, and the agents, the Tester and the final gate use
+  the new text.
+- Starting or previewing a review says whether its findings will be posted on the
+  change or only recorded.
 - **Agents run on Opus 5.6, the cheap tier on Sonnet 5.6.** An existing city
   keeps its `providers.toml`: change the models there, see
   `docs/decisions/providers.md`.
+- `profile show`, the panel's Project tab and MCP show what the setup scout says
+  about its proposal: tests that already fail or skip themselves, and why it is
+  blocked.
+- A check that starts with `id=$(docker build …)` is no longer said to need a
+  program called `build`.
+- **Change the spec while you answer a run's questions**: `answer --spec
+  PATH=FILE`, the answer dialog and MCP commit the new text on the run branch, and
+  the code, the tests and the final gate use it. The Tester stops and quotes both
+  when an answer still contradicts a criterion.
+- **Correct an answer after the run went on**: `bulletfarm correct`, **Correct…**
+  in the panel and the `correct_run` MCP tool change an answer, add a fact or
+  change the spec until the design is accepted. No review is spent on a design
+  that does not follow the correction. Run `upgrade-city` for each existing city.
 - `resume` continues a full run whose unit was blocked or failed: the design and
   the passed units stay. A unit now starts from the verified code of the units
   it needs. Applies to runs whose units start after the upgrade.

@@ -1,3 +1,4 @@
+# Solo on the run branch: a direct run, and a light rework of a full one.
 module PipelineDirect
   # resume: the operator's resume round after a failed Solo step, which gets a
   # fresh assignment and asks no clarifying questions again. handoff: a parked
@@ -16,7 +17,7 @@ module PipelineDirect
     elsif rows.first.fetch('metadata')['bf.run_id'] != @run
       raise 'existing direct assignment belongs to another run'
     end
-    tested = field('tester').to_s == 'true'
+    tested = solo_tested?
     formula = tested ? 'bulletfarm-direct-tested' : 'bulletfarm-direct'
     vars = {'run_id' => @run, 'worktree' => @tree, 'spec_dir' => @spec, 'receipt_dir' => receipt_dir}
     roles = tested ? %w[solo tester] : ['solo']

@@ -22,7 +22,15 @@ Inspect the relevant existing code and tests in the assigned worktree read-only
 when needed to verify a claim. Do not rely on the Architect's summary as a
 substitute for the spec or design.
 
+{{ template "bulletfarm-criteria" . }}
+
 {{ template "bulletfarm-gate-retry" . }}
+
+{{ template "bulletfarm-answers" . }}
+
+A design that follows an answer against the spec's own words is right when it
+names the replaced criterion. One that follows the spec against the answer is a
+material defect.
 
 ### A repeated review
 

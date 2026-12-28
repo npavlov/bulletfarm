@@ -92,7 +92,7 @@ module ProjectCommand
     parts = parts.first(1) if text.match?(/[`(){}]|<<|\bcase\b/)
     names = []
     parts.each do |part|
-      words = part.split(/(?<!>)\|+&?/).map { |segment| segment.strip.sub(/\A(?:[A-Za-z_]\w*=\S*\s+)+/, '') }
+      words = part.split(/(?<!>)\|+&?/).map { |segment| segment.strip.sub(/\A(?:[A-Za-z_]\w*=[^\s(`]*\s+)+/, '') }
       break if part.match?(/\bPATH=/) || words.any? { |segment| segment.match?(/\A(?:\.|source|eval|export|alias)(?:\s|\z)/) }
       next if part.include?('||')
       names.concat(words.map { |segment| segment[/\A([A-Za-z0-9_][A-Za-z0-9_+.\-]*)(?=[\s<>]|\z)/, 1] })

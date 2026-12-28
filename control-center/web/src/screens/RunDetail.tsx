@@ -21,6 +21,7 @@ import { RunEnvironment } from "./RunEnvironment";
 import { RunProgress } from "./RunProgress";
 import { ResumeRunDialog } from "./ResumeRun";
 import { AnswerQuestionsDialog, RunQuestions } from "./RunQuestions";
+import { CorrectRunDialog } from "./CorrectRun";
 import { QAResults, ReviewFindings } from "./RunResults";
 import { RunTerminal } from "./RunTerminal";
 import { RunTokens } from "./RunTokens";
@@ -139,6 +140,7 @@ function gateErrorLines(gate: NonNullable<Detail["gates"]>[number]): string[] {
 
 type Dialogs =
   | "answer"
+  | "correct"
   | "rework"
   | "rework-checks"
   | "abort"
@@ -154,7 +156,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   const { detail, error, errorDetail, notFound, lastRead, refresh } = useRunDetail(id);
   const kind = (detail?.run.kind ?? undefined) as RunKind | undefined;
   const feature = kind === "feature";
-  const questions = useRunQuestions(feature ? id : "", detail?.phase);
+  // A step that fails leaves the phase, and changes whether the run takes a correction.
+  const questions = useRunQuestions(feature ? id : "", `${detail?.phase} ${detail?.nextAction?.failure?.failedAt ?? ""}`);
   const [dialog, setDialog] = useState<Dialogs>();
   // The offer as confirmed: a poll that changes it does not change an open dialog.
   const [resumeOffer, setResumeOffer] = useState<NonNullable<ReturnType<typeof nextStep>["resume"]>>();
@@ -213,6 +216,9 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     return null;
   })();
   const secondary: ReactNode[] = [];
+  if (detail && feature && open && questions.data?.can_correct && current !== "questions") {
+    secondary.push(<Button key="correct" onClick={() => setDialog("correct")}>Correct…</Button>);
+  }
   // Rework reopens only a finished feature with a published change; an open run refuses it.
   if (detail && feature && detail.proposalUrl && !open) {
     secondary.push(<Button key="rework" onClick={() => setDialog("rework")}>Rework…</Button>);
@@ -296,7 +302,8 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
   else if (current === "environment") content = <RunEnvironment key={id} run={id} title={title} finished={!open}
     offer={branch.data?.localBuild} offerError={branch.error} />;
   else if (current === "qa") content = <ManualQA key={id} run={id} title={title} onRework={refresh} />;
-  else if (current === "feedback") content = <ReviewFeedback key={id} run={id} title={title} onStarted={refresh} />;
+  else if (current === "feedback") content = <ReviewFeedback key={id} run={id} title={title}
+    full={detail.flow !== "direct"} criteria={detail.verification?.criteria} onStarted={refresh} />;
   else if (current === "terminal") content = <RunTerminal key={id} id={id} />;
 
   // A run that does not exist: not a connection problem, so no Freshness and no Retry.
@@ -329,7 +336,9 @@ export function RunDetail({ id, view }: { id: string; view: string }) {
     {!detail && error && <Text variant="muted">Retry, or go back to the runs list.</Text>}
     {dialog === "answer" && <AnswerQuestionsDialog run={id} questions={questions.data} onClose={() => setDialog(undefined)}
       onAnswered={result => { questions.setData(result); refresh(); }} />}
-    {(dialog === "rework" || dialog === "rework-checks") && detail && <ReworkDialog run={id} title={title} full={detail.flow !== "direct"}
+    {dialog === "correct" && questions.data && <CorrectRunDialog run={id} questions={questions.data} onClose={() => setDialog(undefined)}
+      onCorrected={result => { questions.setData(result); refresh(); }} />}
+    {(dialog === "rework" || dialog === "rework-checks") && detail && <ReworkDialog run={id} title={title} full={detail.flow !== "direct"} criteria={detail.verification?.criteria}
       failing={failing.map(check => check.name)} withChecks={dialog === "rework-checks"} onClose={() => setDialog(undefined)} onStarted={done} />}
     {dialog === "abort" && <AbortRunDialog id={id} title={title} onClose={() => setDialog(undefined)} onAborted={done} />}
     {dialog === "resume" && resumeOffer && <ResumeRunDialog id={id} title={title} resume={resumeOffer}

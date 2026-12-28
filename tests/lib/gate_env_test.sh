@@ -83,4 +83,6 @@ t_eq "not what may fail or is text" 'echo last' "$(named 'echo "a; b && c" # d; 
 maybe || true; last')"
 t_eq "not what a changed PATH may bring" 'first' "$(named 'first && export PATH="$PATH:x" && second')"
 t_eq "only the first word of other syntax" 'run-it' "$(named 'run-it $(helper) && other')"
+t_eq "no argument of a command whose output is kept" '' "$(named 'id=$(boxer build -q .) && scripts/smoke "$id"')"
+t_eq "nor in backquotes" '' "$(named 'id=`boxer build -q .` && scripts/smoke "$id"')"
 t_done

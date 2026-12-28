@@ -79,6 +79,16 @@ t_not_contains 'no design approval for direct flow' 'approval' "$T_OUT"
 t_not_contains 'no dispatch mode' 'Dispatch mode' "$T_OUT"
 t_contains 'implementing header' '[Implementing]' "$T_OUT"
 
+# A light rework names its one agent, and a changed criterion keeps its original.
+cat > "$BULLETFARM_CC_BIN" <<'FAKE'
+#!/bin/bash
+printf '%s\n' '{"run":{"id":"demo-run","title":"Inspect","status":"open","kind":"feature","lightRework":true},"units":[],"flow":"full","mode":"automatic","phase":"implementing","criteriaChanges":[{"original":"Read a value","changed":"Read two values","round":1}],"nextAction":{"state":"working","currentStep":"Implementing","waitingFor":"Solo","advanceBy":"Solo"}}'
+FAKE
+t_status 'show a light rework' 0 "$T_ROOT/bin/bulletfarm" --city "$T_SCRATCH/city" --rig demo show demo-run
+t_contains 'its agent' 'light rework by Solo' "$T_OUT"
+t_contains 'the changed criterion' 'Changed criterion  Read two values  (rework 1)' "$T_OUT"
+t_contains 'and its original' 'Original: Read a value' "$T_OUT"
+
 # A passed Code Review whose bead is still open reads as the panel's verdict.
 cat > "$BULLETFARM_CC_BIN" <<'FAKE'
 #!/bin/bash
